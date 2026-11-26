@@ -1,0 +1,14 @@
+# Ruff config for Python outside app/ and simulator/ (which have their own pyproject.toml).
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
+ignore = ["S101", "E501"]
+
+[lint.isort]
+known-first-party = ["zbui", "zbsim"]
+
+[lint.per-file-ignores]
+# Test harness: runs docker compose and binds a mock server inside its container.
+"tests/e2e/**" = ["S603", "S607", "S104"]

@@ -1,0 +1,108 @@
+[
+  {
+    "ieee_address": "0x00124b0000000000",
+    "type": "Coordinator",
+    "network_address": 0,
+    "supported": true,
+    "friendly_name": "Coordinator",
+    "disabled": false,
+    "definition": null,
+    "power_source": null,
+    "interview_completed": true,
+    "interview_state": "SUCCESSFUL",
+    "endpoints": {}
+  },
+  {
+    "ieee_address": "0xa4c1380000000001",
+    "type": "EndDevice",
+    "network_address": 4660,
+    "supported": true,
+    "friendly_name": "greenhouse_th",
+    "disabled": false,
+    "description": null,
+    "power_source": "Battery",
+    "model_id": "SNZB-02WD",
+    "manufacturer": "SONOFF",
+    "interview_completed": true,
+    "interview_state": "SUCCESSFUL",
+    "endpoints": {},
+    "definition": {
+      "source": "native",
+      "model": "SNZB-02WD",
+      "vendor": "SONOFF",
+      "description": "Waterproof (IP65) temperature and humidity sensor with screen",
+      "supports_ota": true,
+      "options": [],
+      "exposes": [
+        {"type": "numeric", "name": "battery", "label": "Battery", "property": "battery", "access": 5, "unit": "%", "value_min": 0, "value_max": 100, "category": "diagnostic", "description": "Remaining battery in %, can take up to 24 hours before reported"},
+        {"type": "numeric", "name": "voltage", "label": "Voltage", "property": "voltage", "access": 5, "unit": "mV", "category": "diagnostic", "description": "Reported battery voltage in millivolts"},
+        {"type": "numeric", "name": "temperature", "label": "Temperature", "property": "temperature", "access": 5, "unit": "°C", "description": "Measured temperature value"},
+        {"type": "numeric", "name": "humidity", "label": "Humidity", "property": "humidity", "access": 5, "unit": "%", "description": "Measured relative humidity"},
+        {"type": "enum", "name": "temperature_units", "label": "Temperature units", "property": "temperature_units", "access": 7, "values": ["celsius", "fahrenheit"], "category": "config", "description": "Temperature units"},
+        {"type": "numeric", "name": "temperature_calibration", "label": "Temperature calibration", "property": "temperature_calibration", "access": 7, "unit": "°C", "value_min": -50, "value_max": 50, "value_step": 0.1, "category": "config"},
+        {"type": "numeric", "name": "humidity_calibration", "label": "Humidity calibration", "property": "humidity_calibration", "access": 7, "unit": "%", "value_min": -50, "value_max": 50, "value_step": 0.1, "category": "config"}
+      ]
+    }
+  },
+  {
+    "ieee_address": "0xa4c1380000000002",
+    "type": "EndDevice",
+    "network_address": 4661,
+    "supported": true,
+    "friendly_name": "outdoor_th",
+    "disabled": false,
+    "power_source": "Battery",
+    "model_id": "SNZB-02WD",
+    "manufacturer": "SONOFF",
+    "interview_completed": true,
+    "interview_state": "SUCCESSFUL",
+    "endpoints": {},
+    "definition": {
+      "source": "native",
+      "model": "SNZB-02WD",
+      "vendor": "SONOFF",
+      "description": "Waterproof (IP65) temperature and humidity sensor with screen",
+      "supports_ota": true,
+      "options": [],
+      "exposes": [
+        {"type": "numeric", "name": "battery", "label": "Battery", "property": "battery", "access": 5, "unit": "%", "value_min": 0, "value_max": 100, "category": "diagnostic"},
+        {"type": "numeric", "name": "voltage", "label": "Voltage", "property": "voltage", "access": 5, "unit": "mV", "category": "diagnostic"},
+        {"type": "numeric", "name": "temperature", "label": "Temperature", "property": "temperature", "access": 5, "unit": "°C"},
+        {"type": "numeric", "name": "humidity", "label": "Humidity", "property": "humidity", "access": 5, "unit": "%"}
+      ]
+    }
+  },
+  {
+    "ieee_address": "0x282c020000000003",
+    "type": "Router",
+    "network_address": 4662,
+    "supported": true,
+    "friendly_name": "greenhouse_plug",
+    "disabled": false,
+    "power_source": "Mains (single phase)",
+    "model_id": "3RSP02028BZ",
+    "manufacturer": "Third Reality, Inc",
+    "interview_completed": true,
+    "interview_state": "SUCCESSFUL",
+    "endpoints": {},
+    "definition": {
+      "source": "native",
+      "model": "3RSP02028BZ",
+      "vendor": "Third Reality",
+      "description": "Zigbee / BLE smart plug with power",
+      "supports_ota": true,
+      "options": [],
+      "exposes": [
+        {"type": "switch", "features": [{"type": "binary", "name": "state", "label": "State", "property": "state", "access": 7, "value_on": "ON", "value_off": "OFF", "value_toggle": "TOGGLE", "description": "On/off state of the switch"}]},
+        {"type": "enum", "name": "power_on_behavior", "label": "Power-on behavior", "property": "power_on_behavior", "access": 7, "values": ["off", "previous", "on"], "category": "config"},
+        {"type": "numeric", "name": "ac_frequency", "label": "AC frequency", "property": "ac_frequency", "access": 1, "unit": "Hz"},
+        {"type": "numeric", "name": "power", "label": "Power", "property": "power", "access": 1, "unit": "W"},
+        {"type": "numeric", "name": "power_factor", "label": "Power factor", "property": "power_factor", "access": 1},
+        {"type": "numeric", "name": "energy", "label": "Energy", "property": "energy", "access": 1, "unit": "kWh"},
+        {"type": "numeric", "name": "current", "label": "Current", "property": "current", "access": 1, "unit": "A"},
+        {"type": "numeric", "name": "voltage", "label": "Voltage", "property": "voltage", "access": 1, "unit": "V"},
+        {"type": "numeric", "name": "led_brightness", "label": "LED brightness", "property": "led_brightness", "access": 7, "unit": "%", "value_min": 0, "value_max": 100, "category": "config"}
+      ]
+    }
+  }
+]

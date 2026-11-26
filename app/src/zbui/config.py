@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Configuration.
+
+Two sources, per 12-Factor:
+- ``Settings``: deployment values and secret *file paths* from ``ZBUI_*`` environment variables.
+- ``SiteConfig``: the single commented YAML file (users, locations, devices, alert rules).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
+
+import yaml
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DURATION_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(s|m|h|d)\s*$")
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def parse_duration(value: Any) -> timedelta:
+    """Accept ``30s``, ``10m``, ``2h``, ``1d``, a number of seconds, or a timedelta."""
+    if isinstance(value, timedelta):
+        return value
+    if isinstance(value, int | float):
+        return timedelta(seconds=value)
+    if isinstance(value, str):
+        m = _DURATION_RE.match(value)
+        if m:
+            return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+    raise ValueError(f"invalid duration {value!r}; use e.g. 30s, 10m, 2h, 1d")
+
+
+def _fmt_duration(td: timedelta) -> str:
+    secs = int(td.total_seconds())
+    for unit in ("d", "h", "m"):
+        if secs and secs % _UNITS[unit] == 0:
+            return f"{secs // _UNITS[unit]}{unit}"
+    return f"{secs}s"
+
+
+Duration = Annotated[
+    timedelta,
+    BeforeValidator(parse_duration),
+    PlainSerializer(_fmt_duration, return_type=str),
+    Field(json_schema_extra={"type": "string", "pattern": _DURATION_RE.pattern}),
+]
+
+_ID_RE = r"^[a-z0-9][a-z0-9_-]{0,62}$"
+
+
+class Role(StrEnum):
+    viewer = "viewer"
+    operator = "operator"  # may send commands to writable devices (when features.control)
+    admin = "admin"  # may view raw messages and admin-only routes
+
+
+ROLE_RANK = {Role.viewer: 0, Role.operator: 1, Role.admin: 2}
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Site(_Strict):
+    name: str = Field("zbui", description="Shown in the UI title and notifications.")
+    timezone: str = Field("UTC", description="IANA zone for display. Storage and API are UTC.")
+
+
+class Units(_Strict):
+    temperature: Literal["celsius", "fahrenheit"] = Field(
+        "celsius", description="Default display unit. The API always uses SI/metric."
+    )
+
+
+class User(_Strict):
+    email: EmailStr
+    roles: list[Role] = Field(default_factory=lambda: [Role.viewer])
+
+    @property
+    def top_role(self) -> Role:
+        return max(self.roles, key=lambda r: ROLE_RANK[r])
+
+
+class Auth(_Strict):
+    users: list[User] = Field(
+        default_factory=list,
+        description="Allowlist. Everyone else is denied at the proxy and again in the app.",
+    )
+
+    @field_validator("users")
+    @classmethod
+    def _unique(cls, users: list[User]) -> list[User]:
+        seen: set[str] = set()
+        for u in users:
+            key = u.email.lower()
+            if key in seen:
+                raise ValueError(f"duplicate user {u.email}")
+            seen.add(key)
+        return users
+
+    def find(self, email: str) -> User | None:
+        e = email.lower()
+        return next((u for u in self.users if u.email.lower() == e), None)
+
+
+class Location(_Strict):
+    id: str = Field(pattern=_ID_RE)
+    name: str
+    parent: str | None = Field(None, description="Optional parent location id.")
+
+
+class DeviceOverride(_Strict):
+    location: str | None = None
+    label: str | None = None
+    hidden: bool = False
+    stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
+
+
+class Match(_Strict):
+    """Which devices a rule applies to. Empty means all devices."""
+
+    device: str | None = Field(None, description="Friendly name or IEEE address.")
+    location: str | None = None
+
+
+class ThresholdRule(_Strict):
+    id: str | None = Field(None, pattern=_ID_RE, description="Defaults to a slug of name.")
+    name: str
+    match: Match = Field(default_factory=Match)
+    property: str = Field(description="Any numeric property the device exposes.")
+    above: float | None = None
+    below: float | None = None
+    hysteresis: float = Field(
+        0.0, ge=0, description="Clears only after moving this far back past the threshold."
+    )
+    for_: Duration = Field(timedelta(0), alias="for", description="Must hold this long to fire.")
+    repeat: Duration | None = Field(None, description="Re-notify interval while firing.")
+    severity: Literal["info", "warning", "critical"] = "warning"
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @model_validator(mode="after")
+    def _check(self) -> ThresholdRule:
+        if (self.above is None) == (self.below is None):
+            raise ValueError(f"rule {self.name!r}: set exactly one of 'above' or 'below'")
+        if self.id is None:
+            self.id = re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")[:63] or "rule"
+        return self
+
+
+class AlertDefaults(_Strict):
+    offline: bool = Field(True, description="Alert when Zigbee2MQTT marks a device offline.")
+    stale_after: Duration | None = Field(
+        timedelta(hours=2), description="Alert when a device sends nothing for this long."
+    )
+    battery_low: float | None = Field(20, ge=0, le=100, description="Percent; null disables.")
+    repeat: Duration = Field(timedelta(hours=6), description="Default re-notify interval.")
+
+
+class Alerts(_Strict):
+    defaults: AlertDefaults = Field(default_factory=AlertDefaults)
+    rules: list[ThresholdRule] = Field(default_factory=list)
+    max_notifications_per_hour: int = Field(
+        20, ge=1, description="Per-user cap; extra alerts are summarized."
+    )
+
+    @field_validator("rules")
+    @classmethod
+    def _unique(cls, rules: list[ThresholdRule]) -> list[ThresholdRule]:
+        ids = [r.id or "" for r in rules]
+        dup = {i for i in ids if ids.count(i) > 1}
+        if dup:
+            raise ValueError(f"duplicate rule ids: {sorted(dup)}")
+        return rules
+
+
+class Features(_Strict):
+    control: bool = Field(
+        False, description="Allow operators to send commands to writable devices (ADR-0010)."
+    )
+
+
+class Retention(_Strict):
+    raw_messages: Duration = Field(timedelta(days=30), description="Raw JSON payloads.")
+    readings: Duration = Field(timedelta(days=365), description="Full-resolution readings.")
+    # Hourly rollups are kept indefinitely.
+
+
+class SiteConfig(_Strict):
+    """Root of ``config/zbui.yaml``."""
+
+    version: Literal[1] = 1
+    site: Site = Field(default_factory=Site)
+    units: Units = Field(default_factory=Units)
+    auth: Auth = Field(default_factory=Auth)
+    locations: list[Location] = Field(default_factory=list)
+    devices: dict[str, DeviceOverride] = Field(
+        default_factory=dict, description="Keyed by Zigbee2MQTT friendly name or IEEE address."
+    )
+    alerts: Alerts = Field(default_factory=Alerts)
+    features: Features = Field(default_factory=Features)
+    retention: Retention = Field(default_factory=Retention)
+
+    @model_validator(mode="after")
+    def _refs(self) -> SiteConfig:
+        loc_ids = {loc.id for loc in self.locations}
+        if len(loc_ids) != len(self.locations):
+            raise ValueError("duplicate location ids")
+        for loc in self.locations:
+            if loc.parent and loc.parent not in loc_ids:
+                raise ValueError(f"location {loc.id!r}: unknown parent {loc.parent!r}")
+        for name, d in self.devices.items():
+            if d.location and d.location not in loc_ids:
+                raise ValueError(f"device {name!r}: unknown location {d.location!r}")
+        for r in self.alerts.rules:
+            if r.match.location and r.match.location not in loc_ids:
+                raise ValueError(f"rule {r.id!r}: unknown location {r.match.location!r}")
+        return self
+
+
+def load_site_config(path: Path) -> SiteConfig:
+    if not path.exists():
+        raise FileNotFoundError(
+            f"config file {path} not found; copy config/zbui.example.yaml to config/zbui.yaml"
+        )
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return SiteConfig.model_validate(data)
+
+
+class Verifier(StrEnum):
+    pomerium = "pomerium"
+    jwt_header = "jwt-header"
+    lan_only = "lan-only"
+
+
+class Settings(BaseSettings):
+    """Environment (``ZBUI_*``). Secrets are read from files, never from plain env values."""
+
+    model_config = SettingsConfigDict(env_prefix="ZBUI_", extra="ignore")
+
+    config_file: Path = Path("/config/zbui.yaml")
+    database_url: str = "sqlite+aiosqlite:////data/zbui.db"
+    static_dir: Path | None = Path("/app/web")
+
+    public_url: str = "https://zbui.localhost"
+
+    mqtt_host: str = "mosquitto"
+    mqtt_port: int = 1883
+    mqtt_username: str = "zbui"
+    mqtt_password_file: Path | None = None
+    mqtt_base_topic: str = "zigbee2mqtt"
+
+    auth_verifier: Verifier = Verifier.pomerium
+    auth_jwks_url: str | None = (
+        None  # default for pomerium: <public_url>/.well-known/pomerium/jwks.json
+    )
+    auth_jwks_ca_file: Path | None = None  # extra CA to trust when fetching JWKS (local CA)
+    auth_audience: str | None = None  # default: host of public_url
+    auth_issuer: str | None = None  # default for pomerium: host of public_url
+    auth_jwt_header: str = "X-Pomerium-Jwt-Assertion"
+    auth_email_claim: str = "email"
+    auth_algorithms: list[str] = ["ES256", "RS256"]
+    auth_lan_cidrs: list[str] = [
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "::1/128",
+        "fc00::/7",
+    ]
+    auth_lan_email: str = "admin@lan.invalid"
+
+    vapid_private_key_file: Path | None = None
+    vapid_subject: str | None = None  # mailto: or https: contact (RFC 8292 sec. 2.1)
+
+    log_level: str = "INFO"
+    metrics_enabled: bool = False
+
+    @property
+    def public_host(self) -> str:
+        return urlparse(self.public_url).hostname or "localhost"
+
+    @property
+    def public_origin(self) -> str:
+        u = urlparse(self.public_url)
+        return f"{u.scheme}://{u.netloc}"
+
+    def read_secret(self, path: Path | None) -> str | None:
+        if path is None:
+            return None
+        return path.read_text(encoding="utf-8").strip()

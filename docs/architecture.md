@@ -1,7 +1,6 @@
 # Architecture (draft for review)
 
-Status: **draft, for review before building.** Decisions marked *Proposed* become ADRs in
-`docs/adr/` (MADR) once accepted.
+Status: **accepted 2026-11-26; implemented in 0.1.0.** Each decision is recorded as an ADR in `docs/adr/` (MADR).
 
 ## 1. What this is
 
@@ -20,7 +19,7 @@ example in the docs. Nothing domain-specific lives in code:
 | Alert rule | Generic: threshold + hysteresis on any numeric property; stale/offline; low battery | Greenhouse < 4 °C |
 | Dashboard | Rendered from locations + device capabilities | Greenhouse vs outdoor card pair |
 
-Working name: **zbui** (repo name). See open decision D9.
+Name: **zbui** ([ADR-0013](adr/0013-project-name-zbui.md)).
 
 ## 2. Components
 
@@ -91,7 +90,10 @@ site:
 units: { temperature: celsius } # UI default; users can override per account
 
 auth:
-  mode: pomerium               # pomerium | oauth2-proxy | none-lan (see D4)
+  verifier: pomerium           # pomerium | jwt-header | lan-only (ADR-0005)
+  idp:                         # passed to Pomerium; any OIDC issuer works
+    provider: google           # google | github | azure | okta | auth0 | oidc (Keycloak, Authentik, ...)
+    # issuer_url: https://keycloak.example.com/realms/home   # for provider: oidc
   users:                       # allowlist; everyone else is denied at proxy AND app
     - email: alice@example.com
       roles: [admin]           # admin ⊃ operator ⊃ viewer
@@ -118,7 +120,7 @@ alerts:
       device: greenhouse_th
       property: temperature
       below: 4                 # SI units, always
-      clear_above: 5           # hysteresis band
+      hysteresis: 1            # clears only at >= 5
       for: 10m                 # must hold this long before firing
       repeat: 2h               # re-notify interval while active
 ```
@@ -132,12 +134,17 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
-- `readings_hourly` (min/max/avg/count) — rolled up continuously, kept indefinitely
+- `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
-years of this on a Pi. Access is behind a repository layer so Postgres can be added later
-without touching the rest of the app.
+years of this on a Pi.
+
+Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md)):
+`ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
+`timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
+The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
+dialect-aware, and CI runs the storage tests against all three.
 
 ## 6. Alerting
 
@@ -167,7 +174,7 @@ never reaches the app, app gets a *verifiable* identity.
 | Containers | 1 | 2 | 1 + Caddy |
 | Per-route policy (e.g. Z2M frontend admin-only) | Yes, first-class | Awkward (second instance) | N/A |
 
-**Recommendation: Pomerium.** It matches the requirement that the app sees nothing
+**Decision: Pomerium** ([ADR-0005](adr/0005-auth-pomerium-pluggable-idp.md)). The IdP is a config block: Google, GitHub, Microsoft Entra, Okta, Auth0 natively, or any generic OIDC issuer (Keycloak, Authentik, Zitadel). One IdP per Pomerium instance; several logins at once are done by pointing Pomerium at a federating broker, documented. It matches the requirement that the app sees nothing
 unauthenticated, gives a signed per-request assertion the app can verify cheaply, handles
 TLS itself, and per-route policy covers the admin-only Z2M frontend in the same config.
 
@@ -211,8 +218,9 @@ Notes:
 | Tailscale Funnel | No inbound ports, TLS ends on your host | `*.ts.net` hostnames only, so no custom domain; bandwidth-limited |
 | Tailscale (no Funnel) / VPN only | Not Internet-facing at all | Every device needs the client; harder for non-technical users |
 
-**Recommendation:** direct 443 if you have a routable IP: fewest dependencies and true end-to-end
-TLS. Document Cloudflare Tunnel as the supported alternative for CGNAT users. Z2M frontend is
+**Decision:** setup asks which; both are supported and tested
+([ADR-0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md)). Direct 443 if you have a routable
+IP (end-to-end TLS); Cloudflare Tunnel (`cloudflared` in its own compose profile) for CGNAT. Z2M frontend is
 never on the public route either way; default is a LAN-only bind, with an admin-only Pomerium
 route as an option.
 
@@ -256,20 +264,20 @@ scripts/ zbui   setup / up / down / logs / backup / restore / pair / sim on|off
 docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 ```
 
-## 12. Open decisions
+## 12. Decisions
 
-Each has a default; "go" accepts all defaults.
-
-| # | Decision | Default | Alternatives (one-line trade-off) |
+| # | Decision | Outcome | ADR |
 |---|---|---|---|
-| D1 | Backend language / framework | **Python 3.13 + FastAPI** (aiomqtt, pywebpush, PyJWT, SQLAlchemy Core). OpenAPI 3.1 generated natively; easiest for DIY contributors; Ruff + mypy | **Go**: single static multi-arch binary, lowest RAM on a Pi, more code for OpenAPI. **TypeScript/Node (Fastify)**: one language front and back |
-| D2 | Frontend | **Svelte 5 + Vite SPA**, static build served by the app; `vite-plugin-pwa` (Workbox) for SW; **uPlot** for time-series charts (small, fast) | **htmx + server templates**: least JS, but weaker for offline/PWA and live charts. **React**: biggest ecosystem, heavier |
-| D3 | Database | **SQLite (WAL)** with hourly rollups | **Postgres**: only if multiple app replicas or very many devices. **TimescaleDB**: not justified at this scale |
-| D4 | Auth layer | **Pomerium**, one IdP (Google), self-hosted authenticate route | oauth2-proxy + Caddy (lighter, no signed assertion for GitHub); Cloudflare Access (multi-IdP, SaaS) |
-| D5 | Exposure | **Direct 443/80 port forward + Pomerium autocert** | Cloudflare Tunnel (CGNAT, hides IP, TLS terminated at Cloudflare) |
-| D6 | Z2M frontend access | **LAN-only bind** (`<host-lan-ip>:8080`), with an admin-only proxy route documented | Admin-only proxy route by default |
-| D7 | Zigbee channel | **25** (least overlap with Wi-Fi 1/6/11 in most homes); 15 or 20 if your Wi-Fi survey says so. Some older devices dislike 25/26, none of the ordered ones | 15, 20 |
-| D8 | License | **Apache-2.0**: permissive plus an explicit patent grant | **MIT**: shortest and most permissive, no patent clause. **AGPL-3.0**: anyone running a modified public instance must share source; deters some contributors and corporate use |
-| D9 | Project name | **zbui** (current repo) | Rename now, before it shows up in image names, env var prefixes and docs |
-| D10 | Device control in v1 | **Read-only UI in v1**, command API + `operator` role designed but behind a config flag | Enable plug on/off in v1 |
-| D11 | Local dev TLS | **mkcert-style local CA** generated by setup, hostnames `zbui.localhost` / `auth.localhost` | Self-signed |
+| D1 | Backend | Python 3.13 + FastAPI | [0002](adr/0002-backend-python-fastapi.md) |
+| D2 | Frontend | Svelte 5 + Vite SPA, Workbox, uPlot | [0003](adr/0003-frontend-svelte-vite.md) |
+| D3 | Storage | Pluggable: SQLite default, Postgres/TimescaleDB supported | [0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md) |
+| D4 | Auth | Pomerium, IdP from config, app-side `IdentityVerifier` | [0005](adr/0005-auth-pomerium-pluggable-idp.md) |
+| D5 | Exposure | Direct forward or Cloudflare Tunnel, chosen at setup | [0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md) |
+| D6 | Z2M frontend | LAN-only; admin-only proxy route opt-in | [0007](adr/0007-z2m-frontend-lan-only.md) |
+| D7 | Zigbee channel | 25 default, configurable | [0008](adr/0008-zigbee-channel-default-25.md) |
+| D8 | License | Apache-2.0 | [0009](adr/0009-license-apache-2.md) |
+| D9 | Name | zbui | [0013](adr/0013-project-name-zbui.md) |
+| D10 | Device control | Built in v1, off by default | [0010](adr/0010-device-control-feature-flag.md) |
+| D11 | Local TLS | Local CA generated by setup | [0011](adr/0011-local-dev-tls-local-ca.md) |
+| — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
+| — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

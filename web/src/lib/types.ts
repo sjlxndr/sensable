@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+// Mirrors the API schemas in docs/api/openapi.json.
+
+export interface Location {
+  id: string;
+  name: string;
+  parent: string | null;
+}
+
+export interface Site {
+  name: string;
+  timezone: string;
+  units: { temperature: 'celsius' | 'fahrenheit' };
+  features: { control: boolean; push: boolean };
+  locations: Location[];
+  bridge: {
+    state: string | null;
+    version: string | null;
+    coordinator: string | null;
+    channel: number | null;
+    permit_join: boolean | null;
+    mqtt_connected: boolean;
+  };
+  version: string;
+}
+
+export interface Property {
+  property: string;
+  type: 'numeric' | 'binary' | 'enum' | 'text' | 'list' | 'composite' | 'unknown';
+  name: string;
+  label?: string | null;
+  unit?: string | null;
+  access: number;
+  writable: boolean;
+  diagnostic: boolean;
+  value_min?: number | null;
+  value_max?: number | null;
+  value_step?: number | null;
+  value_on?: unknown;
+  value_off?: unknown;
+  values?: unknown[] | null;
+  description?: string | null;
+  category?: string | null;
+  group?: string | null;
+}
+
+export interface Device {
+  id: string;
+  friendly_name: string;
+  label: string;
+  location: Location | null;
+  type: string | null;
+  model: string | null;
+  vendor: string | null;
+  description: string | null;
+  power_source: string | null;
+  battery_powered: boolean;
+  in_catalog: boolean;
+  availability: 'online' | 'offline' | null;
+  last_seen: string | null;
+  properties: Property[];
+  state: Record<string, unknown>;
+}
+
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export interface Point {
+  ts: string;
+  value: number | null;
+  min?: number | null;
+  max?: number | null;
+  count?: number | null;
+}
+
+export interface Series {
+  device_id: string;
+  property: string;
+  unit: string | null;
+  resolution: 'raw' | 'hour';
+  from: string;
+  to: string;
+  items: Point[];
+}
+
+export interface Alert {
+  rule_id: string;
+  rule_name: string;
+  rule_kind: string;
+  severity: 'info' | 'warning' | 'critical';
+  state: 'pending' | 'firing';
+  since: string;
+  device_id: string;
+  device_label: string;
+  location: string | null;
+  property: string | null;
+  value: number | null;
+}
+
+export interface AlertEvent {
+  id: number;
+  ts: string;
+  rule_id: string;
+  device_id: string;
+  kind: 'fired' | 'resolved' | 'reminder';
+  severity: string;
+  title: string;
+  body: string;
+  value: number | null;
+}
+
+export interface PushPrefs {
+  enabled: boolean;
+  min_severity: 'info' | 'warning' | 'critical';
+  resolved: boolean;
+  muted_rules: string[];
+  muted_locations: string[];
+}
+
+export interface Prefs {
+  units: 'celsius' | 'fahrenheit' | null;
+  push: PushPrefs;
+}
+
+export interface PushSubscription {
+  id: string;
+  endpoint_host: string;
+  user_agent: string | null;
+  created_at: string;
+  last_success_at: string | null;
+}
+
+export interface Me {
+  email: string;
+  roles: string[];
+  prefs: Prefs;
+  vapid_public_key: string | null;
+  push_subscriptions: PushSubscription[];
+}

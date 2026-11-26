@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Architecture document and ADRs 0000–0013.
+- App: MQTT ingest of Zigbee2MQTT topics, device catalog from `bridge/devices` exposes,
+  storage on SQLite or PostgreSQL/TimescaleDB, hourly rollups and retention, alert engine
+  (threshold with hold and hysteresis, offline, stale, low battery, reminders, per-user rate
+  limit), Web Push with VAPID, REST API under `/api/v1` with OpenAPI 3.1 and RFC 9457 errors,
+  Server-Sent Events, health and Prometheus endpoints.
+- Auth: Pomerium JWT assertion verification via JWKS, generic signed-JWT verifier, LAN-only
+  mode, allowlist re-check in the app, CSRF protection, security headers.
+- PWA: Svelte 5 frontend with dashboard, device history charts, alerts, settings and push opt-in.
+- Simulator for development with fault injection.
+- `./zbui` CLI and idempotent `setup` that generates secrets and renders the Mosquitto,
+  Zigbee2MQTT and Pomerium configuration.
+- Docs: hardware-day runbook, IdP guides, exposure options, local TLS.

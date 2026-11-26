@@ -1,0 +1,188 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script lang="ts">
+  import uPlot from 'uplot';
+  import 'uplot/dist/uPlot.min.css';
+  import { onDestroy } from 'svelte';
+  import { get } from '../lib/api';
+  import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
+  import { app } from '../lib/state.svelte';
+  import type { Series } from '../lib/types';
+
+  let {
+    deviceId,
+    property,
+    title,
+    hours,
+    step = false,
+  }: {
+    deviceId: string;
+    property: string;
+    title: string;
+    hours: number;
+    step?: boolean;
+  } = $props();
+
+  let el: HTMLDivElement | undefined = $state();
+  let plot: uPlot | null = null;
+  let series = $state<Series | null>(null);
+  let error = $state<string | null>(null);
+  let ro: ResizeObserver | null = null;
+
+  const unit = $derived(displayUnit(series?.unit, app.tempUnit));
+
+  function css(name: string): string {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function build(s: Series, temp: TempUnit): uPlot.AlignedData {
+    const xs: number[] = [];
+    const ys: (number | null)[] = [];
+    const lo: (number | null)[] = [];
+    const hi: (number | null)[] = [];
+    const c = (v: number | null | undefined) =>
+      v === null || v === undefined ? null : convert(v, s.unit, temp).value;
+    for (const p of s.items) {
+      xs.push(new Date(p.ts).getTime() / 1000);
+      ys.push(c(p.value));
+      lo.push(c(p.min ?? p.value));
+      hi.push(c(p.max ?? p.value));
+    }
+    return s.resolution === 'hour' ? [xs, ys, lo, hi] : [xs, ys];
+  }
+
+  function draw(): void {
+    if (!el || !series) return;
+    plot?.destroy();
+    const data = build(series, app.tempUnit);
+    const line = css('--chart-line');
+    const grid = css('--chart-grid');
+    const axis = { stroke: css('--muted'), grid: { stroke: grid }, ticks: { stroke: grid } };
+    const fmt = (_u: uPlot, v: number | null) =>
+      v === null ? '—' : `${formatNumber(v, unit)} ${unit}`;
+    const opts: uPlot.Options = {
+      width: el.clientWidth,
+      height: 220,
+      legend: { show: true, live: true },
+      cursor: { drag: { x: false, y: false } },
+      scales: { x: { time: true } },
+      axes: [
+        axis,
+        { ...axis, size: 56, values: (_u, vals) => vals.map((v) => formatNumber(v, unit)) },
+      ],
+      series: [
+        {},
+        {
+          label: title,
+          stroke: line,
+          width: 2,
+          value: fmt,
+          paths: step ? uPlot.paths.stepped!({ align: 1 }) : undefined,
+          spanGaps: false,
+        },
+        ...(series.resolution === 'hour'
+          ? [
+              { label: 'Min', stroke: 'transparent', value: fmt, show: true },
+              { label: 'Max', stroke: 'transparent', value: fmt, show: true },
+            ]
+          : []),
+      ],
+      bands: series.resolution === 'hour' ? [{ series: [3, 2], fill: css('--chart-band') }] : [],
+    };
+    plot = new uPlot(opts, data, el);
+  }
+
+  async function load(): Promise<void> {
+    const to = new Date();
+    const from = new Date(to.getTime() - hours * 3600_000);
+    try {
+      series = await get<Series>(
+        `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings?from=${from.toISOString()}&to=${to.toISOString()}`,
+      );
+      error = null;
+    } catch (e) {
+      error = (e as Error).message;
+    }
+  }
+
+  $effect(() => {
+    void hours;
+    void load();
+  });
+
+  $effect(() => {
+    void app.tempUnit;
+    if (series && el) draw();
+  });
+
+  // Live updates: append to raw-resolution series.
+  $effect(() => {
+    void app.tick;
+    const ev = app.lastEvent;
+    if (!ev || ev.device !== deviceId || !series || series.resolution !== 'raw') return;
+    const v = ev.state[property];
+    const num = typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
+    if (num === null) return;
+    series.items.push({ ts: ev.ts, value: num });
+    plot?.setData(build(series, app.tempUnit));
+  });
+
+  $effect(() => {
+    if (!el) return;
+    ro = new ResizeObserver(() => plot?.setSize({ width: el!.clientWidth, height: 220 }));
+    ro.observe(el);
+    return () => ro?.disconnect();
+  });
+
+  onDestroy(() => plot?.destroy());
+
+  const summary = $derived.by(() => {
+    const vals = (series?.items ?? []).map((p) => p.value).filter((v): v is number => v !== null);
+    if (!vals.length) return null;
+    const c = (v: number) => formatNumber(convert(v, series?.unit, app.tempUnit).value, unit);
+    return {
+      min: c(Math.min(...vals)),
+      max: c(Math.max(...vals)),
+      last: c(vals[vals.length - 1]!),
+      n: vals.length,
+    };
+  });
+</script>
+
+<figure class="card chart" aria-labelledby="chart-{property}">
+  <figcaption class="row spread">
+    <h3 id="chart-{property}">{title}</h3>
+    {#if summary}
+      <span class="muted small">
+        latest {summary.last} · min {summary.min} · max {summary.max}
+        {unit}
+      </span>
+    {/if}
+  </figcaption>
+  {#if error}
+    <p class="muted">Could not load history: {error}</p>
+  {:else if series && series.items.length === 0}
+    <p class="muted">No data in this period yet.</p>
+  {/if}
+  <div bind:this={el} class="plot" aria-hidden="true"></div>
+  {#if summary}
+    <p class="sr-only">
+      {title} over the last {hours} hours: {summary.n} readings, minimum {summary.min}, maximum
+      {summary.max}, latest {summary.last}
+      {unit}.
+    </p>
+  {/if}
+</figure>
+
+<style>
+  .chart {
+    margin: 0;
+  }
+  .plot {
+    width: 100%;
+    min-height: 10px;
+  }
+  .plot :global(.u-legend) {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+</style>

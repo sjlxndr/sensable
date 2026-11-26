@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Web Push (RFC 8030) with VAPID (RFC 8292); payload encryption (RFC 8291) by pywebpush."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from prometheus_client import Counter
+from py_vapid import Vapid
+from pywebpush import WebPushException, webpush
+
+if TYPE_CHECKING:
+    from .alerts import AlertEvent
+    from .config import Settings, SiteConfig
+    from .storage.repo import Storage
+
+log = logging.getLogger(__name__)
+
+PUSH_SENT = Counter("zbui_push_total", "Web Push deliveries", ["result"])
+
+SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
+
+DEFAULT_PREFS: dict[str, Any] = {
+    "units": None,  # None → site default
+    "push": {
+        "enabled": True,  # takes effect only once the user subscribes a browser
+        "min_severity": "warning",
+        "resolved": True,
+        "muted_rules": [],
+        "muted_locations": [],
+    },
+}
+
+
+def merged_prefs(stored: dict[str, Any] | None) -> dict[str, Any]:
+    stored = stored or {}
+    return {**DEFAULT_PREFS, **stored, "push": {**DEFAULT_PREFS["push"], **stored.get("push", {})}}
+
+
+def generate_vapid_pem() -> bytes:
+    key = ec.generate_private_key(ec.SECP256R1())
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+
+def vapid_public_key(pem: bytes) -> str:
+    """Uncompressed P-256 point, base64url, as the browser's ``applicationServerKey`` wants."""
+    key = serialization.load_pem_private_key(pem, password=None)
+    assert isinstance(key, ec.EllipticCurvePrivateKey)
+    raw = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def format_value(value: float | None, unit: str | None, units_pref: str) -> str:
+    if value is None:
+        return ""
+    if unit == "°C" and units_pref == "fahrenheit":
+        return f"{value * 9 / 5 + 32:.1f} °F"
+    if unit == "°C":
+        return f"{value:.1f} °C"
+    return f"{value:g} {unit}".strip() if unit else f"{value:g}"
+
+
+def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
+    r = ev.rule
+    where = f"{ev.label}" + (f" ({ev.location})" if ev.location else "")
+    if r.kind == "offline":
+        body = f"{where} is offline." if ev.kind != "resolved" else f"{where} is back online."
+    elif r.kind == "stale":
+        body = (
+            f"{where} has not reported recently."
+            if ev.kind != "resolved"
+            else f"{where} is reporting again."
+        )
+    else:
+        val = format_value(ev.value, ev.unit, units_pref)
+        bound = r.below if r.below is not None else r.above
+        cmp = "below" if r.below is not None else "above"
+        limit = format_value(bound, ev.unit, units_pref)
+        body = f"{where}: {r.property} {val}" + (
+            f" ({cmp} {limit})" if ev.kind != "resolved" else " — back in range"
+        )
+    prefix = {"fired": "", "reminder": "Still active: ", "resolved": "Resolved: "}[ev.kind]
+    return {
+        "title": prefix + r.name,
+        "body": body,
+        "tag": f"{r.id}|{ev.device.id}",  # replaces the previous notification for this alert
+        "severity": r.severity,
+        "kind": ev.kind,
+        "url": f"/devices/{ev.device.id}",
+        "ts": ev.ts.isoformat(),
+    }
+
+
+class Notifier:
+    def __init__(self, settings: Settings, cfg: SiteConfig, storage: Storage) -> None:
+        self.cfg = cfg
+        self.storage = storage
+        self.private_pem: bytes | None = None
+        self.public_key: str | None = None
+        if settings.vapid_private_key_file and Path(settings.vapid_private_key_file).exists():
+            self.private_pem = Path(settings.vapid_private_key_file).read_bytes()
+            self.public_key = vapid_public_key(self.private_pem)
+            self.vapid = Vapid.from_pem(self.private_pem)
+        self.subject = settings.vapid_subject or settings.public_origin
+        self._sent: dict[str, deque[float]] = defaultdict(deque)
+        self._suppressed: dict[str, int] = defaultdict(int)
+        self._loc_ids = {loc.name: loc.id for loc in cfg.locations}
+
+    @property
+    def enabled(self) -> bool:
+        return self.private_pem is not None
+
+    def _allowed(self, user_id: str) -> bool:
+        window = self._sent[user_id]
+        now = time.monotonic()
+        while window and now - window[0] > 3600:
+            window.popleft()
+        if len(window) >= self.cfg.alerts.max_notifications_per_hour:
+            self._suppressed[user_id] += 1
+            return False
+        window.append(now)
+        return True
+
+    async def on_alert(self, ev: AlertEvent) -> None:
+        if not self.enabled:
+            return
+        allow = {u.email.lower() for u in self.cfg.auth.users}
+        for user in await self.storage.list_users():
+            if user["email"] not in allow:
+                continue  # removed from the allowlist: never notify
+            prefs = merged_prefs(user.get("prefs"))
+            p = prefs["push"]
+            if not p["enabled"]:
+                continue
+            if SEVERITY_RANK.get(ev.rule.severity, 1) < SEVERITY_RANK.get(p["min_severity"], 1):
+                continue
+            if ev.kind == "resolved" and not p["resolved"]:
+                continue
+            if ev.rule.id in p["muted_rules"]:
+                continue
+            if ev.location and self._loc_ids.get(ev.location) in p["muted_locations"]:
+                continue
+            subs = await self.storage.list_push_subscriptions(user["id"])
+            if not subs or not self._allowed(user["id"]):
+                continue
+            msg = render(ev, prefs["units"] or self.cfg.units.temperature)
+            extra = self._suppressed.pop(user["id"], 0)
+            if extra:
+                msg["body"] += f" (+{extra} more alerts suppressed by rate limit)"
+            urgency = "high" if ev.rule.severity == "critical" else "normal"
+            for sub in subs:
+                await self.send(sub, msg, urgency=urgency)
+
+    async def send(
+        self, sub: dict[str, Any], message: dict[str, Any], urgency: str = "normal"
+    ) -> bool:
+        assert self.private_pem is not None
+        info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
+        try:
+            await asyncio.to_thread(
+                webpush,
+                subscription_info=info,
+                data=json.dumps(message),
+                vapid_private_key=self.vapid,
+                vapid_claims={"sub": self.subject},
+                ttl=24 * 3600,
+                headers={"Urgency": urgency},
+                timeout=10,
+            )
+        except WebPushException as exc:
+            status = getattr(exc.response, "status_code", None)
+            if status in (404, 410):  # RFC 8030 §7.3: subscription gone
+                PUSH_SENT.labels("expired").inc()
+                await self.storage.delete_push_subscription(sub["id"])
+                log.info("push subscription expired; removed", extra={"sub": sub["id"]})
+            else:
+                PUSH_SENT.labels("error").inc()
+                log.warning("push failed", extra={"sub": sub["id"], "status": status})
+            return False
+        except Exception:
+            PUSH_SENT.labels("error").inc()
+            log.exception("push failed", extra={"sub": sub["id"]})
+            return False
+        PUSH_SENT.labels("ok").inc()
+        await self.storage.touch_push_subscription(sub["id"])
+        return True

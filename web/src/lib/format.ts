@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { Device, Property } from './types';
+
+export type TempUnit = 'celsius' | 'fahrenheit';
+
+export function convert(value: number, unit: string | null | undefined, temp: TempUnit) {
+  if (unit === '°C' && temp === 'fahrenheit') return { value: (value * 9) / 5 + 32, unit: '°F' };
+  return { value, unit: unit ?? '' };
+}
+
+/** Convert only the unit label (e.g. for chart axes). */
+export const displayUnit = (unit: string | null | undefined, temp: TempUnit) =>
+  unit === '°C' && temp === 'fahrenheit' ? '°F' : (unit ?? '');
+
+export function formatNumber(v: number, unit: string): string {
+  const abs = Math.abs(v);
+  const digits = unit === '°C' || unit === '°F' ? 1 : abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
+  return v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+}
+
+export function formatValue(p: Property | undefined, raw: unknown, temp: TempUnit): string {
+  if (raw === null || raw === undefined) return '—';
+  if (typeof raw === 'number') {
+    const c = convert(raw, p?.unit, temp);
+    const unit = c.unit === 'lqi' ? '' : c.unit;
+    return `${formatNumber(c.value, c.unit)}${unit ? (unit === '%' ? '%' : ` ${unit}`) : ''}`;
+  }
+  if (typeof raw === 'boolean') return raw ? 'Yes' : 'No';
+  if (typeof raw === 'string') return raw;
+  return JSON.stringify(raw);
+}
+
+export function label(p: Property | undefined, key: string): string {
+  if (p?.label) return p.label;
+  const s = (p?.name ?? key).replace(/_/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const PRIMARY_ORDER = ['temperature', 'humidity', 'state', 'power', 'soil_moisture', 'co2'];
+
+/** Measurements worth showing on a card: published, not config/diagnostic. */
+export function primaryProperties(d: Device): Property[] {
+  const props = d.properties.filter(
+    (p) =>
+      p.access & 1 &&
+      !p.diagnostic &&
+      p.category !== 'config' &&
+      ['numeric', 'binary', 'enum'].includes(p.type) &&
+      d.state[p.property] !== undefined,
+  );
+  const rank = (p: Property) => {
+    const i = PRIMARY_ORDER.indexOf(p.property);
+    return i === -1 ? 100 : i;
+  };
+  return props.sort((a, b) => rank(a) - rank(b) || a.property.localeCompare(b.property));
+}
+
+/** Payload keys that no exposes entry describes: shown raw (graceful degradation). */
+export function extraState(d: Device): [string, unknown][] {
+  const known = new Set(d.properties.map((p) => p.property));
+  return Object.entries(d.state).filter(([k]) => !known.has(k));
+}
+
+export function linkQuality(
+  lqi: unknown,
+): { text: string; level: 'good' | 'fair' | 'poor' } | null {
+  if (typeof lqi !== 'number') return null;
+  // Zigbee2MQTT guidance used in docs/hardware-day.md: >80 solid, <30 needs routing work.
+  if (lqi > 80) return { text: `${lqi}`, level: 'good' };
+  if (lqi >= 30) return { text: `${lqi}`, level: 'fair' };
+  return { text: `${lqi}`, level: 'poor' };
+}
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+export function ago(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return 'never';
+  const s = Math.round((new Date(iso).getTime() - now) / 1000);
+  const abs = Math.abs(s);
+  if (abs < 45) return 'just now';
+  if (abs < 3600) return rtf.format(Math.round(s / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(s / 3600), 'hour');
+  return rtf.format(Math.round(s / 86400), 'day');
+}
+
+export function dateTime(iso: string, tz?: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    timeZone: tz,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}

@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: Apache-2.0
+import json
+
+from fastapi.testclient import TestClient
+
+from zbui.config import Settings
+
+from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
+
+H = {"X-Requested-With": "zbui"}
+
+
+def test_security_headers(client: TestClient) -> None:
+    r = client.get("/api/v1/site")
+    assert r.status_code == 200
+    assert "default-src 'self'" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["strict-transport-security"].startswith("max-age=")
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_unauthenticated_and_unlisted(client: TestClient) -> None:
+    assert client.get("/api/v1/site", headers={"X-Test-User": ""}).status_code == 401
+    r = client.get("/api/v1/site", headers={"X-Test-User": "nobody@example.com"})
+    assert r.status_code == 403 and r.json()["title"] == "Forbidden"
+
+
+def test_csrf(client: TestClient) -> None:
+    body = {"units": "fahrenheit"}
+    assert client.put("/api/v1/me/preferences", json=body).status_code == 403
+    r = client.put(
+        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://evil.test"}
+    )
+    assert r.status_code == 403
+    r = client.put(
+        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://zbui.test"}
+    )
+    assert r.status_code == 200
+    assert client.get("/api/v1/me").json()["prefs"]["units"] == "fahrenheit"
+
+
+def test_devices_and_pagination(client: TestClient) -> None:
+    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    r = client.get("/api/v1/devices", params={"limit": 2}).json()
+    assert len(r["items"]) == 2 and r["next_cursor"]
+    r2 = client.get("/api/v1/devices", params={"limit": 2, "cursor": r["next_cursor"]}).json()
+    assert len(r2["items"]) == 1 and r2["next_cursor"] is None
+    labels = {d["label"] for d in r["items"] + r2["items"]}
+    assert labels == {"Greenhouse sensor", "Outdoor", "greenhouse_plug"}
+    gh = client.get("/api/v1/devices", params={"location": "greenhouse"}).json()["items"]
+    assert {d["friendly_name"] for d in gh} == {"greenhouse_th", "greenhouse_plug"}
+    assert client.get("/api/v1/devices/nope").status_code == 404
+    assert client.get("/api/v1/devices", params={"cursor": "!!"}).status_code == 400
+
+
+def test_readings_validation(client: TestClient) -> None:
+    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    url = "/api/v1/devices/greenhouse_th/properties/temperature/readings"
+    assert client.get(url, params={"from": "2026-01-02T00:00:00"}).status_code == 422
+    r = client.get(url, params={"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"})
+    assert r.status_code == 422
+    r = client.get(url, params={"from": "2025-01-01T00:00:00Z", "to": "2026-01-01T00:00:00Z"})
+    assert r.json()["resolution"] == "hour"
+
+
+def test_roles_messages_and_control(client: TestClient) -> None:
+    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    feed(client, "zigbee2mqtt/greenhouse_plug", {"state": "ON"})
+    url = "/api/v1/devices/greenhouse_plug"
+    assert client.get(f"{url}/messages").status_code == 200
+    assert (
+        client.get(f"{url}/messages", headers={"X-Test-User": "viewer@example.com"}).status_code
+        == 403
+    )
+    # control disabled by default
+    r = client.post(
+        f"{url}/commands",
+        json={"property": "state", "value": "OFF"},
+        headers={**H, "X-Test-User": "op@example.com"},
+    )
+    assert r.status_code == 403 and "features.control" in r.json()["detail"]
+
+
+def test_control_enabled(settings: Settings) -> None:
+    from zbui.api.app import create_app
+
+    cfg = site_config(features={"control": True})
+    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        sent = []
+
+        async def fake_publish(name: str, payload: dict) -> None:  # type: ignore[type-arg]
+            sent.append((name, payload))
+
+        c.app.state.svc.ingest.publish_set = fake_publish  # type: ignore[attr-defined]
+        url = "/api/v1/devices/greenhouse_plug/commands"
+        viewer = {**H, "X-Test-User": "viewer@example.com"}
+        op = {**H, "X-Test-User": "op@example.com"}
+        assert (
+            c.post(url, json={"property": "state", "value": "OFF"}, headers=viewer).status_code
+            == 403
+        )
+        assert c.post(url, json={"property": "power", "value": 3}, headers=op).status_code == 422
+        assert (
+            c.post(url, json={"property": "state", "value": "MAYBE"}, headers=op).status_code == 422
+        )
+        assert (
+            c.post(url, json={"property": "led_brightness", "value": 101}, headers=op).status_code
+            == 422
+        )
+        r = c.post(url, json={"property": "state", "value": "OFF"}, headers=op)
+        assert r.status_code == 202 and sent == [("greenhouse_plug", {"state": "OFF"})]
+
+
+def test_push_subscription_requires_vapid(client: TestClient) -> None:
+    sub = {"endpoint": "https://push.example.net/x", "keys": {"p256dh": "p", "auth": "a"}}
+    r = client.post("/api/v1/me/push-subscriptions", json=sub, headers=H)
+    assert r.status_code == 409
+
+
+def test_health(client: TestClient) -> None:
+    assert client.get("/healthz").json() == {"status": "ok"}
+    r = client.get("/readyz")
+    assert r.status_code == 503 and r.json()["checks"] == {"database": True, "mqtt": False}
+    assert client.get("/metrics").status_code == 200
+
+
+def test_openapi_in_sync(client: TestClient) -> None:
+    """docs/api/openapi.json must match what the app serves. Regenerate with `make openapi`."""
+    spec = client.get("/api/v1/openapi.json").json()
+    assert spec["openapi"].startswith("3.1")
+    committed = json.loads((REPO / "docs" / "api" / "openapi.json").read_text())
+    spec["info"]["version"] = committed["info"]["version"] = "x"
+    assert spec == committed, "OpenAPI spec changed: run `make openapi` and commit the result"
+
+
+def test_concurrent_first_requests_create_one_user(client: TestClient) -> None:
+    import asyncio
+
+    svc = client.app.state.svc  # type: ignore[attr-defined]
+
+    async def burst() -> list[dict]:  # type: ignore[type-arg]
+        return await asyncio.gather(
+            *[svc.storage.ensure_user("new@example.com", "s") for _ in range(8)]
+        )
+
+    rows = client.portal.call(burst)
+    assert len({r["id"] for r in rows}) == 1
