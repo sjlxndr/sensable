@@ -37,6 +37,8 @@ fi
 # Trust the throwaway CA for Chromium (NSS) for the duration of the run.
 NSS="$WORK/nssdb"; mkdir -p "$NSS"; certutil -d "sql:$NSS" -N --empty-password
 certutil -d "sql:$NSS" -A -t "C,," -n zbui-e2e -i data/certs/ca.crt
+# Playwright finds its browsers under $HOME by default; keep that location before moving HOME.
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 export HOME="$WORK" && mkdir -p "$HOME/.pki" && ln -s "$NSS" "$HOME/.pki/nssdb"
 export NO_PROXY="localhost,.localhost,127.0.0.1" no_proxy="localhost,.localhost,127.0.0.1"
 "$ROOT/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/e2e/test_e2e.py || {
