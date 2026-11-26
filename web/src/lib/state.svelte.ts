@@ -87,7 +87,9 @@ class AppState {
     this.es = es;
     let opened = false;
     es.onopen = () => {
-      if (opened) void this.load(); // resync after a reconnect
+      // Resync on every (re)connect: anything published before the stream opened was missed.
+      if (opened) void this.load();
+      else void this.loadDevices().then(() => this.refreshAlerts());
       opened = true;
       this.live = 'live';
     };
