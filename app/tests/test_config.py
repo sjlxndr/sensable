@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+from datetime import timedelta
+
+import pytest
+from pydantic import ValidationError
+
+from zbui.config import SiteConfig, load_site_config, parse_duration
+
+from .conftest import REPO, site_config
+
+
+def test_example_config_is_valid() -> None:
+    cfg = load_site_config(REPO / "config" / "zbui.example.yaml")
+    assert cfg.auth.users, "example should show at least one user"
+
+
+def test_durations() -> None:
+    assert parse_duration("90s") == timedelta(seconds=90)
+    assert parse_duration("2h") == timedelta(hours=2)
+    with pytest.raises(ValueError, match="invalid duration"):
+        parse_duration("soon")
+
+
+def test_rule_needs_one_bound() -> None:
+    with pytest.raises(ValidationError, match="exactly one"):
+        site_config(alerts={"rules": [{"name": "x", "property": "temperature"}]})
+
+
+def test_unknown_location_rejected() -> None:
+    with pytest.raises(ValidationError, match="unknown location"):
+        site_config(devices={"a": {"location": "nowhere"}})
+
+
+def test_unknown_keys_rejected() -> None:
+    with pytest.raises(ValidationError):
+        SiteConfig.model_validate({"sight": {}})
+
+
+def test_allowlist_case_insensitive() -> None:
+    cfg = site_config()
+    assert cfg.auth.find("ADMIN@example.com") is not None
+    assert cfg.auth.find("intruder@example.com") is None

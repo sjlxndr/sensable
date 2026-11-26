@@ -1,0 +1,99 @@
+# zbui site configuration
+# =======================
+# Copy to config/zbui.yaml (git-ignored) and edit. Validate with:  ./zbui check
+# JSON Schema for editor autocompletion: config/zbui.schema.json
+#
+# Units: thresholds are always SI/metric as Zigbee2MQTT reports them
+# (°C, %, W, V, ...). The UI converts for display.
+# Durations: 30s, 10m, 2h, 1d.
+#
+# Everything below except auth.users is optional. Devices you don't list here
+# still appear automatically once Zigbee2MQTT knows about them.
+
+version: 1
+
+site:
+  name: My Garden               # shown in the UI title and in notifications
+  timezone: America/Chicago     # IANA zone, display only (storage is UTC)
+
+units:
+  temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)
+
+auth:
+  # Allowlist. Only these accounts can sign in; everyone else is denied by the proxy
+  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if
+  # features.control is on) < admin (also sees raw messages, optional Z2M route).
+  # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
+  users:
+    - email: you@example.com
+      roles: [admin]
+    # - email: family@example.com
+    #   roles: [viewer]
+
+# Locations group devices on the dashboard and in alert rules. Optional `parent`
+# makes a hierarchy (a rule matching "garden" also covers "greenhouse").
+locations:
+  - id: garden
+    name: Garden
+  - id: greenhouse
+    name: Greenhouse
+    parent: garden
+  - id: porch
+    name: Porch (ambient)
+
+# Optional per-device settings, keyed by Zigbee2MQTT friendly name (or IEEE address).
+devices:
+  greenhouse_th:
+    location: greenhouse
+    label: Greenhouse sensor
+  outdoor_th:
+    location: porch
+    label: Outdoor ambient
+  greenhouse_plug:
+    location: greenhouse
+    label: Greenhouse outlet
+    # stale_after: 30m          # override alerts.defaults.stale_after for this device
+    # hidden: true              # hide from UI and alerts
+
+alerts:
+  defaults:
+    offline: true               # alert when Zigbee2MQTT marks a device offline
+    stale_after: 2h             # alert when a device sends nothing for this long (null disables)
+    battery_low: 20             # percent (null disables)
+    repeat: 6h                  # re-notify interval while an alert stays active
+
+  # Threshold rules work on any numeric property a device reports.
+  # match: {device: <name>} or {location: <id>}; omit match to apply to all devices.
+  rules:
+    - name: Greenhouse too cold
+      match: {location: greenhouse}
+      property: temperature
+      below: 4                  # °C
+      hysteresis: 1             # clears only once back above 5 °C
+      for: 10m                  # must stay below for 10 minutes before alerting
+      repeat: 1h
+      severity: critical        # info | warning | critical
+
+    - name: Greenhouse too hot
+      match: {location: greenhouse}
+      property: temperature
+      above: 35
+      hysteresis: 2
+      for: 10m
+
+    - name: Greenhouse humidity high
+      match: {location: greenhouse}
+      property: humidity
+      above: 90
+      hysteresis: 5
+      for: 30m
+      severity: info
+
+  max_notifications_per_hour: 20  # per user; extra alerts are summarized
+
+features:
+  control: false                # allow operators to switch writable devices from the UI (ADR-0010)
+
+retention:
+  raw_messages: 30d             # raw JSON payloads
+  readings: 365d                # full-resolution readings; hourly rollups are kept forever

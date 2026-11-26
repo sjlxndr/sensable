@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Schema (SQLAlchemy Core). Portable across SQLite and PostgreSQL/TimescaleDB."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    TypeDecorator,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """Always UTC-aware in Python; ``timestamptz`` on Postgres, naive-UTC text on SQLite."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("naive datetime; use timezone-aware UTC")
+        value = value.astimezone(UTC)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+JSONType = JSON().with_variant(JSONB(), "postgresql")
+
+metadata = MetaData(
+    naming_convention={
+        "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+        "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+        "pk": "pk_%(table_name)s",
+    }
+)
+
+devices = Table(
+    "devices",
+    metadata,
+    # IEEE address, or "unknown-<hash>" for messages seen before the catalog.
+    Column("id", String(64), primary_key=True),
+    Column("friendly_name", String(255), nullable=False, index=True),
+    Column("type", String(32)),
+    Column("model", String(255)),
+    Column("vendor", String(255)),
+    Column("description", Text),
+    Column("power_source", String(64)),
+    Column("properties", JSONType, nullable=False, default=dict),
+    Column("availability", String(16)),
+    Column("availability_at", UTCDateTime()),
+    Column("last_seen", UTCDateTime()),
+    Column("last_state", JSONType),
+    Column("in_catalog", Boolean, nullable=False, default=False),
+    Column("created_at", UTCDateTime(), nullable=False),
+)
+
+messages = Table(
+    "messages",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("device_id", String(64), nullable=False),
+    Column("ts", UTCDateTime(), nullable=False),
+    Column("payload", JSONType, nullable=False),
+    Index("ix_messages_device_ts", "device_id", "ts"),
+)
+
+# No primary key: lets TimescaleDB turn this into a hypertable partitioned on ts.
+readings = Table(
+    "readings",
+    metadata,
+    Column("device_id", String(64), nullable=False),
+    Column("property", String(128), nullable=False),
+    Column("ts", UTCDateTime(), nullable=False),
+    Column("value", Float, nullable=False),
+    Index("ix_readings_device_prop_ts", "device_id", "property", "ts"),
+)
+
+readings_hourly = Table(
+    "readings_hourly",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("property", String(128), primary_key=True),
+    Column("bucket", UTCDateTime(), primary_key=True),
+    Column("min", Float, nullable=False),
+    Column("max", Float, nullable=False),
+    Column("sum", Float, nullable=False),
+    Column("count", Integer, nullable=False),
+)
+
+kv = Table(
+    "kv",
+    metadata,
+    Column("key", String(128), primary_key=True),
+    Column("value", JSONType),
+)
+
+alert_state = Table(
+    "alert_state",
+    metadata,
+    Column("key", String(255), primary_key=True),  # "<rule_id>|<device_id>"
+    Column("rule_id", String(128), nullable=False),
+    Column("device_id", String(64), nullable=False),
+    Column("state", String(16), nullable=False),  # ok | pending | firing
+    Column("since", UTCDateTime(), nullable=False),
+    Column("value", Float),
+    Column("last_notified_at", UTCDateTime()),
+)
+
+alert_events = Table(
+    "alert_events",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", UTCDateTime(), nullable=False, index=True),
+    Column("rule_id", String(128), nullable=False),
+    Column("device_id", String(64), nullable=False),
+    Column("kind", String(16), nullable=False),  # fired | resolved | reminder
+    Column("severity", String(16), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Column("value", Float),
+)
+
+users = Table(
+    "users",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("email", String(320), nullable=False, unique=True),
+    Column("subject", String(255)),
+    Column("prefs", JSONType, nullable=False, default=dict),
+    Column("created_at", UTCDateTime(), nullable=False),
+    Column("last_seen_at", UTCDateTime()),
+)
+
+push_subscriptions = Table(
+    "push_subscriptions",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("user_id", String(36), nullable=False, index=True),
+    Column("endpoint", Text, nullable=False, unique=True),
+    Column("p256dh", String(255), nullable=False),
+    Column("auth", String(255), nullable=False),
+    Column("user_agent", String(512)),
+    Column("created_at", UTCDateTime(), nullable=False),
+    Column("last_success_at", UTCDateTime()),
+)
+
+audit_log = Table(
+    "audit_log",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ts", UTCDateTime(), nullable=False, index=True),
+    Column("actor", String(320), nullable=False),
+    Column("action", String(64), nullable=False),
+    Column("target", String(255)),
+    Column("detail", JSONType),
+)

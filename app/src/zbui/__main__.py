@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``zbui`` command: ``serve`` (default) and admin helpers."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="zbui")
+    sub = parser.add_subparsers(dest="cmd")
+    serve = sub.add_parser("serve", help="run the web app (default)")
+    serve.add_argument("--host", default="0.0.0.0")  # noqa: S104 - inside the container network
+    serve.add_argument("--port", type=int, default=8000)
+    sub.add_parser("check-config", help="validate the site config and exit")
+    sub.add_parser("schema", help="print the JSON Schema for config/zbui.yaml")
+    sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
+    args = parser.parse_args(argv)
+
+    if args.cmd == "schema":
+        import json
+
+        from .config import SiteConfig
+
+        print(json.dumps(SiteConfig.model_json_schema(by_alias=True), indent=2))
+        return 0
+    if args.cmd == "check-config":
+        from .config import Settings, load_site_config
+
+        s = Settings()
+        try:
+            cfg = load_site_config(s.config_file)
+        except Exception as exc:
+            print(f"config error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"ok: {len(cfg.auth.users)} users, {len(cfg.locations)} locations, "
+            f"{len(cfg.alerts.rules)} rules"
+        )
+        return 0
+    if args.cmd == "healthcheck":
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000/healthz", timeout=3) as r:
+                return 0 if r.status == 200 else 1
+        except OSError:
+            return 1
+
+    import uvicorn
+
+    from . import logs
+    from .api.app import create_app
+    from .config import Settings
+
+    settings = Settings()
+    logs.setup(settings.log_level)
+    uvicorn.run(
+        create_app(settings),
+        host=getattr(args, "host", "0.0.0.0"),  # noqa: S104
+        port=getattr(args, "port", 8000),
+        log_config=None,
+        proxy_headers=False,
+        server_header=False,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

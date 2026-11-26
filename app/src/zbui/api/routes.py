@@ -1,0 +1,410 @@
+# SPDX-License-Identifier: Apache-2.0
+"""REST API, versioned under /api/v1."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
+from typing import Annotated, Any
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
+
+from .. import __version__
+from ..auth import Principal, authorize
+from ..config import Role
+from ..push import merged_prefs
+from ..registry import Device
+from ..storage.repo import utcnow
+from .problems import PROBLEM_RESPONSES, ApiError
+from .schemas import (
+    AlertEventOut,
+    AlertOut,
+    BridgeOut,
+    CommandIn,
+    CommandOut,
+    DeviceOut,
+    LocationOut,
+    MeOut,
+    MessageOut,
+    Page,
+    PointOut,
+    PrefsIn,
+    PropertyOut,
+    PushSubscriptionIn,
+    PushSubscriptionOut,
+    SeriesOut,
+    SiteOut,
+)
+
+router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
+
+
+# ---------------------------------------------------------------- dependencies
+def svc(request: Request) -> Any:
+    return request.app.state.svc
+
+
+async def principal(request: Request) -> Principal:
+    s = request.app.state.svc
+    ident = await s.verifier.verify(request)
+    p = authorize(ident, s.cfg)
+    user = await s.storage.ensure_user(p.email, p.subject)
+    request.state.user = user
+    return p
+
+
+def require(role: Role) -> Any:
+    async def dep(p: Annotated[Principal, Depends(principal)]) -> Principal:
+        if not p.has(role):
+            raise ApiError(403, f"requires role {role.value}")
+        return p
+
+    return dep
+
+
+Viewer = Annotated[Principal, Depends(require(Role.viewer))]
+Operator = Annotated[Principal, Depends(require(Role.operator))]
+Admin = Annotated[Principal, Depends(require(Role.admin))]
+
+
+def enc_cursor(v: dict[str, Any]) -> str:
+    return base64.urlsafe_b64encode(json.dumps(v).encode()).rstrip(b"=").decode()
+
+
+def dec_cursor(c: str | None) -> dict[str, Any]:
+    if not c:
+        return {}
+    try:
+        pad = "=" * (-len(c) % 4)
+        out = json.loads(base64.urlsafe_b64decode(c + pad))
+        if not isinstance(out, dict):
+            raise ValueError
+        return out
+    except ValueError as exc:
+        raise ApiError(400, "invalid cursor") from exc
+
+
+# ---------------------------------------------------------------- serializers
+def device_out(s: Any, d: Device) -> DeviceOut:
+    ov = d.override(s.cfg)
+    loc = next((x for x in s.cfg.locations if x.id == ov.location), None)
+    info = d.info
+    return DeviceOut(
+        id=d.id,
+        friendly_name=d.friendly_name,
+        label=ov.label or d.friendly_name,
+        location=LocationOut(**loc.model_dump()) if loc else None,
+        type=info.type if info else None,
+        model=info.model if info else None,
+        vendor=info.vendor if info else None,
+        description=info.description if info else None,
+        power_source=info.power_source if info else None,
+        battery_powered=d.battery_powered,
+        in_catalog=d.in_catalog,
+        availability=d.availability if d.availability in ("online", "offline") else None,
+        last_seen=d.last_seen,
+        properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
+        state=d.state,
+    )
+
+
+def get_device(s: Any, device_id: str) -> Device:
+    d = s.registry.get(device_id)
+    if d is None or d.override(s.cfg).hidden:
+        raise ApiError(404, "device not found")
+    return d
+
+
+# ---------------------------------------------------------------- site
+@router.get("/site", response_model=SiteOut, tags=["site"])
+async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
+    b = s.registry.bridge
+    info = b.get("info") or {}
+    return SiteOut(
+        name=s.cfg.site.name,
+        timezone=s.cfg.site.timezone,
+        units={"temperature": s.cfg.units.temperature},
+        features={"control": s.cfg.features.control, "push": s.notifier.enabled},
+        locations=[LocationOut(**x.model_dump()) for x in s.cfg.locations],
+        bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
+        version=__version__,
+    )
+
+
+# ---------------------------------------------------------------- devices
+@router.get("/devices", response_model=Page[DeviceOut], tags=["devices"])
+async def list_devices(
+    _: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    location: Annotated[str | None, Query(description="Filter by location id.")] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    cursor: str | None = None,
+) -> Page[DeviceOut]:
+    devs = s.registry.visible()
+    if location:
+        devs = [d for d in devs if d.override(s.cfg).location == location]
+    start = int(dec_cursor(cursor).get("offset", 0))
+    chunk = devs[start : start + limit]
+    nxt = enc_cursor({"offset": start + limit}) if start + limit < len(devs) else None
+    return Page[DeviceOut](items=[device_out(s, d) for d in chunk], next_cursor=nxt)
+
+
+@router.get("/devices/{device_id}", response_model=DeviceOut, tags=["devices"])
+async def get_device_route(device_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]) -> DeviceOut:
+    return device_out(s, get_device(s, device_id))
+
+
+@router.get(
+    "/devices/{device_id}/properties/{prop}/readings", response_model=SeriesOut, tags=["devices"]
+)
+async def readings(
+    device_id: str,
+    prop: str,
+    _: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    from_: Annotated[datetime | None, Query(alias="from", description="RFC 3339.")] = None,
+    to: Annotated[datetime | None, Query(description="RFC 3339; default now.")] = None,
+    resolution: Annotated[str, Query(pattern="^(auto|raw|hour)$")] = "auto",
+    limit: Annotated[int, Query(ge=1, le=20000)] = 5000,
+) -> SeriesOut:
+    d = get_device(s, device_id)
+    end = to or utcnow()
+    start = from_ or end - timedelta(hours=24)
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
+    if start >= end:
+        raise ApiError(422, "'from' must be before 'to'")
+    res = resolution
+    if res == "auto":
+        res = "raw" if end - start <= timedelta(days=2) else "hour"
+    if res == "raw":
+        pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
+    else:
+        pts = (await s.storage.readings_hourly(d.id, prop, start, end))[-limit:]
+    spec = d.properties.get(prop)
+    return SeriesOut(
+        device_id=d.id,
+        property=prop,
+        unit=spec.unit if spec else None,
+        resolution=res,
+        from_=start,
+        to=end,
+        items=[PointOut(ts=p.ts, value=p.value, min=p.min, max=p.max, count=p.count) for p in pts],
+    )
+
+
+@router.get(
+    "/devices/{device_id}/messages",
+    response_model=Page[MessageOut],
+    tags=["devices"],
+    description="Raw Zigbee2MQTT payloads (admin only).",
+)
+async def messages(
+    device_id: str,
+    _: Admin,
+    s: Annotated[Any, Depends(svc)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    cursor: str | None = None,
+) -> Page[MessageOut]:
+    d = get_device(s, device_id)
+    c = dec_cursor(cursor)
+    before = datetime.fromisoformat(c["before"]) if "before" in c else None
+    rows = await s.storage.list_messages(d.id, limit, before)
+    nxt = enc_cursor({"before": rows[-1]["ts"].isoformat()}) if len(rows) == limit else None
+    return Page[MessageOut](items=[MessageOut(**r) for r in rows], next_cursor=nxt)
+
+
+def _validate_command(d: Device, cmd: CommandIn) -> None:
+    spec = d.properties.get(cmd.property)
+    if spec is None or not spec.writable:
+        raise ApiError(422, f"property {cmd.property!r} is not writable on this device")
+    v = cmd.value
+    if spec.type == "binary":
+        allowed = [x for x in (spec.value_on, spec.value_off) if x is not None]
+        if v not in [*allowed, "TOGGLE"]:
+            raise ApiError(422, f"value must be one of {allowed}")
+    elif spec.type == "enum":
+        if v not in (spec.values or []):
+            raise ApiError(422, f"value must be one of {spec.values}")
+    elif spec.type == "numeric":
+        if isinstance(v, bool) or not isinstance(v, int | float):
+            raise ApiError(422, "value must be a number")
+        if (spec.value_min is not None and v < spec.value_min) or (
+            spec.value_max is not None and v > spec.value_max
+        ):
+            raise ApiError(422, f"value out of range [{spec.value_min}, {spec.value_max}]")
+    else:
+        raise ApiError(422, f"commands for {spec.type} properties are not supported yet")
+
+
+@router.post(
+    "/devices/{device_id}/commands",
+    response_model=CommandOut,
+    status_code=202,
+    tags=["devices"],
+    description="Send a value to a writable property. Requires `features.control` "
+    "and the operator role.",
+)
+async def command(
+    device_id: str, body: CommandIn, p: Operator, s: Annotated[Any, Depends(svc)]
+) -> CommandOut:
+    if not s.cfg.features.control:
+        raise ApiError(403, "device control is disabled (features.control)")
+    d = get_device(s, device_id)
+    _validate_command(d, body)
+    payload = {body.property: body.value}
+    try:
+        await s.ingest.publish_set(d.friendly_name, payload)
+    except RuntimeError as exc:
+        raise ApiError(503, str(exc)) from exc
+    await s.storage.audit(p.email, "device.command", d.id, payload)
+    return CommandOut(
+        status="sent", topic=f"{s.ingest.base}/{d.friendly_name}/set", payload=payload
+    )
+
+
+# ---------------------------------------------------------------- alerts
+@router.get(
+    "/alerts",
+    response_model=list[AlertOut],
+    tags=["alerts"],
+    description="Alerts currently pending or firing.",
+)
+async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertOut]:
+    return [AlertOut(**a) for a in s.alerts.active()]
+
+
+@router.get("/alert-events", response_model=Page[AlertEventOut], tags=["alerts"])
+async def alert_events(
+    _: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    device_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    cursor: str | None = None,
+) -> Page[AlertEventOut]:
+    before = dec_cursor(cursor).get("before_id")
+    rows = await s.storage.list_alert_events(limit, before, device_id)
+    nxt = enc_cursor({"before_id": rows[-1]["id"]}) if len(rows) == limit else None
+    return Page[AlertEventOut](items=[AlertEventOut(**r) for r in rows], next_cursor=nxt)
+
+
+# ---------------------------------------------------------------- me
+def _sub_out(r: dict[str, Any]) -> PushSubscriptionOut:
+    return PushSubscriptionOut(
+        id=r["id"],
+        endpoint_host=urlparse(r["endpoint"]).hostname or "",
+        user_agent=r.get("user_agent"),
+        created_at=r["created_at"],
+        last_success_at=r.get("last_success_at"),
+    )
+
+
+@router.get("/me", response_model=MeOut, tags=["me"])
+async def me(p: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> MeOut:
+    user = request.state.user
+    subs = await s.storage.list_push_subscriptions(user["id"])
+    return MeOut(
+        email=p.email,
+        roles=sorted(r.value for r in p.roles),
+        prefs=PrefsIn(**merged_prefs(user.get("prefs"))),
+        vapid_public_key=s.notifier.public_key,
+        push_subscriptions=[_sub_out(r) for r in subs],
+    )
+
+
+@router.put("/me/preferences", response_model=PrefsIn, tags=["me"])
+async def put_prefs(
+    body: PrefsIn, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
+) -> PrefsIn:
+    await s.storage.set_prefs(request.state.user["id"], body.model_dump())
+    return body
+
+
+@router.post(
+    "/me/push-subscriptions", response_model=PushSubscriptionOut, status_code=201, tags=["me"]
+)
+async def add_sub(
+    body: PushSubscriptionIn, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
+) -> PushSubscriptionOut:
+    if not s.notifier.enabled:
+        raise ApiError(409, "push is not configured on this server (no VAPID key)")
+    if urlparse(str(body.endpoint)).scheme != "https":
+        raise ApiError(422, "push endpoint must be https")
+    row = await s.storage.add_push_subscription(
+        request.state.user["id"],
+        str(body.endpoint),
+        body.keys.p256dh,
+        body.keys.auth,
+        (request.headers.get("User-Agent") or "")[:512] or None,
+    )
+    return _sub_out(row)
+
+
+@router.delete("/me/push-subscriptions/{sub_id}", status_code=204, tags=["me"])
+async def del_sub(
+    sub_id: str, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
+) -> Response:
+    if not await s.storage.delete_push_subscription(sub_id, request.state.user["id"]):
+        raise ApiError(404, "subscription not found")
+    return Response(status_code=204)
+
+
+@router.post(
+    "/me/push-subscriptions/{sub_id}/test",
+    status_code=202,
+    tags=["me"],
+    description="Send a test notification to one of your subscriptions.",
+)
+async def test_sub(
+    sub_id: str, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
+) -> dict[str, bool]:
+    subs = await s.storage.list_push_subscriptions(request.state.user["id"])
+    sub = next((x for x in subs if x["id"] == sub_id), None)
+    if sub is None:
+        raise ApiError(404, "subscription not found")
+    ok = await s.notifier.send(
+        sub,
+        {
+            "title": f"{s.cfg.site.name}: test notification",
+            "body": "Push notifications are working.",
+            "tag": "test",
+            "url": "/settings",
+            "kind": "test",
+        },
+    )
+    if not ok:
+        raise ApiError(502, "push service rejected the notification")
+    return {"delivered": True}
+
+
+# ---------------------------------------------------------------- live events (SSE)
+@router.get(
+    "/events",
+    tags=["live"],
+    response_class=StreamingResponse,
+    description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
+    "`bridge`. Clients refetch on reconnect.",
+)
+async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
+    async def stream() -> AsyncIterator[bytes]:
+        async with s.bus.subscribe() as q:
+            yield b"retry: 5000\n\n"
+            while not await request.is_disconnected():
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=15)
+                except TimeoutError:
+                    yield b": keepalive\n\n"
+                    continue
+                data = json.dumps(msg["data"], default=str)
+                yield f"event: {msg['event']}\ndata: {data}\n\n".encode()
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
