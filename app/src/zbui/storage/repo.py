@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import and_, delete, event, func, insert, select, text, update
 from sqlalchemy.engine import Row
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from ..catalog import placeholder_id
@@ -407,19 +408,25 @@ class Storage:
 
     # ---------------------------------------------------------------- users
     async def ensure_user(self, email: str, subject: str | None) -> dict[str, Any]:
+        """Get or create the user row. Safe under concurrent first requests from one browser."""
         email_l = email.lower()
         now = utcnow()
+        q = select(users).where(users.c.email == email_l)
         async with self.engine.begin() as conn:
-            row = (
-                (await conn.execute(select(users).where(users.c.email == email_l)))
-                .mappings()
-                .first()
-            )
-            if row is None:
-                uid = str(uuid.uuid4())
+            row = (await conn.execute(q)).mappings().first()
+            if row is not None:
+                if row["last_seen_at"] is None or now - row["last_seen_at"] > timedelta(minutes=5):
+                    await conn.execute(
+                        update(users)
+                        .where(users.c.id == row["id"])
+                        .values(last_seen_at=now, subject=subject or row["subject"])
+                    )
+                return dict(row)
+        try:
+            async with self.engine.begin() as conn:
                 await conn.execute(
                     insert(users).values(
-                        id=uid,
+                        id=str(uuid.uuid4()),
                         email=email_l,
                         subject=subject,
                         prefs={},
@@ -427,14 +434,10 @@ class Storage:
                         last_seen_at=now,
                     )
                 )
-                row = (await conn.execute(select(users).where(users.c.id == uid))).mappings().one()
-            elif row["last_seen_at"] is None or now - row["last_seen_at"] > timedelta(minutes=5):
-                await conn.execute(
-                    update(users)
-                    .where(users.c.id == row["id"])
-                    .values(last_seen_at=now, subject=subject or row["subject"])
-                )
-        return dict(row)
+        except IntegrityError:
+            pass  # a parallel request created it first
+        async with self.engine.connect() as conn:
+            return dict((await conn.execute(q)).mappings().one())
 
     async def set_prefs(self, user_id: str, prefs: dict[str, Any]) -> None:
         async with self.engine.begin() as conn:

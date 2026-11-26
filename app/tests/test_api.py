@@ -133,3 +133,17 @@ def test_openapi_in_sync(client: TestClient) -> None:
     committed = json.loads((REPO / "docs" / "api" / "openapi.json").read_text())
     spec["info"]["version"] = committed["info"]["version"] = "x"
     assert spec == committed, "OpenAPI spec changed: run `make openapi` and commit the result"
+
+
+def test_concurrent_first_requests_create_one_user(client: TestClient) -> None:
+    import asyncio
+
+    svc = client.app.state.svc  # type: ignore[attr-defined]
+
+    async def burst() -> list[dict]:  # type: ignore[type-arg]
+        return await asyncio.gather(
+            *[svc.storage.ensure_user("new@example.com", "s") for _ in range(8)]
+        )
+
+    rows = client.portal.call(burst)
+    assert len({r["id"] for r in rows}) == 1
