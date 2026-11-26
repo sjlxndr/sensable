@@ -82,7 +82,7 @@ jobs:
         uses: anchore/sbom-action@v0
         with: { image: "zbui:scan", format: cyclonedx-json, output-file: sbom.cdx.json }
       - name: Vulnerability scan
-        uses: anchore/scan-action@v6
+        uses: anchore/scan-action@v7
         with: { image: "zbui:scan", fail-build: true, severity-cutoff: high, only-fixed: true }
       - uses: actions/upload-artifact@v4
         with: { name: sbom, path: sbom.cdx.json }
