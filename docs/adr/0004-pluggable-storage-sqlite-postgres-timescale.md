@@ -18,9 +18,18 @@ Readings, alert state, users and push subscriptions need storage. Small installs
 
 ## Decision Outcome
 
-Chosen option: "Storage interface with SQLite (default) and Postgres backends; Timescale features auto-detected on Postgres". SQLite (WAL) is enough for typical installs. A repository layer keeps the rest of the app backend-agnostic. On Postgres with the Timescale extension, readings use a hypertable, rollups use continuous aggregates, and old data is compressed.
+Chosen option: "Storage interface with SQLite (default) and Postgres backends; Timescale features auto-detected on Postgres". SQLite (WAL) is enough for typical installs. A repository layer keeps the rest of the app backend-agnostic. On Postgres with the Timescale extension, readings become a compressed hypertable.
 
 ### Consequences
 
 * Dialect-aware migrations (Alembic).
 * CI runs the storage test suite against SQLite, Postgres and TimescaleDB.
+
+### Implementation note (2026-11-26)
+
+Hourly rollups use one portable job (`readings_hourly` table, filled for completed hours) on all
+backends, rather than Timescale continuous aggregates. One code path is simpler to test, and the
+rollup volume is small. On TimescaleDB, migration `0002` adds the hypertable (7-day chunks) and a
+compression policy (chunks older than 14 days, segmented by device and property). Verified against
+`timescale/timescaledb:2.32.1-pg17`. Continuous aggregates can replace the job later if anyone
+needs them.

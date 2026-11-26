@@ -40,3 +40,11 @@ def test_allowlist_case_insensitive() -> None:
     cfg = site_config()
     assert cfg.auth.find("ADMIN@example.com") is not None
     assert cfg.auth.find("intruder@example.com") is None
+
+
+def test_json_schema_in_sync() -> None:
+    """config/zbui.schema.json must match the model. Regenerate with `make schema`."""
+    import json
+
+    committed = json.loads((REPO / "config" / "zbui.schema.json").read_text())
+    assert SiteConfig.model_json_schema(by_alias=True) == committed, "run `make schema`"

@@ -1,0 +1,42 @@
+# Contributing
+
+Thanks for helping! The short version:
+
+1. Open an issue first for anything bigger than a bug fix, so we can agree on the approach.
+   Significant design choices get an ADR in `docs/adr/` (MADR format).
+2. Work on a short-lived branch and open a PR. CI must pass (lint, types, tests, image build).
+3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …)
+   and add a line to `CHANGELOG.md` under *Unreleased*.
+4. Every source file starts with `SPDX-License-Identifier: Apache-2.0`.
+
+## Development setup
+
+```bash
+make dev-setup        # Python venv + npm install + pre-commit hooks
+make test             # backend, simulator and frontend checks
+make lint             # ruff, mypy, svelte-check, eslint, prettier
+make openapi schema   # regenerate docs/api/openapi.json and config/zbui.schema.json
+make e2e              # full stack in Docker with the test-only mock IdP + Playwright
+```
+
+Frontend against a local backend without the proxy:
+
+```bash
+ZBUI_AUTH_VERIFIER=lan-only ZBUI_CONFIG_FILE=config/zbui.yaml ZBUI_DATABASE_URL=sqlite+aiosqlite:///./dev.db \
+  ZBUI_STATIC_DIR= .venv/bin/zbui serve --host 127.0.0.1 &
+cd web && npm run dev
+```
+
+## Adding support for a device type
+
+Usually nothing is needed: zbui reads each device's `exposes` from Zigbee2MQTT. If a device
+renders poorly, open an issue with the "Device support" template and attach its
+`bridge/devices` entry and a sample payload (the admin-only "Show raw messages" button on the
+device page).
+
+## Conventions
+
+- API: REST under `/api/v1`, RFC 9457 errors, RFC 3339 UTC timestamps, SI units, cursor
+  pagination (`limit`, `cursor` → `next_cursor`). The OpenAPI spec is tested for drift.
+- Python: ruff (lint + format), mypy. TypeScript/Svelte: svelte-check, eslint, prettier.
+- UI: WCAG 2.2 AA. Check keyboard navigation, focus, contrast in both themes, and 44 px targets.

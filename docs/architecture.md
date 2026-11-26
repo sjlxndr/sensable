@@ -1,6 +1,6 @@
 # Architecture (draft for review)
 
-Status: **accepted 2026-11-26.** Each decision is recorded as an ADR in `docs/adr/` (MADR).
+Status: **accepted 2026-11-26; implemented in 0.1.0.** Each decision is recorded as an ADR in `docs/adr/` (MADR).
 
 ## 1. What this is
 
@@ -120,7 +120,7 @@ alerts:
       device: greenhouse_th
       property: temperature
       below: 4                 # SI units, always
-      clear_above: 5           # hysteresis band
+      hysteresis: 1            # clears only at >= 5
       for: 10m                 # must hold this long before firing
       repeat: 2h               # re-notify interval while active
 ```
@@ -134,7 +134,7 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
-- `readings_hourly` (min/max/avg/count) — rolled up continuously, kept indefinitely
+- `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
@@ -142,9 +142,9 @@ years of this on a Pi.
 
 Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md)):
 `ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
-`timescaledb` extension is present, `readings` becomes a hypertable, `readings_hourly` a
-continuous aggregate, and old chunks are compressed. Alembic migrations are dialect-aware, and
-CI runs the storage tests against all three.
+`timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
+The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
+dialect-aware, and CI runs the storage tests against all three.
 
 ## 6. Alerting
 

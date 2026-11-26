@@ -53,9 +53,7 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
         has_touch=True,
     )
     expect(page).to_have_url(f"{BASE}/")
-    expect(page.get_by_role("heading", name="Greenhouse", exact=True)).to_be_visible(
-        timeout=20000
-    )
+    expect(page.get_by_role("heading", name="Greenhouse", exact=True)).to_be_visible(timeout=20000)
     expect(page.get_by_text("Greenhouse sensor")).to_be_visible()
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=10000)
     me = page.evaluate(

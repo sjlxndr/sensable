@@ -1,0 +1,28 @@
+# Local HTTPS for testing (ZBUI_TLS=local)
+
+Service workers, Web Push and secure cookies only work over trusted HTTPS. Before you have a real
+domain, `./zbui setup` creates a small private certificate authority (CA) and issues a certificate
+for `ZBUI_DOMAIN` (default `zbui.localhost`), `auth.<domain>`, `z2m.<domain>` and any names in
+`ZBUI_LOCAL_CERT_EXTRA_NAMES`.
+
+- The CA certificate is `data/certs/ca.crt` (`./zbui ca` prints the path).
+- Its key is `secrets/local-ca.key`. It never leaves this machine.
+- The CA is **name-constrained** to your zbui domain, so even if its key leaked it couldn't
+  impersonate other sites.
+
+Trust the CA once on each device you test with:
+
+| Device | How |
+|---|---|
+| Linux (Chrome/Firefox) | `certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n zbui-local -i data/certs/ca.crt`; Firefox: Settings → Certificates → Import |
+| macOS | Open `ca.crt` → Keychain Access → System → double-click it → Trust: *Always Trust* |
+| Windows | Double-click `ca.crt` → Install → Local Machine → *Trusted Root Certification Authorities* |
+| iPhone/iPad | AirDrop or email the file → Settings → *Profile Downloaded* → Install, then Settings → General → About → Certificate Trust Settings → enable it |
+| Android | Settings → Security → Encryption & credentials → Install a certificate → CA certificate |
+
+`*.localhost` resolves to the same machine only, so to test from a phone use a LAN-resolvable name
+in `ZBUI_DOMAIN` (e.g. `zbui.home.arpa` in your router's DNS) and re-run `./zbui setup`.
+
+Switching to the real domain: set `ZBUI_DOMAIN`, `ZBUI_TLS=acme` (or `tunnel`), register the IdP
+redirect URI for the real auth hostname, then run `./zbui up`. You can remove the local CA from
+your devices afterwards.

@@ -313,7 +313,7 @@ class AlertEngine:
         default_stale = self.cfg.alerts.defaults.stale_after
         for dev in list(self.registry.by_id.values()):
             ov = dev.override(self.cfg)
-            if ov.hidden:
+            if ov.hidden or dev.removed:
                 continue
             stale_after = ov.stale_after or default_stale
             if stale_after and dev.last_seen and now - dev.last_seen > stale_after:

@@ -1,0 +1,42 @@
+# Developer tasks. Operators use ./zbui instead.
+PY ?= .venv/bin/python
+CHROMIUM ?=
+
+.PHONY: dev-setup test lint format openapi schema e2e images clean
+
+dev-setup:
+	python3 -m venv .venv
+	$(PY) -m pip install -q -e 'app[dev]' -e simulator pre-commit playwright pillow
+	cd web && npm ci
+	.venv/bin/pre-commit install
+
+test:
+	cd app && ../$(PY) -m pytest -q
+	cd simulator && ../$(PY) -m pytest -q
+	cd web && npm run check && npm run build
+
+lint:
+	.venv/bin/ruff check . && .venv/bin/ruff format --check .
+	cd app && ../.venv/bin/mypy src
+	cd web && npm run lint && npm run check
+
+format:
+	.venv/bin/ruff check --fix . && .venv/bin/ruff format .
+	cd web && npm run format
+
+openapi:
+	cd app && ../$(PY) -c "import json; from zbui.api.app import create_app; from zbui.config import Settings, SiteConfig; \
+	app = create_app(Settings(database_url='sqlite+aiosqlite://', static_dir=None), SiteConfig(), background=False); \
+	open('../docs/api/openapi.json','w').write(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + '\n')"
+
+schema:
+	cd app && ../$(PY) -m zbui schema > ../config/zbui.schema.json
+
+e2e:
+	CHROMIUM=$(CHROMIUM) tests/e2e/run.sh
+
+images:
+	docker compose build app simulator
+
+clean:
+	rm -rf web/dist .pytest_cache app/.pytest_cache

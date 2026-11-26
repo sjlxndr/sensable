@@ -28,6 +28,11 @@ class Device:
         return cfg.devices.get(self.friendly_name) or cfg.devices.get(self.id) or DeviceOverride()
 
     @property
+    def removed(self) -> bool:
+        """Was in Zigbee2MQTT's device list but isn't any more (removed, or simulator leftovers)."""
+        return not self.in_catalog and not self.id.startswith("unknown-")
+
+    @property
     def battery_powered(self) -> bool:
         return bool(self.info and self.info.battery_powered) or "battery" in self.properties
 
@@ -134,7 +139,7 @@ class Registry:
         return dev
 
     def visible(self) -> list[Device]:
-        out = [d for d in self.by_id.values() if not d.override(self.cfg).hidden]
+        out = [d for d in self.by_id.values() if not d.override(self.cfg).hidden and not d.removed]
         return sorted(out, key=lambda d: (d.override(self.cfg).label or d.friendly_name).lower())
 
 

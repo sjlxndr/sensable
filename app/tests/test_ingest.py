@@ -92,3 +92,12 @@ def test_hourly_rollup(client: TestClient) -> None:
         (10.0, 14.0, 12.0, 3),  # from the rollup table
         (20.0, 20.0, 20.0, 1),  # current hour, computed live
     ]
+
+
+def test_device_removed_from_catalog_is_hidden(client: TestClient) -> None:
+    feed(client, f"{T}/bridge/devices", bridge_devices())
+    assert len(client.get("/api/v1/devices").json()["items"]) == 3
+    remaining = [d for d in bridge_devices() if d["friendly_name"] != "outdoor_th"]
+    feed(client, f"{T}/bridge/devices", remaining)
+    names = {d["friendly_name"] for d in client.get("/api/v1/devices").json()["items"]}
+    assert names == {"greenhouse_th", "greenhouse_plug"}

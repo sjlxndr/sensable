@@ -87,11 +87,7 @@ class H(BaseHTTPRequestHandler):
                 "client_id": q["client_id"],
                 "challenge": q.get("code_challenge"),
             }
-            dest = (
-                q["redirect_uri"]
-                + "?"
-                + urlencode({"code": code, "state": q.get("state", "")})
-            )
+            dest = q["redirect_uri"] + "?" + urlencode({"code": code, "state": q.get("state", "")})
             self.send_response(302)
             self.send_header("Location", dest)
             self.end_headers()
@@ -101,9 +97,7 @@ class H(BaseHTTPRequestHandler):
             email = TOKENS.get(tok)
             if not email:
                 return self._json({"error": "invalid_token"}, 401)
-            return self._json(
-                {"sub": _sub(email), "email": email, "email_verified": True}
-            )
+            return self._json({"sub": _sub(email), "email": email, "email_verified": True})
         return self._json({"error": "not_found"}, 404)
 
     def do_POST(self) -> None:
@@ -113,18 +107,12 @@ class H(BaseHTTPRequestHandler):
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode()).items()}
         if form.get("grant_type") == "refresh_token":
             email = TOKENS.get(form.get("refresh_token", ""))
-            info = (
-                {"email": email, "nonce": None, "client_id": "zbui"} if email else None
-            )
+            info = {"email": email, "nonce": None, "client_id": "zbui"} if email else None
         else:
             info = CODES.pop(form.get("code", ""), None)
             if info and info.get("challenge"):
                 v = form.get("code_verifier", "").encode()
-                calc = (
-                    base64.urlsafe_b64encode(hashlib.sha256(v).digest())
-                    .rstrip(b"=")
-                    .decode()
-                )
+                calc = base64.urlsafe_b64encode(hashlib.sha256(v).digest()).rstrip(b"=").decode()
                 if calc != info["challenge"]:
                     info = None
         if not info:
@@ -164,7 +152,5 @@ if __name__ == "__main__":
     ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     ctx.load_cert_chain(os.environ["TLS_CERT"], os.environ["TLS_KEY"])
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-    print(
-        f"mock IdP (TEST ONLY) at {ISSUER}, logging in everyone as {EMAIL}", flush=True
-    )
+    print(f"mock IdP (TEST ONLY) at {ISSUER}, logging in everyone as {EMAIL}", flush=True)
     srv.serve_forever()

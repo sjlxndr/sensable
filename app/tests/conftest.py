@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -66,10 +67,32 @@ class HeaderVerifier:
         return Identity(email=email, subject=email)
 
 
+def _reset_postgres(url: str) -> None:
+    import asyncio
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def go() -> None:
+        eng = create_async_engine(url)
+        async with eng.begin() as conn:
+            await conn.execute(text("DROP SCHEMA public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+        await eng.dispose()
+
+    asyncio.run(go())
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
+    # CI also runs the storage-heavy tests against PostgreSQL/TimescaleDB (ADR-0004).
+    url = os.environ.get("ZBUI_TEST_DATABASE_URL")
+    if url:
+        _reset_postgres(url)
+    else:
+        url = f"sqlite+aiosqlite:///{tmp_path}/t.db"
     return Settings(
-        database_url=f"sqlite+aiosqlite:///{tmp_path}/t.db",
+        database_url=url,
         static_dir=None,
         public_url="https://zbui.test",
         metrics_enabled=True,

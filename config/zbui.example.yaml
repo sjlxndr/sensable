@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./zbui.schema.json
 # zbui site configuration
 # =======================
 # Copy to config/zbui.yaml (git-ignored) and edit. Validate with:  ./zbui check

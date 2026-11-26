@@ -22,4 +22,5 @@ Chosen option: "LAN-only bind by default; admin-only Pomerium route opt-in". Adm
 ### Consequences
 
 * Published only on the host's LAN IP.
-* Opt-in route restricted to the `admin` role with a short session lifetime.
+* Opt-in route (`ZBUI_Z2M_PROXY_ROUTE=true`, hostname `z2m.<domain>`) restricted to the `admin` role.
+* Pomerium's session lifetime is global, not per route, so the opt-in route shares `ZBUI_SESSION_LIFETIME`. Shorten that if you enable the route. The Z2M frontend's own `auth_token` stays on as a second factor.

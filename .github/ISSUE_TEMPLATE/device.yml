@@ -1,0 +1,20 @@
+name: Device support
+description: A Zigbee device shows up wrong or incompletely
+labels: [device]
+body:
+  - type: input
+    id: model
+    attributes: { label: Vendor and model, description: As shown in Zigbee2MQTT }
+    validations: { required: true }
+  - type: textarea
+    id: definition
+    attributes:
+      label: bridge/devices entry
+      description: The device's entry from Zigbee2MQTT (frontend → device → "Exposes" / dev console)
+      render: json
+  - type: textarea
+    id: payload
+    attributes:
+      label: Sample payload
+      description: From zbui device page → "Show raw messages" (admin)
+      render: json

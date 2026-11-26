@@ -1,0 +1,460 @@
+{
+  "$defs": {
+    "AlertDefaults": {
+      "additionalProperties": false,
+      "properties": {
+        "offline": {
+          "default": true,
+          "description": "Alert when Zigbee2MQTT marks a device offline.",
+          "title": "Offline",
+          "type": "boolean"
+        },
+        "stale_after": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "PT2H",
+          "description": "Alert when a device sends nothing for this long.",
+          "title": "Stale After"
+        },
+        "battery_low": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 20,
+          "description": "Percent; null disables.",
+          "title": "Battery Low"
+        },
+        "repeat": {
+          "default": "PT6H",
+          "description": "Default re-notify interval.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Repeat",
+          "type": "string"
+        }
+      },
+      "title": "AlertDefaults",
+      "type": "object"
+    },
+    "Alerts": {
+      "additionalProperties": false,
+      "properties": {
+        "defaults": {
+          "$ref": "#/$defs/AlertDefaults"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/ThresholdRule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "max_notifications_per_hour": {
+          "default": 20,
+          "description": "Per-user cap; extra alerts are summarized.",
+          "minimum": 1,
+          "title": "Max Notifications Per Hour",
+          "type": "integer"
+        }
+      },
+      "title": "Alerts",
+      "type": "object"
+    },
+    "Auth": {
+      "additionalProperties": false,
+      "properties": {
+        "users": {
+          "description": "Allowlist. Everyone else is denied at the proxy and again in the app.",
+          "items": {
+            "$ref": "#/$defs/User"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "title": "Auth",
+      "type": "object"
+    },
+    "DeviceOverride": {
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "stale_after": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides alerts.defaults.stale_after.",
+          "title": "Stale After"
+        }
+      },
+      "title": "DeviceOverride",
+      "type": "object"
+    },
+    "Features": {
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "default": false,
+          "description": "Allow operators to send commands to writable devices (ADR-0010).",
+          "title": "Control",
+          "type": "boolean"
+        }
+      },
+      "title": "Features",
+      "type": "object"
+    },
+    "Location": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional parent location id.",
+          "title": "Parent"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "Match": {
+      "additionalProperties": false,
+      "description": "Which devices a rule applies to. Empty means all devices.",
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Friendly name or IEEE address.",
+          "title": "Device"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        }
+      },
+      "title": "Match",
+      "type": "object"
+    },
+    "Retention": {
+      "additionalProperties": false,
+      "properties": {
+        "raw_messages": {
+          "default": "P30D",
+          "description": "Raw JSON payloads.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Raw Messages",
+          "type": "string"
+        },
+        "readings": {
+          "default": "P1Y",
+          "description": "Full-resolution readings.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Readings",
+          "type": "string"
+        }
+      },
+      "title": "Retention",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "viewer",
+        "operator",
+        "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "zbui",
+          "description": "Shown in the UI title and notifications.",
+          "title": "Name",
+          "type": "string"
+        },
+        "timezone": {
+          "default": "UTC",
+          "description": "IANA zone for display. Storage and API are UTC.",
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "title": "Site",
+      "type": "object"
+    },
+    "ThresholdRule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to a slug of name.",
+          "title": "Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "property": {
+          "description": "Any numeric property the device exposes.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Above"
+        },
+        "below": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Below"
+        },
+        "hysteresis": {
+          "default": 0.0,
+          "description": "Clears only after moving this far back past the threshold.",
+          "minimum": 0,
+          "title": "Hysteresis",
+          "type": "number"
+        },
+        "for": {
+          "default": "PT0S",
+          "description": "Must hold this long to fire.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "For",
+          "type": "string"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Re-notify interval while firing.",
+          "title": "Repeat"
+        },
+        "severity": {
+          "default": "warning",
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "property"
+      ],
+      "title": "ThresholdRule",
+      "type": "object"
+    },
+    "Units": {
+      "additionalProperties": false,
+      "properties": {
+        "temperature": {
+          "default": "celsius",
+          "description": "Default display unit. The API always uses SI/metric.",
+          "enum": [
+            "celsius",
+            "fahrenheit"
+          ],
+          "title": "Temperature",
+          "type": "string"
+        }
+      },
+      "title": "Units",
+      "type": "object"
+    },
+    "User": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/Role"
+          },
+          "title": "Roles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "title": "User",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``config/zbui.yaml``.",
+  "properties": {
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "site": {
+      "$ref": "#/$defs/Site"
+    },
+    "units": {
+      "$ref": "#/$defs/Units"
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "locations": {
+      "items": {
+        "$ref": "#/$defs/Location"
+      },
+      "title": "Locations",
+      "type": "array"
+    },
+    "devices": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DeviceOverride"
+      },
+      "description": "Keyed by Zigbee2MQTT friendly name or IEEE address.",
+      "title": "Devices",
+      "type": "object"
+    },
+    "alerts": {
+      "$ref": "#/$defs/Alerts"
+    },
+    "features": {
+      "$ref": "#/$defs/Features"
+    },
+    "retention": {
+      "$ref": "#/$defs/Retention"
+    }
+  },
+  "title": "SiteConfig",
+  "type": "object"
+}
