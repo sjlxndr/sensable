@@ -5,6 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
+chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 trap 'cd "$WORK" && docker compose -p zbui-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml down -v >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 
 # Copy only tracked files: no local .env, config, secrets or data leak into the test.

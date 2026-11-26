@@ -28,7 +28,10 @@ ensure_files() {
 
 fix_owner() {
   # When invoked as root, hand generated files back to the stack's user.
-  if [[ "$(id -u)" == 0 ]]; then chown -R "$ZBUI_UID:$ZBUI_GID" data secrets 2>/dev/null || true; fi
+  if [[ "$(id -u)" == 0 ]]; then
+    chown -R "$ZBUI_UID:$ZBUI_GID" data secrets 2>/dev/null || true
+    chown "$ZBUI_UID:$ZBUI_GID" .env config/zbui.yaml 2>/dev/null || true
+  fi
 }
 
 cmd_setup() {
