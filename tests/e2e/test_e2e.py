@@ -53,7 +53,15 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
         has_touch=True,
     )
     expect(page).to_have_url(f"{BASE}/")
-    expect(page.get_by_role("heading", name="Greenhouse", exact=True)).to_be_visible(timeout=20000)
+    try:
+        expect(page.get_by_role("heading", name="Greenhouse", exact=True)).to_be_visible(
+            timeout=20000
+        )
+    except AssertionError:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=SHOTS / "failure.png", full_page=True)
+        print(page.inner_text("main"))
+        raise
     expect(page.get_by_text("Greenhouse sensor")).to_be_visible()
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=10000)
     me = page.evaluate(
