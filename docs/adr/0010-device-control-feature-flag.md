@@ -1,0 +1,25 @@
+---
+status: accepted
+date: 2026-11-26
+---
+
+# Device control built in v1, disabled by default
+
+## Context and Problem Statement
+
+Writable devices (plugs, valves) can be commanded via `<base>/<name>/set`. Control increases the impact of a bug or stolen session.
+
+## Considered Options
+
+* Read-only, design only
+* Built, off by default
+* Built and enabled
+
+## Decision Outcome
+
+Chosen option: "Built, off by default (`features.control: true` enables it)". Gets the command path, role model and audit trail built and tested without exposing control until the operator opts in.
+
+### Consequences
+
+* `operator` role; confirmation for risky actions; audit log; CSRF protection; state verification after commands.
+* Mosquitto ACL grants the app write to `<base>/+/set` only.
