@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+import { ApiError, get, onSessionExpired, SessionExpired } from './api';
+import type { TempUnit } from './format';
+import type { Alert, Device, Me, Page, Site } from './types';
+
+class AppState {
+  site = $state<Site | null>(null);
+  me = $state<Me | null>(null);
+  devices = $state<Record<string, Device>>({});
+  alerts = $state<Alert[]>([]);
+  live = $state<'connecting' | 'live' | 'offline'>('connecting');
+  sessionExpired = $state(false);
+  error = $state<string | null>(null);
+  now = $state(Date.now());
+  /** Bumped on each live state message; charts watch it to append points. */
+  tick = $state(0);
+  lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
+
+  get tempUnit(): TempUnit {
+    return this.me?.prefs.units ?? this.site?.units.temperature ?? 'celsius';
+  }
+
+  get deviceList(): Device[] {
+    return Object.values(this.devices);
+  }
+
+  has(role: 'viewer' | 'operator' | 'admin'): boolean {
+    const rank = { viewer: 0, operator: 1, admin: 2 } as const;
+    return (this.me?.roles ?? []).some((r) => rank[r as keyof typeof rank] >= rank[role]);
+  }
+
+  private es: EventSource | null = null;
+
+  async load(): Promise<void> {
+    try {
+      const [site, me, alerts] = await Promise.all([
+        get<Site>('/site'),
+        get<Me>('/me'),
+        get<Alert[]>('/alerts'),
+      ]);
+      this.site = site;
+      this.me = me;
+      this.alerts = alerts;
+      await this.loadDevices();
+      this.error = null;
+    } catch (e) {
+      if (e instanceof SessionExpired) return;
+      this.error = e instanceof ApiError ? e.detail : String(e);
+    }
+  }
+
+  async loadDevices(): Promise<void> {
+    const all: Record<string, Device> = {};
+    let cursor: string | null = null;
+    do {
+      const q: string = cursor ? `?limit=500&cursor=${encodeURIComponent(cursor)}` : '?limit=500';
+      const page: Page<Device> = await get<Page<Device>>(`/devices${q}`);
+      for (const d of page.items) all[d.id] = d;
+      cursor = page.next_cursor;
+    } while (cursor);
+    this.devices = all;
+  }
+
+  async refreshAlerts(): Promise<void> {
+    try {
+      this.alerts = await get<Alert[]>('/alerts');
+    } catch {
+      /* next event or reconnect will retry */
+    }
+  }
+
+  start(): void {
+    onSessionExpired(() => {
+      this.sessionExpired = true;
+      this.es?.close();
+    });
+    setInterval(() => (this.now = Date.now()), 30_000);
+    void this.load().then(() => this.connect());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.live !== 'live') void this.reconnect();
+    });
+  }
+
+  private connect(): void {
+    if (this.sessionExpired) return;
+    const es = new EventSource('/api/v1/events');
+    this.es = es;
+    let opened = false;
+    es.onopen = () => {
+      if (opened) void this.load(); // resync after a reconnect
+      opened = true;
+      this.live = 'live';
+    };
+    es.onerror = () => {
+      this.live = navigator.onLine ? 'connecting' : 'offline';
+      // EventSource retries by itself; check whether the reason is an expired session.
+      if (es.readyState === EventSource.CLOSED) void this.reconnect();
+    };
+    es.addEventListener('state', (ev) => {
+      const m = JSON.parse((ev as MessageEvent).data);
+      const d = this.devices[m.device];
+      if (!d) return void this.loadDevices();
+      d.state = { ...d.state, ...m.state };
+      d.last_seen = m.ts;
+      this.lastEvent = m;
+      this.tick++;
+    });
+    es.addEventListener('availability', (ev) => {
+      const m = JSON.parse((ev as MessageEvent).data);
+      const d = this.devices[m.device];
+      if (d) d.availability = m.state;
+    });
+    es.addEventListener('alert', () => void this.refreshAlerts());
+    es.addEventListener('catalog', () => void this.loadDevices());
+    es.addEventListener('bridge', (ev) => {
+      const m = JSON.parse((ev as MessageEvent).data);
+      if (this.site) this.site.bridge.state = m.state;
+    });
+  }
+
+  private async reconnect(): Promise<void> {
+    this.es?.close();
+    try {
+      await get<Me>('/me'); // triggers sessionExpired if that's the cause
+      this.connect();
+    } catch {
+      setTimeout(() => void this.reconnect(), 10_000);
+    }
+  }
+}
+
+export const app = new AppState();

@@ -39,14 +39,25 @@ def test_notifier_fanout_and_rate_limit(client: TestClient, tmp_path: Any) -> No
     # admin subscribes; viewer exists but has no subscription
     client.get("/api/v1/me")
     user = client.portal.call(svc.storage.ensure_user, "admin@example.com", None)
-    client.portal.call(svc.storage.add_push_subscription, user["id"],
-                       "https://push.example.net/abc", "p", "a", "UA")
+    client.portal.call(
+        svc.storage.add_push_subscription,
+        user["id"],
+        "https://push.example.net/abc",
+        "p",
+        "a",
+        "UA",
+    )
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
     for _ in range(4):
-        client.portal.call(svc.ingest.handle, "zigbee2mqtt/greenhouse_plug/availability",
-                           b'{"state":"offline"}', t0)
-        client.portal.call(svc.ingest.handle, "zigbee2mqtt/greenhouse_plug/availability",
-                           b'{"state":"online"}', t0)
+        client.portal.call(
+            svc.ingest.handle,
+            "zigbee2mqtt/greenhouse_plug/availability",
+            b'{"state":"offline"}',
+            t0,
+        )
+        client.portal.call(
+            svc.ingest.handle, "zigbee2mqtt/greenhouse_plug/availability", b'{"state":"online"}', t0
+        )
     assert len(sent) == 2  # capped per hour
     assert sent[0]["title"] == "Device offline"
     assert sent[0]["tag"] == "offline|0x282c020000000003"

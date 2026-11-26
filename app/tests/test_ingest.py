@@ -24,8 +24,17 @@ def test_state_before_catalog_is_merged(client: TestClient) -> None:
 
 def test_state_and_availability(client: TestClient) -> None:
     feed(client, f"{T}/bridge/devices", bridge_devices())
-    feed(client, f"{T}/greenhouse_plug", {"state": "ON", "power": 12.3, "voltage": 121.4,
-                                          "power_on_behavior": "previous", "linkquality": 180})
+    feed(
+        client,
+        f"{T}/greenhouse_plug",
+        {
+            "state": "ON",
+            "power": 12.3,
+            "voltage": 121.4,
+            "power_on_behavior": "previous",
+            "linkquality": 180,
+        },
+    )
     feed(client, f"{T}/greenhouse_plug/availability", {"state": "online"})
     d = client.get("/api/v1/devices/greenhouse_plug").json()
     assert d["availability"] == "online"
@@ -59,13 +68,26 @@ def test_hourly_rollup(client: TestClient) -> None:
     svc = client.app.state.svc  # type: ignore[attr-defined]
     base = datetime(2026, 1, 1, 10, tzinfo=UTC)
     for i, v in enumerate([10.0, 12.0, 14.0]):
-        client.portal.call(svc.ingest.handle, f"{T}/outdoor_th",
-                           f'{{"temperature": {v}}}'.encode(), base + timedelta(minutes=10 * i))
-    client.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"temperature": 20}',
-                       base + timedelta(hours=1, minutes=5))
+        client.portal.call(
+            svc.ingest.handle,
+            f"{T}/outdoor_th",
+            f'{{"temperature": {v}}}'.encode(),
+            base + timedelta(minutes=10 * i),
+        )
+    client.portal.call(
+        svc.ingest.handle,
+        f"{T}/outdoor_th",
+        b'{"temperature": 20}',
+        base + timedelta(hours=1, minutes=5),
+    )
     client.portal.call(svc.storage.rollup, base + timedelta(hours=1, minutes=30))
-    pts = client.portal.call(svc.storage.readings_hourly, "0xa4c1380000000002", "temperature",
-                             base, base + timedelta(hours=2))
+    pts = client.portal.call(
+        svc.storage.readings_hourly,
+        "0xa4c1380000000002",
+        "temperature",
+        base,
+        base + timedelta(hours=2),
+    )
     assert [(p.min, p.max, p.value, p.count) for p in pts] == [
         (10.0, 14.0, 12.0, 3),  # from the rollup table
         (20.0, 20.0, 20.0, 1),  # current hour, computed live

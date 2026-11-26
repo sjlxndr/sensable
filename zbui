@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# zbui: one command for common tasks. Run ./zbui help.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+die() { echo "zbui: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required (see README: Requirements)"; }
+
+need docker
+docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
+
+# Containers run as the invoking user so data/ and secrets/ stay owned by you.
+# Under sudo, use the real user; refuse to run the stack as root.
+uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
+if [[ "$uid" == 0 ]]; then
+  uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"
+  echo "zbui: running as root; containers will use uid $uid (set ZBUI_UID to change)" >&2
+fi
+export ZBUI_UID="$uid" ZBUI_GID="$gid"
+
+dc() { docker compose "$@"; }
+
+ensure_files() {
+  [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
+  [[ -f config/zbui.yaml ]] || die "config/zbui.yaml not found: cp config/zbui.example.yaml config/zbui.yaml and edit it"
+}
+
+fix_owner() {
+  # When invoked as root, hand generated files back to the stack's user.
+  if [[ "$(id -u)" == 0 ]]; then chown -R "$ZBUI_UID:$ZBUI_GID" data secrets 2>/dev/null || true; fi
+}
+
+cmd_setup() {
+  ensure_files
+  mkdir -p data secrets && chmod 700 secrets
+  fix_owner
+  # Build the app image only if it's missing (`./zbui build` forces a rebuild).
+  docker image inspect "${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}" >/dev/null 2>&1 || dc build app
+  # Setup runs inside the app image, so the host needs nothing but Docker.
+  docker run --rm --user "$ZBUI_UID:$ZBUI_GID" -v "$PWD:/work" -w /work \
+    --entrypoint zbui "${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}" setup --root /work
+  fix_owner
+}
+
+cmd_check() {
+  ensure_files
+  dc config --quiet
+  docker run --rm --user "$ZBUI_UID:$ZBUI_GID" -v "$PWD/config/zbui.yaml:/config/zbui.yaml:ro" \
+    -e ZBUI_CONFIG_FILE=/config/zbui.yaml --entrypoint zbui \
+    "${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}" check-config
+}
+
+cmd_backup() {
+  local out="backups/zbui-$(date +%Y%m%d-%H%M%S).tar.gz"
+  mkdir -p backups
+  # data/z2m holds the Zigbee network key and device database: losing it means re-pairing.
+  # Stop Z2M briefly so its database is consistent.
+  local z2m_running; z2m_running="$(dc ps -q zigbee2mqtt 2>/dev/null || true)"
+  [[ -n "$z2m_running" ]] && dc stop zigbee2mqtt
+  tar -czf "$out" --exclude='data/pomerium/autocert' .env config/zbui.yaml secrets data
+  [[ -n "$z2m_running" ]] && dc start zigbee2mqtt
+  chmod 600 "$out"
+  echo "backup written to $out (contains secrets: store it encrypted, off this machine)"
+}
+
+cmd_restore() {
+  local f="${1:-}"; [[ -f "$f" ]] || die "usage: ./zbui restore <backup.tar.gz>"
+  read -r -p "Restore $f over the current data/, secrets/ and config? Type 'restore': " ok
+  [[ "$ok" == restore ]] || die "aborted"
+  dc down
+  tar -xzf "$f"
+  fix_owner
+  echo "restored; run ./zbui up"
+}
+
+cmd_pair() {
+  local secs="${1:-120}"
+  dc exec -T mosquitto true 2>/dev/null || die "stack is not running"
+  local pw; pw="$(cat secrets/mqtt_zigbee2mqtt.txt)"
+  # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host).
+  dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u zigbee2mqtt -P "$pw" \
+    -t "${ZBUI_MQTT_BASE_TOPIC:-zigbee2mqtt}/bridge/request/permit_join" -m "{\"time\": $secs}"
+  echo "permit join open for ${secs}s; put the device in pairing mode now"
+}
+
+cmd_sim() {
+  [[ $# -gt 0 ]] || die "usage: ./zbui sim <offline|online|stale|resume|set|clear> <device> [property value]"
+  dc exec simulator zbsim ctl "$@"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: ./zbui <command>
+
+  setup            validate .env + config, generate secrets, render service configs
+  check            validate config without changing anything
+  build [svc]      (re)build local images after updating the source
+  up               start the stack (runs setup first)
+  down             stop the stack
+  restart [svc]    restart everything or one service
+  status           show services and health
+  logs [svc]       follow logs
+  backup           archive config, secrets and data (incl. the Zigbee network key)
+  restore <file>   restore a backup
+  pair [seconds]   open Zigbee permit-join (default 120 s)
+  sim <action>     drive the simulator, e.g. ./zbui sim set greenhouse_th temperature 2
+  ca               print the local CA path to trust (ZBUI_TLS=local)
+EOF
+}
+
+case "${1:-help}" in
+  setup) cmd_setup ;;
+  check) cmd_check ;;
+  build) shift; dc build "$@" ;;
+  up) cmd_setup; dc up -d; dc ps ;;
+  down) dc down ;;
+  restart) shift; dc restart "$@" ;;
+  status|ps) dc ps ;;
+  logs) shift; dc logs -f --tail=200 "$@" ;;
+  backup) cmd_backup ;;
+  restore) shift; cmd_restore "$@" ;;
+  pair) shift; cmd_pair "$@" ;;
+  sim) shift; cmd_sim "$@" ;;
+  ca) echo "$PWD/data/certs/ca.crt" ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

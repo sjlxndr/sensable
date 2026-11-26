@@ -21,6 +21,15 @@ def test_parse_devices_flattens_exposes() -> None:
 
 
 def test_unsupported_device_has_no_definition() -> None:
-    devs = parse_bridge_devices([{"ieee_address": "0x1", "friendly_name": "mystery",
-                                  "type": "EndDevice", "supported": False, "definition": None}])
+    devs = parse_bridge_devices(
+        [
+            {
+                "ieee_address": "0x1",
+                "friendly_name": "mystery",
+                "type": "EndDevice",
+                "supported": False,
+                "definition": None,
+            }
+        ]
+    )
     assert devs[0].properties.keys() == {"linkquality"}

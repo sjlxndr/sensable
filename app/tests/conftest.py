@@ -25,19 +25,32 @@ def bridge_devices() -> list[dict[str, Any]]:
 def site_config(**over: Any) -> SiteConfig:
     base: dict[str, Any] = {
         "site": {"name": "Test Site", "timezone": "America/Chicago"},
-        "auth": {"users": [
-            {"email": "admin@example.com", "roles": ["admin"]},
-            {"email": "viewer@example.com", "roles": ["viewer"]},
-            {"email": "op@example.com", "roles": ["operator"]},
-        ]},
-        "locations": [{"id": "greenhouse", "name": "Greenhouse"},
-                      {"id": "porch", "name": "Porch"}],
-        "devices": {"greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
-                    "outdoor_th": {"location": "porch", "label": "Outdoor"},
-                    "greenhouse_plug": {"location": "greenhouse"}},
-        "alerts": {"rules": [{"name": "Greenhouse too cold", "match": {"location": "greenhouse"},
-                              "property": "temperature", "below": 4, "hysteresis": 1,
-                              "for": "10m", "repeat": "1h"}]},
+        "auth": {
+            "users": [
+                {"email": "admin@example.com", "roles": ["admin"]},
+                {"email": "viewer@example.com", "roles": ["viewer"]},
+                {"email": "op@example.com", "roles": ["operator"]},
+            ]
+        },
+        "locations": [{"id": "greenhouse", "name": "Greenhouse"}, {"id": "porch", "name": "Porch"}],
+        "devices": {
+            "greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
+            "outdoor_th": {"location": "porch", "label": "Outdoor"},
+            "greenhouse_plug": {"location": "greenhouse"},
+        },
+        "alerts": {
+            "rules": [
+                {
+                    "name": "Greenhouse too cold",
+                    "match": {"location": "greenhouse"},
+                    "property": "temperature",
+                    "below": 4,
+                    "hysteresis": 1,
+                    "for": "10m",
+                    "repeat": "1h",
+                }
+            ]
+        },
     }
     base.update(over)
     return SiteConfig.model_validate(base)
@@ -55,8 +68,12 @@ class HeaderVerifier:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(database_url=f"sqlite+aiosqlite:///{tmp_path}/t.db", static_dir=None,
-                    public_url="https://zbui.test", metrics_enabled=True)
+    return Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path}/t.db",
+        static_dir=None,
+        public_url="https://zbui.test",
+        metrics_enabled=True,
+    )
 
 
 @pytest.fixture

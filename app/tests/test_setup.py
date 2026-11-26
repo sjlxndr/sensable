@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+import base64
+import hashlib
+import shutil
+from pathlib import Path
+
+import yaml
+
+from zbui.setup import mosquitto_hash, parse_env, run
+
+from .conftest import REPO
+
+
+def _repo(tmp_path: Path, env: str) -> Path:
+    (tmp_path / "config").mkdir()
+    shutil.copy(REPO / "config" / "zbui.example.yaml", tmp_path / "config" / "zbui.yaml")
+    (tmp_path / ".env").write_text(env)
+    return tmp_path
+
+
+ENV = """COMPOSE_PROFILES=dev
+ZBUI_DOMAIN=zbui.localhost
+ZBUI_TLS=local
+ZBUI_IDP_PROVIDER=google
+ZBUI_IDP_CLIENT_ID=abc
+ZBUI_IDP_CLIENT_SECRET="s3cret # not a comment"
+ZBUI_ZIGBEE_CHANNEL=20
+"""
+
+
+def test_mosquitto_hash_format() -> None:
+    h = mosquitto_hash("pw")
+    _, seven, it, salt, dk = h.split("$")
+    assert seven == "7" and it == "101"
+    expect = hashlib.pbkdf2_hmac("sha512", b"pw", base64.b64decode(salt), 101, 64)
+    assert base64.b64decode(dk) == expect
+
+
+def test_parse_env_quotes_and_comments(tmp_path: Path) -> None:
+    f = tmp_path / ".env"
+    f.write_text('A=1 # c\nB="x # y"\n# skip\nC=\n')
+    assert parse_env(f) == {"A": "1", "B": "x # y", "C": ""}
+
+
+def test_setup_is_idempotent(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    snap = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    assert run(root) == 0
+    again = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    assert snap == again, "second run must not change anything"
+    acl = (root / "data/mosquitto/config/acl").read_text()
+    assert "user simulator" in acl
+    z2m = yaml.safe_load((root / "data/z2m/configuration.yaml").read_text())
+    assert z2m["advanced"]["channel"] == 20 and z2m["serial"]["adapter"] == "ember"
+    assert z2m["mqtt"]["password"] == "!secret mqtt_password"
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert pom["authenticate_service_url"] == "https://auth.zbui.localhost"
+    main = pom["routes"][-1]
+    assert main["policy"][0]["allow"]["or"] == [{"email": {"is": "you@example.com"}}]
+    assert "IDP_CLIENT_SECRET=s3cret # not a comment" in (root / "secrets/pomerium.env").read_text()
+    assert (root / "secrets").stat().st_mode & 0o077 == 0
+
+
+def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    run(root)
+    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=zigbee"))
+    run(root)
+    assert "simulator" not in (root / "data/mosquitto/config/passwd").read_text()
+    assert "user simulator" not in (root / "data/mosquitto/config/acl").read_text()
+
+
+def test_channel_change_after_network_formed_is_refused(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV)
+    run(root)
+    (root / ".env").write_text(ENV.replace("CHANNEL=20", "CHANNEL=15"))
+    run(root)
+    assert (
+        yaml.safe_load((root / "data/z2m/configuration.yaml").read_text())["advanced"]["channel"]
+        == 20
+    )
+    assert "re-pairing" in capsys.readouterr().out
+
+
+def test_invalid_env_fails_fast(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, "ZBUI_TLS=acme\nZBUI_DOMAIN=zbui.localhost\nZBUI_ZIGBEE_CHANNEL=40\n")
+    assert run(root) == 2
+    err = capsys.readouterr().err
+    assert "ZBUI_IDP_CLIENT_ID is required" in err
+    assert "11-26" in err and "real public domain" in err

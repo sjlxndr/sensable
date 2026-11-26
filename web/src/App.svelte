@@ -1,0 +1,175 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script lang="ts">
+  import { reauthenticate } from './lib/api';
+  import { router } from './lib/router.svelte';
+  import { app } from './lib/state.svelte';
+  import Alerts from './routes/Alerts.svelte';
+  import Dashboard from './routes/Dashboard.svelte';
+  import Device from './routes/Device.svelte';
+  import Settings from './routes/Settings.svelte';
+
+  const device = $derived(router.match('/devices/:id'));
+  const firing = $derived(app.alerts.filter((a) => a.state === 'firing'));
+  const nav = [
+    { href: '/', label: 'Home' },
+    { href: '/alerts', label: 'Alerts' },
+    { href: '/settings', label: 'Settings' },
+  ];
+
+  $effect(() => {
+    const n = firing.length;
+    document.title = `${n ? `(${n}) ` : ''}${app.site?.name ?? 'zbui'}`;
+  });
+</script>
+
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="top">
+  <div class="inner row spread">
+    <a class="brand" href="/">{app.site?.name ?? 'zbui'}</a>
+    <span class="badge {app.live === 'live' ? 'ok' : 'muted'}" role="status" aria-live="polite">
+      {app.live === 'live' ? 'Live' : app.live === 'offline' ? 'Offline' : 'Connecting…'}
+    </span>
+  </div>
+</header>
+
+<main id="content" tabindex="-1">
+  {#if app.sessionExpired}
+    <div class="banner warn" role="alert">
+      <strong>Your session has expired.</strong>
+      <p>Sign in again to keep receiving live updates.</p>
+      <p><button class="primary" onclick={reauthenticate}>Sign in</button></p>
+    </div>
+  {/if}
+  {#if app.error}
+    <div class="banner crit" role="alert">
+      <strong>Can't reach the server.</strong>
+      <p>{app.error}</p>
+    </div>
+  {/if}
+  {#if app.site && !app.site.bridge.mqtt_connected}
+    <div class="banner warn" role="status">
+      <strong>Not connected to the MQTT broker.</strong>
+      <p>Showing the last known values.</p>
+    </div>
+  {:else if app.site?.bridge.state === 'offline'}
+    <div class="banner warn" role="status">
+      <strong>Zigbee2MQTT is offline.</strong>
+      <p>Readings will resume when it reconnects.</p>
+    </div>
+  {/if}
+  {#if firing.length && router.path === '/'}
+    <a
+      class="banner {firing.some((a) => a.severity === 'critical') ? 'crit' : 'warn'} alertlink"
+      href="/alerts"
+    >
+      <strong>{firing.length} active alert{firing.length > 1 ? 's' : ''}</strong>
+      <p>
+        {firing
+          .slice(0, 3)
+          .map((a) => `${a.rule_name} (${a.device_label})`)
+          .join(' · ')}
+      </p>
+    </a>
+  {/if}
+
+  {#if !app.site && !app.error && !app.sessionExpired}
+    <p class="muted">Loading…</p>
+  {:else if device}
+    <Device id={device.id ?? ''} />
+  {:else if router.path === '/alerts'}
+    <Alerts />
+  {:else if router.path === '/settings'}
+    <Settings />
+  {:else}
+    <Dashboard />
+  {/if}
+</main>
+
+<nav class="bottom" aria-label="Main">
+  {#each nav as n (n.href)}
+    <a href={n.href} aria-current={router.path === n.href ? 'page' : undefined}>
+      {n.label}
+      {#if n.href === '/alerts' && firing.length}<span
+          class="count"
+          aria-label="{firing.length} active"
+        >
+          {firing.length}
+        </span>{/if}
+    </a>
+  {/each}
+</nav>
+
+<style>
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding-top: env(safe-area-inset-top);
+  }
+  .top .inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 10px 16px;
+  }
+  .brand {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 1.1rem;
+  }
+  .alertlink {
+    display: block;
+    text-decoration: none;
+  }
+  .bottom {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-around;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 5;
+  }
+  .bottom a {
+    flex: 1;
+    text-align: center;
+    padding: 14px 8px;
+    color: var(--muted);
+    text-decoration: none;
+    font-weight: 600;
+    min-height: 48px;
+  }
+  .bottom a[aria-current='page'] {
+    color: var(--accent);
+  }
+  .count {
+    display: inline-block;
+    min-width: 1.4em;
+    margin-left: 4px;
+    border-radius: 999px;
+    background: var(--crit);
+    color: var(--surface);
+    font-size: 0.75rem;
+    padding: 0 6px;
+  }
+  @media (min-width: 900px) {
+    .bottom {
+      position: static;
+      max-width: 1100px;
+      margin: 0 auto;
+      justify-content: flex-start;
+      gap: 8px;
+      border: 0;
+      background: transparent;
+    }
+    .bottom a {
+      flex: none;
+    }
+  }
+</style>

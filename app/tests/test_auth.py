@@ -51,16 +51,29 @@ def jwks_url() -> Iterator[str]:
 
 def token(key: Any = KEY, **over: Any) -> str:
     now = int(time.time())
-    claims = {"iss": HOST, "aud": HOST, "sub": "u1", "email": "Viewer@Example.com",
-              "iat": now, "exp": now + 300, "jti": "x", "groups": []}
+    claims = {
+        "iss": HOST,
+        "aud": HOST,
+        "sub": "u1",
+        "email": "Viewer@Example.com",
+        "iat": now,
+        "exp": now + 300,
+        "jti": "x",
+        "groups": [],
+    }
     claims.update(over)
     return jwt.encode(claims, key, algorithm="ES256", headers={"kid": "k1"})
 
 
 @pytest.fixture
 def client(settings: Settings, jwks_url: str) -> Iterator[TestClient]:
-    v = JwtHeaderVerifier(header="X-Pomerium-Jwt-Assertion", jwks_url=jwks_url, audience=HOST,
-                          issuer=HOST, algorithms=["ES256"])
+    v = JwtHeaderVerifier(
+        header="X-Pomerium-Jwt-Assertion",
+        jwks_url=jwks_url,
+        audience=HOST,
+        issuer=HOST,
+        algorithms=["ES256"],
+    )
     app = create_app(settings, site_config(), verifier=v, background=False)
     with TestClient(app, base_url=f"https://{HOST}") as c:
         yield c
@@ -77,15 +90,18 @@ def test_valid_assertion(client: TestClient) -> None:
     assert r.json()["email"] == "viewer@example.com" and r.json()["roles"] == ["viewer"]
 
 
-@pytest.mark.parametrize("tok,status", [
-    (None, 401),
-    ("garbage", 401),
-    (token(OTHER), 401),                       # wrong signing key
-    (token(aud="evil.test"), 401),             # wrong audience
-    (token(iss="evil.test"), 401),             # wrong issuer
-    (token(exp=int(time.time()) - 120), 401),  # expired (beyond leeway)
-    (token(email="intruder@example.com"), 403),  # valid but not on allowlist
-])
+@pytest.mark.parametrize(
+    "tok,status",
+    [
+        (None, 401),
+        ("garbage", 401),
+        (token(OTHER), 401),  # wrong signing key
+        (token(aud="evil.test"), 401),  # wrong audience
+        (token(iss="evil.test"), 401),  # wrong issuer
+        (token(exp=int(time.time()) - 120), 401),  # expired (beyond leeway)
+        (token(email="intruder@example.com"), 403),  # valid but not on allowlist
+    ],
+)
 def test_rejections(client: TestClient, tok: str | None, status: int) -> None:
     r = me(client, tok)
     assert r.status_code == status
@@ -94,8 +110,12 @@ def test_rejections(client: TestClient, tok: str | None, status: int) -> None:
 
 def test_hs256_alg_confusion_rejected(client: TestClient) -> None:
     now = int(time.time())
-    forged = jwt.encode({"iss": HOST, "aud": HOST, "email": "admin@example.com", "iat": now,
-                         "exp": now + 60}, "secret", algorithm="HS256", headers={"kid": "k1"})
+    forged = jwt.encode(
+        {"iss": HOST, "aud": HOST, "email": "admin@example.com", "iat": now, "exp": now + 60},
+        "secret",
+        algorithm="HS256",
+        headers={"kid": "k1"},
+    )
     assert me(client, forged).status_code == 401
 
 
@@ -109,8 +129,16 @@ def test_lan_only_rejects_public_clients() -> None:
     v = LanOnlyVerifier(["192.168.0.0/16"], "me@lan.invalid")
 
     def req(ip: str) -> Request:
-        return Request({"type": "http", "client": (ip, 1), "headers": [], "method": "GET",
-                        "path": "/", "query_string": b""})
+        return Request(
+            {
+                "type": "http",
+                "client": (ip, 1),
+                "headers": [],
+                "method": "GET",
+                "path": "/",
+                "query_string": b"",
+            }
+        )
 
     assert asyncio.run(v.verify(req("192.168.1.5"))).email == "me@lan.invalid"
     with pytest.raises(AuthError):

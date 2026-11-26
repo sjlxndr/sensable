@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zbsim"
+version = "0.1.0"
+description = "Zigbee2MQTT traffic simulator for zbui development"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = ["aiomqtt>=2.3"]
+
+[project.scripts]
+zbsim = "zbsim.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zbsim"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
+ignore = ["S101", "E501", "S311"]  # S311: random is fine for simulated data
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

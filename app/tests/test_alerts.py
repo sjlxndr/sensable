@@ -24,8 +24,12 @@ def _setup(client: TestClient) -> tuple[Any, list[Any]]:
 
 
 def _temp(client: TestClient, svc: Any, v: float, at: datetime) -> None:
-    client.portal.call(svc.ingest.handle, f"{T}/greenhouse_th",
-                       f'{{"temperature": {v}, "battery": 90}}'.encode(), at)
+    client.portal.call(
+        svc.ingest.handle,
+        f"{T}/greenhouse_th",
+        f'{{"temperature": {v}, "battery": 90}}'.encode(),
+        at,
+    )
 
 
 def test_hold_then_fire_then_hysteresis(client: TestClient) -> None:
@@ -72,8 +76,9 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
     assert [(e.rule.id, e.kind) for e in events] == [("battery-low", "fired")]
     client.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
     assert ("stale", "fired") in [(e.rule.id, e.kind) for e in events]
-    client.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 22}',
-                       T0 + timedelta(hours=3, minutes=1))
+    client.portal.call(
+        svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(hours=3, minutes=1)
+    )
     kinds = [(e.rule.id, e.kind) for e in events]
     assert ("stale", "resolved") in kinds
     assert ("battery-low", "resolved") not in kinds  # 22 < 20 + 5 hysteresis
@@ -90,6 +95,7 @@ def test_state_survives_restart(client: TestClient) -> None:
     client.portal.call(fresh.load)
     fresh.listeners = [events.append]  # type: ignore[list-item]
     assert fresh.active()[0]["state"] == "firing"
-    client.portal.call(fresh.on_values, svc.registry.get(GH), {"temperature": 1.0},
-                       T0 + timedelta(minutes=20))
+    client.portal.call(
+        fresh.on_values, svc.registry.get(GH), {"temperature": 1.0}, T0 + timedelta(minutes=20)
+    )
     assert len(events) == 1  # no re-fire

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-ONLY overlay: adds a mock OIDC provider so the full login flow runs without real IdP
+# credentials. Used by tests/e2e/run.sh. Never use in a real deployment.
+services:
+  mock-idp:
+    image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
+    entrypoint: ["python", "/e2e/mock_idp.py"]
+    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+    environment:
+      MOCK_IDP_ISSUER: https://idp.zbui.localhost:9443
+      MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
+      TLS_CERT: /certs/server.crt
+      TLS_KEY: /certs/server.key
+    volumes:
+      - ./tests/e2e:/e2e:ro
+      - ./data/certs:/certs:ro
+    ports: ["127.0.0.1:9443:9443"]
+    healthcheck:
+      disable: true
+    networks:
+      edge:
+        aliases: [idp.zbui.localhost]
+  pomerium:
+    environment:
+      SSL_CERT_FILE: /certs/ca.crt  # trust the local CA for the mock IdP
+    depends_on:
+      mock-idp: { condition: service_started }

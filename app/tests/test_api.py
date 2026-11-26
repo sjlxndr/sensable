@@ -28,11 +28,13 @@ def test_unauthenticated_and_unlisted(client: TestClient) -> None:
 def test_csrf(client: TestClient) -> None:
     body = {"units": "fahrenheit"}
     assert client.put("/api/v1/me/preferences", json=body).status_code == 403
-    r = client.put("/api/v1/me/preferences", json=body,
-                   headers={**H, "Origin": "https://evil.test"})
+    r = client.put(
+        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://evil.test"}
+    )
     assert r.status_code == 403
-    r = client.put("/api/v1/me/preferences", json=body,
-                   headers={**H, "Origin": "https://zbui.test"})
+    r = client.put(
+        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://zbui.test"}
+    )
     assert r.status_code == 200
     assert client.get("/api/v1/me").json()["prefs"]["units"] == "fahrenheit"
 
@@ -66,11 +68,16 @@ def test_roles_messages_and_control(client: TestClient) -> None:
     feed(client, "zigbee2mqtt/greenhouse_plug", {"state": "ON"})
     url = "/api/v1/devices/greenhouse_plug"
     assert client.get(f"{url}/messages").status_code == 200
-    assert client.get(f"{url}/messages", headers={"X-Test-User": "viewer@example.com"}
-                      ).status_code == 403
+    assert (
+        client.get(f"{url}/messages", headers={"X-Test-User": "viewer@example.com"}).status_code
+        == 403
+    )
     # control disabled by default
-    r = client.post(f"{url}/commands", json={"property": "state", "value": "OFF"},
-                    headers={**H, "X-Test-User": "op@example.com"})
+    r = client.post(
+        f"{url}/commands",
+        json={"property": "state", "value": "OFF"},
+        headers={**H, "X-Test-User": "op@example.com"},
+    )
     assert r.status_code == 403 and "features.control" in r.json()["detail"]
 
 
@@ -90,13 +97,18 @@ def test_control_enabled(settings: Settings) -> None:
         url = "/api/v1/devices/greenhouse_plug/commands"
         viewer = {**H, "X-Test-User": "viewer@example.com"}
         op = {**H, "X-Test-User": "op@example.com"}
-        assert c.post(url, json={"property": "state", "value": "OFF"}, headers=viewer
-                      ).status_code == 403
+        assert (
+            c.post(url, json={"property": "state", "value": "OFF"}, headers=viewer).status_code
+            == 403
+        )
         assert c.post(url, json={"property": "power", "value": 3}, headers=op).status_code == 422
-        assert c.post(url, json={"property": "state", "value": "MAYBE"}, headers=op
-                      ).status_code == 422
-        assert c.post(url, json={"property": "led_brightness", "value": 101}, headers=op
-                      ).status_code == 422
+        assert (
+            c.post(url, json={"property": "state", "value": "MAYBE"}, headers=op).status_code == 422
+        )
+        assert (
+            c.post(url, json={"property": "led_brightness", "value": 101}, headers=op).status_code
+            == 422
+        )
         r = c.post(url, json={"property": "state", "value": "OFF"}, headers=op)
         assert r.status_code == 202 and sent == [("greenhouse_plug", {"state": "OFF"})]
 

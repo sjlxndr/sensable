@@ -1,0 +1,215 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script lang="ts">
+  import Chart from '../components/Chart.svelte';
+  import { ApiError, get, send } from '../lib/api';
+  import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
+  import { app } from '../lib/state.svelte';
+  import type { AlertEvent, Page, Property } from '../lib/types';
+
+  let { id }: { id: string } = $props();
+
+  const device = $derived(app.devices[id]);
+  let hours = $state(24);
+  let events = $state<AlertEvent[]>([]);
+  let raw = $state<string | null>(null);
+  let busy = $state<string | null>(null);
+  let message = $state<string | null>(null);
+
+  const RANGES = [
+    { h: 24, label: '24 h' },
+    { h: 24 * 7, label: '7 days' },
+    { h: 24 * 30, label: '30 days' },
+    { h: 24 * 365, label: '1 year' },
+  ];
+
+  const measured = $derived(
+    (device?.properties ?? []).filter(
+      (p) =>
+        p.access & 1 &&
+        p.category !== 'config' &&
+        !p.diagnostic &&
+        ['numeric', 'binary'].includes(p.type),
+    ),
+  );
+  const diagnostics = $derived(
+    (device?.properties ?? []).filter(
+      (p) => p.access & 1 && (p.diagnostic || p.category === 'diagnostic'),
+    ),
+  );
+  const settings = $derived((device?.properties ?? []).filter((p) => p.category === 'config'));
+  const controls = $derived(
+    app.site?.features.control && app.has('operator')
+      ? (device?.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
+      : [],
+  );
+  const lqi = $derived(linkQuality(device?.state.linkquality));
+
+  $effect(() => {
+    void id;
+    get<Page<AlertEvent>>(`/alert-events?device_id=${encodeURIComponent(id)}&limit=20`)
+      .then((p) => (events = p.items))
+      .catch(() => (events = []));
+  });
+
+  async function loadRaw(): Promise<void> {
+    const p = await get<Page<{ ts: string; payload: unknown }>>(
+      `/devices/${encodeURIComponent(id)}/messages?limit=10`,
+    );
+    raw = JSON.stringify(p.items, null, 2);
+  }
+
+  async function toggle(p: Property): Promise<void> {
+    if (!device) return;
+    const on = device.state[p.property] === p.value_on;
+    const value = on ? p.value_off : p.value_on;
+    if (!confirm(`Turn ${device.label} ${on ? 'off' : 'on'}?`)) return;
+    busy = p.property;
+    message = null;
+    try {
+      await send('POST', `/devices/${encodeURIComponent(id)}/commands`, {
+        property: p.property,
+        value,
+      });
+      message = 'Command sent; waiting for the device to confirm.';
+    } catch (e) {
+      message = e instanceof ApiError ? e.detail : String(e);
+    } finally {
+      busy = null;
+    }
+  }
+</script>
+
+{#if !device}
+  <h1>Device not found</h1>
+  <p><a href="/">Back to dashboard</a></p>
+{:else}
+  <p class="small"><a href="/">← Dashboard</a></p>
+  <div class="row spread">
+    <h1>{device.label}</h1>
+    {#if device.availability === 'offline'}<span class="badge crit">Offline</span>
+    {:else if device.availability === 'online'}<span class="badge ok">Online</span>{/if}
+  </div>
+  <p class="muted small">
+    {[device.vendor, device.model].filter(Boolean).join(' ') || 'Unknown model'}
+    {#if device.location}· {device.location.name}{/if}
+    · seen {ago(device.last_seen, app.now)}
+    {#if !device.in_catalog}· <strong>not in Zigbee2MQTT's device list</strong>{/if}
+  </p>
+
+  {#if controls.length}
+    <section class="card" aria-labelledby="ctl">
+      <h2 id="ctl">Control</h2>
+      {#each controls as p (p.property)}
+        {@const on = device.state[p.property] === p.value_on}
+        <button
+          class:primary={!on}
+          aria-pressed={on}
+          disabled={busy === p.property || device.availability === 'offline'}
+          onclick={() => toggle(p)}
+        >
+          {label(p, p.property)}: {on ? 'On' : 'Off'} — turn {on ? 'off' : 'on'}
+        </button>
+      {/each}
+      {#if message}<p class="small" role="status">{message}</p>{/if}
+    </section>
+  {/if}
+
+  <section aria-labelledby="hist">
+    <div class="row spread">
+      <h2 id="hist">History</h2>
+      <div class="row" role="group" aria-label="Time range">
+        {#each RANGES as r (r.h)}
+          <button
+            aria-pressed={hours === r.h}
+            class:primary={hours === r.h}
+            onclick={() => (hours = r.h)}
+          >
+            {r.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+    <div class="grid charts">
+      {#each measured as p (p.property)}
+        <Chart
+          deviceId={device.id}
+          property={p.property}
+          title={label(p, p.property)}
+          {hours}
+          step={p.type === 'binary'}
+        />
+      {:else}
+        <p class="muted">This device reports no numeric measurements.</p>
+      {/each}
+    </div>
+  </section>
+
+  <section aria-labelledby="now">
+    <h2 id="now">Current values</h2>
+    <div class="card">
+      <dl class="kv">
+        {#each [...measured, ...diagnostics, ...settings] as p (p.property)}
+          {#if device.state[p.property] !== undefined && p.property !== 'linkquality'}
+            <dt>{label(p, p.property)}</dt>
+            <dd>{formatValue(p, device.state[p.property], app.tempUnit)}</dd>
+          {/if}
+        {/each}
+        {#each extraState(device) as [k, v] (k)}
+          <dt>{k}</dt>
+          <dd>{formatValue(undefined, v, app.tempUnit)}</dd>
+        {/each}
+        {#if lqi}
+          <dt>Link quality</dt>
+          <dd>{lqi.text} ({lqi.level})</dd>
+        {/if}
+      </dl>
+    </div>
+  </section>
+
+  <section aria-labelledby="ev">
+    <h2 id="ev">Recent alerts</h2>
+    {#if events.length}
+      <ul class="card events">
+        {#each events as e (e.id)}
+          <li><span class="muted small">{dateTime(e.ts, app.site?.timezone)}</span> {e.title}</li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="muted">None.</p>
+    {/if}
+  </section>
+
+  <section aria-labelledby="info">
+    <h2 id="info">Device</h2>
+    <div class="card">
+      <dl class="kv">
+        <dt>Friendly name</dt>
+        <dd>{device.friendly_name}</dd>
+        <dt>IEEE address</dt>
+        <dd>{device.id}</dd>
+        <dt>Type</dt>
+        <dd>{device.type ?? '—'}</dd>
+        <dt>Power</dt>
+        <dd>{device.power_source ?? '—'}</dd>
+        {#if device.description}<dt>Description</dt>
+          <dd>{device.description}</dd>{/if}
+      </dl>
+      {#if app.has('admin')}
+        <p><button onclick={loadRaw}>Show raw messages</button></p>
+        {#if raw}<pre>{raw}</pre>{/if}
+      {/if}
+    </div>
+  </section>
+{/if}
+
+<style>
+  .charts {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  }
+  .events {
+    list-style: none;
+    margin: 0;
+    display: grid;
+    gap: 6px;
+  }
+</style>

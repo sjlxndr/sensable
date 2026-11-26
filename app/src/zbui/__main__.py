@@ -15,6 +15,8 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=8000)
     sub.add_parser("check-config", help="validate the site config and exit")
     sub.add_parser("schema", help="print the JSON Schema for config/zbui.yaml")
+    st = sub.add_parser("setup", help="validate config, generate secrets, render service configs")
+    st.add_argument("--root", default=".", help="repository root (default: current directory)")
     sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
     args = parser.parse_args(argv)
 
@@ -39,6 +41,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(cfg.alerts.rules)} rules"
         )
         return 0
+    if args.cmd == "setup":
+        from pathlib import Path
+
+        from .setup import run
+
+        return run(Path(args.root).resolve())
     if args.cmd == "healthcheck":
         import urllib.request
 
