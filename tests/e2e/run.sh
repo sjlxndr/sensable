@@ -24,12 +24,20 @@ ZBSIM_SPEED=60
 ENV
 cp config/zbui.example.yaml config/zbui.yaml
 export COMPOSE_PROJECT_NAME=zbui-e2e
+# Same uid/gid the ./zbui wrapper uses, so containers can read the files setup writes.
+uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
+if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi
+export ZBUI_UID="$uid" ZBUI_GID="$gid"
 ./zbui setup
-docker compose -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --wait app pomerium mosquitto simulator mock-idp
+dc() { docker compose -f compose.yaml -f tests/e2e/compose.e2e.yaml "$@"; }
+if ! dc up -d --wait app pomerium mosquitto simulator mock-idp; then
+  dc ps -a; dc logs --tail=50; exit 1
+fi
 
 # Trust the throwaway CA for Chromium (NSS) for the duration of the run.
 NSS="$WORK/nssdb"; mkdir -p "$NSS"; certutil -d "sql:$NSS" -N --empty-password
 certutil -d "sql:$NSS" -A -t "C,," -n zbui-e2e -i data/certs/ca.crt
 export HOME="$WORK" && mkdir -p "$HOME/.pki" && ln -s "$NSS" "$HOME/.pki/nssdb"
 export NO_PROXY="localhost,.localhost,127.0.0.1" no_proxy="localhost,.localhost,127.0.0.1"
-"$ROOT/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/e2e/test_e2e.py
+"$ROOT/.venv/bin/python" -m pytest -q -p no:cacheprovider tests/e2e/test_e2e.py || {
+  dc logs --tail=100; exit 1; }
