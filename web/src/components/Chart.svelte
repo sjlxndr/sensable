@@ -162,11 +162,13 @@
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
+    const p = prop;
     if (!ev || ev.device !== dev || !series) return;
-    const num = liveValue(series, ev, prop);
-    if (num === null) return;
-    // Untracked: the push reads the array it writes, which would re-run this effect.
+    // Untracked: the check and the push read the array the push writes, which would re-run this
+    // effect.
     untrack(() => {
+      const num = liveValue(series!, ev, p);
+      if (num === null) return;
       series!.items.push({ ts: ev.ts, value: num });
       plot?.setData(build(series!, app.tempUnit));
     });
