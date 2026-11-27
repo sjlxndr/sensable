@@ -1,6 +1,6 @@
 # Spec: on/off cycle tracking with an outdoor comparison
 
-Status: implemented (PR #13). Configured as a panel, per [panels.md](panels.md).
+Status: implemented (PR #13); moving to panel configuration per [panels.md](panels.md) (PR #15).
 
 ## Problem
 
@@ -183,7 +183,8 @@ time-range buttons:
 - Debouncing: hysteresis on `above`, or a minimum on-time to count a cycle.
 - A dashboard widget, CSV export, or energy cost.
 - Simulator changes to model a thermostat; verification drives the plug's power directly.
-- A new ADR: the choices are recorded here and are local to this feature.
+- A new ADR for cycle detection or display: those choices are recorded here. The panel decision
+  is ADR-0014.
 
 ### Deferred
 

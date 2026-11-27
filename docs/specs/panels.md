@@ -40,6 +40,7 @@ devices:
   is a config error.
 - `id` matches the config's usual id pattern (`^[a-z0-9][a-z0-9_-]{0,62}$`). Two panels on one
   device with the same id, explicit or defaulted, are a config error.
+- `title` is 1 to 60 characters.
 - Fields the kind does not define are a config error, as everywhere else in the config.
 - The `cycles` key on a device override is removed. A config that still has it fails to load.
 
@@ -69,11 +70,19 @@ panels in order, each through the component for its kind, after the History sect
 Cycles section is today. Each panel is its own section headed by its `title`.
 
 A panel component gets the device and its panel object, and builds its endpoint URLs from the
-panel's `id`. Element ids inside a panel, and the `uid` it passes to `Chart` (which becomes the
-chart's heading id), include the panel id, so two panels on one page do not share a heading id,
-a table caption id or a chart id.
+panel's `id`. The page renders panels in a keyed block, keyed by device id and panel id, so
+moving from one device's page to another's (the page component is reused) mounts fresh panel
+components rather than reusing one whose loads and live-event state belong to the previous
+device.
 
-The cycles component's behavior is otherwise unchanged from heater-cycles.md.
+Every element id a panel sets (its section heading, the daily table's caption) starts with
+`panel-<panel id>-`, and so does the `uid` it passes to `Chart`, whose heading id is then
+`chart-panel-<panel id>-...`. Two panels on one page then share no id, and no panel id can
+collide with the page's own section ids (`hist`, `now`, `ev`, `info`, `ctl`).
+
+The cycles component shows the panel's `title` as its section heading and in the overlay key
+(`Shaded: <title> on`), so two panels on one device are told apart. Its behavior is otherwise
+unchanged from heater-cycles.md.
 
 ## Scope
 
@@ -81,25 +90,33 @@ The cycles component's behavior is otherwise unchanged from heater-cycles.md.
 
 1. Config: `panels` accepts a list of cycles panels; `id` defaults to `cycles` and `title` to
    `Cycles`. A missing or unknown `kind`, an id not matching the pattern, two panels with the same
-   id on one device, a field the kind does not define, and a `cycles` key on a device override
-   each fail validation.
+   id on one device, an empty title or one over 60 characters, a field the kind does not define,
+   and a `cycles` key on a device override each fail validation.
 2. `config/zbui.schema.json` is regenerated and `test_json_schema_in_sync` passes.
 3. `DeviceOut.panels` lists a device's panels in config order with defaults applied, is `[]` for
    a device with none, and resolves `compare` to null for an unknown or hidden device.
    `DeviceOut` has no `cycles` field.
 4. The two panel endpoints return what heater-cycles.md's acceptance criteria require of
-   `/cycles` and `/cycles/daily`, plus `panel_id`. The existing cycle tests pass against the
-   new paths.
+   `/cycles` and `/cycles/daily`, plus `panel_id`. The existing tests in
+   `app/tests/test_cycles.py` are ported to the `panels` config shape and the new paths; the
+   test for a device without cycle tracking becomes the unknown-panel-id test in 6.
 5. With two cycles panels on one device (different properties or thresholds), each endpoint
    answers with its own panel's settings and results.
 6. Refusals: 401 and 403 as before; 404 for an unknown or hidden device and for an unknown panel
-   id; the existing 422s; and 404 at `/api/v1/devices/{device_id}/cycles`.
+   id; the existing 422s; and 404 at `/api/v1/devices/{device_id}/cycles`. Every refusal in the
+   threat model has a test, shown failing with its check removed.
 7. The device page shows each panel as a section headed by its title, in config order, with the
-   cycles views working as before. With two panels on one device, both render, and no element id
-   is shared between them. Verified on a running stack, in light and dark.
+   cycles views working as before. With two panels on one device, both render, each with its
+   own data, and no element id is shared between them. Moving between two devices that each have
+   a `cycles` panel loads each device's own data. Verified on a running stack in light and dark,
+   with the simulator plug carrying two panels: `power` above 50 and `state`.
 8. `docs/api/openapi.json` is regenerated and `test_openapi_in_sync` passes.
-9. `config/zbui.example.yaml`, `docs/architecture.md` and heater-cycles.md show the `panels`
-   shape and the new paths; `CHANGELOG.md` has a Changed line.
+9. `config/zbui.example.yaml`, `docs/architecture.md` (its config example and its storage note)
+   and heater-cycles.md show the `panels` shape and the new paths. The unreleased *Added* entry
+   for cycle tracking in `CHANGELOG.md` is rewritten to the `panels` shape, with no separate
+   *Changed* line, since the old shape was never released.
+10. Any new test file that calls the panel endpoints joins the `storage-postgres` job's test list
+   in `.github/workflows/ci.yml`.
 
 ### Out of scope
 
@@ -108,11 +125,11 @@ The cycles component's behavior is otherwise unchanged from heater-cycles.md.
 - Panels on locations or on the dashboard; panels belong to a device.
 - Loading panel code from outside the app build.
 - Editing panels from the UI, per-user panels, and layout beyond config order.
-- Any change to what cycles calculate or display.
+- Any change to what cycles calculate or display, beyond showing the panel title.
 
 ### Deferred
 
-None yet.
+- What a kind-specific path returns for a panel of another kind, once a second kind exists.
 
 ### Assumptions
 
@@ -121,11 +138,14 @@ None yet.
   device out of scope; this spec brings it in.
 - The kind's name sits in the endpoint path rather than a generic `/data`, so each kind keeps its
   own typed response model. With only one kind, a panel id always names a cycles panel; what a
-  path for the wrong kind returns is settled when the second kind arrives.
+  path for the wrong kind returns is settled when the second kind arrives (Deferred).
 - No compatibility for the old `cycles` key or routes: nothing is deployed (owner, stated during
   the heater-cycles work).
-- The panel `title` is the section heading only; the cycles summary text keeps naming the
-  property it measures.
+- The panel `title` is the one display change: section heading and overlay key. The two-panel
+  case needs it, and the rest of the cycles text is unchanged.
+- Each panel runs its own cycle queries, so two panels on one plug double heater-cycles.md's
+  per-request scan cost, and both reload on the same live event (each throttled to once every
+  30 seconds). Falsified by the two-panel device page loading noticeably slower than one panel.
 
 ## Threat model
 
@@ -137,8 +157,7 @@ What must be refused:
 
 - Unauthenticated (401) or unlisted (403) callers, by the existing dependencies.
 - An unknown or hidden device: 404.
-- A panel id the device does not have: 404. A panel id is only ever looked up among the
-  device's own configured panels, never used to build a query or a file path.
+- A panel id the device does not have: 404.
 - A hidden compare device: never read; `compare` is null.
 - The existing validation failures on `from`, `to`, `intervals` and `days`: 422.
 

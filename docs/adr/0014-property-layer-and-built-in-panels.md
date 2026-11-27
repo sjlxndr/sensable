@@ -39,8 +39,10 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
 
 Rules every panel kind follows:
 
-* **Calculation stays on the server.** Components only draw and format. Times are formatted in
-  `site.timezone`, never the browser's zone.
+* **Calculation stays on the server.** Anything derived from stored data (counts, durations,
+  aggregates, comparisons) comes from the panel's endpoints. A component may do display
+  arithmetic, such as a percentage of the shown range, and pick its own request window. Times
+  are formatted in `site.timezone`, never the browser's zone.
 * **Settings are plain data**, validated by the config schema: no expressions, templates or
   conditions.
 * **One shape per kind.** A kind's settings and endpoints change in place, with no
@@ -58,6 +60,8 @@ controls first; then further panel kinds as the owner's own use cases need them.
 * Bad: nobody outside the project can add a panel kind without a code change and a release.
 * Neutral: control in the property layer stays behind `features.control` and the operator role
   (ADR-0010).
+* Neutral: refines ADR-0001 without replacing it. General-purpose stays the scope; this sets the
+  order in which it is reached.
 
 ### Confirmation
 
