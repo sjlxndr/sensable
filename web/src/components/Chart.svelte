@@ -4,7 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
-  import { liveValue, windowRange } from '../lib/chart';
+  import { axisLabels, liveValue, windowRange } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Interval, Series } from '../lib/types';
@@ -109,7 +109,7 @@
       hooks: { drawClear: [drawShade] },
       axes: [
         axis,
-        { ...axis, size: 56, values: (_u, vals) => vals.map((v) => formatNumber(v, unit)) },
+        { ...axis, size: 56, values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr, unit) },
       ],
       series: [
         {},

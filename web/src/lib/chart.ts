@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
+import { formatNumber } from './format';
 import type { Series } from './types';
 
 /**
@@ -30,4 +31,10 @@ export function liveValue(
   if (last && Date.parse(ev.ts) <= Date.parse(last.ts)) return null;
   const v = ev.state[property];
   return typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
+}
+
+/** y-axis labels for uPlot's ticks `splits`, which are multiples of the tick step `incr`. */
+export function axisLabels(splits: number[], incr: number, unit: string): string[] {
+  void incr;
+  return splits.map((v) => formatNumber(v, unit));
 }
