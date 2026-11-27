@@ -71,8 +71,9 @@ Both endpoints need the viewer role, like the readings endpoint, and use RFC 333
   `avg_on_seconds`, `on_seconds`, `compare_min`, `compare_avg`, `compare_max`.
 - Per-day rules: a cycle counts toward `starts`, `completed` and `avg_on_seconds` on the day it
   started, even when it ends the next day. `on_seconds` is the on-time inside that day.
-- `compare_*` come from the compare property's hourly rollups for the hours of that day; avg is
-  weighted by reading count. All three are null when there is no compare series or no data.
+- `compare_*` come from the compare property's hourly series for the hours of that day (the
+  existing `Storage.readings_hourly`: completed hours from rollups, the current hour live); avg
+  is weighted by reading count. All three are null when there is no compare series or no data.
 
 `DeviceOut` gains `cycles`: `{property, above, compare: {device_id, property} | null}` or null,
 so the frontend knows which devices to show cycle views for. A `compare.device` that matches no
@@ -87,6 +88,7 @@ buttons:
   range spent on.
 - **Overlay chart** (24 h, 7 days, 30 days): the compare series, with the on-periods shaded
   behind the line. For the 1-year range the overlay is not shown (shading would be noise).
+  Without a resolvable `compare`, the shading goes on the cycle property's own chart instead.
 - **Daily summary**: a chart of daily on-time (bars) against the outdoor low (line), and a table
   with one row per day: date, starts, average on-time, total on-time, outdoor low/avg/high. The
   chart is `aria-hidden`; the table carries the data for assistive tech. Days shown: 7 for the
@@ -136,7 +138,9 @@ buttons:
   offset a day's boundary is off by that fraction of an hour.
 - Duration precision is the plug's reporting interval: a cycle is only seen to start or end when
   a reading arrives.
-- `/cycles` accepts windows up to 366 days, the same cap as `/cycles/daily`.
+- `/cycles` accepts windows up to 366 days, the same cap as `/cycles/daily`. Detection reads
+  full-resolution readings, so it sees only what `retention.readings` (default 365 days) keeps:
+  older days report no cycles, and a state older than retention is not carried in.
 
 ## Threat model
 
