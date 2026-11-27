@@ -410,13 +410,13 @@
         }
       }
     },
-    "/api/v1/devices/{device_id}/cycles": {
+    "/api/v1/devices/{device_id}/panels/{panel_id}/cycles": {
       "get": {
         "tags": [
           "devices"
         ],
         "summary": "Device Cycles",
-        "operationId": "device_cycles_api_v1_devices__device_id__cycles_get",
+        "operationId": "device_cycles_api_v1_devices__device_id__panels__panel_id__cycles_get",
         "parameters": [
           {
             "name": "device_id",
@@ -425,6 +425,15 @@
             "schema": {
               "type": "string",
               "title": "Device Id"
+            }
+          },
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
             }
           },
           {
@@ -536,13 +545,13 @@
         }
       }
     },
-    "/api/v1/devices/{device_id}/cycles/daily": {
+    "/api/v1/devices/{device_id}/panels/{panel_id}/cycles/daily": {
       "get": {
         "tags": [
           "devices"
         ],
         "summary": "Device Cycles Daily",
-        "operationId": "device_cycles_daily_api_v1_devices__device_id__cycles_daily_get",
+        "operationId": "device_cycles_daily_api_v1_devices__device_id__panels__panel_id__cycles_daily_get",
         "parameters": [
           {
             "name": "device_id",
@@ -551,6 +560,15 @@
             "schema": {
               "type": "string",
               "title": "Device Id"
+            }
+          },
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
             }
           },
           {
@@ -1741,41 +1759,15 @@
         ],
         "title": "CompareSeriesOut"
       },
-      "CycleConfigOut": {
-        "properties": {
-          "property": {
-            "type": "string",
-            "title": "Property"
-          },
-          "above": {
-            "type": "number",
-            "title": "Above"
-          },
-          "compare": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CompareOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null when no compare series is set or its device is unknown or hidden."
-          }
-        },
-        "type": "object",
-        "required": [
-          "property",
-          "above",
-          "compare"
-        ],
-        "title": "CycleConfigOut"
-      },
       "CyclesOut": {
         "properties": {
           "device_id": {
             "type": "string",
             "title": "Device Id"
+          },
+          "panel_id": {
+            "type": "string",
+            "title": "Panel Id"
           },
           "property": {
             "type": "string",
@@ -1841,6 +1833,7 @@
         "type": "object",
         "required": [
           "device_id",
+          "panel_id",
           "property",
           "above",
           "from",
@@ -1851,6 +1844,52 @@
           "on_seconds"
         ],
         "title": "CyclesOut"
+      },
+      "CyclesPanelOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cycles",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "property": {
+            "type": "string",
+            "title": "Property"
+          },
+          "above": {
+            "type": "number",
+            "title": "Above"
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompareOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no compare series is set or its device is unknown or hidden."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "property",
+          "above",
+          "compare"
+        ],
+        "title": "CyclesPanelOut"
       },
       "DailyCyclesItemOut": {
         "properties": {
@@ -1936,6 +1975,10 @@
             "type": "string",
             "title": "Device Id"
           },
+          "panel_id": {
+            "type": "string",
+            "title": "Panel Id"
+          },
           "property": {
             "type": "string",
             "title": "Property"
@@ -1966,6 +2009,7 @@
         "type": "object",
         "required": [
           "device_id",
+          "panel_id",
           "property",
           "timezone",
           "compare",
@@ -2101,16 +2145,13 @@
             "title": "State",
             "description": "Latest merged payload as published by Z2M."
           },
-          "cycles": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CycleConfigOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "On/off cycle tracking, if configured."
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/CyclesPanelOut"
+            },
+            "type": "array",
+            "title": "Panels",
+            "description": "Views for the device page, in config order."
           }
         },
         "type": "object",
@@ -2130,7 +2171,7 @@
           "last_seen",
           "properties",
           "state",
-          "cycles"
+          "panels"
         ],
         "title": "DeviceOut"
       },

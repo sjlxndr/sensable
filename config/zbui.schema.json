@@ -110,10 +110,30 @@
       "title": "CompareRef",
       "type": "object"
     },
-    "Cycles": {
+    "CyclesPanel": {
       "additionalProperties": false,
       "description": "On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md).",
       "properties": {
+        "kind": {
+          "const": "cycles",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "default": "cycles",
+          "description": "Unique within the device.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "default": "Cycles",
+          "description": "Section heading.",
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
         "property": {
           "description": "Numeric or binary property, e.g. power.",
           "title": "Property",
@@ -139,9 +159,10 @@
         }
       },
       "required": [
+        "kind",
         "property"
       ],
-      "title": "Cycles",
+      "title": "CyclesPanel",
       "type": "object"
     },
     "DeviceOverride": {
@@ -191,16 +212,13 @@
           "description": "Overrides alerts.defaults.stale_after.",
           "title": "Stale After"
         },
-        "cycles": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Cycles"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+        "panels": {
+          "description": "Views shown on the device page, in this order.",
+          "items": {
+            "$ref": "#/$defs/CyclesPanel"
+          },
+          "title": "Panels",
+          "type": "array"
         }
       },
       "title": "DeviceOverride",

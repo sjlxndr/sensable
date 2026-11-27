@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""On/off cycle tracking (docs/specs/heater-cycles.md)."""
+"""On/off cycle panels (docs/specs/heater-cycles.md, docs/specs/panels.md)."""
 
 import json
 from collections.abc import Iterator
@@ -20,17 +20,20 @@ T0 = datetime(2026, 3, 2, 12, tzinfo=UTC)
 NOW = T0 + timedelta(hours=10)
 PLUG = "greenhouse_plug"
 CYCLES = {
+    "kind": "cycles",
     "property": "power",
     "above": 50,
     "compare": {"device": "outdoor_th", "property": "temperature"},
 }
+SUMMARY = f"/api/v1/devices/{PLUG}/panels/cycles/cycles"
+DAILY = f"{SUMMARY}/daily"
 
 
 def devices(**over: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
         "outdoor_th": {"location": "porch", "label": "Outdoor"},
-        PLUG: {"location": "greenhouse", "cycles": CYCLES},
+        PLUG: {"location": "greenhouse", "panels": [CYCLES]},
     }
     base.update(over)
     return base
@@ -88,10 +91,10 @@ def client(settings: Settings, now: list[datetime]) -> Iterator[TestClient]:
         yield c
 
 
-def cycles(c: TestClient, start: datetime, end: datetime, **params: Any) -> dict[str, Any]:
-    r = c.get(
-        f"/api/v1/devices/{PLUG}/cycles", params={"from": iso(start), "to": iso(end), **params}
-    )
+def cycles(
+    c: TestClient, start: datetime, end: datetime, url: str = SUMMARY, **params: Any
+) -> dict[str, Any]:
+    r = c.get(url, params={"from": iso(start), "to": iso(end), **params})
     assert r.status_code == 200, r.text
     return r.json()  # type: ignore[no-any-return]
 
@@ -139,7 +142,7 @@ def test_detection(
 def test_response_fields_and_intervals(client: TestClient) -> None:
     watts(client, [(-30, 1500), (15, 0), (40, 1500), (70, 0)])
     r = cycles(client, *WINDOW, intervals="true")
-    assert r["device_id"] == "0x282c020000000003"
+    assert (r["device_id"], r["panel_id"]) == ("0x282c020000000003", "cycles")
     assert (r["property"], r["above"]) == ("power", 50)
     assert (ts_of(r["from"]), ts_of(r["to"])) == WINDOW
     got = [(ts_of(i["start"]), ts_of(i["end"]), i["ongoing"]) for i in r["intervals"]]
@@ -174,7 +177,7 @@ def test_carried_in_cycle_still_on_is_ongoing(client: TestClient) -> None:
 
 
 def test_defaults_to_last_24_hours(client: TestClient) -> None:
-    r = client.get(f"/api/v1/devices/{PLUG}/cycles").json()
+    r = client.get(SUMMARY).json()
     assert (ts_of(r["from"]), ts_of(r["to"])) == (NOW - timedelta(hours=24), NOW)
 
 
@@ -202,8 +205,8 @@ def daily_fixture(c: TestClient, now: list[datetime]) -> None:
 
 def test_daily_split_attribution_and_compare(client: TestClient, now: list[datetime]) -> None:
     daily_fixture(client, now)
-    r = client.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()
-    assert r["timezone"] == "America/Chicago"
+    r = client.get(DAILY, params={"days": 2}).json()
+    assert (r["panel_id"], r["timezone"]) == ("cycles", "America/Chicago")
     assert r["compare"] == {
         "device_id": "0xa4c1380000000002",
         "property": "temperature",
@@ -230,20 +233,20 @@ def test_daily_split_attribution_and_compare(client: TestClient, now: list[datet
     # The same numbers once those hours come from the rollup table instead of live readings.
     c = client.app.state.svc.storage  # type: ignore[attr-defined]
     assert client.portal.call(c.rollup, at(NOV2, 12)) > 0  # type: ignore[union-attr]
-    again = client.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()
+    again = client.get(DAILY, params={"days": 2}).json()
     assert again["items"] == r["items"]
 
 
 def test_daily_matches_cycles_for_the_same_day(client: TestClient, now: list[datetime]) -> None:
     daily_fixture(client, now)
-    d1 = client.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()["items"][0]
+    d1 = client.get(DAILY, params={"days": 2}).json()["items"][0]
     w = cycles(client, NOV1, NOV2)
     keys = ("starts", "completed", "avg_on_seconds", "on_seconds")
     assert [w[k] for k in keys] == [d1[k] for k in keys]
 
 
 def test_daily_default_is_30_days(client: TestClient) -> None:
-    r = client.get(f"/api/v1/devices/{PLUG}/cycles/daily").json()
+    r = client.get(DAILY).json()
     assert len(r["items"]) == 30
     assert r["items"][-1]["date"] == "2026-03-02"
 
@@ -253,38 +256,98 @@ def test_daily_hidden_compare_is_never_read(settings: Settings, now: list[dateti
     with make_client(settings, devices=hidden) as c:
         load_bridge(c)
         daily_fixture(c, now)
-        r = c.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()
+        r = c.get(DAILY, params={"days": 2}).json()
         assert r["compare"] is None
         assert r["items"][0]["compare_min"] is None
-        assert c.get(f"/api/v1/devices/{PLUG}").json()["cycles"]["compare"] is None
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["panels"][0]["compare"] is None
 
 
 # ---------------------------------------------------------------- device and config
-def test_device_out_cycles(client: TestClient) -> None:
+def test_device_out_panels(client: TestClient) -> None:
     plug = client.get(f"/api/v1/devices/{PLUG}").json()
-    assert plug["cycles"] == {
-        "property": "power",
-        "above": 50,
-        "compare": {"device_id": "0xa4c1380000000002", "property": "temperature"},
-    }
-    assert client.get("/api/v1/devices/greenhouse_th").json()["cycles"] is None
+    assert plug["panels"] == [
+        {
+            "kind": "cycles",
+            "id": "cycles",
+            "title": "Cycles",
+            "property": "power",
+            "above": 50,
+            "compare": {"device_id": "0xa4c1380000000002", "property": "temperature"},
+        }
+    ]
+    assert "cycles" not in plug
+    assert client.get("/api/v1/devices/greenhouse_th").json()["panels"] == []
+
+
+TWO = [
+    {**CYCLES, "id": "heater", "title": "Heater"},
+    {"kind": "cycles", "id": "high", "property": "power", "above": 1000},
+]
+
+
+def test_two_panels_on_one_device(settings: Settings, now: list[datetime]) -> None:
+    with make_client(settings, devices=devices(**{PLUG: {"panels": TWO}})) as c:
+        load_bridge(c)
+        watts(c, [(10, 600), (20, 1500), (30, 0)])
+        panels = c.get(f"/api/v1/devices/{PLUG}").json()["panels"]
+        assert [(p["id"], p["title"], p["above"]) for p in panels] == [
+            ("heater", "Heater", 50),
+            ("high", "Cycles", 1000),
+        ]
+        base = f"/api/v1/devices/{PLUG}/panels"
+        heater = cycles(c, *WINDOW, url=f"{base}/heater/cycles")
+        high = cycles(c, *WINDOW, url=f"{base}/high/cycles")
+        assert (heater["panel_id"], heater["above"], heater["on_seconds"]) == ("heater", 50, 1200)
+        assert (high["panel_id"], high["above"], high["on_seconds"]) == ("high", 1000, 600)
+        assert c.get(f"{base}/heater/cycles/daily").json()["panel_id"] == "heater"
+        high_daily = c.get(f"{base}/high/cycles/daily").json()
+        assert high_daily["panel_id"] == "high" and high_daily["compare"] is None
 
 
 def test_unknown_compare_device_is_null(settings: Settings, now: list[datetime]) -> None:
-    cfg = devices(**{PLUG: {"cycles": {**CYCLES, "compare": {"device": "nope", "property": "t"}}}})
+    panel = {**CYCLES, "compare": {"device": "nope", "property": "t"}}
+    cfg = devices(**{PLUG: {"panels": [panel]}})
     with make_client(settings, devices=cfg) as c:
         load_bridge(c)
-        assert c.get(f"/api/v1/devices/{PLUG}").json()["cycles"]["compare"] is None
-        daily = c.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 1}).json()
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["panels"][0]["compare"] is None
+        daily = c.get(DAILY, params={"days": 1}).json()
         assert daily["compare"] is None and daily["items"][0]["compare_min"] is None
 
 
-def test_config_cycles_fields() -> None:
-    cfg = site_config(devices={"p": {"cycles": {"property": "state"}}})
-    c = cfg.devices["p"].cycles
-    assert c is not None and (c.property, c.above, c.compare) == ("state", 0.0, None)
+def test_config_panel_defaults() -> None:
+    cfg = site_config(devices={"p": {"panels": [{"kind": "cycles", "property": "state"}]}})
+    (c,) = cfg.devices["p"].panels
+    assert (c.kind, c.id, c.title) == ("cycles", "cycles", "Cycles")
+    assert (c.property, c.above, c.compare) == ("state", 0.0, None)
+    assert site_config(devices={"p": {}}).devices["p"].panels == []
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        pytest.param({"panels": [{"property": "state"}]}, id="missing-kind"),
+        pytest.param({"panels": [{"kind": "gauge", "property": "state"}]}, id="unknown-kind"),
+        pytest.param({"panels": [{"kind": "cycles", "above": 5}]}, id="missing-property"),
+        pytest.param({"panels": [{**CYCLES, "id": "Heater"}]}, id="bad-id"),
+        pytest.param({"panels": [{**CYCLES, "id": "_a"}]}, id="id-leading-underscore"),
+        pytest.param({"panels": [{**CYCLES, "id": "a" * 64}]}, id="id-too-long"),
+        pytest.param({"panels": [{**CYCLES, "id": "a"}, {**CYCLES, "id": "a"}]}, id="dup-id"),
+        pytest.param({"panels": [CYCLES, CYCLES]}, id="dup-default-id"),
+        pytest.param({"panels": [{**CYCLES, "title": ""}]}, id="empty-title"),
+        pytest.param({"panels": [{**CYCLES, "title": "x" * 61}]}, id="long-title"),
+        pytest.param({"panels": [{**CYCLES, "below": 5}]}, id="unknown-field"),
+        pytest.param({"cycles": {"property": "power"}}, id="cycles-key"),
+    ],
+)
+def test_config_panel_refusals(override: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
-        site_config(devices={"p": {"cycles": {"above": 5}}})
+        site_config(devices={"p": override})
+
+
+def test_config_panel_limits_accepted() -> None:
+    panel = {**CYCLES, "id": "a" * 63, "title": "x" * 60}
+    (c,) = site_config(devices={"p": {"panels": [panel]}}).devices["p"].panels
+    assert (c.id, c.title) == ("a" * 63, "x" * 60)
 
 
 def test_timezone_must_be_iana() -> None:
@@ -292,24 +355,27 @@ def test_timezone_must_be_iana() -> None:
         site_config(site={"name": "x", "timezone": "America/Chicagoo"})
 
 
-def test_example_config_documents_cycles() -> None:
+def test_example_config_documents_panels() -> None:
     from zbui.config import load_site_config
 
     cfg = load_site_config(REPO / "config" / "zbui.example.yaml")
-    assert any(d.cycles for d in cfg.devices.values())
+    assert any(d.panels for d in cfg.devices.values())
 
 
 # ---------------------------------------------------------------- refusals
 def test_refusals(client: TestClient, settings: Settings) -> None:
-    url = f"/api/v1/devices/{PLUG}/cycles"
-    for u in (url, f"{url}/daily"):
+    url = SUMMARY
+    for u in (SUMMARY, DAILY):
         assert client.get(u, headers={"X-Test-User": ""}).status_code == 401
         assert client.get(u, headers={"X-Test-User": "nobody@example.com"}).status_code == 403
-    assert client.get("/api/v1/devices/nope/cycles").status_code == 404
-    r = client.get("/api/v1/devices/greenhouse_th/cycles")
-    assert r.status_code == 404 and "not configured" in r.json()["detail"]
-    r = client.get("/api/v1/devices/greenhouse_th/cycles/daily")
-    assert r.status_code == 404 and "not configured" in r.json()["detail"]
+    for tail in ("cycles", "cycles/daily"):
+        assert client.get(f"/api/v1/devices/nope/panels/cycles/{tail}").status_code == 404
+        r = client.get(f"/api/v1/devices/{PLUG}/panels/nope/{tail}")
+        assert r.status_code == 404 and r.json()["detail"] == "panel not found"
+        r = client.get(f"/api/v1/devices/greenhouse_th/panels/cycles/{tail}")
+        assert r.status_code == 404 and r.json()["detail"] == "panel not found"
+        r = client.get(f"/api/v1/devices/{PLUG}/{tail}")
+        assert r.status_code == 404 and r.json()["detail"] == "Not Found"
 
     def status(**params: Any) -> int:
         return client.get(url, params=params).status_code
@@ -332,23 +398,23 @@ def test_refusals(client: TestClient, settings: Settings) -> None:
         )
         == 200
     )
-    daily = f"/api/v1/devices/{PLUG}/cycles/daily"
-    assert client.get(daily, params={"days": 0}).status_code == 422
-    assert client.get(daily, params={"days": 367}).status_code == 422
-    assert client.get(daily, params={"days": 366}).status_code == 200
+    assert client.get(DAILY, params={"days": 0}).status_code == 422
+    assert client.get(DAILY, params={"days": 367}).status_code == 422
+    assert client.get(DAILY, params={"days": 366}).status_code == 200
 
 
 def test_hidden_device_is_404(settings: Settings, now: list[datetime]) -> None:
-    cfg = devices(**{PLUG: {"hidden": True, "cycles": CYCLES}})
+    cfg = devices(**{PLUG: {"hidden": True, "panels": [CYCLES]}})
     with make_client(settings, devices=cfg) as c:
         load_bridge(c)
-        assert c.get(f"/api/v1/devices/{PLUG}/cycles").status_code == 404
-        assert c.get(f"/api/v1/devices/{PLUG}/cycles/daily").status_code == 404
+        for u in (SUMMARY, DAILY):
+            r = c.get(u)
+            assert r.status_code == 404 and r.json()["detail"] == "device not found"
 
 
 def test_window_cap_uses_requested_values(client: TestClient) -> None:
     """366 days is measured on the requested window, not on one clipped at now."""
-    url = f"/api/v1/devices/{PLUG}/cycles"
+    url = SUMMARY
     far = {"from": iso(NOW - timedelta(days=10)), "to": iso(NOW + timedelta(days=400))}
     assert client.get(url, params=far).status_code == 422
 

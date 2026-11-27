@@ -55,12 +55,15 @@ devices:
     label: Greenhouse outlet
     # stale_after: 30m          # override alerts.defaults.stale_after for this device
     # hidden: true              # hide from UI and alerts
-    cycles:                     # count on/off cycles, e.g. a thermostat heater on this plug
-      property: power           # numeric or binary property
-      above: 50                 # W; above this counts as on (set between idle and heating draw)
-      compare:                  # optional series shown alongside, by day and on the chart
-        device: outdoor_th
-        property: temperature
+    panels:                     # views on the device page, in this order
+      - kind: cycles            # count on/off cycles, e.g. a thermostat heater on this plug
+        # id: heater            # default: the kind; unique within the device
+        title: Heater           # section heading; default "Cycles"
+        property: power         # numeric or binary property
+        above: 50               # W; above this counts as on (set between idle and heating draw)
+        compare:                # optional series shown alongside, by day and on the chart
+          device: outdoor_th
+          property: temperature
 
 alerts:
   defaults:

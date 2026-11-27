@@ -60,14 +60,20 @@ export interface Device {
   last_seen: string | null;
   properties: Property[];
   state: Record<string, unknown>;
-  cycles: CycleConfig | null;
+  panels: Panel[];
 }
 
-export interface CycleConfig {
+export interface CyclesPanel {
+  kind: 'cycles';
+  id: string;
+  title: string;
   property: string;
   above: number;
   compare: { device_id: string; property: string } | null;
 }
+
+// One member per panel kind (docs/specs/panels.md).
+export type Panel = CyclesPanel;
 
 export interface Interval {
   start: string;
@@ -77,6 +83,7 @@ export interface Interval {
 
 export interface Cycles {
   device_id: string;
+  panel_id: string;
   property: string;
   above: number;
   from: string;
@@ -101,6 +108,7 @@ export interface DailyCyclesItem {
 
 export interface DailyCycles {
   device_id: string;
+  panel_id: string;
   property: string;
   timezone: string;
   compare: { device_id: string; property: string; unit: string | null } | null;

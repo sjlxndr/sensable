@@ -14,9 +14,9 @@
     label,
   } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { CycleConfig, Cycles, DailyCycles, Device } from '../lib/types';
+  import type { Cycles, CyclesPanel, DailyCycles, Device } from '../lib/types';
 
-  let { device, cfg, hours }: { device: Device; cfg: CycleConfig; hours: number } = $props();
+  let { device, panel, hours }: { device: Device; panel: CyclesPanel; hours: number } = $props();
 
   const RELOAD_MS = 30_000;
 
@@ -29,12 +29,18 @@
 
   const overlay = $derived(hours <= 24 * 30);
   const days = $derived(hours <= 24 * 7 ? 7 : hours <= 24 * 30 ? 30 : 365);
-  const own = $derived(device.properties.find((p) => p.property === cfg.property));
-  const cmpDevice = $derived(cfg.compare ? app.devices[cfg.compare.device_id] : undefined);
-  const cmpProp = $derived(cmpDevice?.properties.find((p) => p.property === cfg.compare?.property));
+  const base = $derived(
+    `/devices/${encodeURIComponent(device.id)}/panels/${encodeURIComponent(panel.id)}/cycles`,
+  );
+  const ids = $derived(`panel-${panel.id}`);
+  const own = $derived(device.properties.find((p) => p.property === panel.property));
+  const cmpDevice = $derived(panel.compare ? app.devices[panel.compare.device_id] : undefined);
+  const cmpProp = $derived(
+    cmpDevice?.properties.find((p) => p.property === panel.compare?.property),
+  );
   const cmpLabel = $derived(
-    cmpDevice && cfg.compare
-      ? `${cmpDevice.label} ${label(cmpProp, cfg.compare.property).toLowerCase()}`
+    cmpDevice && panel.compare
+      ? `${cmpDevice.label} ${label(cmpProp, panel.compare.property).toLowerCase()}`
       : null,
   );
   const cmpUnit = $derived(displayUnit(daily?.compare?.unit, app.tempUnit));
@@ -68,7 +74,7 @@
     const from = new Date(to.getTime() - hours * 3600_000);
     const q = `from=${from.toISOString()}&to=${to.toISOString()}${overlay ? '&intervals=true' : ''}`;
     try {
-      const r = await get<Cycles>(`/devices/${encodeURIComponent(device.id)}/cycles?${q}`);
+      const r = await get<Cycles>(`${base}?${q}`);
       if (n !== summarySeq) return;
       summary = r;
       summaryError = null;
@@ -80,9 +86,7 @@
   async function loadDaily(): Promise<void> {
     const n = ++dailySeq;
     try {
-      const r = await get<DailyCycles>(
-        `/devices/${encodeURIComponent(device.id)}/cycles/daily?days=${days}`,
-      );
+      const r = await get<DailyCycles>(`${base}/daily?days=${days}`);
       if (n !== dailySeq) return;
       daily = r;
       dailyError = null;
@@ -109,7 +113,7 @@
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
-    if (!ev || ev === seen || ev.device !== device.id || !(cfg.property in ev.state) || pending)
+    if (!ev || ev === seen || ev.device !== device.id || !(panel.property in ev.state) || pending)
       return;
     const wait = Math.max(0, loadedAt + RELOAD_MS - Date.now());
     pending = setTimeout(() => {
@@ -123,8 +127,8 @@
   });
 </script>
 
-<section aria-labelledby="cyc">
-  <h2 id="cyc">Cycles</h2>
+<section aria-labelledby="{ids}-heading">
+  <h2 id="{ids}-heading">{panel.title}</h2>
   {#if summaryError}
     <p class="muted" role="status">Could not load cycles: {summaryError}</p>
   {/if}
@@ -146,9 +150,9 @@
         <dd>{share}</dd>
       </dl>
       <p class="muted small">
-        On means {label(own, cfg.property).toLowerCase()} above {formatValue(
+        On means {label(own, panel.property).toLowerCase()} above {formatValue(
           own,
-          cfg.above,
+          panel.above,
           app.tempUnit,
         )}.
       </p>
@@ -157,27 +161,27 @@
 
   {#if overlay && summary?.intervals}
     <div class="overlay">
-      {#if cmpDevice && cfg.compare}
+      {#if cmpDevice && panel.compare}
         <Chart
           deviceId={cmpDevice.id}
-          property={cfg.compare.property}
+          property={panel.compare.property}
           title={`${cmpLabel} and time on`}
           {hours}
           shade={summary.intervals}
-          uid="cycles-overlay"
+          uid="{ids}-overlay"
         />
       {:else}
         <Chart
           deviceId={device.id}
-          property={cfg.property}
-          title={`${label(own, cfg.property)} and time on`}
+          property={panel.property}
+          title={`${label(own, panel.property)} and time on`}
           {hours}
           shade={summary.intervals}
-          uid="cycles-overlay"
+          uid="{ids}-overlay"
         />
       {/if}
       <p class="muted small key">
-        <span class="swatch" aria-hidden="true"></span> Shaded: {device.label} on
+        <span class="swatch" aria-hidden="true"></span> Shaded: {device.label} on ({panel.title})
       </p>
       {#if summary.intervals.length}
         <details class="periods">
@@ -209,9 +213,9 @@
       <DailyChart {daily} compareLabel={cmpLabel} />
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="table-wrap card" tabindex="0" role="region" aria-labelledby="cyc-days">
+    <div class="table-wrap card" tabindex="0" role="region" aria-labelledby="{ids}-days">
       <table>
-        <caption id="cyc-days">Cycles by day, newest first ({daily.timezone})</caption>
+        <caption id="{ids}-days">Cycles by day, newest first ({daily.timezone})</caption>
         <thead>
           <tr>
             <th scope="col">Day</th>
