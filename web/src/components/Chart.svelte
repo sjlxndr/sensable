@@ -4,6 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
+  import { windowRange } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Interval, Series } from '../lib/types';
@@ -96,9 +97,7 @@
       ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
       cursor: { drag: { x: false, y: false } },
       scales: {
-        x: shade
-          ? { time: true, range: (_u, _lo, hi) => [span[0], Math.max(span[1], hi)] }
-          : { time: true },
+        x: shade ? { time: true, range: windowRange(span) } : { time: true },
       },
       hooks: { drawClear: [drawShade] },
       axes: [

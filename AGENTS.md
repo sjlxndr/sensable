@@ -14,9 +14,6 @@ links to them rather than repeating them.
 - `make test` runs the storage tests on SQLite only. CI also runs them on PostgreSQL and
   TimescaleDB, so a local green `make test` does not mean the `storage-postgres` jobs will
   pass. See [Storage tests on PostgreSQL and TimescaleDB](#storage-tests-on-postgresql-and-timescaledb).
-- `web/package.json` defines `npm run test` (vitest), but `web/` has no test files, so it fails
-  with "No test files found". Neither CI nor the Makefile runs it. Don't treat that failure as a
-  regression.
 - CONTRIBUTING asks for a `CHANGELOG.md` line under *Unreleased* on every change. Dependency
   bumps and CI-only changes have so far gone in without one. Add a line for anything a user
   or operator would notice.
@@ -59,7 +56,7 @@ are ignored by `.gitignore` and `.dockerignore`.
 | Storage, ingest or alerts | the above, plus the Postgres and TimescaleDB runs below | CI's `storage-postgres` matrix |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
-| `web/` | `cd web && npm run lint && npm run check && npm run build` | `check` is svelte-check with `--fail-on-warnings` |
+| `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest, for logic in `src/lib/` |
 | Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker, `certutil` (`libnss3-tools`) and Playwright Chromium in `.venv` |
 | `.github/workflows/` | push and read the PR's CI run | The only real test of a workflow change |
 

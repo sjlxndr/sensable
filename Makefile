@@ -13,7 +13,7 @@ dev-setup:
 test:
 	cd app && ../$(PY) -m pytest -q
 	cd simulator && ../$(PY) -m pytest -q
-	cd web && npm run check && npm run build
+	cd web && npm run check && npm run test && npm run build
 
 lint:
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .
