@@ -140,9 +140,9 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
-- On/off cycles (`kind: cycles` panels under `devices.<name>.panels`) have no table: they are derived per request from
-  `readings` with `LAG()`, so they reach back as far as `retention.readings`
-  ([spec](specs/heater-cycles.md))
+- On/off cycles (`kind: cycles` panels under `devices.<name>.panels`) have no table: they are
+  derived per request from `readings` with `LAG()`, so they reach back as far as
+  `retention.readings` ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
