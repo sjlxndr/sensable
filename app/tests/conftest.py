@@ -76,6 +76,13 @@ def _reset_postgres(url: str) -> None:
     async def go() -> None:
         eng = create_async_engine(url)
         async with eng.begin() as conn:
+            # TimescaleDB policy jobs (e.g. compression) read `readings` from a
+            # background worker; dropping the schema under them deadlocks.
+            timescale = await conn.scalar(
+                text("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'")
+            )
+            if timescale:
+                await conn.execute(text("SELECT _timescaledb_functions.stop_background_workers()"))
             await conn.execute(text("DROP SCHEMA public CASCADE"))
             await conn.execute(text("CREATE SCHEMA public"))
         await eng.dispose()
