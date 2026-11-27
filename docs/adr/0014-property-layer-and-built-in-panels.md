@@ -1,0 +1,87 @@
+---
+status: accepted
+date: 2026-11-27
+---
+
+# Two UI layers: automatic property views and a built-in panel registry
+
+## Context and Problem Statement
+
+ADR-0001 makes zbui general purpose: any device Zigbee2MQTT describes gets a page built from
+its `exposes` metadata. That floor is thin. Only on/off properties have controls, composite
+values are opaque, and anything richer than "a chart per property" needs code written for one
+use case, as on/off cycle tracking was (`docs/specs/heater-cycles.md`).
+
+The owner's priority, stated 2026-11-27: the use cases the owner has defined must work well
+first. A truly general Zigbee UI is the long-range goal, not the near-term one. The question is
+how to grow complete views for specific use cases without each one becoming a one-off, and
+without taking on a plugin system before anything needs one.
+
+## Considered Options
+
+* One-off views per use case, wired into the device page directly
+* Two layers: automatic property views, plus panels from a built-in registry
+* A widget library with externally loaded plugins
+
+## Decision Outcome
+
+Chosen option: "Two layers: automatic property views, plus panels from a built-in registry".
+
+* **Property layer, automatic.** One display and control component per exposes type, chosen
+  from Zigbee2MQTT's metadata with no configuration: numeric, binary, enum, text and the
+  composite types. This is what ADR-0001's "New device types work without code changes" means
+  in the UI.
+* **Panel layer, configured.** A panel is a complete view for a use case, combining one or more
+  properties, possibly across devices. Each panel kind is a settings model with a `kind`
+  discriminator in the site config, server endpoints that do its calculation, and one Svelte
+  component that draws the result. Kinds are compiled into the app; there is no runtime
+  loading. On/off cycles is the first kind.
+
+Rules every panel kind follows:
+
+* **Calculation stays on the server.** Components only draw and format. Times are formatted in
+  `site.timezone`, never the browser's zone.
+* **Settings are plain data**, validated by the config schema: no expressions, templates or
+  conditions.
+* **One shape per kind.** A kind's settings and endpoints change in place, with no
+  compatibility layer, until something is deployed that depends on them.
+
+Order of work: the panel registry with cycles as its first kind; then the property layer,
+controls first; then further panel kinds as the owner's own use cases need them.
+
+### Consequences
+
+* Good: a new use case is one component, one settings model and its endpoints, with config
+  validation and editor completion from `config/zbui.schema.json` at no extra cost.
+* Good: the Content Security Policy stays `script-src 'self'` (`app/src/zbui/api/security.py`),
+  and no third-party code runs with a viewer's session or an operator's command rights.
+* Bad: nobody outside the project can add a panel kind without a code change and a release.
+* Neutral: control in the property layer stays behind `features.control` and the operator role
+  (ADR-0010).
+
+### Confirmation
+
+Each panel kind has a spec under `docs/specs/`; the registry itself is specified in
+`docs/specs/panels.md`.
+
+## Pros and Cons of the Options
+
+### One-off views per use case
+
+* Good: the least code for any single use case.
+* Bad: each view invents its own config, routes and page wiring; the device page grows a
+  special case per use case.
+
+### Two layers with a built-in registry
+
+* Good: complete views for specific use cases, built on one pattern.
+* Good: the general-purpose floor improves independently of any one use case.
+* Bad: the registry interface is designed from one kind, so the second may reshape it.
+
+### Externally loaded plugins
+
+* Good: others could extend the UI without a release.
+* Bad: the plugin interface would be guessed from a single kind.
+* Bad: loading code at runtime means loosening the Content Security Policy or adding a second
+  build pipeline, and a plugin runs with the viewer's session, which needs its own threat model.
+  Reconsider only when someone outside the project asks for it.

@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Architecture document and ADRs 0000–0013.
+- Architecture document and ADRs 0000–0014.
 - App: MQTT ingest of Zigbee2MQTT topics, device catalog from `bridge/devices` exposes,
   storage on SQLite or PostgreSQL/TimescaleDB, hourly rollups and retention, alert engine
   (threshold with hold and hysteresis, offline, stale, low battery, reminders, per-user rate

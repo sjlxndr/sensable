@@ -1,6 +1,6 @@
 # Spec: on/off cycle tracking with an outdoor comparison
 
-Status: implemented, in review (PR #13). Feature branch `feature/heater-cycles`.
+Status: implemented (PR #13). Configured as a panel, per [panels.md](panels.md).
 
 ## Problem
 
@@ -19,18 +19,19 @@ Requirements as stated by the owner:
 
 ### Configuration
 
-A device override gains an optional `cycles` block:
+Cycle tracking is a panel of kind `cycles` on a device override ([panels.md](panels.md)):
 
 ```yaml
 devices:
   greenhouse_plug:
     label: "Heater outlet"
-    cycles:
-      property: power          # required; a numeric or binary property of this device
-      above: 50                # a reading strictly above this counts as "on"; default 0
-      compare:                 # optional reference series, e.g. outdoor temperature
-        device: outdoor_th     # friendly name or IEEE address
-        property: temperature
+    panels:
+      - kind: cycles
+        property: power        # required; a numeric or binary property of this device
+        above: 50              # a reading strictly above this counts as "on"; default 0
+        compare:               # optional reference series, e.g. outdoor temperature
+          device: outdoor_th   # friendly name or IEEE address
+          property: temperature
 ```
 
 `above` is in the property's stored unit: the value as Zigbee2MQTT reports it (watts for
@@ -68,16 +69,17 @@ day's local bounds) or read from `/cycles/daily`.
 
 ### API
 
-Both endpoints need the viewer role, like the readings endpoint, and use RFC 3339 UTC. A device
-without a `cycles` block is a 404.
+Both endpoints need the viewer role, like the readings endpoint, and use RFC 3339 UTC. A panel
+id the device does not have is a 404. Elsewhere in this spec, `/cycles` and `/cycles/daily` are
+short for the two paths below.
 
-`GET /api/v1/devices/{device_id}/cycles?from=&to=&intervals=`
+`GET /api/v1/devices/{device_id}/panels/{panel_id}/cycles?from=&to=&intervals=`
 
 - `from` defaults to 24 hours before `to`; `to` defaults to now. The response echoes the
   requested `from` and `to`; a `to` in the future only means the clip at now applies.
 - Validation is on the requested values: both need a UTC offset, `from < to`, and the window is
   at most 366 days; with `intervals=true`, at most 31 days.
-- Returns `device_id`, `property`, `above`, `from`, `to`, `starts`, `completed`,
+- Returns `device_id`, `panel_id`, `property`, `above`, `from`, `to`, `starts`, `completed`,
   `avg_on_seconds`, `on_seconds`, and, only when `intervals=true`, `intervals`: the window's
   on-periods as `{start, end, ongoing}`, clipped to the window and to now. `ongoing` is true
   only for a cycle that is still on now; its `end` is then `to` or now, whichever is earlier. A
@@ -85,14 +87,15 @@ without a `cycles` block is a 404.
   "still on" even for a cycle carried in from before the window, which counts in neither
   `starts` nor `completed`.
 
-`GET /api/v1/devices/{device_id}/cycles/daily?days=`
+`GET /api/v1/devices/{device_id}/panels/{panel_id}/cycles/daily?days=`
 
 - `days` is 1 to 366, default 30. Days are calendar days in `site.timezone`, ending with today
   (which is partial). Day bounds are local midnights converted to UTC, so a DST-change day is
   23 or 25 hours long.
-- Returns `device_id`, `property`, `timezone`, `compare` (`{device_id, property, unit}` or null),
-  and `items`, one per day, oldest first: `date` (YYYY-MM-DD), `starts`, `completed`,
-  `avg_on_seconds`, `on_seconds`, `compare_min`, `compare_avg`, `compare_max`.
+- Returns `device_id`, `panel_id`, `property`, `timezone`, `compare`
+  (`{device_id, property, unit}` or null), and `items`, one per day, oldest first: `date`
+  (YYYY-MM-DD), `starts`, `completed`, `avg_on_seconds`, `on_seconds`, `compare_min`,
+  `compare_avg`, `compare_max`.
 - `compare_*` come from the compare property's hourly series for the hours of that day (the
   existing `Storage.readings_hourly`: rolled-up hours from the rollup table, hours after the
   rollup watermark computed live); avg is weighted by reading count. All three are null when
@@ -102,13 +105,14 @@ without a `cycles` block is a 404.
 is unknown or hidden resolves to null, in `DeviceOut` and in `/cycles/daily` alike, so a hidden
 device's data never leaves through a compare link.
 
-`DeviceOut` gains `cycles`: `{property, above, compare: {device_id, property} | null}` or null,
-so the frontend knows which devices to show cycle views for.
+Each cycles panel appears in `DeviceOut.panels` ([panels.md](panels.md)) as
+`{kind, id, title, property, above, compare: {device_id, property} | null}`, so the frontend
+knows which devices to show cycle views for.
 
 ### Frontend (device page)
 
-Shown only when `device.cycles` is set, as a "Cycles" section that follows the page's time-range
-buttons:
+Shown for each cycles panel, as a section headed by the panel's title that follows the page's
+time-range buttons:
 
 - **Summary** for the selected range: starts, average on-time, total on-time and the share of the
   range spent on.
@@ -138,8 +142,8 @@ buttons:
 
 ### In scope (acceptance criteria)
 
-1. `DeviceOverride.cycles` exists with the fields above (`property` required, `above` default
-   0, `compare` optional), documented in `config/zbui.example.yaml`, `config/zbui.schema.json`
+1. A cycles panel has the fields above (`property` required, `above` default 0, `compare`
+   optional), documented in `config/zbui.example.yaml`, `config/zbui.schema.json`
    and `docs/architecture.md`.
 2. `Site.timezone` rejects a name that is not an IANA zone, and its description in
    `config.py`, `config/zbui.example.yaml` and `docs/architecture.md` no longer says it is for
@@ -159,8 +163,8 @@ buttons:
    midnight, matches `/cycles` for the same local day, and fills `compare_*` (count-weighted
    avg, the not-yet-rolled-up hours included) from the compare device, with `compare` null for
    an unknown or hidden compare device.
-6. `DeviceOut.cycles` is present for a configured device and null otherwise; its `compare` is
-   null for an unknown or hidden compare device.
+6. A cycles panel in `DeviceOut.panels` has `compare` null for an unknown or hidden compare
+   device.
 7. Every refusal in the threat model has a test, shown failing with its check removed.
 8. The device page shows the summary, overlay and daily views for a configured device, and
    nothing new for others. Checked with `npm run lint`, `npm run check` and `npm run build`, and
@@ -177,7 +181,6 @@ buttons:
 
 - Alerts on cycle behavior (too many cycles, heater stuck on).
 - Debouncing: hysteresis on `above`, or a minimum on-time to count a cycle.
-- More than one `cycles` block per device.
 - A dashboard widget, CSV export, or energy cost.
 - Simulator changes to model a thermostat; verification drives the plug's power directly.
 - A new ADR: the choices are recorded here and are local to this feature.
@@ -233,7 +236,7 @@ What must be refused:
 
 - Unauthenticated (401) or unlisted (403) callers, by the existing dependencies.
 - An unknown or hidden device: 404.
-- A device without a `cycles` block: 404 with a detail saying cycle tracking is not configured.
+- A panel id the device does not have: 404.
 - A hidden compare device: never read; `compare` is null.
 - Timestamps without a UTC offset, `from` not before `to`, a window over 366 days, or a window
   over 31 days with `intervals=true`: 422.
