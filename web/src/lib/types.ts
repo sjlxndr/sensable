@@ -60,6 +60,50 @@ export interface Device {
   last_seen: string | null;
   properties: Property[];
   state: Record<string, unknown>;
+  cycles: CycleConfig | null;
+}
+
+export interface CycleConfig {
+  property: string;
+  above: number;
+  compare: { device_id: string; property: string } | null;
+}
+
+export interface Interval {
+  start: string;
+  end: string;
+}
+
+export interface Cycles {
+  device_id: string;
+  property: string;
+  above: number;
+  from: string;
+  to: string;
+  starts: number;
+  completed: number;
+  avg_on_seconds: number | null;
+  on_seconds: number;
+  intervals?: Interval[];
+}
+
+export interface DailyCyclesItem {
+  date: string;
+  starts: number;
+  completed: number;
+  avg_on_seconds: number | null;
+  on_seconds: number;
+  compare_min: number | null;
+  compare_avg: number | null;
+  compare_max: number | null;
+}
+
+export interface DailyCycles {
+  device_id: string;
+  property: string;
+  timezone: string;
+  compare: { device_id: string; property: string; unit: string | null } | null;
+  items: DailyCyclesItem[];
 }
 
 export interface Page<T> {

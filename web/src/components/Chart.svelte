@@ -6,7 +6,7 @@
   import { get } from '../lib/api';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { Series } from '../lib/types';
+  import type { Interval, Series } from '../lib/types';
 
   let {
     deviceId,
@@ -14,13 +14,22 @@
     title,
     hours,
     step = false,
+    shade,
+    uid,
   }: {
     deviceId: string;
     property: string;
     title: string;
     hours: number;
     step?: boolean;
+    /** Periods to shade behind the line; the x axis then spans the whole requested window. */
+    shade?: Interval[];
+    /** Distinguishes two charts of the same property on one page. */
+    uid?: string;
   } = $props();
+
+  const hid = $derived(`chart-${uid ?? property}`);
+  let span: [number, number] = [0, 0];
 
   let el: HTMLDivElement | undefined = $state();
   let plot: uPlot | null = null;
@@ -29,6 +38,19 @@
   let ro: ResizeObserver | null = null;
 
   const unit = $derived(displayUnit(series?.unit, app.tempUnit));
+
+  function drawShade(u: uPlot): void {
+    if (!shade?.length) return;
+    const { left, top, width, height } = u.bbox;
+    u.ctx.save();
+    u.ctx.fillStyle = css('--chart-shade');
+    for (const iv of shade) {
+      const a = Math.max(u.valToPos(Date.parse(iv.start) / 1000, 'x', true), left);
+      const b = Math.min(u.valToPos(Date.parse(iv.end) / 1000, 'x', true), left + width);
+      if (b > a) u.ctx.fillRect(a, top, b - a, height);
+    }
+    u.ctx.restore();
+  }
 
   function css(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -64,7 +86,12 @@
       height: 220,
       legend: { show: true, live: true },
       cursor: { drag: { x: false, y: false } },
-      scales: { x: { time: true } },
+      scales: {
+        x: shade
+          ? { time: true, range: (_u, _lo, hi) => [span[0], Math.max(span[1], hi)] }
+          : { time: true },
+      },
+      hooks: { drawClear: [drawShade] },
       axes: [
         axis,
         { ...axis, size: 56, values: (_u, vals) => vals.map((v) => formatNumber(v, unit)) },
@@ -94,6 +121,7 @@
   async function load(): Promise<void> {
     const to = new Date();
     const from = new Date(to.getTime() - hours * 3600_000);
+    span = [from.getTime() / 1000, to.getTime() / 1000];
     try {
       series = await get<Series>(
         `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings?from=${from.toISOString()}&to=${to.toISOString()}`,
@@ -127,6 +155,11 @@
   });
 
   $effect(() => {
+    void shade;
+    plot?.redraw(false, false);
+  });
+
+  $effect(() => {
     if (!el) return;
     ro = new ResizeObserver(() => plot?.setSize({ width: el!.clientWidth, height: 220 }));
     ro.observe(el);
@@ -148,9 +181,9 @@
   });
 </script>
 
-<figure class="card chart" aria-labelledby="chart-{property}">
+<figure class="card chart" aria-labelledby={hid}>
   <figcaption class="row spread">
-    <h3 id="chart-{property}">{title}</h3>
+    <h3 id={hid}>{title}</h3>
     {#if summary}
       <span class="muted small">
         latest {summary.last} · min {summary.min} · max {summary.max}

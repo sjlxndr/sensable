@@ -202,6 +202,8 @@ buttons:
 - Detection reads full-resolution readings, so it sees only what `retention.readings` (default
   365 days) keeps: older days report no cycles, and a state older than retention is not carried
   in.
+- The daily table lists days newest first (the API returns them oldest first); it scrolls inside
+  a keyboard-focusable region so 365 rows do not push the rest of the page away.
 
 ## Threat model
 
