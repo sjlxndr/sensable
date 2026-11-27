@@ -130,7 +130,8 @@ class AppState {
   }
 
   private async reconnect(): Promise<void> {
-    if (this.reconnecting) return;
+    // An expired session needs a sign-in, which reloads the page; retrying cannot reconnect.
+    if (this.reconnecting || this.sessionExpired) return;
     this.reconnecting = true;
     clearTimeout(this.retry); // a trigger during the wait retries now instead
     this.es?.close();

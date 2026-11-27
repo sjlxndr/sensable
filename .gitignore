@@ -7,7 +7,7 @@ config/zbui.yaml
 data/
 
 # Python
-.venv/
+.venv
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -20,7 +20,7 @@ build/
 dist/
 
 # Node
-node_modules/
+node_modules
 web/dist/
 
 # Editors / OS
