@@ -32,6 +32,8 @@ class AppState {
   }
 
   private es: EventSource | null = null;
+  /** Whether a stream has opened since the page loaded, across reconnect()'s new streams. */
+  private opened = false;
 
   async load(): Promise<void> {
     try {
@@ -87,14 +89,13 @@ class AppState {
     if (this.sessionExpired) return;
     const es = new EventSource('/api/v1/events');
     this.es = es;
-    let opened = false;
     es.onopen = () => {
       // Resync on every (re)connect: anything published before the stream opened was missed.
-      if (opened) {
+      if (this.opened) {
         void this.load();
         this.resyncs++;
       } else void this.loadDevices().then(() => this.refreshAlerts());
-      opened = true;
+      this.opened = true;
       this.live = 'live';
     };
     es.onerror = () => {
