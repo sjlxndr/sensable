@@ -32,6 +32,9 @@ class AppState {
   }
 
   private es: EventSource | null = null;
+  /** Set while reconnect() is checking the session; a second trigger leaves it to that check. */
+  private reconnecting = false;
+  private retry: ReturnType<typeof setTimeout> | undefined;
   /** Whether a stream has opened since the page loaded, across reconnect()'s new streams. */
   private opened = false;
 
@@ -87,6 +90,7 @@ class AppState {
 
   private connect(): void {
     if (this.sessionExpired) return;
+    this.es?.close();
     const es = new EventSource('/api/v1/events');
     this.es = es;
     es.onopen = () => {
@@ -126,12 +130,17 @@ class AppState {
   }
 
   private async reconnect(): Promise<void> {
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+    clearTimeout(this.retry); // a trigger during the wait retries now instead
     this.es?.close();
     try {
       await get<Me>('/me'); // triggers sessionExpired if that's the cause
       this.connect();
     } catch {
-      setTimeout(() => void this.reconnect(), 10_000);
+      this.retry = setTimeout(() => void this.reconnect(), 10_000);
+    } finally {
+      this.reconnecting = false;
     }
   }
 }
