@@ -69,11 +69,11 @@ or hidden device is a 404; so is a panel id the device does not have. The routes
 panels in order, each through the component for its kind, after the History section where the
 Cycles section is today. Each panel is its own section headed by its `title`.
 
-A panel component gets the device and its panel object, and builds its endpoint URLs from the
-panel's `id`. The page renders panels in a keyed block, keyed by device id and panel id, so
-moving from one device's page to another's (the page component is reused) mounts fresh panel
-components rather than reusing one whose loads and live-event state belong to the previous
-device.
+A panel component gets the device, its panel object and the selected range in hours, and
+builds its endpoint URLs from the panel's `id`. The page renders panels in a keyed block, keyed
+by device id and panel id, so moving from one device's page to another's (the page component is
+reused) mounts fresh panel components rather than reusing one whose loads and live-event state
+belong to the previous device.
 
 Every element id a panel sets (its section heading, the daily table's caption) starts with
 `panel-<panel id>-`, and so does the `uid` it passes to `Chart`, whose heading id is then
@@ -81,8 +81,8 @@ Every element id a panel sets (its section heading, the daily table's caption) s
 collide with the page's own section ids (`hist`, `now`, `ev`, `info`, `ctl`).
 
 The cycles component shows the panel's `title` as its section heading and in the overlay key
-(`Shaded: <device label> on (<title>)`), so two panels on one device are told apart. Its behavior is otherwise
-unchanged from heater-cycles.md.
+(`Shaded: <device label> on (<title>)`), so two panels on one device are told apart. Its
+behavior is otherwise unchanged from heater-cycles.md.
 
 ## Scope
 
@@ -129,7 +129,9 @@ unchanged from heater-cycles.md.
 
 ### Deferred
 
-- What a kind-specific path returns for a panel of another kind, once a second kind exists.
+- The second panel kind brings: a discriminated union on `kind` in the config model; narrowing
+  in the panel lookup so a kind-specific path given another kind's id is a 404, not a 500; and
+  per-kind typing of the frontend registry, which as written only type-checks with one kind.
 
 ### Assumptions
 

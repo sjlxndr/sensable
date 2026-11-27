@@ -329,6 +329,8 @@ def test_config_panel_defaults() -> None:
         pytest.param({"panels": [{"kind": "gauge", "property": "state"}]}, id="unknown-kind"),
         pytest.param({"panels": [{"kind": "cycles", "above": 5}]}, id="missing-property"),
         pytest.param({"panels": [{**CYCLES, "id": "Heater"}]}, id="bad-id"),
+        pytest.param({"panels": [{**CYCLES, "id": "_a"}]}, id="id-leading-underscore"),
+        pytest.param({"panels": [{**CYCLES, "id": "a" * 64}]}, id="id-too-long"),
         pytest.param({"panels": [{**CYCLES, "id": "a"}, {**CYCLES, "id": "a"}]}, id="dup-id"),
         pytest.param({"panels": [CYCLES, CYCLES]}, id="dup-default-id"),
         pytest.param({"panels": [{**CYCLES, "title": ""}]}, id="empty-title"),
@@ -342,9 +344,10 @@ def test_config_panel_refusals(override: dict[str, Any]) -> None:
         site_config(devices={"p": override})
 
 
-def test_config_panel_title_at_limit() -> None:
-    cfg = site_config(devices={"p": {"panels": [{**CYCLES, "title": "x" * 60}]}})
-    assert cfg.devices["p"].panels[0].title == "x" * 60
+def test_config_panel_limits_accepted() -> None:
+    panel = {**CYCLES, "id": "a" * 63, "title": "x" * 60}
+    (c,) = site_config(devices={"p": {"panels": [panel]}}).devices["p"].panels
+    assert (c.id, c.title) == ("a" * 63, "x" * 60)
 
 
 def test_timezone_must_be_iana() -> None:
@@ -371,7 +374,8 @@ def test_refusals(client: TestClient, settings: Settings) -> None:
         assert r.status_code == 404 and r.json()["detail"] == "panel not found"
         r = client.get(f"/api/v1/devices/greenhouse_th/panels/cycles/{tail}")
         assert r.status_code == 404 and r.json()["detail"] == "panel not found"
-        assert client.get(f"/api/v1/devices/{PLUG}/{tail}").status_code == 404
+        r = client.get(f"/api/v1/devices/{PLUG}/{tail}")
+        assert r.status_code == 404 and r.json()["detail"] == "Not Found"
 
     def status(**params: Any) -> int:
         return client.get(url, params=params).status_code
