@@ -80,7 +80,7 @@ describe('the live stream', () => {
     expect(open()).toHaveLength(1);
   });
 
-  test('stays one stream when the tab becomes visible during a reconnect', async () => {
+  test('reconnects once when the tab becomes visible during a reconnect', async () => {
     await started();
     const me = deferred();
     pending['/me'] = () => me.promise;
@@ -88,6 +88,7 @@ describe('the live stream', () => {
     becomeVisible();
     me.resolve();
     await vi.advanceTimersByTimeAsync(0);
+    expect(FakeEventSource.all).toHaveLength(2);
     expect(open()).toHaveLength(1);
   });
 
