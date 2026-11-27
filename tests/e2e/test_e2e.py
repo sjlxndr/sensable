@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -81,6 +83,26 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
     expect(page.get_by_role("heading", name="History")).to_be_visible()
     expect(page.locator(".uplot").first).to_be_visible(timeout=10000)
     page.screenshot(path=SHOTS / "device-mobile.png", full_page=True)
+
+
+def test_device_page_loads_each_series_once(browser: Browser) -> None:
+    # Opening the stream resyncs the device list right after the page's first load; charts and
+    # panels must not fetch again for devices whose requests are unchanged.
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    urls: list[str] = []
+    page.on("request", lambda r: urls.append(r.url))
+    page.goto(f"{BASE}/devices/{plug}")
+    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=10000)
+    page.wait_for_timeout(3000)
+    paths = Counter(urlsplit(u).path for u in urls if "/readings" in u or "/panels/" in u)
+    assert any("/readings" in p for p in paths) and any("/cycles" in p for p in paths), paths
+    assert all(n == 1 for n in paths.values()), paths
 
 
 def test_pwa_assets_and_service_worker(browser: Browser) -> None:
