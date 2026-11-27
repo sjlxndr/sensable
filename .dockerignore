@@ -4,4 +4,4 @@
 # Dependencies the images install themselves; a host copy, or a worktree's link to one, would
 # overwrite them
 **/node_modules
-.venv
+**/.venv

@@ -43,8 +43,10 @@ python3 -m venv .venv && .venv/bin/pip install -q -e 'app[dev]' -e simulator
 (cd web && npm ci)
 ```
 
-For a change confined to `web/`, linking the primary checkout's dependencies is quicker. Use
-`ln -sfn`, since a bare `ln -s` run twice writes a link inside the linked directory:
+For a change confined to `web/`, linking the primary checkout's dependencies is quicker; the
+`.venv` link gives the worktree the Python tools that `make lint`, the e2e run and a local stack
+use. With `<primary>` the primary checkout's absolute path, and `ln -sfn` because a bare
+`ln -s` run twice writes a link inside the linked directory:
 
 ```bash
 ln -sfn <primary>/web/node_modules web/node_modules
@@ -53,7 +55,9 @@ ln -sfn <primary>/.venv .venv
 
 A linked `.venv` imports `zbui` and `zbsim` from the primary checkout's source, because both
 are editable installs. A change to Python needs the worktree's own `.venv`, or pytest and
-`zbui serve` run the primary checkout's code.
+`zbui serve` run the primary checkout's code. Remove the links (`rm web/node_modules .venv`)
+before installing anything in the worktree: `npm ci`, `pip install` and `make dev-setup` write
+through a link, and `npm ci` empties the primary checkout's `node_modules`.
 
 Python is 3.12+ (CI uses 3.13); CI builds the frontend on Node 22.
 
