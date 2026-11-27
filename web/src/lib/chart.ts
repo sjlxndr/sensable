@@ -47,12 +47,15 @@ export function axisLabels(splits: number[], incr: number): string[] {
 let measure: CanvasRenderingContext2D | null = null;
 
 /**
- * Pixels a y axis needs to show `labels` in uPlot's axis font, past its tick and gap; at least
- * `min`.
+ * Pixels a y axis needs to show `labels` in uPlot's axis font: the widest label, uPlot's tick
+ * (10 px) and gap (5 px), and 3 px to spare; at least `min`.
  */
 export function axisSize(labels: string[] | null, min: number): number {
-  measure ??= document.createElement('canvas').getContext('2d')!;
-  measure.font = '12px system-ui, sans-serif';
-  const widest = Math.max(0, ...(labels ?? []).map((l) => measure!.measureText(l).width));
+  if (!measure) {
+    measure = document.createElement('canvas').getContext('2d')!;
+    measure.font = '12px system-ui, sans-serif';
+  }
+  const ctx = measure;
+  const widest = Math.max(0, ...(labels ?? []).map((l) => ctx.measureText(l).width));
   return Math.max(min, Math.ceil(widest) + 18);
 }
