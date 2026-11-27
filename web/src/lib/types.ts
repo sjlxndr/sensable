@@ -72,6 +72,7 @@ export interface CycleConfig {
 export interface Interval {
   start: string;
   end: string;
+  ongoing: boolean;
 }
 
 export interface Cycles {

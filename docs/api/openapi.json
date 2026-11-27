@@ -2145,12 +2145,18 @@
             "type": "string",
             "format": "date-time",
             "title": "End"
+          },
+          "ongoing": {
+            "type": "boolean",
+            "title": "Ongoing",
+            "description": "Still on now; `end` is then `to` or now, whichever is earlier."
           }
         },
         "type": "object",
         "required": [
           "start",
-          "end"
+          "end",
+          "ongoing"
         ],
         "title": "IntervalOut"
       },

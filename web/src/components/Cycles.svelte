@@ -1,10 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Chart from './Chart.svelte';
   import DailyChart from './DailyChart.svelte';
   import { get } from '../lib/api';
-  import { convert, displayUnit, duration, formatNumber, formatValue, label } from '../lib/format';
+  import {
+    convert,
+    dateTime,
+    displayUnit,
+    duration,
+    formatNumber,
+    formatValue,
+    label,
+  } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { CycleConfig, Cycles, DailyCycles, Device } from '../lib/types';
 
@@ -14,7 +22,8 @@
 
   let summary = $state<Cycles | null>(null);
   let daily = $state<DailyCycles | null>(null);
-  let error = $state<string | null>(null);
+  let summaryError = $state<string | null>(null);
+  let dailyError = $state<string | null>(null);
   let loadedAt = 0;
   let pending: ReturnType<typeof setTimeout> | null = null;
 
@@ -48,38 +57,64 @@
     });
   }
 
-  async function load(): Promise<void> {
+  // Each load bumps its counter; a response that is no longer the latest is dropped.
+  let summarySeq = 0;
+  let dailySeq = 0;
+
+  async function loadSummary(): Promise<void> {
+    const n = ++summarySeq;
     loadedAt = Date.now();
     const to = new Date();
     const from = new Date(to.getTime() - hours * 3600_000);
-    const id = encodeURIComponent(device.id);
     const q = `from=${from.toISOString()}&to=${to.toISOString()}${overlay ? '&intervals=true' : ''}`;
     try {
-      [summary, daily] = await Promise.all([
-        get<Cycles>(`/devices/${id}/cycles?${q}`),
-        get<DailyCycles>(`/devices/${id}/cycles/daily?days=${days}`),
-      ]);
-      error = null;
+      const r = await get<Cycles>(`/devices/${encodeURIComponent(device.id)}/cycles?${q}`);
+      if (n !== summarySeq) return;
+      summary = r;
+      summaryError = null;
     } catch (e) {
-      error = (e as Error).message;
+      if (n === summarySeq) summaryError = (e as Error).message;
+    }
+  }
+
+  async function loadDaily(): Promise<void> {
+    const n = ++dailySeq;
+    try {
+      const r = await get<DailyCycles>(
+        `/devices/${encodeURIComponent(device.id)}/cycles/daily?days=${days}`,
+      );
+      if (n !== dailySeq) return;
+      daily = r;
+      dailyError = null;
+    } catch (e) {
+      if (n === dailySeq) dailyError = (e as Error).message;
     }
   }
 
   $effect(() => {
     void hours;
     void device.id;
-    void load();
+    void loadSummary();
   });
 
-  // A running cycle keeps changing: reload on live readings of the property, at most every 30 s.
+  $effect(() => {
+    void days;
+    void device.id;
+    void loadDaily();
+  });
+
+  // A running cycle keeps changing: reload the summary on live readings of the property, at most
+  // every 30 s. The event already current when the page opened is not a new reading.
+  const seen = untrack(() => app.lastEvent);
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
-    if (!ev || ev.device !== device.id || !(cfg.property in ev.state) || pending) return;
+    if (!ev || ev === seen || ev.device !== device.id || !(cfg.property in ev.state) || pending)
+      return;
     const wait = Math.max(0, loadedAt + RELOAD_MS - Date.now());
     pending = setTimeout(() => {
       pending = null;
-      void load();
+      void loadSummary();
     }, wait);
   });
 
@@ -90,8 +125,8 @@
 
 <section aria-labelledby="cyc">
   <h2 id="cyc">Cycles</h2>
-  {#if error}
-    <p class="muted">Could not load cycles: {error}</p>
+  {#if summaryError}
+    <p class="muted" role="status">Could not load cycles: {summaryError}</p>
   {/if}
   {#if summary}
     <div class="card">
@@ -144,9 +179,30 @@
       <p class="muted small key">
         <span class="swatch" aria-hidden="true"></span> Shaded: {device.label} on
       </p>
+      {#if summary.intervals.length}
+        <details class="periods">
+          <summary>Times on in this period ({summary.intervals.length})</summary>
+          <ul>
+            {#each [...summary.intervals].reverse() as iv (iv.start)}
+              {@const secs = (Date.parse(iv.end) - Date.parse(iv.start)) / 1000}
+              <li>
+                {#if iv.ongoing}
+                  {dateTime(iv.start, app.site?.timezone)}, still on ({duration(secs)} so far)
+                {:else}
+                  {dateTime(iv.start, app.site?.timezone)} to {dateTime(iv.end, app.site?.timezone)}
+                  ({duration(secs)})
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
     </div>
   {/if}
 
+  {#if dailyError}
+    <p class="muted" role="status">Could not load cycles by day: {dailyError}</p>
+  {/if}
   {#if daily}
     <h3>By day</h3>
     <div class="card">
@@ -160,19 +216,22 @@
           <tr>
             <th scope="col">Day</th>
             <th scope="col">Times on</th>
-            <th scope="col">Average</th>
-            <th scope="col">Total on</th>
+            <th scope="col">Average time on</th>
+            <th scope="col">Total time on</th>
             {#if daily.compare}
               <th scope="col">{cmpLabel ?? 'Compare'} low ({cmpUnit})</th>
-              <th scope="col">Average</th>
-              <th scope="col">High</th>
+              <th scope="col"><span class="sr-only">{cmpLabel ?? 'Compare'}</span> Average</th>
+              <th scope="col"><span class="sr-only">{cmpLabel ?? 'Compare'}</span> High</th>
             {/if}
           </tr>
         </thead>
         <tbody>
-          {#each rows as d (d.date)}
+          {#each rows as d, i (d.date)}
             <tr>
-              <th scope="row">{dayName(d.date)}</th>
+              <th scope="row">
+                {dayName(d.date)}
+                {#if i === 0}<span class="muted small">so far</span>{/if}
+              </th>
               <td>{d.starts}</td>
               <td>{duration(d.avg_on_seconds)}</td>
               <td>{duration(d.on_seconds)}</td>
@@ -204,7 +263,12 @@
     height: 14px;
     border-radius: 3px;
     border: 1px solid var(--border);
+    border-bottom: 3px solid var(--chart-bar);
     background: var(--chart-shade);
+  }
+  .periods ul {
+    margin: 6px 0 0;
+    padding-left: 1.25rem;
   }
   .table-wrap {
     margin-top: var(--gap);

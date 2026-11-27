@@ -27,3 +27,5 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
+- History chart time axes show `site.timezone`, like the rest of the app, rather than the
+  browser's zone.

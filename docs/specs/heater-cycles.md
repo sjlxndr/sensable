@@ -1,6 +1,6 @@
 # Spec: on/off cycle tracking with an outdoor comparison
 
-Status: draft. Feature branch `feature/heater-cycles`.
+Status: implemented, in review (PR #13). Feature branch `feature/heater-cycles`.
 
 ## Problem
 
@@ -79,7 +79,10 @@ without a `cycles` block is a 404.
   at most 366 days; with `intervals=true`, at most 31 days.
 - Returns `device_id`, `property`, `above`, `from`, `to`, `starts`, `completed`,
   `avg_on_seconds`, `on_seconds`, and, only when `intervals=true`, `intervals`: the window's
-  on-periods as `{start, end}`, clipped to the window and to now.
+  on-periods as `{start, end, ongoing}`, clipped to the window and to now. `ongoing` is true
+  only for a cycle that is still on now; its `end` is then `to` or now, whichever is earlier. A
+  cycle that ended after `to` is clipped but not ongoing. It is what lets the page say "still on" even for a cycle
+  carried in from before the window, which counts in neither `starts` nor `completed`.
 
 `GET /api/v1/devices/{device_id}/cycles/daily?days=`
 
@@ -111,8 +114,10 @@ buttons:
 - **Overlay chart** (24 h, 7 days, 30 days only): the compare series, with the cycle's
   on-periods shaded behind the line. Without a resolvable `compare`, the shading goes on the
   cycle property's own chart instead. Not shown for the 1-year range. Shading is drawn in a
-  uPlot `drawClear` hook from a theme token (`--chart-shade`) defined for light and dark. It is
-  not the only carrier of the information: the summary and the daily table state it as text.
+  uPlot `drawClear` hook from a theme token (`--chart-shade`) defined for light and dark, with a
+  solid strip in `--chart-bar` along the bottom of each period as the mark that meets 3:1
+  contrast. The shading is not the only carrier of the information: a collapsed list under the
+  chart gives each period's start, end and length as text.
 - The summary and the shading reload when a live state event for the cycle device arrives, at
   most once every 30 seconds, so a running cycle does not go stale.
 - **Daily summary**: a chart of daily on-time (bars) against the compare series' daily minimum
@@ -120,8 +125,13 @@ buttons:
   the compare series' min/avg/max. Compare labels come from the compare device's label and
   property name, not a fixed "outdoor". Without a resolvable `compare`, the line and the three
   compare columns are left out. The chart is `aria-hidden`; the table carries the data for
-  assistive tech. Days shown: 7 for the 24 h and 7-day ranges, 30 for 30 days, 365 for 1 year.
+  assistive tech. Today's row is marked "so far". Days shown: 7 for the 24 h and 7-day ranges,
+  30 for 30 days, 365 for 1 year. The daily view reloads when the range changes, not on live
+  events.
 - Temperatures follow the user's unit preference. Durations display as `h m` / `m s`.
+- Every time on the page, chart axes included, is shown in `site.timezone`, never the browser's
+  zone: the API stays UTC and the browser formats with the site's zone. This covers the existing
+  history charts too, so the overlay's axis and the daily table agree.
 
 ## Scope
 
@@ -202,6 +212,13 @@ buttons:
 - Detection reads full-resolution readings, so it sees only what `retention.readings` (default
   365 days) keeps: older days report no cycles, and a state older than retention is not carried
   in.
+- Live reload keys on the cycle property appearing in an SSE state event, which carries the
+  device's MQTT payload as received. With Zigbee2MQTT's `cache_state` at its default (on; the
+  generated config does not set it), each message carries the device's full cached state, so
+  `power` is in every message. Falsified by a plug message without `power`, which would leave
+  the shading stale until the next one that has it.
+- IANA zone data comes from the host (`python:3.13-slim` ships it), not a `tzdata` dependency.
+  Falsified by a deployment on a host without zone data, where config load would fail.
 - The daily table lists days newest first (the API returns them oldest first); it scrolls inside
   a keyboard-focusable region so 365 rows do not push the rest of the page away.
 

@@ -199,6 +199,22 @@ async def get_device_route(device_id: str, _: Viewer, s: Annotated[Any, Depends(
     return device_out(s, get_device(s, device_id))
 
 
+def query_window(
+    from_: datetime | None, to: datetime | None, now: datetime
+) -> tuple[datetime, datetime]:
+    """``[from, to)`` from query values: ``to`` defaults to now, ``from`` to 24 hours before it.
+
+    Raises 422 for a timestamp without a UTC offset or a ``from`` not before ``to``.
+    """
+    end = to or now
+    start = from_ or end - timedelta(hours=24)
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
+    if start >= end:
+        raise ApiError(422, "'from' must be before 'to'")
+    return start, end
+
+
 @router.get(
     "/devices/{device_id}/properties/{prop}/readings", response_model=SeriesOut, tags=["devices"]
 )
@@ -213,12 +229,7 @@ async def readings(
     limit: Annotated[int, Query(ge=1, le=20000)] = 5000,
 ) -> SeriesOut:
     d = get_device(s, device_id)
-    end = to or utcnow()
-    start = from_ or end - timedelta(hours=24)
-    if start.tzinfo is None or end.tzinfo is None:
-        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
-    if start >= end:
-        raise ApiError(422, "'from' must be before 'to'")
+    start, end = query_window(from_, to, utcnow())
     res = resolution
     if res == "auto":
         res = "raw" if end - start <= timedelta(days=2) else "hour"
@@ -257,12 +268,7 @@ async def device_cycles(
     d = get_device(s, device_id)
     cfg = cycles_of(s, d)
     now = utcnow()
-    end = to or now
-    start = from_ or end - timedelta(hours=24)
-    if start.tzinfo is None or end.tzinfo is None:
-        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
-    if start >= end:
-        raise ApiError(422, "'from' must be before 'to'")
+    start, end = query_window(from_, to, now)
     cap = timedelta(days=31 if intervals else 366)
     if end - start > cap:
         raise ApiError(422, f"window is longer than {cap.days} days")
@@ -280,7 +286,7 @@ async def device_cycles(
         on_seconds=sm.on_seconds,
     )
     if intervals:
-        out.intervals = [IntervalOut(start=a, end=b) for a, b in sm.intervals]
+        out.intervals = [IntervalOut(start=a, end=b, ongoing=o) for a, b, o in sm.intervals]
     return out
 
 

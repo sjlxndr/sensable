@@ -5,12 +5,14 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from zbui.config import Settings
+from zbui.cycles import local_days
 
 from .conftest import REPO, HeaderVerifier, bridge_devices, site_config
 
@@ -117,6 +119,9 @@ WINDOW = (T0, T0 + timedelta(minutes=60))
         pytest.param([(5, 1500), (15, 0)], (1, 1, 600, 600), id="no-earlier-reading-first-on"),
         pytest.param([(-30, 1500), (-20, 0)], (0, 0, None, 0), id="cycle-before-from"),
         pytest.param([(10, 0), (10, 1500), (20, 0)], (1, 1, 600, 600), id="same-ts-in-window"),
+        pytest.param(
+            [(10, 1500), (10, 0), (20, 0)], (1, 1, 600, 600), id="same-ts-in-window-reversed"
+        ),
         pytest.param([(-10, 1500), (-10, 0)], (0, 0, None, 3600), id="same-ts-carried-in"),
     ],
 )
@@ -137,10 +142,11 @@ def test_response_fields_and_intervals(client: TestClient) -> None:
     assert r["device_id"] == "0x282c020000000003"
     assert (r["property"], r["above"]) == ("power", 50)
     assert (ts_of(r["from"]), ts_of(r["to"])) == WINDOW
-    got = [(ts_of(i["start"]), ts_of(i["end"])) for i in r["intervals"]]
+    got = [(ts_of(i["start"]), ts_of(i["end"]), i["ongoing"]) for i in r["intervals"]]
+    # The second cycle ends after the window: clipped to it, but not ongoing.
     assert got == [
-        (T0, T0 + timedelta(minutes=15)),
-        (T0 + timedelta(minutes=40), T0 + timedelta(minutes=60)),
+        (T0, T0 + timedelta(minutes=15), False),
+        (T0 + timedelta(minutes=40), T0 + timedelta(minutes=60), False),
     ]
     assert (r["starts"], r["completed"], r["avg_on_seconds"]) == (1, 1, 1800)
 
@@ -151,7 +157,20 @@ def test_on_time_clipped_at_now(client: TestClient) -> None:
     r = cycles(client, NOW - timedelta(minutes=30), end, intervals="true")
     assert ts_of(r["to"]) == end
     assert (r["starts"], r["completed"], r["on_seconds"]) == (1, 0, 1200)
-    assert [ts_of(i["end"]) for i in r["intervals"]] == [NOW]
+    assert [(ts_of(i["end"]), i["ongoing"]) for i in r["intervals"]] == [(NOW, True)]
+
+
+def test_carried_in_cycle_still_on_is_ongoing(client: TestClient) -> None:
+    watts(client, [(10 * 60 - 60, 1500)])  # NOW - 60 min, never off
+    r = cycles(client, NOW - timedelta(minutes=30), NOW + timedelta(minutes=30), intervals="true")
+    assert (r["starts"], r["completed"]) == (0, 0)
+    got = [(ts_of(i["start"]), ts_of(i["end"]), i["ongoing"]) for i in r["intervals"]]
+    assert got == [(NOW - timedelta(minutes=30), NOW, True)]
+
+    # A window ending before now: clipped at `to`, still ongoing.
+    r = cycles(client, NOW - timedelta(minutes=30), NOW - timedelta(minutes=10), intervals="true")
+    got = [(ts_of(i["end"]), i["ongoing"]) for i in r["intervals"]]
+    assert got == [(NOW - timedelta(minutes=10), True)]
 
 
 def test_defaults_to_last_24_hours(client: TestClient) -> None:
@@ -208,6 +227,12 @@ def test_daily_split_attribution_and_compare(client: TestClient, now: list[datet
     assert (d1["compare_min"], d1["compare_avg"], d1["compare_max"]) == (2.0, 4.0, 6.0)
     assert (d2["compare_min"], d2["compare_avg"], d2["compare_max"]) == (None, None, None)
 
+    # The same numbers once those hours come from the rollup table instead of live readings.
+    c = client.app.state.svc.storage  # type: ignore[attr-defined]
+    assert client.portal.call(c.rollup, at(NOV2, 12)) > 0  # type: ignore[union-attr]
+    again = client.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()
+    assert again["items"] == r["items"]
+
 
 def test_daily_matches_cycles_for_the_same_day(client: TestClient, now: list[datetime]) -> None:
     daily_fixture(client, now)
@@ -250,6 +275,8 @@ def test_unknown_compare_device_is_null(settings: Settings, now: list[datetime])
     with make_client(settings, devices=cfg) as c:
         load_bridge(c)
         assert c.get(f"/api/v1/devices/{PLUG}").json()["cycles"]["compare"] is None
+        daily = c.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 1}).json()
+        assert daily["compare"] is None and daily["items"][0]["compare_min"] is None
 
 
 def test_config_cycles_fields() -> None:
@@ -275,8 +302,9 @@ def test_example_config_documents_cycles() -> None:
 # ---------------------------------------------------------------- refusals
 def test_refusals(client: TestClient, settings: Settings) -> None:
     url = f"/api/v1/devices/{PLUG}/cycles"
-    assert client.get(url, headers={"X-Test-User": ""}).status_code == 401
-    assert client.get(url, headers={"X-Test-User": "nobody@example.com"}).status_code == 403
+    for u in (url, f"{url}/daily"):
+        assert client.get(u, headers={"X-Test-User": ""}).status_code == 401
+        assert client.get(u, headers={"X-Test-User": "nobody@example.com"}).status_code == 403
     assert client.get("/api/v1/devices/nope/cycles").status_code == 404
     r = client.get("/api/v1/devices/greenhouse_th/cycles")
     assert r.status_code == 404 and "not configured" in r.json()["detail"]
@@ -287,9 +315,11 @@ def test_refusals(client: TestClient, settings: Settings) -> None:
         return client.get(url, params=params).status_code
 
     assert status(**{"from": "2026-03-01T00:00:00"}) == 422
+    assert status(**{"from": "2026-03-01T00:00:00Z", "to": "2026-03-02T00:00:00"}) == 422
     assert status(**{"from": "2026-03-02T00:00:00Z", "to": "2026-03-01T00:00:00Z"}) == 422
-    assert status(**{"from": "2025-03-01T00:00:00Z", "to": "2026-03-03T00:00:00Z"}) == 422
-    assert status(**{"from": "2025-03-02T00:00:00Z", "to": "2026-03-02T00:00:00Z"}) == 200
+    assert status(**{"from": "2026-03-02T00:00:00Z", "to": "2026-03-02T00:00:00Z"}) == 422
+    assert status(**{"from": "2025-02-28T00:00:00Z", "to": "2026-03-02T00:00:00Z"}) == 422
+    assert status(**{"from": "2025-03-01T00:00:00Z", "to": "2026-03-02T00:00:00Z"}) == 200
     assert (
         status(
             **{"from": "2026-01-01T00:00:00Z", "to": "2026-02-02T00:00:00Z", "intervals": "true"}
@@ -321,3 +351,10 @@ def test_window_cap_uses_requested_values(client: TestClient) -> None:
     url = f"/api/v1/devices/{PLUG}/cycles"
     far = {"from": iso(NOW - timedelta(days=10)), "to": iso(NOW + timedelta(days=400))}
     assert client.get(url, params=far).status_code == 422
+
+
+def test_local_days_spring_forward() -> None:
+    spans = local_days(ZoneInfo("America/Chicago"), datetime(2026, 3, 9, 18, tzinfo=UTC), 3)
+    assert [str(d) for d, _, _ in spans] == ["2026-03-07", "2026-03-08", "2026-03-09"]
+    assert [(b - a).total_seconds() / 3600 for _, a, b in spans] == [24, 23, 24]
+    assert all(spans[i][2] == spans[i + 1][1] for i in range(2))

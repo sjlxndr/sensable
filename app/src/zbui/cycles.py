@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 class Cycle:
     start: datetime
     end: datetime | None  # None: still on
-    carried: bool = False  # already on when the data began; its real start is unknown
+    carried: bool = False  # already on at the window's start; began before it
 
 
 @dataclass(frozen=True)
@@ -26,7 +26,7 @@ class Summary:
     completed: int
     avg_on_seconds: float | None
     on_seconds: float
-    intervals: list[tuple[datetime, datetime]]
+    intervals: list[tuple[datetime, datetime, bool]]  # (start, end, still on now)
 
 
 def build(
@@ -61,12 +61,12 @@ def summarize(cycles: Sequence[Cycle], start: datetime, end: datetime, now: date
     for c in cycles:
         a, b = max(c.start, start), min(c.end or stop, stop)
         if b > a:
-            intervals.append((a, b))
+            intervals.append((a, b, c.end is None))
     return Summary(
         starts=len(own),
         completed=len(lengths),
         avg_on_seconds=sum(lengths) / len(lengths) if lengths else None,
-        on_seconds=sum((b - a).total_seconds() for a, b in intervals),
+        on_seconds=sum((b - a).total_seconds() for a, b, _ in intervals),
         intervals=intervals,
     )
 

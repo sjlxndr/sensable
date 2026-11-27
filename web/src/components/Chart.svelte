@@ -2,7 +2,7 @@
 <script lang="ts">
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -39,15 +39,22 @@
 
   const unit = $derived(displayUnit(series?.unit, app.tempUnit));
 
+  // The pale fill keeps the line readable; the solid strip along the bottom is the contrasting mark.
   function drawShade(u: uPlot): void {
     if (!shade?.length) return;
     const { left, top, width, height } = u.bbox;
+    const strip = 4 * devicePixelRatio;
+    const fill = css('--chart-shade');
+    const bar = css('--chart-bar');
     u.ctx.save();
-    u.ctx.fillStyle = css('--chart-shade');
     for (const iv of shade) {
       const a = Math.max(u.valToPos(Date.parse(iv.start) / 1000, 'x', true), left);
       const b = Math.min(u.valToPos(Date.parse(iv.end) / 1000, 'x', true), left + width);
-      if (b > a) u.ctx.fillRect(a, top, b - a, height);
+      if (b <= a) continue;
+      u.ctx.fillStyle = fill;
+      u.ctx.fillRect(a, top, b - a, height);
+      u.ctx.fillStyle = bar;
+      u.ctx.fillRect(a, top + height - strip, Math.max(b - a, 1), strip);
     }
     u.ctx.restore();
   }
@@ -81,10 +88,12 @@
     const axis = { stroke: css('--muted'), grid: { stroke: grid }, ticks: { stroke: grid } };
     const fmt = (_u: uPlot, v: number | null) =>
       v === null ? '—' : `${formatNumber(v, unit)} ${unit}`;
+    const tz = app.site?.timezone;
     const opts: uPlot.Options = {
       width: el.clientWidth,
       height: 220,
       legend: { show: true, live: true },
+      ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
       cursor: { drag: { x: false, y: false } },
       scales: {
         x: shade
@@ -139,7 +148,9 @@
 
   $effect(() => {
     void app.tempUnit;
-    if (series && el) draw();
+    void app.site?.timezone;
+    void title;
+    if (series && el) untrack(draw);
   });
 
   // Live updates: append to raw-resolution series.
@@ -150,8 +161,11 @@
     const v = ev.state[property];
     const num = typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
     if (num === null) return;
-    series.items.push({ ts: ev.ts, value: num });
-    plot?.setData(build(series, app.tempUnit));
+    // Untracked: the push reads the array it writes, which would re-run this effect.
+    untrack(() => {
+      series!.items.push({ ts: ev.ts, value: num });
+      plot?.setData(build(series!, app.tempUnit));
+    });
   });
 
   $effect(() => {

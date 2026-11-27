@@ -116,6 +116,9 @@ class SeriesOut(BaseModel):
 class IntervalOut(BaseModel):
     start: datetime
     end: datetime
+    ongoing: bool = Field(
+        description="Still on now; `end` is then `to` or now, whichever is earlier."
+    )
 
 
 class CyclesOut(BaseModel):
