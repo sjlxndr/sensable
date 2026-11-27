@@ -102,12 +102,14 @@
   $effect(() => {
     void base;
     void hours;
+    void app.resyncs;
     void loadSummary();
   });
 
   $effect(() => {
     void base;
     void days;
+    void app.resyncs;
     void loadDaily();
   });
 

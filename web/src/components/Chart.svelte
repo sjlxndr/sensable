@@ -30,8 +30,8 @@
   } = $props();
 
   const hid = $derived(`chart-${uid ?? property}`);
-  // Loads and live appends depend on these values only: a reloaded device list hands the page new
-  // objects with the same ids, which must not refetch or append the last reading again.
+  // The load and live-append effects read these rather than the props, so an equal copy of the
+  // device from a reloaded device list neither refetches nor appends the last reading again.
   const source = $derived(
     `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings`,
   );
@@ -147,6 +147,7 @@
 
   $effect(() => {
     void hours;
+    void app.resyncs;
     void load();
   });
 

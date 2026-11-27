@@ -87,7 +87,8 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
 
 def test_device_page_loads_each_series_once(browser: Browser) -> None:
     # Opening the stream resyncs the device list right after the page's first load; charts and
-    # panels must not fetch again for devices whose requests are unchanged.
+    # panels must not fetch again for devices whose requests are unchanged. The example config's
+    # Heater panel compares against outdoor_th, so no two charts request the same path.
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     devices = page.evaluate(
@@ -100,6 +101,7 @@ def test_device_page_loads_each_series_once(browser: Browser) -> None:
     expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=10000)
     page.wait_for_timeout(3000)
+    assert sum(urlsplit(u).path == "/api/v1/devices" for u in urls) == 2, urls
     paths = Counter(urlsplit(u).path for u in urls if "/readings" in u or "/panels/" in u)
     assert any("/readings" in p for p in paths) and any("/cycles" in p for p in paths), paths
     assert all(n == 1 for n in paths.values()), paths
