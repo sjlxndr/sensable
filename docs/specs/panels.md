@@ -131,7 +131,8 @@ behavior is otherwise unchanged from heater-cycles.md.
 
 - The second panel kind brings: a discriminated union on `kind` in the config model; narrowing
   in the panel lookup so a kind-specific path given another kind's id is a 404, not a 500; and
-  per-kind typing of the frontend registry, which as written only type-checks with one kind.
+  per-kind typing of the frontend registry, which as written only type-checks with one kind
+  (issue #18).
 
 ### Assumptions
 
