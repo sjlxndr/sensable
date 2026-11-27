@@ -42,7 +42,10 @@ const api = vi.hoisted(() => {
 vi.mock('./api', () => ({
   ApiError: class extends Error {},
   SessionExpired: api.SessionExpired,
-  onSessionExpired: (fn: () => void) => api.listeners.add(fn),
+  onSessionExpired: (fn: () => void) => {
+    api.listeners.add(fn);
+    return () => api.listeners.delete(fn);
+  },
   get: (path: string) => {
     api.calls.push(path);
     return pending[path]?.() ?? Promise.resolve(responses[path]);
