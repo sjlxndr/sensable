@@ -81,8 +81,9 @@ without a `cycles` block is a 404.
   `avg_on_seconds`, `on_seconds`, and, only when `intervals=true`, `intervals`: the window's
   on-periods as `{start, end, ongoing}`, clipped to the window and to now. `ongoing` is true
   only for a cycle that is still on now; its `end` is then `to` or now, whichever is earlier. A
-  cycle that ended after `to` is clipped but not ongoing. It is what lets the page say "still on" even for a cycle
-  carried in from before the window, which counts in neither `starts` nor `completed`.
+  cycle that ended after `to` is clipped but not ongoing. `ongoing` is what lets the page say
+  "still on" even for a cycle carried in from before the window, which counts in neither
+  `starts` nor `completed`.
 
 `GET /api/v1/devices/{device_id}/cycles/daily?days=`
 
