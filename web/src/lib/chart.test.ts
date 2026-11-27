@@ -5,8 +5,10 @@ import { windowRange } from './chart';
 
 const span: [number, number] = [1_000_000, 1_086_400];
 
-// uPlot hands the range function the data's first and last x, except with a single point on a
-// time scale, where it passes x + round(86400 / ms): 86,400,000 seconds past it.
+// Calls the range function as uPlot 1.6 does: the data's first and last x, except with a single
+// point on a time scale, where the maximum is x + round(86400 / ms), 86,400,000 seconds past it.
+// windowRange ignores both and reads u.data, which uPlot sets before it ranges the scale; that
+// ordering is checked only on a running stack.
 function range(xs: number[]): uPlot.Range.MinMax {
   const u = { data: [xs] } as unknown as uPlot;
   const lo = xs[0] ?? null;
