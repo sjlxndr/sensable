@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
 import { describe, expect, test } from 'vitest';
-import { windowRange } from './chart';
+import { liveValue, windowRange } from './chart';
+import type { Series } from './types';
 
 const span: [number, number] = [1_000_000, 1_086_400];
 
@@ -31,5 +32,74 @@ describe('windowRange', () => {
 
   test('reaches a live reading appended after the window', () => {
     expect(range([1_050_000, 1_090_000])).toEqual([span[0], 1_090_000]);
+  });
+});
+
+// Stored readings come back from the API as "...Z"; the event stream sends Python's isoformat,
+// "...+00:00", for the same instant.
+function raw(...ts: string[]): Series {
+  const items = ts.map((t) => ({ ts: t, value: 1 }));
+  return {
+    device_id: 'd',
+    property: 'power',
+    unit: 'W',
+    resolution: 'raw',
+    from: '',
+    to: '',
+    items,
+  };
+}
+const ev = (ts: string, state: Record<string, unknown>) => ({ ts, state });
+
+describe('liveValue', () => {
+  test('is the reading for an event after the last point', () => {
+    expect(
+      liveValue(
+        raw('2026-01-01T00:00:00Z'),
+        ev('2026-01-01T00:00:05+00:00', { power: 60 }),
+        'power',
+      ),
+    ).toBe(60);
+  });
+
+  test('is the reading for an empty series', () => {
+    expect(liveValue(raw(), ev('2026-01-01T00:00:05+00:00', { power: 60 }), 'power')).toBe(60);
+  });
+
+  test('maps ON and OFF to 1 and 0', () => {
+    const s = raw();
+    expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { state: 'ON' }), 'state')).toBe(1);
+    expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { state: 'OFF' }), 'state')).toBe(0);
+  });
+
+  test('is null for an event already in the series, written differently', () => {
+    expect(
+      liveValue(
+        raw('2026-01-01T00:00:05Z'),
+        ev('2026-01-01T00:00:05+00:00', { power: 60 }),
+        'power',
+      ),
+    ).toBeNull();
+  });
+
+  test('is null for an event before the last point', () => {
+    expect(
+      liveValue(
+        raw('2026-01-01T00:00:05Z'),
+        ev('2026-01-01T00:00:01+00:00', { power: 60 }),
+        'power',
+      ),
+    ).toBeNull();
+  });
+
+  test('is null without the property, or with a value that is not a number', () => {
+    const s = raw();
+    expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { voltage: 230 }), 'power')).toBeNull();
+    expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { power: 'high' }), 'power')).toBeNull();
+  });
+
+  test('is null for an hourly series', () => {
+    const s = { ...raw(), resolution: 'hour' as const };
+    expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { power: 60 }), 'power')).toBeNull();
   });
 });

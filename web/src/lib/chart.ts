@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
+import type { Series } from './types';
 
 /**
  * x range for a chart drawn over a whole requested window, `span` in epoch seconds. It reaches
@@ -12,4 +13,21 @@ export function windowRange(span: [number, number]): uPlot.Range.Function {
     const last = u.data[0].at(-1);
     return [span[0], last === undefined ? span[1] : Math.max(span[1], last)];
   };
+}
+
+/**
+ * The value a live state event adds to a raw-resolution series for `property`, or null when it
+ * adds nothing. An event no later than the series' last point is already in it: a chart re-checks
+ * the latest event each time it loads.
+ */
+export function liveValue(
+  series: Series,
+  ev: { ts: string; state: Record<string, unknown> },
+  property: string,
+): number | null {
+  if (series.resolution !== 'raw') return null;
+  const last = series.items.at(-1);
+  if (last && Date.parse(ev.ts) <= Date.parse(last.ts)) return null;
+  const v = ev.state[property];
+  return typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
 }

@@ -4,7 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
-  import { windowRange } from '../lib/chart';
+  import { liveValue, windowRange } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Interval, Series } from '../lib/types';
@@ -162,12 +162,13 @@
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
-    if (!ev || ev.device !== dev || !series || series.resolution !== 'raw') return;
-    const v = ev.state[prop];
-    const num = typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
-    if (num === null) return;
-    // Untracked: the push reads the array it writes, which would re-run this effect.
+    const p = prop;
+    if (!ev || ev.device !== dev || !series) return;
+    // Untracked: the check and the push read the array the push writes, which would re-run this
+    // effect.
     untrack(() => {
+      const num = liveValue(series!, ev, p);
+      if (num === null) return;
       series!.items.push({ ts: ev.ts, value: num });
       plot?.setData(build(series!, app.tempUnit));
     });
