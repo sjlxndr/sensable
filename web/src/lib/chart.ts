@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
-import { formatNumber } from './format';
 import type { Series } from './types';
 
 /**
@@ -33,8 +32,14 @@ export function liveValue(
   return typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
 }
 
-/** y-axis labels for uPlot's ticks `splits`, which are multiples of the tick step `incr`. */
-export function axisLabels(splits: number[], incr: number, unit: string): string[] {
-  void incr;
-  return splits.map((v) => formatNumber(v, unit));
+/**
+ * y-axis labels for uPlot's ticks `splits`, which are multiples of the tick step `incr`. Each
+ * gets the step's decimals, so neighboring ticks never round to the same text.
+ */
+export function axisLabels(splits: number[], incr: number): string[] {
+  let digits = 0;
+  while (digits < 10 && Math.abs(incr * 10 ** digits - Math.round(incr * 10 ** digits)) > 1e-6)
+    digits++;
+  const opts = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  return splits.map((v) => v.toLocaleString(undefined, opts));
 }

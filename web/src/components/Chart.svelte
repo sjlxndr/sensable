@@ -109,7 +109,7 @@
       hooks: { drawClear: [drawShade] },
       axes: [
         axis,
-        { ...axis, size: 56, values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr, unit) },
+        { ...axis, size: 56, values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr) },
       ],
       series: [
         {},

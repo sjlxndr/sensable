@@ -106,16 +106,16 @@ describe('liveValue', () => {
 
 describe('axisLabels', () => {
   test('tells apart ticks finer than the unit is usually shown', () => {
-    const labels = axisLabels([9.5, 9.55, 9.6], 0.05, '°C');
+    const labels = axisLabels([9.5, 9.55, 9.6], 0.05);
     expect(new Set(labels).size).toBe(3);
   });
 
   test('gives every tick the decimals of the step', () => {
-    expect(axisLabels([9.4, 9.6, 9.8, 10], 0.2, '°C')).toEqual(['9.4', '9.6', '9.8', '10.0']);
-    expect(axisLabels([0.25, 0.5, 0.75], 0.25, 'kWh')).toEqual(['0.25', '0.50', '0.75']);
+    expect(axisLabels([9.4, 9.6, 9.8, 10], 0.2)).toEqual(['9.4', '9.6', '9.8', '10.0']);
+    expect(axisLabels([0.25, 0.5, 0.75], 0.25)).toEqual(['0.25', '0.50', '0.75']);
   });
 
   test('shows whole numbers for a whole step', () => {
-    expect(axisLabels([20, 25, 30], 5, 'W')).toEqual(['20', '25', '30']);
+    expect(axisLabels([20, 25, 30], 5)).toEqual(['20', '25', '30']);
   });
 });
