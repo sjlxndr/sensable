@@ -20,6 +20,7 @@ class FakeEventSource {
   }
   /** The server refused the stream: the browser gives up on it and reports CLOSED. */
   fail(): void {
+    if (this.readyState === FakeEventSource.CLOSED) return;
     this.readyState = FakeEventSource.CLOSED;
     this.onerror?.();
   }
@@ -101,7 +102,7 @@ describe('the live stream', () => {
     await vi.advanceTimersByTimeAsync(0);
     delete pending['/me'];
     await vi.advanceTimersByTimeAsync(30_000);
-    // The first stream, then one reconnect: each reconnect also reloads everything.
+    // The first stream, then one reconnect.
     expect(FakeEventSource.all).toHaveLength(2);
     expect(open()).toHaveLength(1);
   });
