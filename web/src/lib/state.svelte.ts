@@ -14,6 +14,8 @@ class AppState {
   now = $state(Date.now());
   /** Bumped on each live state message; charts watch it to append points. */
   tick = $state(0);
+  /** Bumped when the stream reconnects; charts and panels reload what they missed meanwhile. */
+  resyncs = $state(0);
   lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
 
   get tempUnit(): TempUnit {
@@ -30,6 +32,8 @@ class AppState {
   }
 
   private es: EventSource | null = null;
+  /** Whether a stream has opened since the page loaded, across reconnect()'s new streams. */
+  private opened = false;
 
   async load(): Promise<void> {
     try {
@@ -85,12 +89,13 @@ class AppState {
     if (this.sessionExpired) return;
     const es = new EventSource('/api/v1/events');
     this.es = es;
-    let opened = false;
     es.onopen = () => {
       // Resync on every (re)connect: anything published before the stream opened was missed.
-      if (opened) void this.load();
-      else void this.loadDevices().then(() => this.refreshAlerts());
-      opened = true;
+      if (this.opened) {
+        void this.load();
+        this.resyncs++;
+      } else void this.loadDevices().then(() => this.refreshAlerts());
+      this.opened = true;
       this.live = 'live';
     };
     es.onerror = () => {

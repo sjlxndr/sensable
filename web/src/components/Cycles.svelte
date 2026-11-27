@@ -33,6 +33,10 @@
     `/devices/${encodeURIComponent(device.id)}/panels/${encodeURIComponent(panel.id)}/cycles`,
   );
   const ids = $derived(`panel-${panel.id}`);
+  // Loads and live reloads depend on values, not on the device and panel objects, which a
+  // reloaded device list replaces with equal copies.
+  const deviceId = $derived(device.id);
+  const prop = $derived(panel.property);
   const own = $derived(device.properties.find((p) => p.property === panel.property));
   const cmpDevice = $derived(panel.compare ? app.devices[panel.compare.device_id] : undefined);
   const cmpProp = $derived(
@@ -96,14 +100,16 @@
   }
 
   $effect(() => {
+    void base;
     void hours;
-    void device.id;
+    void app.resyncs;
     void loadSummary();
   });
 
   $effect(() => {
+    void base;
     void days;
-    void device.id;
+    void app.resyncs;
     void loadDaily();
   });
 
@@ -113,8 +119,7 @@
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
-    if (!ev || ev === seen || ev.device !== device.id || !(panel.property in ev.state) || pending)
-      return;
+    if (!ev || ev === seen || ev.device !== deviceId || !(prop in ev.state) || pending) return;
     const wait = Math.max(0, loadedAt + RELOAD_MS - Date.now());
     pending = setTimeout(() => {
       pending = null;
