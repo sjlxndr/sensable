@@ -17,7 +17,8 @@ export function windowRange(span: [number, number]): uPlot.Range.Function {
 
 /**
  * The value a live state event adds to a raw-resolution series for `property`, or null when it
- * adds nothing.
+ * adds nothing. An event no later than the series' last point is already in it: a chart re-checks
+ * the latest event each time it loads.
  */
 export function liveValue(
   series: Series,
@@ -25,6 +26,8 @@ export function liveValue(
   property: string,
 ): number | null {
   if (series.resolution !== 'raw') return null;
+  const last = series.items.at(-1);
+  if (last && Date.parse(ev.ts) <= Date.parse(last.ts)) return null;
   const v = ev.state[property];
   return typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
 }
