@@ -4,6 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy } from 'svelte';
   import { convert, displayUnit, formatNumber } from '../lib/format';
+  import { axisLabels, axisSize } from '../lib/chart';
   import { app } from '../lib/state.svelte';
   import type { DailyCycles } from '../lib/types';
 
@@ -62,10 +63,10 @@
                 ...axis,
                 scale: 't',
                 side: 1,
-                size: 56,
+                size: (_u: uPlot, labels: string[] | null) => axisSize(labels, 56),
                 grid: { show: false },
-                values: (_u: uPlot, vals: number[]) =>
-                  vals.map((v) => `${formatNumber(v, tempUnit)} ${tempUnit}`),
+                values: (_u: uPlot, vals: number[], _i: number, _s: number, incr: number) =>
+                  axisLabels(vals, incr).map((l) => `${l} ${tempUnit}`),
               },
             ]
           : []),

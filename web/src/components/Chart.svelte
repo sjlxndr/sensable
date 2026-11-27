@@ -4,7 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
-  import { axisLabels, liveValue, windowRange } from '../lib/chart';
+  import { axisLabels, axisSize, liveValue, windowRange } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Interval, Series } from '../lib/types';
@@ -87,12 +87,6 @@
     return s.resolution === 'hour' ? [xs, ys, lo, hi] : [xs, ys];
   }
 
-  // uPlot's default axis font; the y axis widens to its longest label, past the tick and gap.
-  const measure = document.createElement('canvas').getContext('2d')!;
-  measure.font = '12px system-ui, sans-serif';
-  const labelWidth = (labels: string[]) =>
-    Math.ceil(Math.max(0, ...labels.map((l) => measure.measureText(l).width)));
-
   function draw(): void {
     if (!el || !series) return;
     plot?.destroy();
@@ -117,7 +111,7 @@
         axis,
         {
           ...axis,
-          size: (_u, labels) => Math.max(56, labelWidth(labels ?? []) + 18),
+          size: (_u, labels) => axisSize(labels, 56),
           values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr),
         },
       ],
