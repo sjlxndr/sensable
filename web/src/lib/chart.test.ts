@@ -86,6 +86,10 @@ describe('liveValue', () => {
     expect(liveValue(raw(), ev('2025-12-31T23:00:00+00:00', { power: 60 }), 'power')).toBeNull();
   });
 
+  test('is the reading for an event at the window start', () => {
+    expect(liveValue(raw(), ev('2026-01-01T00:00:00+00:00', { power: 60 }), 'power')).toBe(60);
+  });
+
   test('is null for an event before the last point', () => {
     expect(
       liveValue(
