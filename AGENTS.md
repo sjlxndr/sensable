@@ -43,10 +43,23 @@ python3 -m venv .venv && .venv/bin/pip install -q -e 'app[dev]' -e simulator
 (cd web && npm ci)
 ```
 
+For a change confined to `web/`, linking the primary checkout's dependencies is quicker. Use
+`ln -sfn`, since a bare `ln -s` run twice writes a link inside the linked directory:
+
+```bash
+ln -sfn <primary>/web/node_modules web/node_modules
+ln -sfn <primary>/.venv .venv
+```
+
+A linked `.venv` imports `zbui` and `zbsim` from the primary checkout's source, because both
+are editable installs. A change to Python needs the worktree's own `.venv`, or pytest and
+`zbui serve` run the primary checkout's code.
+
 Python is 3.12+ (CI uses 3.13); CI builds the frontend on Node 22.
 
 Agent worktrees go under `.claude/worktrees/<name>`, and scratch files under `.tmp/`. Both
-are ignored by `.gitignore` and `.dockerignore`.
+are ignored by `.gitignore` and `.dockerignore`, as are `node_modules` and `.venv`, linked or
+not.
 
 ## Which checks prove a change
 

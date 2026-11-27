@@ -1,3 +1,7 @@
 # Agent worktrees and scratch space: never part of a build context
 .claude/
 .tmp/
+# Dependencies the images install themselves; a host copy, or a worktree's link to one, would
+# overwrite them
+**/node_modules
+.venv
