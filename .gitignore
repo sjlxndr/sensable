@@ -30,3 +30,7 @@ web/dist/
 .DS_Store
 backups/
 tests/e2e/screenshots/
+
+# Agent worktrees and scratch space
+.claude/worktrees/
+.tmp/

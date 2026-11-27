@@ -1,0 +1,3 @@
+# Agent worktrees and scratch space: never part of a build context
+.claude/
+.tmp/
