@@ -87,6 +87,12 @@
     return s.resolution === 'hour' ? [xs, ys, lo, hi] : [xs, ys];
   }
 
+  // uPlot's default axis font; the y axis widens to its longest label, past the tick and gap.
+  const measure = document.createElement('canvas').getContext('2d')!;
+  measure.font = '12px system-ui, sans-serif';
+  const labelWidth = (labels: string[]) =>
+    Math.ceil(Math.max(0, ...labels.map((l) => measure.measureText(l).width)));
+
   function draw(): void {
     if (!el || !series) return;
     plot?.destroy();
@@ -109,7 +115,11 @@
       hooks: { drawClear: [drawShade] },
       axes: [
         axis,
-        { ...axis, size: 56, values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr) },
+        {
+          ...axis,
+          size: (_u, labels) => Math.max(56, labelWidth(labels ?? []) + 18),
+          values: (_u, vals, _i, _s, incr) => axisLabels(vals, incr),
+        },
       ],
       series: [
         {},
