@@ -86,7 +86,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 # config/zbui.example.yaml (sketch)
 site:
   name: "My Garden"            # shown in UI title / notifications
-  timezone: America/Chicago    # display only; storage and API are UTC
+  timezone: America/Chicago    # all displayed times and daily summaries; storage and API are UTC
 units: { temperature: celsius } # UI default; users can override per account
 
 auth:
@@ -109,7 +109,10 @@ locations:
 devices:                       # optional overrides; undeclared devices still appear
   greenhouse_th: { location: greenhouse, label: "Greenhouse sensor" }
   outdoor_th:    { location: porch,      label: "Outdoor ambient" }
-  greenhouse_plug: { location: greenhouse, label: "Heater outlet" }
+  greenhouse_plug:
+    location: greenhouse
+    label: "Heater outlet"
+    cycles: { property: power, above: 50, compare: { device: outdoor_th, property: temperature } }
 
 alerts:
   defaults:
@@ -135,6 +138,9 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
+- On/off cycles (`devices.<name>.cycles`) have no table: they are derived per request from
+  `readings` with `LAG()`, so they reach back as far as `retention.readings`
+  ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles

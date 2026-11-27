@@ -2,11 +2,11 @@
 <script lang="ts">
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { get } from '../lib/api';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { Series } from '../lib/types';
+  import type { Interval, Series } from '../lib/types';
 
   let {
     deviceId,
@@ -14,13 +14,22 @@
     title,
     hours,
     step = false,
+    shade,
+    uid,
   }: {
     deviceId: string;
     property: string;
     title: string;
     hours: number;
     step?: boolean;
+    /** Periods to shade behind the line; the x axis then spans the whole requested window. */
+    shade?: Interval[];
+    /** Distinguishes two charts of the same property on one page. */
+    uid?: string;
   } = $props();
+
+  const hid = $derived(`chart-${uid ?? property}`);
+  let span: [number, number] = [0, 0];
 
   let el: HTMLDivElement | undefined = $state();
   let plot: uPlot | null = null;
@@ -29,6 +38,26 @@
   let ro: ResizeObserver | null = null;
 
   const unit = $derived(displayUnit(series?.unit, app.tempUnit));
+
+  // The pale fill keeps the line readable; the solid strip along the bottom is the contrasting mark.
+  function drawShade(u: uPlot): void {
+    if (!shade?.length) return;
+    const { left, top, width, height } = u.bbox;
+    const strip = 4 * devicePixelRatio;
+    const fill = css('--chart-shade');
+    const bar = css('--chart-bar');
+    u.ctx.save();
+    for (const iv of shade) {
+      const a = Math.max(u.valToPos(Date.parse(iv.start) / 1000, 'x', true), left);
+      const b = Math.min(u.valToPos(Date.parse(iv.end) / 1000, 'x', true), left + width);
+      if (b <= a) continue;
+      u.ctx.fillStyle = fill;
+      u.ctx.fillRect(a, top, b - a, height);
+      u.ctx.fillStyle = bar;
+      u.ctx.fillRect(a, top + height - strip, Math.max(b - a, 1), strip);
+    }
+    u.ctx.restore();
+  }
 
   function css(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -59,12 +88,19 @@
     const axis = { stroke: css('--muted'), grid: { stroke: grid }, ticks: { stroke: grid } };
     const fmt = (_u: uPlot, v: number | null) =>
       v === null ? '—' : `${formatNumber(v, unit)} ${unit}`;
+    const tz = app.site?.timezone;
     const opts: uPlot.Options = {
       width: el.clientWidth,
       height: 220,
       legend: { show: true, live: true },
+      ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
       cursor: { drag: { x: false, y: false } },
-      scales: { x: { time: true } },
+      scales: {
+        x: shade
+          ? { time: true, range: (_u, _lo, hi) => [span[0], Math.max(span[1], hi)] }
+          : { time: true },
+      },
+      hooks: { drawClear: [drawShade] },
       axes: [
         axis,
         { ...axis, size: 56, values: (_u, vals) => vals.map((v) => formatNumber(v, unit)) },
@@ -94,6 +130,7 @@
   async function load(): Promise<void> {
     const to = new Date();
     const from = new Date(to.getTime() - hours * 3600_000);
+    span = [from.getTime() / 1000, to.getTime() / 1000];
     try {
       series = await get<Series>(
         `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings?from=${from.toISOString()}&to=${to.toISOString()}`,
@@ -111,7 +148,9 @@
 
   $effect(() => {
     void app.tempUnit;
-    if (series && el) draw();
+    void app.site?.timezone;
+    void title;
+    if (series && el) untrack(draw);
   });
 
   // Live updates: append to raw-resolution series.
@@ -122,8 +161,16 @@
     const v = ev.state[property];
     const num = typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
     if (num === null) return;
-    series.items.push({ ts: ev.ts, value: num });
-    plot?.setData(build(series, app.tempUnit));
+    // Untracked: the push reads the array it writes, which would re-run this effect.
+    untrack(() => {
+      series!.items.push({ ts: ev.ts, value: num });
+      plot?.setData(build(series!, app.tempUnit));
+    });
+  });
+
+  $effect(() => {
+    void shade;
+    plot?.redraw(false, false);
   });
 
   $effect(() => {
@@ -148,9 +195,9 @@
   });
 </script>
 
-<figure class="card chart" aria-labelledby="chart-{property}">
+<figure class="card chart" aria-labelledby={hid}>
   <figcaption class="row spread">
-    <h3 id="chart-{property}">{title}</h3>
+    <h3 id={hid}>{title}</h3>
     {#if summary}
       <span class="muted small">
         latest {summary.last} · min {summary.min} · max {summary.max}

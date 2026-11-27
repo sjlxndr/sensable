@@ -23,6 +23,8 @@
   --chart-line: #0b6b4f;
   --chart-band: rgba(11, 107, 79, 0.15);
   --chart-grid: rgba(21, 32, 28, 0.1);
+  --chart-shade: rgba(28, 93, 153, 0.16);
+  --chart-bar: #1c5d99;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +45,8 @@
     --chart-line: #5fd3a8;
     --chart-band: rgba(95, 211, 168, 0.18);
     --chart-grid: rgba(232, 238, 235, 0.1);
+    --chart-shade: rgba(138, 184, 255, 0.2);
+    --chart-bar: #8ab8ff;
   }
 }
 

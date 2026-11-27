@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
@@ -78,7 +79,22 @@ class _Strict(BaseModel):
 
 class Site(_Strict):
     name: str = Field("zbui", description="Shown in the UI title and notifications.")
-    timezone: str = Field("UTC", description="IANA zone for display. Storage and API are UTC.")
+    timezone: str = Field(
+        "UTC",
+        description="IANA zone for display and for the daily cycle summary's day boundaries. "
+        "Storage and API are UTC.",
+    )
+
+    @field_validator("timezone")
+    @classmethod
+    def _iana(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(
+                f"unknown timezone {v!r}; use an IANA name like America/Chicago"
+            ) from None
+        return v
 
 
 class Units(_Strict):
@@ -124,11 +140,31 @@ class Location(_Strict):
     parent: str | None = Field(None, description="Optional parent location id.")
 
 
+class CompareRef(_Strict):
+    device: str = Field(description="Friendly name or IEEE address.")
+    property: str
+
+
+class Cycles(_Strict):
+    """On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md)."""
+
+    property: str = Field(description="Numeric or binary property, e.g. power.")
+    above: float = Field(
+        0.0,
+        description="A reading strictly above this counts as on, in the property's stored unit "
+        "(watts for power; binary properties are stored as 1/0).",
+    )
+    compare: CompareRef | None = Field(
+        None, description="Series to compare against, e.g. outdoor temperature."
+    )
+
+
 class DeviceOverride(_Strict):
     location: str | None = None
     label: str | None = None
     hidden: bool = False
     stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
+    cycles: Cycles | None = None
 
 
 class Match(_Strict):

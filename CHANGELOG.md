@@ -20,3 +20,12 @@ All notable changes to this project are documented here. The format follows
 - `./zbui` CLI and idempotent `setup` that generates secrets and renders the Mosquitto,
   Zigbee2MQTT and Pomerium configuration.
 - Docs: hardware-day runbook, IdP guides, exposure options, local TLS.
+- On/off cycle tracking (`devices.<name>.cycles`): how often a device such as a thermostat
+  heater on a power-metering plug turns on and how long it stays on, per range and per day,
+  compared with another series such as outdoor temperature (`/cycles`, `/cycles/daily`, and the
+  device page).
+
+### Changed
+- `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
+- History chart time axes show `site.timezone`, like the rest of the app, rather than the
+  browser's zone.

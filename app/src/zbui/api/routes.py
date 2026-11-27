@@ -10,13 +10,15 @@ from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from .. import __version__
+from .. import cycles as cyc
 from ..auth import Principal, authorize
-from ..config import Role
+from ..config import Cycles, Role
 from ..push import merged_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
@@ -27,7 +29,14 @@ from .schemas import (
     BridgeOut,
     CommandIn,
     CommandOut,
+    CompareOut,
+    CompareSeriesOut,
+    CycleConfigOut,
+    CyclesOut,
+    DailyCyclesItemOut,
+    DailyCyclesOut,
     DeviceOut,
+    IntervalOut,
     LocationOut,
     MeOut,
     MessageOut,
@@ -110,7 +119,38 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         last_seen=d.last_seen,
         properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
         state=d.state,
+        cycles=cycle_config_out(s, ov.cycles),
     )
+
+
+def compare_device(s: Any, cfg: Cycles) -> Device | None:
+    """The compare series' device, unless it is unknown or hidden."""
+    if cfg.compare is None:
+        return None
+    dev = s.registry.get(cfg.compare.device)
+    if dev is None or dev.override(s.cfg).hidden:
+        return None
+    return dev
+
+
+def cycle_config_out(s: Any, cfg: Cycles | None) -> CycleConfigOut | None:
+    if cfg is None:
+        return None
+    dev = compare_device(s, cfg)
+    return CycleConfigOut(
+        property=cfg.property,
+        above=cfg.above,
+        compare=CompareOut(device_id=dev.id, property=cfg.compare.property)
+        if dev and cfg.compare
+        else None,
+    )
+
+
+def cycles_of(s: Any, d: Device) -> Cycles:
+    cfg = d.override(s.cfg).cycles
+    if cfg is None:
+        raise ApiError(404, "cycle tracking is not configured for this device")
+    return cfg
 
 
 def get_device(s: Any, device_id: str) -> Device:
@@ -159,6 +199,22 @@ async def get_device_route(device_id: str, _: Viewer, s: Annotated[Any, Depends(
     return device_out(s, get_device(s, device_id))
 
 
+def query_window(
+    from_: datetime | None, to: datetime | None, now: datetime
+) -> tuple[datetime, datetime]:
+    """``[from, to)`` from query values: ``to`` defaults to now, ``from`` to 24 hours before it.
+
+    Raises 422 for a timestamp without a UTC offset or a ``from`` not before ``to``.
+    """
+    end = to or now
+    start = from_ or end - timedelta(hours=24)
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
+    if start >= end:
+        raise ApiError(422, "'from' must be before 'to'")
+    return start, end
+
+
 @router.get(
     "/devices/{device_id}/properties/{prop}/readings", response_model=SeriesOut, tags=["devices"]
 )
@@ -173,12 +229,7 @@ async def readings(
     limit: Annotated[int, Query(ge=1, le=20000)] = 5000,
 ) -> SeriesOut:
     d = get_device(s, device_id)
-    end = to or utcnow()
-    start = from_ or end - timedelta(hours=24)
-    if start.tzinfo is None or end.tzinfo is None:
-        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
-    if start >= end:
-        raise ApiError(422, "'from' must be before 'to'")
+    start, end = query_window(from_, to, utcnow())
     res = resolution
     if res == "auto":
         res = "raw" if end - start <= timedelta(days=2) else "hour"
@@ -195,6 +246,92 @@ async def readings(
         from_=start,
         to=end,
         items=[PointOut(ts=p.ts, value=p.value, min=p.min, max=p.max, count=p.count) for p in pts],
+    )
+
+
+@router.get(
+    "/devices/{device_id}/cycles",
+    response_model=CyclesOut,
+    tags=["devices"],
+    response_model_exclude_unset=True,
+)
+async def device_cycles(
+    device_id: str,
+    _: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    from_: Annotated[datetime | None, Query(alias="from", description="RFC 3339.")] = None,
+    to: Annotated[datetime | None, Query(description="RFC 3339; default now.")] = None,
+    intervals: Annotated[
+        bool, Query(description="Include the on-periods; the window may then span 31 days.")
+    ] = False,
+) -> CyclesOut:
+    d = get_device(s, device_id)
+    cfg = cycles_of(s, d)
+    now = utcnow()
+    start, end = query_window(from_, to, now)
+    cap = timedelta(days=31 if intervals else 366)
+    if end - start > cap:
+        raise ApiError(422, f"window is longer than {cap.days} days")
+    found = await cyc.load(s.storage, d.id, cfg.property, cfg.above, start, min(end, now))
+    sm = cyc.summarize(found, start, end, now)
+    out = CyclesOut(
+        device_id=d.id,
+        property=cfg.property,
+        above=cfg.above,
+        from_=start,
+        to=end,
+        starts=sm.starts,
+        completed=sm.completed,
+        avg_on_seconds=sm.avg_on_seconds,
+        on_seconds=sm.on_seconds,
+    )
+    if intervals:
+        out.intervals = [IntervalOut(start=a, end=b, ongoing=o) for a, b, o in sm.intervals]
+    return out
+
+
+@router.get("/devices/{device_id}/cycles/daily", response_model=DailyCyclesOut, tags=["devices"])
+async def device_cycles_daily(
+    device_id: str,
+    _: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    days: Annotated[int, Query(ge=1, le=366, description="Local days ending today.")] = 30,
+) -> DailyCyclesOut:
+    d = get_device(s, device_id)
+    cfg = cycles_of(s, d)
+    now = utcnow()
+    tz = s.cfg.site.timezone
+    spans = cyc.local_days(ZoneInfo(tz), now, days)
+    first = spans[0][1]
+    found = await cyc.load(s.storage, d.id, cfg.property, cfg.above, first, now)
+    cdev = compare_device(s, cfg)
+    hours = []
+    compare = None
+    if cdev and cfg.compare:
+        prop = cfg.compare.property
+        hours = await s.storage.readings_hourly(cdev.id, prop, first, now)
+        spec = cdev.properties.get(prop)
+        compare = CompareSeriesOut(
+            device_id=cdev.id, property=prop, unit=spec.unit if spec else None
+        )
+    items = []
+    for day, a, b in spans:
+        sm = cyc.summarize(found, a, b, now)
+        lo, avg, hi = cyc.day_stats(hours, a, b)
+        items.append(
+            DailyCyclesItemOut(
+                date=day.isoformat(),
+                starts=sm.starts,
+                completed=sm.completed,
+                avg_on_seconds=sm.avg_on_seconds,
+                on_seconds=sm.on_seconds,
+                compare_min=lo,
+                compare_avg=avg,
+                compare_max=hi,
+            )
+        )
+    return DailyCyclesOut(
+        device_id=d.id, property=cfg.property, timezone=tz, compare=compare, items=items
     )
 
 

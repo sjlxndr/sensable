@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import Chart from '../components/Chart.svelte';
+  import Cycles from '../components/Cycles.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -143,6 +144,10 @@
       {/each}
     </div>
   </section>
+
+  {#if device.cycles}
+    <Cycles {device} cfg={device.cycles} {hours} />
+  {/if}
 
   <section aria-labelledby="now">
     <h2 id="now">Current values</h2>
