@@ -61,6 +61,19 @@ class PropertyOut(BaseModel):
     group: str | None = None
 
 
+class CompareOut(BaseModel):
+    device_id: str
+    property: str
+
+
+class CycleConfigOut(BaseModel):
+    property: str
+    above: float
+    compare: CompareOut | None = Field(
+        description="Null when no compare series is set or its device is unknown or hidden."
+    )
+
+
 class DeviceOut(BaseModel):
     id: str = Field(description="IEEE address, or `unknown-<hash>` before Zigbee2MQTT lists it.")
     friendly_name: str
@@ -77,6 +90,7 @@ class DeviceOut(BaseModel):
     last_seen: datetime | None
     properties: list[PropertyOut]
     state: dict[str, Any] = Field(description="Latest merged payload as published by Z2M.")
+    cycles: CycleConfigOut | None = Field(description="On/off cycle tracking, if configured.")
 
 
 class PointOut(BaseModel):
@@ -97,6 +111,53 @@ class SeriesOut(BaseModel):
     items: list[PointOut]
 
     model_config = {"populate_by_name": True}
+
+
+class IntervalOut(BaseModel):
+    start: datetime
+    end: datetime
+
+
+class CyclesOut(BaseModel):
+    device_id: str
+    property: str
+    above: float
+    from_: datetime = Field(alias="from")
+    to: datetime
+    starts: int = Field(description="Cycles that started in the window.")
+    completed: int = Field(description="Of those, the ones that have ended.")
+    avg_on_seconds: float | None = Field(
+        description="Mean full length of the completed cycles; null when there are none."
+    )
+    on_seconds: float = Field(description="Time on inside the window, clipped to now.")
+    intervals: list[IntervalOut] | None = Field(
+        None, description="On-periods clipped to the window; present only with `intervals=true`."
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class CompareSeriesOut(CompareOut):
+    unit: str | None
+
+
+class DailyCyclesItemOut(BaseModel):
+    date: str = Field(description="Local calendar day in the site timezone, YYYY-MM-DD.")
+    starts: int
+    completed: int
+    avg_on_seconds: float | None
+    on_seconds: float
+    compare_min: float | None
+    compare_avg: float | None = Field(description="Weighted by reading count.")
+    compare_max: float | None
+
+
+class DailyCyclesOut(BaseModel):
+    device_id: str
+    property: str
+    timezone: str
+    compare: CompareSeriesOut | None
+    items: list[DailyCyclesItemOut] = Field(description="One per day, oldest first.")
 
 
 class MessageOut(BaseModel):

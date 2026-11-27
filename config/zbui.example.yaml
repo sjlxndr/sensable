@@ -15,7 +15,7 @@ version: 1
 
 site:
   name: My Garden               # shown in the UI title and in notifications
-  timezone: America/Chicago     # IANA zone, display only (storage is UTC)
+  timezone: America/Chicago     # IANA zone for display and daily summaries (storage is UTC)
 
 units:
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)
@@ -55,6 +55,12 @@ devices:
     label: Greenhouse outlet
     # stale_after: 30m          # override alerts.defaults.stale_after for this device
     # hidden: true              # hide from UI and alerts
+    cycles:                     # count on/off cycles, e.g. a thermostat heater on this plug
+      property: power           # numeric or binary property
+      above: 50                 # W; above this counts as on (set between idle and heating draw)
+      compare:                  # optional series shown alongside, by day and on the chart
+        device: outdoor_th
+        property: temperature
 
 alerts:
   defaults:

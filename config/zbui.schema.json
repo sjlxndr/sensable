@@ -90,6 +90,60 @@
       "title": "Auth",
       "type": "object"
     },
+    "CompareRef": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Friendly name or IEEE address.",
+          "title": "Device",
+          "type": "string"
+        },
+        "property": {
+          "title": "Property",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device",
+        "property"
+      ],
+      "title": "CompareRef",
+      "type": "object"
+    },
+    "Cycles": {
+      "additionalProperties": false,
+      "description": "On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md).",
+      "properties": {
+        "property": {
+          "description": "Numeric or binary property, e.g. power.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "default": 0.0,
+          "description": "A reading strictly above this counts as on, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
+          "title": "Above",
+          "type": "number"
+        },
+        "compare": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompareRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Series to compare against, e.g. outdoor temperature."
+        }
+      },
+      "required": [
+        "property"
+      ],
+      "title": "Cycles",
+      "type": "object"
+    },
     "DeviceOverride": {
       "additionalProperties": false,
       "properties": {
@@ -136,6 +190,17 @@
           "default": null,
           "description": "Overrides alerts.defaults.stale_after.",
           "title": "Stale After"
+        },
+        "cycles": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cycles"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "DeviceOverride",
@@ -263,7 +328,7 @@
         },
         "timezone": {
           "default": "UTC",
-          "description": "IANA zone for display. Storage and API are UTC.",
+          "description": "IANA zone for display and for the daily cycle summary's day boundaries. Storage and API are UTC.",
           "title": "Timezone",
           "type": "string"
         }

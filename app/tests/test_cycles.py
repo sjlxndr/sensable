@@ -53,6 +53,11 @@ def feed_at(c: TestClient, name: str, payload: dict[str, Any], ts: datetime) -> 
     c.portal.call(c.app.state.svc.ingest.handle, f"zigbee2mqtt/{name}", raw, ts)  # type: ignore[union-attr,attr-defined]
 
 
+def load_bridge(c: TestClient) -> None:
+    raw = json.dumps(bridge_devices()).encode()
+    c.portal.call(c.app.state.svc.ingest.handle, "zigbee2mqtt/bridge/devices", raw)  # type: ignore[union-attr,attr-defined]
+
+
 def watts(c: TestClient, readings: list[tuple[float, float]]) -> None:
     for minute, w in readings:
         feed_at(c, PLUG, {"power": w}, T0 + timedelta(minutes=minute))
@@ -77,11 +82,7 @@ def now(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[datetime]]:
 @pytest.fixture
 def client(settings: Settings, now: list[datetime]) -> Iterator[TestClient]:
     with make_client(settings) as c:
-        c.portal.call(  # type: ignore[union-attr]
-            c.app.state.svc.ingest.handle,  # type: ignore[attr-defined]
-            "zigbee2mqtt/bridge/devices",
-            json.dumps(bridge_devices()).encode(),
-        )
+        load_bridge(c)
         yield c
 
 
@@ -225,11 +226,7 @@ def test_daily_default_is_30_days(client: TestClient) -> None:
 def test_daily_hidden_compare_is_never_read(settings: Settings, now: list[datetime]) -> None:
     hidden = devices(outdoor_th={"location": "porch", "hidden": True})
     with make_client(settings, devices=hidden) as c:
-        c.portal.call(  # type: ignore[union-attr]
-            c.app.state.svc.ingest.handle,  # type: ignore[attr-defined]
-            "zigbee2mqtt/bridge/devices",
-            json.dumps(bridge_devices()).encode(),
-        )
+        load_bridge(c)
         daily_fixture(c, now)
         r = c.get(f"/api/v1/devices/{PLUG}/cycles/daily", params={"days": 2}).json()
         assert r["compare"] is None
@@ -251,6 +248,7 @@ def test_device_out_cycles(client: TestClient) -> None:
 def test_unknown_compare_device_is_null(settings: Settings, now: list[datetime]) -> None:
     cfg = devices(**{PLUG: {"cycles": {**CYCLES, "compare": {"device": "nope", "property": "t"}}}})
     with make_client(settings, devices=cfg) as c:
+        load_bridge(c)
         assert c.get(f"/api/v1/devices/{PLUG}").json()["cycles"]["compare"] is None
 
 
@@ -293,11 +291,15 @@ def test_refusals(client: TestClient, settings: Settings) -> None:
     assert status(**{"from": "2025-03-01T00:00:00Z", "to": "2026-03-03T00:00:00Z"}) == 422
     assert status(**{"from": "2025-03-02T00:00:00Z", "to": "2026-03-02T00:00:00Z"}) == 200
     assert (
-        status(**{"from": "2026-01-01T00:00:00Z", "to": "2026-02-02T00:00:00Z", "intervals": "true"})
+        status(
+            **{"from": "2026-01-01T00:00:00Z", "to": "2026-02-02T00:00:00Z", "intervals": "true"}
+        )
         == 422
     )
     assert (
-        status(**{"from": "2026-01-01T00:00:00Z", "to": "2026-02-01T00:00:00Z", "intervals": "true"})
+        status(
+            **{"from": "2026-01-01T00:00:00Z", "to": "2026-02-01T00:00:00Z", "intervals": "true"}
+        )
         == 200
     )
     daily = f"/api/v1/devices/{PLUG}/cycles/daily"
@@ -309,6 +311,7 @@ def test_refusals(client: TestClient, settings: Settings) -> None:
 def test_hidden_device_is_404(settings: Settings, now: list[datetime]) -> None:
     cfg = devices(**{PLUG: {"hidden": True, "cycles": CYCLES}})
     with make_client(settings, devices=cfg) as c:
+        load_bridge(c)
         assert c.get(f"/api/v1/devices/{PLUG}/cycles").status_code == 404
         assert c.get(f"/api/v1/devices/{PLUG}/cycles/daily").status_code == 404
 
