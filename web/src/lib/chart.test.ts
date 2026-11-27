@@ -44,8 +44,8 @@ function raw(...ts: string[]): Series {
     property: 'power',
     unit: 'W',
     resolution: 'raw',
-    from: '',
-    to: '',
+    from: '2026-01-01T00:00:00Z',
+    to: '2026-01-02T00:00:00Z',
     items,
   };
 }
@@ -80,6 +80,10 @@ describe('liveValue', () => {
         'power',
       ),
     ).toBeNull();
+  });
+
+  test('is null for an event from before the window, with no readings in it', () => {
+    expect(liveValue(raw(), ev('2025-12-31T23:00:00+00:00', { power: 60 }), 'power')).toBeNull();
   });
 
   test('is null for an event before the last point', () => {
