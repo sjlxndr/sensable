@@ -30,6 +30,13 @@
   } = $props();
 
   const hid = $derived(`chart-${uid ?? property}`);
+  // Loads and live appends depend on these values only: a reloaded device list hands the page new
+  // objects with the same ids, which must not refetch or append the last reading again.
+  const source = $derived(
+    `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings`,
+  );
+  const dev = $derived(deviceId);
+  const prop = $derived(property);
   let span: [number, number] = [0, 0];
 
   let el: HTMLDivElement | undefined = $state();
@@ -131,9 +138,7 @@
     const from = new Date(to.getTime() - hours * 3600_000);
     span = [from.getTime() / 1000, to.getTime() / 1000];
     try {
-      series = await get<Series>(
-        `/devices/${encodeURIComponent(deviceId)}/properties/${encodeURIComponent(property)}/readings?from=${from.toISOString()}&to=${to.toISOString()}`,
-      );
+      series = await get<Series>(`${source}?from=${from.toISOString()}&to=${to.toISOString()}`);
       error = null;
     } catch (e) {
       error = (e as Error).message;
@@ -156,8 +161,8 @@
   $effect(() => {
     void app.tick;
     const ev = app.lastEvent;
-    if (!ev || ev.device !== deviceId || !series || series.resolution !== 'raw') return;
-    const v = ev.state[property];
+    if (!ev || ev.device !== dev || !series || series.resolution !== 'raw') return;
+    const v = ev.state[prop];
     const num = typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
     if (num === null) return;
     // Untracked: the push reads the array it writes, which would re-run this effect.
