@@ -66,7 +66,10 @@ class CompareOut(BaseModel):
     property: str
 
 
-class CycleConfigOut(BaseModel):
+class CyclesPanelOut(BaseModel):
+    kind: Literal["cycles"]
+    id: str
+    title: str
     property: str
     above: float
     compare: CompareOut | None = Field(
@@ -90,7 +93,7 @@ class DeviceOut(BaseModel):
     last_seen: datetime | None
     properties: list[PropertyOut]
     state: dict[str, Any] = Field(description="Latest merged payload as published by Z2M.")
-    cycles: CycleConfigOut | None = Field(description="On/off cycle tracking, if configured.")
+    panels: list[CyclesPanelOut] = Field(description="Views for the device page, in config order.")
 
 
 class PointOut(BaseModel):
@@ -123,6 +126,7 @@ class IntervalOut(BaseModel):
 
 class CyclesOut(BaseModel):
     device_id: str
+    panel_id: str
     property: str
     above: float
     from_: datetime = Field(alias="from")
@@ -157,6 +161,7 @@ class DailyCyclesItemOut(BaseModel):
 
 class DailyCyclesOut(BaseModel):
     device_id: str
+    panel_id: str
     property: str
     timezone: str
     compare: CompareSeriesOut | None

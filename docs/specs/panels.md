@@ -1,6 +1,6 @@
 # Spec: panel registry, with on/off cycles as its first kind
 
-Status: spec, in review. Feature branch `feature/panels`. Decision record:
+Status: implemented, in review (PR #15). Feature branch `feature/panels`. Decision record:
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md).
 
 ## Problem
@@ -81,7 +81,7 @@ Every element id a panel sets (its section heading, the daily table's caption) s
 collide with the page's own section ids (`hist`, `now`, `ev`, `info`, `ctl`).
 
 The cycles component shows the panel's `title` as its section heading and in the overlay key
-(`Shaded: <title> on`), so two panels on one device are told apart. Its behavior is otherwise
+(`Shaded: <device label> on (<title>)`), so two panels on one device are told apart. Its behavior is otherwise
 unchanged from heater-cycles.md.
 
 ## Scope
@@ -142,7 +142,8 @@ unchanged from heater-cycles.md.
 - No compatibility for the old `cycles` key or routes: nothing is deployed (owner, stated during
   the heater-cycles work).
 - The panel `title` is the one display change: section heading and overlay key. The two-panel
-  case needs it, and the rest of the cycles text is unchanged.
+  case needs it, and the rest of the cycles text is unchanged. The key keeps the device label
+  and adds the title in parentheses, so the default title does not read as "Shaded: Cycles on".
 - Each panel runs its own cycle queries, so two panels on one plug double heater-cycles.md's
   per-request scan cost, and both reload on the same live event (each throttled to once every
   30 seconds). Falsified by the two-panel device page loading noticeably slower than one panel.

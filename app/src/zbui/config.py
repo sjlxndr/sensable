@@ -145,9 +145,12 @@ class CompareRef(_Strict):
     property: str
 
 
-class Cycles(_Strict):
+class CyclesPanel(_Strict):
     """On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md)."""
 
+    kind: Literal["cycles"]
+    id: str = Field("cycles", pattern=_ID_RE, description="Unique within the device.")
+    title: str = Field("Cycles", min_length=1, max_length=60, description="Section heading.")
     property: str = Field(description="Numeric or binary property, e.g. power.")
     above: float = Field(
         0.0,
@@ -159,12 +162,27 @@ class Cycles(_Strict):
     )
 
 
+# A union of every panel kind once there is more than one (docs/specs/panels.md).
+Panel = CyclesPanel
+
+
 class DeviceOverride(_Strict):
     location: str | None = None
     label: str | None = None
     hidden: bool = False
     stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
-    cycles: Cycles | None = None
+    panels: list[Panel] = Field(
+        default_factory=list, description="Views shown on the device page, in this order."
+    )
+
+    @field_validator("panels")
+    @classmethod
+    def _unique_panel_ids(cls, v: list[Panel]) -> list[Panel]:
+        ids = [p.id for p in v]
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            raise ValueError(f"duplicate panel id(s): {', '.join(dup)}")
+        return v
 
 
 class Match(_Strict):

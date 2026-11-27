@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from .. import __version__
 from .. import cycles as cyc
 from ..auth import Principal, authorize
-from ..config import Cycles, Role
+from ..config import CyclesPanel, Panel, Role
 from ..push import merged_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
@@ -31,8 +31,8 @@ from .schemas import (
     CommandOut,
     CompareOut,
     CompareSeriesOut,
-    CycleConfigOut,
     CyclesOut,
+    CyclesPanelOut,
     DailyCyclesItemOut,
     DailyCyclesOut,
     DeviceOut,
@@ -119,11 +119,11 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         last_seen=d.last_seen,
         properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
         state=d.state,
-        cycles=cycle_config_out(s, ov.cycles),
+        panels=[panel_out(s, p) for p in ov.panels],
     )
 
 
-def compare_device(s: Any, cfg: Cycles) -> Device | None:
+def compare_device(s: Any, cfg: CyclesPanel) -> Device | None:
     """The compare series' device, unless it is unknown or hidden."""
     if cfg.compare is None:
         return None
@@ -133,11 +133,12 @@ def compare_device(s: Any, cfg: Cycles) -> Device | None:
     return dev
 
 
-def cycle_config_out(s: Any, cfg: Cycles | None) -> CycleConfigOut | None:
-    if cfg is None:
-        return None
+def panel_out(s: Any, cfg: Panel) -> CyclesPanelOut:
     dev = compare_device(s, cfg)
-    return CycleConfigOut(
+    return CyclesPanelOut(
+        kind=cfg.kind,
+        id=cfg.id,
+        title=cfg.title,
         property=cfg.property,
         above=cfg.above,
         compare=CompareOut(device_id=dev.id, property=cfg.compare.property)
@@ -146,11 +147,11 @@ def cycle_config_out(s: Any, cfg: Cycles | None) -> CycleConfigOut | None:
     )
 
 
-def cycles_of(s: Any, d: Device) -> Cycles:
-    cfg = d.override(s.cfg).cycles
-    if cfg is None:
-        raise ApiError(404, "cycle tracking is not configured for this device")
-    return cfg
+def panel_of(s: Any, d: Device, panel_id: str) -> Panel:
+    p = next((p for p in d.override(s.cfg).panels if p.id == panel_id), None)
+    if p is None:
+        raise ApiError(404, "panel not found")
+    return p
 
 
 def get_device(s: Any, device_id: str) -> Device:
@@ -250,13 +251,14 @@ async def readings(
 
 
 @router.get(
-    "/devices/{device_id}/cycles",
+    "/devices/{device_id}/panels/{panel_id}/cycles",
     response_model=CyclesOut,
     tags=["devices"],
     response_model_exclude_unset=True,
 )
 async def device_cycles(
     device_id: str,
+    panel_id: str,
     _: Viewer,
     s: Annotated[Any, Depends(svc)],
     from_: Annotated[datetime | None, Query(alias="from", description="RFC 3339.")] = None,
@@ -266,7 +268,7 @@ async def device_cycles(
     ] = False,
 ) -> CyclesOut:
     d = get_device(s, device_id)
-    cfg = cycles_of(s, d)
+    cfg = panel_of(s, d, panel_id)
     now = utcnow()
     start, end = query_window(from_, to, now)
     cap = timedelta(days=31 if intervals else 366)
@@ -276,6 +278,7 @@ async def device_cycles(
     sm = cyc.summarize(found, start, end, now)
     out = CyclesOut(
         device_id=d.id,
+        panel_id=cfg.id,
         property=cfg.property,
         above=cfg.above,
         from_=start,
@@ -290,15 +293,20 @@ async def device_cycles(
     return out
 
 
-@router.get("/devices/{device_id}/cycles/daily", response_model=DailyCyclesOut, tags=["devices"])
+@router.get(
+    "/devices/{device_id}/panels/{panel_id}/cycles/daily",
+    response_model=DailyCyclesOut,
+    tags=["devices"],
+)
 async def device_cycles_daily(
     device_id: str,
+    panel_id: str,
     _: Viewer,
     s: Annotated[Any, Depends(svc)],
     days: Annotated[int, Query(ge=1, le=366, description="Local days ending today.")] = 30,
 ) -> DailyCyclesOut:
     d = get_device(s, device_id)
-    cfg = cycles_of(s, d)
+    cfg = panel_of(s, d, panel_id)
     now = utcnow()
     tz = s.cfg.site.timezone
     spans = cyc.local_days(ZoneInfo(tz), now, days)
@@ -331,7 +339,12 @@ async def device_cycles_daily(
             )
         )
     return DailyCyclesOut(
-        device_id=d.id, property=cfg.property, timezone=tz, compare=compare, items=items
+        device_id=d.id,
+        panel_id=cfg.id,
+        property=cfg.property,
+        timezone=tz,
+        compare=compare,
+        items=items,
     )
 
 

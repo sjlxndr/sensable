@@ -1,6 +1,6 @@
 # Spec: on/off cycle tracking with an outdoor comparison
 
-Status: implemented (PR #13); moving to panel configuration per [panels.md](panels.md) (PR #15).
+Status: implemented (PR #13). Configured as a panel since PR #15, per [panels.md](panels.md).
 
 ## Problem
 

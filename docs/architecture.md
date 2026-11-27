@@ -112,7 +112,9 @@ devices:                       # optional overrides; undeclared devices still ap
   greenhouse_plug:
     location: greenhouse
     label: "Heater outlet"
-    cycles: { property: power, above: 50, compare: { device: outdoor_th, property: temperature } }
+    panels:                    # views on the device page (ADR-0014)
+      - { kind: cycles, title: Heater, property: power, above: 50,
+          compare: { device: outdoor_th, property: temperature } }
 
 alerts:
   defaults:
@@ -138,7 +140,7 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
-- On/off cycles (`devices.<name>.cycles`) have no table: they are derived per request from
+- On/off cycles (`kind: cycles` panels under `devices.<name>.panels`) have no table: they are derived per request from
   `readings` with `LAG()`, so they reach back as far as `retention.readings`
   ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
