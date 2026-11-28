@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# TEST-ONLY: runs in the checker container on the proxy network (tests/e2e/proxy.sh).
+# Usage: proxy_check.sh [down]   "down" checks only that nginx answers with zbui stopped.
+set -eu
+B=https://zbui.localhost
+# Reach the zbui names through the test nginx, as a browser would through the operator's proxy.
+# curl answers *.localhost with loopback itself, so every name is routed with --connect-to.
+C="-sS --cacert /certs/ca.crt --connect-to zbui.localhost:443:proxy-nginx:443
+   --connect-to auth.zbui.localhost:443:proxy-nginx:443
+   --connect-to idp.zbui.localhost:9443:mock-idp:9443"
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok() { echo "ok: $*"; }
+
+if [ "${1:-}" = down ]; then
+  code=$(curl $C -o /dev/null -w '%{http_code}' "$B/" || true)
+  [ "$code" = 502 ] || fail "nginx with zbui stopped: want 502, got $code"
+  ok "nginx serves (502) while zbui is stopped"
+  exit 0
+fi
+
+# Refusal 4: an authenticated route without a session redirects to sign-in, over https.
+loc=$(curl $C -o /dev/null -w '%{redirect_url}' "$B/api/v1/devices")
+case "$loc" in
+  https://auth.zbui.localhost/*) ok "unauthenticated request redirects to $loc" ;;
+  *) fail "unauthenticated /api/v1/devices: want redirect to https://auth.zbui.localhost/, got '$loc'" ;;
+esac
+
+# Sign in through the mock IdP; the session cookie must be Secure.
+curl $C -o /dev/null "https://idp.zbui.localhost:9443/_test/set-email?email=you@example.com"
+jar=/tmp/jar
+code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "$B/")
+[ "$code" = 200 ] || fail "sign-in flow ended with $code"
+awk '$6 == "_zbui" { found = 1; if ($4 != "TRUE") bad = 1 } END { exit found ? bad : 1 }' "$jar" \
+  || fail "session cookie _zbui missing or not Secure: $(cat "$jar")"
+ok "signed in; _zbui cookie is Secure"
+
+out=$(curl $C -b "$jar" -w '\n%{http_code} %{content_type}' "$B/api/v1/devices")
+case "$out" in
+  *'"items"'*'200 application/json'*) ok "GET /api/v1/devices returns JSON" ;;
+  *) fail "GET /api/v1/devices: $out" ;;
+esac
+
+# The event stream must arrive unbuffered: the first bytes (an event or the 15 s keepalive)
+# within 20 s. curl exits 28 when --max-time ends the stream, which is expected here.
+sse=$(curl $C -b "$jar" -N --max-time 20 -o /tmp/sse -w '%{http_code} %{content_type}' \
+  "$B/api/v1/events") || [ $? = 28 ] || fail "event stream request failed"
+case "$sse" in
+  "200 text/event-stream"*) ;;
+  *) fail "event stream: want 200 text/event-stream, got '$sse'" ;;
+esac
+[ -s /tmp/sse ] || fail "event stream sent nothing in 20 s"
+ok "event stream delivers"
+
+# The CSRF check compares Origin with ZBUI_PUBLIC_URL, so this proves the public URL is right.
+code=$(curl $C -b "$jar" -X PUT -o /dev/null -w '%{http_code}' \
+  -H "Origin: $B" -H 'X-Requested-With: zbui' -H 'Content-Type: application/json' \
+  --data '{"units": "celsius"}' "$B/api/v1/me/preferences")
+[ "$code" = 200 ] || fail "PUT /api/v1/me/preferences with Origin $B: $code"
+ok "state-changing request with the public Origin is accepted"
+
+# Refusal 5: a Host that matches no route gets no app content.
+code=$(curl -sS -o /tmp/body -w '%{http_code}' http://zbui-pomerium:80/api/v1/devices)
+[ "$code" = 404 ] || fail "Host zbui-pomerium: want 404, got $code: $(head -c 300 /tmp/body)"
+ok "unknown Host gets 404"

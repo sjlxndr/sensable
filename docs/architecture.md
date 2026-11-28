@@ -222,13 +222,15 @@ Notes:
 |---|---|---|
 | **Direct 443 (+80 for ACME) port forward** (proposed default) | End-to-end TLS, no third party in the data path, Pomerium autocert just works | Needs a public IPv4 (not CGNAT) or IPv6; reveals home IP; needs DDNS if IP is dynamic |
 | Cloudflare Tunnel | No inbound ports, works behind CGNAT, hides IP, DDoS absorption, free | Cloudflare terminates TLS (sees plaintext); domain must use Cloudflare DNS; ACME needs DNS-01 |
+| Behind the host's existing reverse proxy | Shares 80/443 with other sites on the host; no third party | The proxy terminates TLS and sees plaintext; the proxy must be a container on a shared Docker network |
 | Cloudflare Access (replaces Pomerium) | Multiple IdPs free, signed `Cf-Access-Jwt-Assertion` JWT | Auth moved to a SaaS; same TLS-termination caveat. Could be a second `IdentityProvider` later |
 | Tailscale Funnel | No inbound ports, TLS ends on your host | `*.ts.net` hostnames only, so no custom domain; bandwidth-limited |
 | Tailscale (no Funnel) / VPN only | Not Internet-facing at all | Every device needs the client; harder for non-technical users |
 
-**Decision:** setup asks which; both are supported and tested
+**Decision:** setup asks which; all three are supported
 ([ADR-0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md)). Direct 443 if you have a routable
-IP (end-to-end TLS); Cloudflare Tunnel (`cloudflared` in its own compose profile) for CGNAT. Z2M frontend is
+IP (end-to-end TLS); Cloudflare Tunnel (`cloudflared` in its own compose profile) for CGNAT; the
+host's existing reverse proxy (`compose.proxy.yaml`) when another site already holds 80/443. Z2M frontend is
 never on the public route either way; default is a LAN-only bind, with an admin-only Pomerium
 route as an option.
 
@@ -280,7 +282,7 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D2 | Frontend | Svelte 5 + Vite SPA, Workbox, uPlot | [0003](adr/0003-frontend-svelte-vite.md) |
 | D3 | Storage | Pluggable: SQLite default, Postgres/TimescaleDB supported | [0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md) |
 | D4 | Auth | Pomerium, IdP from config, app-side `IdentityVerifier` | [0005](adr/0005-auth-pomerium-pluggable-idp.md) |
-| D5 | Exposure | Direct forward or Cloudflare Tunnel, chosen at setup | [0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md) |
+| D5 | Exposure | Direct forward, Cloudflare Tunnel or an existing reverse proxy, chosen at setup | [0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md) |
 | D6 | Z2M frontend | LAN-only; admin-only proxy route opt-in | [0007](adr/0007-z2m-frontend-lan-only.md) |
 | D7 | Zigbee channel | 25 default, configurable | [0008](adr/0008-zigbee-channel-default-25.md) |
 | D8 | License | Apache-2.0 | [0009](adr/0009-license-apache-2.md) |

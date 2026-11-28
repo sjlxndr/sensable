@@ -29,8 +29,9 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 
 - A Linux host (x86-64 or Raspberry Pi 4/5, 64-bit) with **Docker Engine + Compose v2**.
 - A Zigbee coordinator supported by Zigbee2MQTT (see [Hardware](#hardware)).
-- To reach it from outside your home: a domain name, plus either the ability to forward ports
-  80/443 or a free Cloudflare account. See [docs/exposure.md](docs/exposure.md).
+- To reach it from outside your home: a domain name, plus one of: the ability to forward ports
+  80/443, a free Cloudflare account, or a reverse proxy container already serving 80/443 on the
+  host. See [docs/exposure.md](docs/exposure.md).
 - A Google, GitHub or Microsoft account (or your own OIDC provider) for sign-in.
 
 ## Quick start

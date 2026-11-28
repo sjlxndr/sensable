@@ -89,3 +89,46 @@ def test_invalid_env_fails_fast(tmp_path: Path, capsys) -> None:  # type: ignore
     err = capsys.readouterr().err
     assert "ZBUI_IDP_CLIENT_ID is required" in err
     assert "11-26" in err and "real public domain" in err
+
+
+PROXY_ENV = """COMPOSE_PROFILES=zigbee
+COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+ZBUI_DOMAIN=zbui.example.org
+ZBUI_TLS=proxy
+ZBUI_HTTPS_PORT=18443
+ZBUI_IDP_PROVIDER=google
+ZBUI_IDP_CLIENT_ID=abc
+ZBUI_IDP_CLIENT_SECRET=s3cret
+"""
+
+
+def _app_env(root: Path) -> dict[str, str]:
+    return parse_env(root / "data/app.env")
+
+
+def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, PROXY_ENV)
+    assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert pom["address"] == ":80" and pom["insecure_server"] is True
+    assert not {"autocert", "certificates", "http_redirect_addr"} & pom.keys()
+    assert pom["authenticate_service_url"] == "https://auth.zbui.example.org"
+    app = _app_env(root)
+    assert app["ZBUI_PUBLIC_URL"] == "https://zbui.example.org"
+    assert app["ZBUI_AUTH_JWKS_URL"] == "http://zbui.example.org/.well-known/pomerium/jwks.json"
+    assert "ZBUI_AUTH_JWKS_CA_FILE" not in app
+    assert "setup ok: https://zbui.example.org (tls=proxy," in capsys.readouterr().out
+    assert not (root / "data/certs/ca.crt").exists()
+
+
+def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # Only .env counts: ./zbui passes Compose the COMPOSE_FILE from .env, never the shell's.
+    monkeypatch.setenv("COMPOSE_FILE", "compose.yaml:compose.proxy.yaml")
+    cases = ("", "COMPOSE_FILE=compose.yaml\n", "COMPOSE_FILE=compose.yaml:other.yaml\n")
+    for n, files in enumerate(cases):
+        env = PROXY_ENV.replace("COMPOSE_FILE=compose.yaml:compose.proxy.yaml\n", files)
+        (tmp_path / str(n)).mkdir()
+        root = _repo(tmp_path / str(n), env)
+        assert run(root) == 2
+        assert "compose.proxy.yaml" in capsys.readouterr().err
+        assert not (root / "data/pomerium/config.yaml").exists()

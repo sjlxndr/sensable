@@ -38,6 +38,96 @@ and can see the traffic. The domain must use Cloudflare DNS.
 In this mode Pomerium speaks plain HTTP on the internal Docker network only, and the app sets HSTS
 itself.
 
+## Option C: behind a reverse proxy you already run (`ZBUI_TLS=proxy`)
+
+For a host where a reverse proxy container (nginx, Caddy, Traefik) already serves other sites on 80
+and 443. The proxy terminates TLS for the zbui names and forwards plain HTTP to zbui's Pomerium over
+a shared Docker network. Pomerium publishes no host port. Your proxy holds the certificates and sees
+the traffic in plaintext, as Cloudflare does in option B. Behavior and threat model:
+[docs/specs/proxy-tls.md](specs/proxy-tls.md).
+
+Needs Docker Compose 2.24 or later. The proxy must run as a container and serve the zbui names on
+443; a proxy installed directly on the host, or on another port, is not supported.
+
+1. DNS: point `<domain>` and `auth.<domain>` at the host, as for the proxy's other sites.
+2. Create the shared network once. It belongs to neither stack, so `./zbui down` leaves it alone:
+   ```bash
+   docker network create zbui-proxy
+   ```
+3. `.env`:
+   ```bash
+   ZBUI_TLS=proxy
+   ZBUI_DOMAIN=<domain>
+   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+   ```
+   `./zbui setup` refuses proxy mode without the overlay, which keeps Pomerium's plain-HTTP
+   listener off the host's ports. `./zbui` takes `COMPOSE_FILE` from `.env` only. If the network
+   is missing, `./zbui up` fails with `network zbui-proxy declared as external, but could not be
+   found`.
+4. Attach your proxy's container to the network. With Compose, in the proxy's own compose file:
+   ```yaml
+   services:
+     nginx:
+       networks: [default, zbui-proxy]
+   networks:
+     zbui-proxy:
+       external: true
+   ```
+   then recreate it (`docker compose up -d nginx`).
+
+   On this network zbui's Pomerium answers to `zbui-pomerium` and also to `pomerium`, the name
+   Compose gives every service. If your proxy reaches an upstream of its own called `pomerium`
+   (say, a Pomerium in the proxy's stack), give that upstream another name first, for example a
+   network alias in the proxy's compose file, or the proxy may send its traffic to zbui.
+5. Get certificates for `<domain>` and `auth.<domain>` the way your proxy gets its others (for
+   example certbot's webroot), and add the server blocks below.
+6. `./zbui up`, then reload the proxy.
+
+nginx, with `<domain>` filled in. Pomerium is reached as `zbui-pomerium`, and the name is
+resolved per request through Docker's DNS, so nginx and your other sites still start while zbui
+is down:
+
+```nginx
+# In the http block, once:
+resolver 127.0.0.11 valid=10s ipv6=off;
+map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+
+server {
+  listen 80;
+  server_name <domain> auth.<domain>;
+  location /.well-known/acme-challenge/ { root /var/www/certbot; }
+  location / { return 301 https://$host$request_uri; }
+}
+
+server {
+  listen 443 ssl;
+  server_name <domain> auth.<domain>;
+  ssl_certificate     /etc/letsencrypt/live/<domain>/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/<domain>/privkey.pem;
+
+  location / {
+    set $zbui http://zbui-pomerium:80;
+    proxy_pass $zbui;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;                    # Pomerium routes on the original name
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Upgrade $http_upgrade;         # WebSockets (Zigbee2MQTT route)
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;                            # live updates (Server-Sent Events)
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+Add `z2m.<domain>` to both `server_name` lines (and the certificate) if you turn on
+`ZBUI_Z2M_PROXY_ROUTE`. The same `location` block, with test certificates, runs in CI as
+`tests/e2e/proxy.sh`.
+
+Anything else on the shared network can reach Pomerium without TLS, so attach only the proxy.
+Pomerium still requires sign-in for every route except the public PWA files and its own signing
+keys (`/.well-known/pomerium/jwks.json`).
+
 ## Not supported: Tailscale Funnel
 
 Funnel only serves `*.ts.net` names, not your own domain. Plain Tailscale (no Funnel) works fine for
