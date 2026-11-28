@@ -147,4 +147,12 @@ describe('the live stream', () => {
     expect(api.calls.filter((p) => p === '/me')).toHaveLength(2);
     expect(FakeEventSource.all).toHaveLength(1);
   });
+
+  test('reports the stream as signed out once the session has expired', async () => {
+    const app = await started();
+    pending['/me'] = expired;
+    FakeEventSource.all[0]!.fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.live).toBe('expired');
+  });
 });
