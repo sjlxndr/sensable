@@ -1,6 +1,6 @@
 # Spec: running behind an existing reverse proxy (`ZBUI_TLS=proxy`)
 
-Status: draft.
+Status: implemented (PR #39).
 
 ## Problem
 
@@ -83,8 +83,10 @@ networks:
 
 - No host port is published, so the plain-HTTP listener is on no host interface.
 - Pomerium keeps its `edge` network and aliases from `compose.yaml`.
-- The fixed alias `zbui-pomerium` avoids a clash with any other stack's service named `pomerium`
-  on the proxy's other networks. Two zbui stacks behind one proxy use separate networks.
+- On the proxy network Pomerium also answers to `pomerium` and to its container name: Compose
+  registers the service name on every network and has no option to drop it. A proxy whose own
+  upstream is called `pomerium` must rename that upstream (see below). The documented name is
+  `zbui-pomerium`. Two zbui stacks behind one proxy use separate networks.
 
 No other service joins the proxy network.
 
@@ -97,6 +99,8 @@ Documented in [docs/exposure.md](../exposure.md), with an nginx example:
   `ZBUI_Z2M_PROXY_ROUTE` is on, and redirect HTTP to HTTPS for them.
 - Forward to `http://zbui-pomerium:80` with the original `Host` header and
   `X-Forwarded-Proto: https`.
+- Not use `pomerium` as the name of any other upstream: on the shared network that name is
+  zbui's Pomerium.
 - Resolve `zbui-pomerium` at request time, not at startup (nginx: `resolver 127.0.0.11` and a
   variable in `proxy_pass`), so the proxy and its other sites start while the zbui stack is down.
 - Pass WebSocket upgrades (the Zigbee2MQTT route).
@@ -186,13 +190,19 @@ None yet.
   clears the shell's copy so `.env` decides.
 - The proxy network name is configurable (`ZBUI_PROXY_NETWORK`); the alias `zbui-pomerium` is
   fixed, since the operator's proxy config names it.
+- The `pomerium` name clash is documented rather than avoided with a relay container that would
+  be the only thing on the shared network: a clash shows at once (requests for the proxy's own
+  site reach zbui's Pomerium, which has no route for them and answers 404), and the relay is an
+  extra container to harden and keep current. Checked with Compose 2.40.3: a service attached to
+  an external network with an explicit alias still gets its service name as a DNS name there.
 - Pomerium on `insecure_server` matches `https://` routes by `Host` behind a TLS-terminating
   proxy, as it does behind Cloudflare in `tunnel` mode. Nothing in the repo tests that today;
   criterion 4 does.
 - `X-Forwarded-Proto: https` is required of the proxy because it is what every proxy in front of
   Pomerium sends; criterion 4's `https` redirect and `Secure` cookie do not depend on it
-  (`authenticate_service_url` is fixed to `https`). Whether Pomerium behaves differently
-  without it is checked once by hand during implementation and recorded here.
+  (`authenticate_service_url` is fixed to `https`). Checked once by hand with Pomerium
+  v0.34.2: with the header removed from the test nginx, every criterion 4 check still passes.
+- `./zbui` clearing a shell `COMPOSE_FILE` applies in every mode, not only `proxy`.
 - The proxy e2e run checks with curl in a container rather than Playwright, reaching the zbui
   names through the test nginx with `--connect-to`. It publishes no host port, so it runs on a
   host whose 443 is taken, and the test nginx carries no zbui aliases that Pomerium could
