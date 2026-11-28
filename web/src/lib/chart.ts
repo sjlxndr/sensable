@@ -18,7 +18,8 @@ export function windowRange(span: [number, number]): uPlot.Range.Function {
 /**
  * The value a live state event adds to a raw-resolution series for `property`, or null when it
  * adds nothing. An event no later than the series' last point is already in it: a chart re-checks
- * the latest event each time it loads.
+ * the latest event each time it loads. An event from before the window's start is outside the
+ * chart.
  */
 export function liveValue(
   series: Series,
@@ -26,8 +27,22 @@ export function liveValue(
   property: string,
 ): number | null {
   if (series.resolution !== 'raw') return null;
+  const at = Date.parse(ev.ts);
+  if (at < Date.parse(series.from)) return null;
   const last = series.items.at(-1);
-  if (last && Date.parse(ev.ts) <= Date.parse(last.ts)) return null;
+  if (last && at <= Date.parse(last.ts)) return null;
   const v = ev.state[property];
   return typeof v === 'number' ? v : v === 'ON' ? 1 : v === 'OFF' ? 0 : null;
+}
+
+/**
+ * y-axis labels for uPlot's ticks `splits`, which are multiples of the tick step `incr`. Each
+ * gets the step's decimals, so neighboring ticks never round to the same text.
+ */
+export function axisLabels(splits: number[], incr: number): string[] {
+  let digits = 0;
+  while (digits < 10 && Math.abs(incr * 10 ** digits - Math.round(incr * 10 ** digits)) > 1e-6)
+    digits++;
+  const opts = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  return splits.map((v) => v.toLocaleString(undefined, opts));
 }
