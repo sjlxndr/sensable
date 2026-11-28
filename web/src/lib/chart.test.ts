@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
 import { describe, expect, test } from 'vitest';
-import { liveValue, windowRange } from './chart';
+import { axisLabels, liveValue, windowRange } from './chart';
 import type { Series } from './types';
 
 const span: [number, number] = [1_000_000, 1_086_400];
@@ -109,5 +109,21 @@ describe('liveValue', () => {
   test('is null for an hourly series', () => {
     const s = { ...raw(), resolution: 'hour' as const };
     expect(liveValue(s, ev('2026-01-01T00:00:05+00:00', { power: 60 }), 'power')).toBeNull();
+  });
+});
+
+describe('axisLabels', () => {
+  test('tells apart ticks finer than the unit is usually shown', () => {
+    const labels = axisLabels([9.5, 9.55, 9.6], 0.05);
+    expect(new Set(labels).size).toBe(3);
+  });
+
+  test('gives every tick the decimals of the step', () => {
+    expect(axisLabels([9.4, 9.6, 9.8, 10], 0.2)).toEqual(['9.4', '9.6', '9.8', '10.0']);
+    expect(axisLabels([0.25, 0.5, 0.75], 0.25)).toEqual(['0.25', '0.50', '0.75']);
+  });
+
+  test('shows whole numbers for a whole step', () => {
+    expect(axisLabels([20, 25, 30], 5)).toEqual(['20', '25', '30']);
   });
 });
