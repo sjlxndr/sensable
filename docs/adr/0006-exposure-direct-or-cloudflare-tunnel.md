@@ -13,6 +13,7 @@ Users' networks differ: some have a public IP, others are behind CGNAT. A custom
 
 * Direct 443/80 port forward
 * Cloudflare Tunnel
+* Behind the host's existing reverse proxy
 * Tailscale Funnel
 * VPN only
 
@@ -25,3 +26,14 @@ Chosen option: "Support both direct port forward and Cloudflare Tunnel; setup as
 * Direct: Pomerium autocert (Let's Encrypt HTTP-01/TLS-ALPN-01), DDNS documented.
 * Tunnel: `cloudflared` container in its own compose profile; Cloudflare terminates TLS (documented).
 * Both paths are documented and tested.
+
+## Amendment 2026-11-28: behind an existing reverse proxy
+
+A host that already serves other sites has a reverse proxy on 80 and 443, which direct forwarding
+collides with. `ZBUI_TLS=proxy` adds a third path: the operator's proxy terminates TLS and forwards
+plain HTTP to Pomerium over a shared external Docker network, and Pomerium publishes no host port.
+Pomerium still authenticates every request. Behavior and threat model:
+[docs/specs/proxy-tls.md](../specs/proxy-tls.md).
+
+* Proxy: `compose.proxy.yaml` overlay, enabled with `COMPOSE_FILE`; the operator's proxy holds the
+  certificates and sees plaintext, as Cloudflare does in tunnel mode.
