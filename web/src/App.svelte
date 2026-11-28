@@ -10,6 +10,12 @@
 
   const device = $derived(router.match('/devices/:id'));
   const firing = $derived(app.alerts.filter((a) => a.state === 'firing'));
+  const liveLabel: Record<typeof app.live, string> = {
+    live: 'Live',
+    connecting: 'Connecting…',
+    offline: 'Offline',
+    expired: 'Signed out',
+  };
   const nav = [
     { href: '/', label: 'Home' },
     { href: '/alerts', label: 'Alerts' },
@@ -28,7 +34,7 @@
   <div class="inner row spread">
     <a class="brand" href="/">{app.site?.name ?? 'zbui'}</a>
     <span class="badge {app.live === 'live' ? 'ok' : 'muted'}" role="status" aria-live="polite">
-      {app.live === 'live' ? 'Live' : app.live === 'offline' ? 'Offline' : 'Connecting…'}
+      {liveLabel[app.live]}
     </span>
   </div>
 </header>

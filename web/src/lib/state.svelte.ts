@@ -8,7 +8,8 @@ class AppState {
   me = $state<Me | null>(null);
   devices = $state<Record<string, Device>>({});
   alerts = $state<Alert[]>([]);
-  live = $state<'connecting' | 'live' | 'offline'>('connecting');
+  /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
+  live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
   sessionExpired = $state(false);
   error = $state<string | null>(null);
   now = $state(Date.now());
@@ -79,6 +80,7 @@ class AppState {
   start(): void {
     onSessionExpired(() => {
       this.sessionExpired = true;
+      this.live = 'expired';
       this.es?.close();
     });
     setInterval(() => (this.now = Date.now()), 30_000);
@@ -130,7 +132,8 @@ class AppState {
   }
 
   private async reconnect(): Promise<void> {
-    if (this.reconnecting) return;
+    // An expired session needs a sign-in, which reloads the page; retrying cannot reconnect.
+    if (this.reconnecting || this.sessionExpired) return;
     this.reconnecting = true;
     clearTimeout(this.retry); // a trigger during the wait retries now instead
     this.es?.close();

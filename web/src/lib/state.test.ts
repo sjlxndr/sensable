@@ -35,12 +35,27 @@ const responses: Record<string, unknown> = {
 };
 // Per-path overrides, so a test can hold a request in flight or make it fail.
 let pending: Record<string, () => Promise<unknown>> = {};
+const api = vi.hoisted(() => {
+  class SessionExpired extends Error {}
+  return { SessionExpired, listeners: new Set<() => void>(), calls: [] as string[] };
+});
 vi.mock('./api', () => ({
   ApiError: class extends Error {},
-  SessionExpired: class extends Error {},
-  onSessionExpired: () => {},
-  get: (path: string) => pending[path]?.() ?? Promise.resolve(responses[path]),
+  SessionExpired: api.SessionExpired,
+  onSessionExpired: (fn: () => void) => {
+    api.listeners.add(fn);
+    return () => api.listeners.delete(fn);
+  },
+  get: (path: string) => {
+    api.calls.push(path);
+    return pending[path]?.() ?? Promise.resolve(responses[path]);
+  },
 }));
+// What the real client does on a 401: tell the listeners, then throw.
+function expired(): Promise<never> {
+  api.listeners.forEach((fn) => fn());
+  return Promise.reject(new api.SessionExpired('session expired'));
+}
 
 function deferred() {
   let resolve!: () => void;
@@ -68,6 +83,8 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { onLine: true });
   FakeEventSource.all = [];
   pending = {};
+  api.listeners.clear();
+  api.calls.length = 0;
 });
 
 afterEach(() => {
@@ -117,5 +134,25 @@ describe('the live stream', () => {
     site.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(open()).toHaveLength(1);
+  });
+
+  test('stops reconnecting once the session has expired', async () => {
+    await started();
+    pending['/me'] = expired;
+    FakeEventSource.all[0]!.fail();
+    await vi.advanceTimersByTimeAsync(60_000);
+    becomeVisible();
+    await vi.advanceTimersByTimeAsync(0);
+    // The first load's check, then the reconnect's, which found the session expired.
+    expect(api.calls.filter((p) => p === '/me')).toHaveLength(2);
+    expect(FakeEventSource.all).toHaveLength(1);
+  });
+
+  test('reports the stream as signed out once the session has expired', async () => {
+    const app = await started();
+    pending['/me'] = expired;
+    FakeEventSource.all[0]!.fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.live).toBe('expired');
   });
 });
