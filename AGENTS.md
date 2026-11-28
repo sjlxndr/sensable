@@ -31,7 +31,7 @@ links to them rather than repeating them.
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
-| `tests/e2e/` | Full-stack test: compose override, a TEST-ONLY mock IdP, Playwright |
+| `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
 
 ## Setting up a checkout

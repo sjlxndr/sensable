@@ -156,6 +156,8 @@ CI already runs gitleaks and `npm audit`; it has no Python dependency audit. Tha
    - a checker container on that network only, which asserts:
      - unauthenticated `GET /api/v1/devices` gets a redirect whose `Location` is `https://` on
        `ZBUI_AUTH_DOMAIN` (refusal 4);
+     - `/manifest.webmanifest` and `/favicon.ico` return 200 without a session (refusal 4's
+       public routes);
      - after the mock IdP sign-in, the session cookie is `Secure`, `GET /api/v1/devices` returns
        JSON, `/api/v1/events` streams, and `PUT /api/v1/me/preferences` with the zbui `Origin`
        and `X-Requested-With: zbui` succeeds (the CSRF check accepts the public URL);

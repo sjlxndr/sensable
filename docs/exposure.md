@@ -54,6 +54,7 @@ Needs Docker Compose 2.24 or later. The proxy must run as a container and serve 
    ```bash
    docker network create zbui-proxy
    ```
+   To use another name, set `ZBUI_PROXY_NETWORK` in `.env` and use that name below.
 3. `.env`:
    ```bash
    ZBUI_TLS=proxy
@@ -63,7 +64,7 @@ Needs Docker Compose 2.24 or later. The proxy must run as a container and serve 
    `./zbui setup` refuses proxy mode without the overlay, which keeps Pomerium's plain-HTTP
    listener off the host's ports. `./zbui` takes `COMPOSE_FILE` from `.env` only. If the network
    is missing, `./zbui up` fails with `network zbui-proxy declared as external, but could not be
-   found`.
+   found`, naming your network if you set `ZBUI_PROXY_NETWORK`.
 4. Attach your proxy's container to the network. With Compose, in the proxy's own compose file:
    ```yaml
    services:

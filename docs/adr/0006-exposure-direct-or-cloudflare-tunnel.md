@@ -25,7 +25,9 @@ Chosen option: "Support both direct port forward and Cloudflare Tunnel; setup as
 
 * Direct: Pomerium autocert (Let's Encrypt HTTP-01/TLS-ALPN-01), DDNS documented.
 * Tunnel: `cloudflared` container in its own compose profile; Cloudflare terminates TLS (documented).
-* Each path is documented. `local` and `proxy` have end-to-end runs; `acme` and `tunnel` do not.
+* Each path is documented. The existing-proxy path has an end-to-end run (`tests/e2e/proxy.sh`);
+  the direct and tunnel paths do not, though the stack behind them is tested end to end with
+  `ZBUI_TLS=local`.
 
 ## Amendment 2026-11-28: behind an existing reverse proxy
 

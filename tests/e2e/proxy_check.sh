@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY: runs in the checker container on the proxy network (tests/e2e/proxy.sh).
 # Usage: proxy_check.sh [down]   "down" checks only that nginx answers with zbui stopped.
+# $C below is split into words on purpose (POSIX sh has no arrays).
+# shellcheck disable=SC2086
 set -eu
 B=https://zbui.localhost
 # Reach the zbui names through the test nginx, as a browser would through the operator's proxy.
@@ -58,6 +60,13 @@ code=$(curl $C -b "$jar" -X PUT -o /dev/null -w '%{http_code}' \
   --data '{"units": "celsius"}' "$B/api/v1/me/preferences")
 [ "$code" = 200 ] || fail "PUT /api/v1/me/preferences with Origin $B: $code"
 ok "state-changing request with the public Origin is accepted"
+
+# Refusal 4, other half: the PWA files stay public, so installing works without a session.
+for path in /manifest.webmanifest /favicon.ico; do
+  code=$(curl $C -o /dev/null -w '%{http_code}' "$B$path")
+  [ "$code" = 200 ] || fail "public $path without a session: want 200, got $code"
+done
+ok "public PWA files are served without a session"
 
 # Refusal 5: a Host that matches no route gets no app content.
 code=$(curl -sS -o /tmp/body -w '%{http_code}' http://zbui-pomerium:80/api/v1/devices)
