@@ -9,7 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
-  `panels`, `hidden` and `stale_after` from `config/zbui.yaml` into the database. From then on
+  `hidden` and `stale_after`, and the top-level `panels`, from `config/zbui.yaml` into the
+  database. From then on
   admins hide a device and set its stale-after from the device page, add, edit, reorder and
   remove panels on each location's page, and unhide devices from Settings; the file no longer
   sets those three keys.
