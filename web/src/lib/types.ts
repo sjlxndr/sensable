@@ -11,7 +11,7 @@ export interface Site {
   name: string;
   timezone: string;
   units: { temperature: 'celsius' | 'fahrenheit' };
-  features: { control: boolean; push: boolean };
+  features: { control: boolean; pairing: boolean; push: boolean };
   locations: Location[];
   bridge: {
     state: string | null;
@@ -19,6 +19,8 @@ export interface Site {
     coordinator: string | null;
     channel: number | null;
     permit_join: boolean | null;
+    /** RFC 3339; null while joining is closed. */
+    permit_join_end: string | null;
     mqtt_connected: boolean;
   };
   version: string;

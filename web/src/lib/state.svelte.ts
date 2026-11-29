@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
 import type { TempUnit } from './format';
+import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import type { Alert, Device, Me, Page, Site } from './types';
 
 class AppState {
@@ -18,6 +19,8 @@ class AppState {
   /** Bumped when the stream reconnects; charts and panels reload what they missed meanwhile. */
   resyncs = $state(0);
   lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
+  /** Devices seen joining since the page loaded, newest first. */
+  joins = $state<JoinEntry[]>([]);
 
   get tempUnit(): TempUnit {
     return this.me?.prefs.units ?? this.site?.units.temperature ?? 'celsius';
@@ -127,7 +130,13 @@ class AppState {
     es.addEventListener('catalog', () => void this.loadDevices());
     es.addEventListener('bridge', (ev) => {
       const m = JSON.parse((ev as MessageEvent).data);
-      if (this.site) this.site.bridge.state = m.state;
+      if (this.site) Object.assign(this.site.bridge, m);
+    });
+    es.addEventListener('pairing', (ev) => {
+      this.joins = applyPairingEvent(
+        this.joins,
+        JSON.parse((ev as MessageEvent).data) as PairingEvent,
+      );
     });
   }
 

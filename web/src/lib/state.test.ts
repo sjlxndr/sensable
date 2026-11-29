@@ -14,7 +14,14 @@ class FakeEventSource {
   constructor(readonly url: string) {
     FakeEventSource.all.push(this);
   }
-  addEventListener(): void {}
+  listeners: Record<string, (ev: { data: string }) => void> = {};
+  addEventListener(type: string, fn: (ev: { data: string }) => void): void {
+    this.listeners[type] = fn;
+  }
+  /** The server sent an event on this stream. */
+  emit(type: string, data: unknown): void {
+    this.listeners[type]?.({ data: JSON.stringify(data) });
+  }
   close(): void {
     this.readyState = FakeEventSource.CLOSED;
   }
@@ -154,5 +161,29 @@ describe('the live stream', () => {
     FakeEventSource.all[0]!.fail();
     await vi.advanceTimersByTimeAsync(0);
     expect(app.live).toBe('expired');
+  });
+});
+
+describe('bridge and pairing events', () => {
+  test('a bridge event updates the bridge without dropping what it leaves out', async () => {
+    responses['/site'] = { bridge: { state: 'online', mqtt_connected: true, permit_join: false } };
+    const app = await started();
+    FakeEventSource.all[0]!.emit('bridge', {
+      state: 'online',
+      permit_join: true,
+      permit_join_end: '2026-11-28T12:02:00+00:00',
+    });
+    expect(app.site!.bridge).toMatchObject({
+      mqtt_connected: true,
+      permit_join: true,
+      permit_join_end: '2026-11-28T12:02:00+00:00',
+    });
+    responses['/site'] = {};
+  });
+
+  test('pairing events build the join list', async () => {
+    const app = await started();
+    FakeEventSource.all[0]!.emit('pairing', { type: 'device_joined', ieee_address: '0x1' });
+    expect(app.joins).toEqual([{ ieee: '0x1', status: 'joined' }]);
   });
 });

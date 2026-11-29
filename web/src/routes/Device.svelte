@@ -4,6 +4,7 @@
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
   import { PANELS } from '../lib/panels';
+  import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
   import type { AlertEvent, Page, Property } from '../lib/types';
 
@@ -15,6 +16,8 @@
   let raw = $state<string | null>(null);
   let busy = $state<string | null>(null);
   let message = $state<string | null>(null);
+  let removeMessage = $state<string | null>(null);
+  let removeFailed = $state(false);
 
   const RANGES = [
     { h: 24, label: '24 h' },
@@ -44,6 +47,9 @@
       : [],
   );
   const lqi = $derived(linkQuality(device?.state.linkquality));
+  const canRemove = $derived(
+    !!app.site?.features.pairing && app.has('admin') && device?.in_catalog,
+  );
 
   $effect(() => {
     void id;
@@ -74,6 +80,26 @@
       message = 'Command sent; waiting for the device to confirm.';
     } catch (e) {
       message = e instanceof ApiError ? e.detail : String(e);
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function remove(force: boolean): Promise<void> {
+    if (!device) return;
+    const ask = force
+      ? `Force remove ${device.label}? This only deletes it from Zigbee2MQTT. The device keeps ` +
+        'the network key and can still talk on the network until you factory reset it.'
+      : `Remove ${device.label} from the Zigbee network? To use it again, you will have to pair it again.`;
+    if (!confirm(ask)) return;
+    busy = 'remove';
+    removeMessage = null;
+    try {
+      await send('DELETE', `/devices/${encodeURIComponent(id)}${force ? '?force=true' : ''}`);
+      router.go('/');
+    } catch (e) {
+      removeFailed = e instanceof ApiError && e.status === 502;
+      removeMessage = e instanceof ApiError ? e.detail : String(e);
     } finally {
       busy = null;
     }
@@ -203,6 +229,24 @@
       {#if app.has('admin')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>
         {#if raw}<pre>{raw}</pre>{/if}
+      {/if}
+      {#if canRemove}
+        <p class="row">
+          <button disabled={busy === 'remove'} onclick={() => remove(false)}>Remove device</button>
+          {#if removeFailed}
+            <button disabled={busy === 'remove'} onclick={() => remove(true)}>Force remove</button>
+          {/if}
+        </p>
+        {#if removeMessage}
+          <p class="small" role="status">
+            {removeMessage}
+            {#if removeFailed}
+              A battery device may be asleep: wake it (press its button) and try again. Force remove
+              deletes it from Zigbee2MQTT only, and the device keeps the network key until it is
+              factory reset.
+            {/if}
+          </p>
+        {/if}
       {/if}
     </div>
   </section>
