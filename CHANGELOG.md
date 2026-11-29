@@ -10,8 +10,10 @@ All notable changes to this project are documented here. The format follows
 - Dew point and absolute humidity (ADR-0019): every device whose Zigbee2MQTT definition reports
   temperature in °C and humidity in % gets an extra chart on its page, showing dew point and
   switchable to absolute humidity. Both are computed as readings arrive and stored, and a
-  migration fills in history from stored readings; on a year of history, the first start after
-  upgrading takes longer while it runs, and the container shows as unhealthy until it ends.
+  migration fills in history from stored readings. The first start after upgrading waits for
+  it: for each such device with a year of one-minute readings, about 15 s on SQLite and about
+  110 s on TimescaleDB. If it runs past about 90 seconds, Docker shows the container unhealthy
+  until it ends.
 - Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
   `panels`, `hidden` and `stale_after` from `config/zbui.yaml` into the database. From then on

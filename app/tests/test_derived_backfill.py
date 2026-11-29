@@ -5,6 +5,7 @@ Runs on SQLite, and on PostgreSQL and TimescaleDB when ZBUI_TEST_DATABASE_URL is
 """
 
 import asyncio
+import importlib.util
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,6 +15,7 @@ from sqlalchemy import Connection, insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from zbui.config import Settings
+from zbui.storage import migrate
 from zbui.storage.migrate import alembic_config
 from zbui.storage.tables import devices, kv, readings, readings_hourly
 
@@ -108,8 +110,12 @@ def _seed(settings: Settings, watermark: bool) -> None:
     # A, hour 3: every pair refused.
     pair(A, _at(3, 0), 20, 150)
     hourly += [_hourly(A, "temperature", 3, [20]), _hourly(A, "humidity", 3, [150])]
-    # A, hour 4: after the watermark, not yet rolled up.
+    # A, hour 4: after the watermark, not yet rolled up. RH 103 is clamped to saturation; the
+    # last two are refused.
     pair(A, _at(4, 10), 20, 50)
+    pair(A, _at(4, 20), 20, 103)
+    pair(A, _at(4, 30), 60.01, 50)
+    pair(A, _at(4, 40), 20, 0)
     # B: its own dew_point readings and rollup stay as they are.
     pair(B, _at(0, 0), 20, 50)
     rows.append(_reading(B, "dew_point", _at(0, 0), 11.5))
@@ -213,6 +219,7 @@ def test_backfill_and_downgrade(settings: Settings) -> None:
         (_at(1, 45), 0.04),
         (_at(2, 0), 9.26),
         (_at(4, 10), 9.26),
+        (_at(4, 20), 20.0),
     ]
     assert [v for _, v in _readings(settings, A, "absolute_humidity")] == [
         8.62,
@@ -221,6 +228,7 @@ def test_backfill_and_downgrade(settings: Settings) -> None:
         4.69,
         8.62,
         8.62,
+        17.24,
     ]
     after = _rollups(settings)
     assert {k: after[k] for k in before} == before
@@ -254,5 +262,38 @@ def test_backfill_without_watermark_inserts_no_rollups(settings: Settings) -> No
 
     _migrate(settings, command.upgrade, "head")
 
-    assert len(_readings(settings, A, "dew_point")) == 6
+    assert len(_readings(settings, A, "dew_point")) == 7
     assert _rollups(settings) == before
+
+
+def _batch_size() -> int:
+    spec = importlib.util.spec_from_file_location(
+        "m0005", migrate.MIGRATIONS / "versions" / "0005_derived_humidity.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return int(mod.BATCH)
+
+
+def test_backfill_crosses_batches(settings: Settings) -> None:
+    n = _batch_size() + 1
+    _migrate(settings, command.upgrade, BEFORE)
+
+    def go(conn: Connection) -> None:
+        conn.execute(insert(devices), [_device(A, [TEMP, HUM], {})])
+        conn.execute(
+            insert(readings),
+            [
+                _reading(A, prop, H0 + timedelta(seconds=i), v)
+                for i in range(n)
+                for prop, v in (("temperature", 20), ("humidity", 50))
+            ],
+        )
+
+    _run(settings, go)
+    _migrate(settings, command.upgrade, "head")
+
+    got = _readings(settings, A, "dew_point")
+    assert len(got) == n
+    assert got[-1] == (H0 + timedelta(seconds=n - 1), 9.26)

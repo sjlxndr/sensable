@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Backfill dew point and absolute humidity from stored readings (docs/specs/derived-humidity.md).
 
-The formula and device rule are copied from ``zbui.derived`` as they were when this was written,
-so this migration keeps doing the same thing when the application's copy changes.
+The formula, the device rule and the tables are copied from ``zbui.derived`` and
+``zbui.storage.tables`` as they were when this was written, so this migration keeps doing the
+same thing when the application's copies change.
 
 Revision ID: 0005
 Revises: 0004
@@ -10,14 +11,14 @@ Revises: 0004
 
 import math
 from collections import defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+import sqlalchemy as sa
 from alembic import op
 from sqlalchemy import Connection, and_, delete, insert, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import aliased
-
-from zbui.storage.tables import devices, kv, readings, readings_hourly
 
 revision = "0005"
 down_revision = "0004"
@@ -28,6 +29,52 @@ DEW_POINT = "dew_point"
 ABSOLUTE_HUMIDITY = "absolute_humidity"
 KEYS = (DEW_POINT, ABSOLUTE_HUMIDITY)
 BATCH = 10_000
+
+
+class _UTCDateTime(sa.TypeDecorator[datetime]):
+    """``timestamptz`` on Postgres, naive-UTC text on SQLite; UTC-aware in Python."""
+
+    impl = sa.DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        value = value.astimezone(UTC)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+_JSON = sa.JSON().with_variant(JSONB(), "postgresql")
+
+devices = sa.table(
+    "devices",
+    sa.column("id", sa.String),
+    sa.column("properties", _JSON),
+    sa.column("last_state", _JSON),
+)
+kv = sa.table("kv", sa.column("key", sa.String), sa.column("value", _JSON))
+readings = sa.table(
+    "readings",
+    sa.column("device_id", sa.String),
+    sa.column("property", sa.String),
+    sa.column("ts", _UTCDateTime()),
+    sa.column("value", sa.Float),
+)
+readings_hourly = sa.table(
+    "readings_hourly",
+    sa.column("device_id", sa.String),
+    sa.column("property", sa.String),
+    sa.column("bucket", _UTCDateTime()),
+    sa.column("min", sa.Float),
+    sa.column("max", sa.Float),
+    sa.column("sum", sa.Float),
+    sa.column("count", sa.Integer),
+)
 
 
 def _compute(t: float, rh: float) -> dict[str, float | None]:

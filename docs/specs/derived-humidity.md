@@ -1,7 +1,7 @@
 # Spec: dew point and absolute humidity from temperature and humidity
 
-Status: spec, in review. Feature branch `feature/derived-humidity`. Decision record:
-[ADR-0019](../adr/0019-derived-properties-computed-at-ingest.md).
+Status: implemented, in review (PR #77). Feature branch `feature/derived-humidity`. Decision
+record: [ADR-0019](../adr/0019-derived-properties-computed-at-ingest.md).
 
 ## Audience
 
@@ -136,14 +136,17 @@ stored properties do not name. For each such device and key:
 
 It works device by device in batches of 10,000 pairs, inside the one transaction
 `migrate.upgrade` opens. Startup waits for it; nothing in `compose.yaml` waits on the app's
-healthcheck, so a slow backfill delays the app without restarting it, though `docker ps`
-shows the container unhealthy while it runs.
+healthcheck, so a slow backfill delays the app without restarting it. Measured for one device
+with a year of one-minute readings: about 15 s on SQLite and about 110 s on TimescaleDB with
+those readings in compressed chunks, where the inserts take nearly all the time. A backfill
+that runs past about 90 seconds (the healthcheck's 20 s start period and three failed 30 s
+probes) shows the container unhealthy in `docker ps` until it ends.
 
 The downgrade selects devices and keys by the same rule, deletes their derived readings and
 rollup rows, and removes the derived keys from those devices' `devices.last_state`.
 
-The migration carries its own copy of the formula and the device rule, so it keeps doing what
-it did when it was written when the application's copy changes later.
+The migration carries its own copy of the formula, the device rule and the table definitions,
+so it keeps doing what it did when it was written when the application's copies change later.
 
 ### API
 
@@ -256,9 +259,11 @@ None yet.
 - Derived specs live in memory only, added by the registry, so a rollback to an image without
   this change reads `devices.properties` unchanged.
 - The toggle resets to dew point on each page load.
+- The migration writes no `last_state`, so until a device's first message after the upgrade
+  its derived keys are absent from state and Current values leaves those rows out.
 - The two derived properties share one chart only when both are derived.
 - Panel and compare pickers offer derived properties.
-- The backfill is an Alembic migration with its own copy of the formula, run in one
+- The backfill is an Alembic migration with its own copies of the formula and tables, run in one
   transaction with startup waiting on it, in batches of 10,000 pairs.
 - TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks; CI pins
   2.32.1.
