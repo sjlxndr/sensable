@@ -10,11 +10,6 @@ services:
     networks: [proxy]
   mock-idp:
     ports: !reset []
-    # Compose's --wait needs a healthcheck on every service it waits on, dependencies included.
-    healthcheck:
-      disable: false
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9443), 2)"]
-      interval: 2s
     networks:
       proxy:
         aliases: [idp.zbui.localhost]
