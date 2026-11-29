@@ -26,6 +26,7 @@ from .storage.repo import utcnow
 
 if TYPE_CHECKING:
     from .bus import Bus
+    from .device_settings import DeviceSettings
     from .layout import Layout
     from .registry import Device, Registry
     from .storage.repo import Storage
@@ -126,9 +127,16 @@ def _threshold(r: ThresholdRule, default_repeat: timedelta) -> Rule:
 
 class AlertEngine:
     def __init__(
-        self, cfg: SiteConfig, registry: Registry, storage: Storage, bus: Bus, layout: Layout
+        self,
+        cfg: SiteConfig,
+        registry: Registry,
+        storage: Storage,
+        bus: Bus,
+        layout: Layout,
+        settings: DeviceSettings,
     ) -> None:
         self.cfg = cfg
+        self.settings = settings
         self.layout = layout
         self.registry = registry
         self.storage = storage
@@ -167,7 +175,7 @@ class AlertEngine:
 
     # ------------------------------------------------------------------ matching
     def rules_for(self, dev: Device) -> list[Rule]:
-        if dev.override(self.cfg).hidden:
+        if self.settings.hidden(dev):
             return []
         locs = self.layout.ancestors(self.layout.location_of(dev))
         out = []
@@ -297,7 +305,7 @@ class AlertEngine:
                 await self._eval_value(rule, dev, values[rule.property], now)
 
     async def on_availability(self, dev: Device, state: str, now: datetime) -> None:
-        if not self.cfg.alerts.defaults.offline or dev.override(self.cfg).hidden:
+        if not self.cfg.alerts.defaults.offline or self.settings.hidden(dev):
             return
         rule = self.builtin["offline"]
         st = self._state(rule, dev)
@@ -311,7 +319,7 @@ class AlertEngine:
         now = now or utcnow()
         default_stale = self.cfg.alerts.defaults.stale_after
         for dev in list(self.registry.by_id.values()):
-            ov = dev.override(self.cfg)
+            ov = self.settings.of(dev)
             if ov.hidden or dev.removed:
                 continue
             stale_after = ov.stale_after or default_stale
@@ -349,14 +357,17 @@ class AlertEngine:
                 await self._emit("reminder", rule, dev, now, st.value)
 
     async def rescope(self, now: datetime | None = None) -> None:
-        """Return to ok every pending or firing config-rule alert whose device the rule no longer matches."""
+        """Return to ok every pending or firing alert of a hidden device, and every config-rule
+        alert whose device the rule no longer matches."""
         now = now or utcnow()
         for st in list(self.states.values()):
-            rule = self.rules.get(st.rule_id)
+            rule = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
             dev = self.registry.by_id.get(st.device_id)
             if st.state == "ok" or rule is None or dev is None:
                 continue
-            if rule not in self.rules_for(dev):
+            if self.settings.hidden(dev) or (
+                st.rule_id in self.rules and rule not in self.rules_for(dev)
+            ):
                 await self._transition(rule, dev, st, "ok", now, st.value)
 
     def active(self) -> list[dict[str, Any]]:

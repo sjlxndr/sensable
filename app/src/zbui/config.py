@@ -46,7 +46,7 @@ def parse_duration(value: Any) -> timedelta:
     raise ValueError(f"invalid duration {value!r}; use e.g. 30s, 10m, 2h, 1d")
 
 
-def _fmt_duration(td: timedelta) -> str:
+def fmt_duration(td: timedelta) -> str:
     secs = int(td.total_seconds())
     for unit in ("d", "h", "m"):
         if secs and secs % _UNITS[unit] == 0:
@@ -57,7 +57,7 @@ def _fmt_duration(td: timedelta) -> str:
 Duration = Annotated[
     timedelta,
     BeforeValidator(parse_duration),
-    PlainSerializer(_fmt_duration, return_type=str),
+    PlainSerializer(fmt_duration, return_type=str),
     Field(json_schema_extra={"type": "string", "pattern": _DURATION_RE.pattern}),
 ]
 

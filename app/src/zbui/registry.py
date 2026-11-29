@@ -6,10 +6,13 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .catalog import DeviceInfo, PropertySpec, infer_spec, placeholder_id
 from .config import DeviceOverride, SiteConfig
+
+if TYPE_CHECKING:
+    from .device_settings import DeviceSettings
 
 
 class Device:
@@ -46,8 +49,9 @@ class Device:
 
 
 class Registry:
-    def __init__(self, cfg: SiteConfig) -> None:
+    def __init__(self, cfg: SiteConfig, settings: DeviceSettings) -> None:
         self.cfg = cfg
+        self.settings = settings
         self.by_id: dict[str, Device] = {}
         self.by_name: dict[str, Device] = {}
         self.bridge: dict[str, Any] = {"state": None, "info": None}
@@ -139,7 +143,7 @@ class Registry:
         return dev
 
     def visible(self) -> list[Device]:
-        out = [d for d in self.by_id.values() if not d.override(self.cfg).hidden and not d.removed]
+        out = [d for d in self.by_id.values() if not self.settings.hidden(d) and not d.removed]
         return sorted(out, key=lambda d: (d.override(self.cfg).label or d.friendly_name).lower())
 
 

@@ -22,6 +22,7 @@ from .tables import (
     alert_state,
     audit_log,
     device_locations,
+    device_settings,
     devices,
     kv,
     locations,
@@ -36,6 +37,7 @@ log = logging.getLogger(__name__)
 
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
+DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
 
 
 def utcnow() -> datetime:
@@ -484,6 +486,28 @@ class Storage:
                 )
             if switch:
                 await self._set_kv(conn, LOCATIONS_SOURCE_KEY, "database")
+
+    # ---------------------------------------------------------------- device settings
+    async def device_settings_in_database(self) -> bool:
+        return await self._get_kv(DEVICE_SETTINGS_SOURCE_KEY) == "database"
+
+    async def load_device_settings(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            return [dict(r) for r in (await conn.execute(select(device_settings))).mappings()]
+
+    async def save_device_settings(
+        self, rows: Sequence[dict[str, Any]], *, switch: bool = False
+    ) -> None:
+        """Upsert ``rows`` in one transaction; ``switch`` also records the database as source."""
+        async with self.engine.begin() as conn:
+            for row in rows:
+                await conn.execute(
+                    delete(device_settings).where(device_settings.c.device_id == row["device_id"])
+                )
+            if rows:
+                await conn.execute(insert(device_settings), list(rows))
+            if switch:
+                await self._set_kv(conn, DEVICE_SETTINGS_SOURCE_KEY, "database")
 
     # ---------------------------------------------------------------- alerts
     async def load_alert_states(self) -> list[dict[str, Any]]:

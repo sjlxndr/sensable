@@ -205,9 +205,8 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
     `Layout`, for their two sources. While device settings come from the database it lists no
     `devices.<key>.panels.*.compare.device` path, since the database refers to compare devices
     by IEEE address, and lists `devices.<name>` only when that entry holds a `label`, or a
-    `location` while `Layout` answers from the config. Its callers, `get_device_name` in
-    `app/src/zbui/api/routes.py` and the tests in `app/tests/test_rename.py`, pass both. A
-    test renames a device used as a compare device after the switch and shows the panel still
+    `location` while `Layout` answers from the config. Its one caller, `get_device_name` in
+    `app/src/zbui/api/routes.py`, passes both. A test renames a device used as a compare device after the switch and shows the panel still
     compares against it.
 16. **Audit.** Criteria 4, 6 and 8 to 11 are audited as `device_settings.import` (no target,
     the answer body as detail), `device.settings`, `device.panel.create`,

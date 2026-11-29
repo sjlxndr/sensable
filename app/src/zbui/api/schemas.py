@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import AwareDatetime, BaseModel, Field, HttpUrl
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, StrictFloat, StrictInt
 
 T = TypeVar("T")
 
@@ -58,6 +58,63 @@ class LocationImportOut(BaseModel):
     )
 
 
+class DeviceSettingsImportOut(BaseModel):
+    devices: int = Field(description="Devices with at least one setting copied.")
+    panels: int = Field(description="Panels copied.")
+    unresolved: list[str] = Field(
+        description="`devices` entries holding a setting that are not copied: the key matches no "
+        "device in the device list, or is the IEEE key of a device whose friendly-name key wins."
+    )
+    unresolved_compare: list[str] = Field(
+        description="Panels whose compare device matches no device in the list or is hidden; "
+        "they are copied without the compare series."
+    )
+    invalid: list[str] = Field(
+        description="Config paths zbui would refuse, each with the reason. The switch answers "
+        "422 with this body, writing nothing, while any are listed."
+    )
+
+
+class _Forbid(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DeviceSettingsIn(_Forbid):
+    hidden: bool | None = Field(None, description="Omit to leave it as is.")
+    stale_after: str | StrictInt | StrictFloat | None = Field(
+        None,
+        description="`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 "
+        "minute to 365 days. Null clears it, so the site default applies; omit to leave it as is.",
+    )
+
+
+class DeviceSettingsOut(BaseModel):
+    hidden: bool
+    stale_after: str | None = Field(description="Null when the site default applies.")
+
+
+class HiddenDeviceOut(BaseModel):
+    id: str
+    label: str
+
+
+class CompareIn(_Forbid):
+    device_id: str = Field(description="IEEE address of a visible device in the device list.")
+    property: str = Field(description="A numeric property of that device.")
+
+
+class CyclesPanelIn(_Forbid):
+    kind: Literal["cycles"]
+    title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
+    property: str = Field(description="A numeric or binary property of the device.")
+    above: float = Field(0.0, description="A reading strictly above this counts as on.")
+    compare: CompareIn | None = Field(None, description="Omit for no compare series.")
+
+
+class PanelOrderIn(_Forbid):
+    ids: list[str] = Field(description="Every panel id of the device exactly once, in order.")
+
+
 class DeviceLocationIn(BaseModel):
     location: str | None = Field(description="Location id, or null for none.")
 
@@ -71,6 +128,14 @@ class SiteOut(BaseModel):
     locations_source: Literal["config", "database"] = Field(
         description="`config` while config/zbui.yaml sets locations; `database` once an admin "
         "has moved them into zbui (ADR-0017)."
+    )
+    device_settings_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml sets panels, hidden and stale_after; "
+        "`database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
+    )
+    stale_after_default: str | None = Field(
+        description="`alerts.defaults.stale_after`; null when the site has no default, so only "
+        "devices with their own stale-after raise stale alerts."
     )
     bridge: BridgeOut
     version: str
@@ -128,7 +193,10 @@ class DeviceOut(BaseModel):
     last_seen: datetime | None
     properties: list[PropertyOut]
     state: dict[str, Any] = Field(description="Latest merged payload as published by Z2M.")
-    panels: list[CyclesPanelOut] = Field(description="Views for the device page, in config order.")
+    stale_after: str | None = Field(
+        description="The device's own stale-after; null when it uses the site default."
+    )
+    panels: list[CyclesPanelOut] = Field(description="Views for the device page, in order.")
 
 
 class PointOut(BaseModel):

@@ -52,8 +52,8 @@ def clean_location_name(raw: str) -> str:
     return name
 
 
-def new_id(name: str, taken: set[str]) -> str:
-    base = _NOT_SLUG.sub("-", name.lower()).strip("-")[:_SLUG_CUT].strip("-") or "location"
+def new_id(name: str, taken: set[str], fallback: str = "location") -> str:
+    base = _NOT_SLUG.sub("-", name.lower()).strip("-")[:_SLUG_CUT].strip("-") or fallback
     if base not in taken:
         return base
     n = 2
