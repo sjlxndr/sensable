@@ -36,6 +36,8 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
   discriminator in the site config, server endpoints that do its calculation, and one Svelte
   component that draws the result. Kinds are compiled into the app; there is no runtime
   loading. On/off cycles is the first kind.
+  [ADR-0018](0018-manage-site-config-from-the-zbui-ui.md) (proposed) moves panel settings from
+  the site config to the zbui UI; its phase 1 spec says where they are stored and validated.
 
 Rules every panel kind follows:
 
