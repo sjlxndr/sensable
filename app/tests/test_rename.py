@@ -262,8 +262,9 @@ def test_rename_leaves_a_stale_alert_firing(settings: Settings) -> None:
         assert c.portal.call(svc.storage.list_messages, TH, 10, None) == stored  # type: ignore[union-attr]
         dev = svc.registry.get(TH)
         assert dev.last_seen == t0
-        series = c.get(f"/api/v1/devices/{TH}/properties/temperature/readings").json()
-        assert [p["value"] for p in series["items"]] == [20.5]
+        url = f"/api/v1/devices/{TH}/properties/temperature/readings"
+        series = c.get(url, params={"from": "2026-01-01T00:00:00Z", "resolution": "raw"}).json()
+        assert [p["value"] for p in series["items"]] == [20.5]  # the report, not the republish
 
         later = {**report, "last_seen": "2026-01-01T09:30:00.000Z"}
         del later["action"]

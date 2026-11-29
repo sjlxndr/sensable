@@ -206,6 +206,13 @@ def test_anything_new_is_a_report(client: TestClient, change: dict[str, Any]) ->
     assert len(_messages(client)) == before + 1
 
 
+def test_first_message_is_a_report(client: TestClient) -> None:
+    feed(client, f"{T}/bridge/devices", bridge_devices())
+    _handle(client, REPUBLISH, R0)
+    assert len(_messages(client)) == 1
+    assert client.app.state.svc.registry.get(TH).last_seen == R0  # type: ignore[attr-defined]
+
+
 def test_without_last_seen_is_a_report(client: TestClient) -> None:
     feed(client, f"{T}/bridge/devices", bridge_devices())
     plain = {k: v for k, v in REPORT.items() if k != "last_seen"}
