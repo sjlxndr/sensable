@@ -58,11 +58,12 @@
   }
 
   async function doSwitch(): Promise<void> {
+    // Close first: the page behind a modal is inert, so its status and alert would go unheard.
+    dialog?.close();
     const ok = await act(
       () => send('POST', '/locations/import'),
       'Locations are managed in zbui now.',
     );
-    dialog?.close();
     if (ok) {
       await tick();
       newInput?.focus();
