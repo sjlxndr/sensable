@@ -184,12 +184,11 @@ Acceptance criteria:
 
 ### Deferred
 
-* Keep the state Zigbee2MQTT republishes on a rename from resolving a firing stale alert. Becomes
-  an issue at PR open.
+* Keep the state Zigbee2MQTT republishes on a rename from resolving a firing stale alert (#54).
 * An availability message under a new name can arrive before `bridge/devices` (Zigbee2MQTT does
   not await its availability listener), so `Registry.resolve_topic_name` briefly creates an
   `unknown-...` placeholder that can raise an offline alert. This happens today for renames made
-  in the Zigbee2MQTT frontend too. Becomes an issue at PR open.
+  in the Zigbee2MQTT frontend too (#55).
 
 ### Assumptions
 
