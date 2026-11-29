@@ -50,7 +50,8 @@
 
 <style>
   .device {
-    display: block;
+    display: flex;
+    flex-direction: column;
     text-decoration: none;
     color: inherit;
   }
@@ -74,7 +75,7 @@
     font-variant-numeric: tabular-nums;
   }
   .meta {
-    margin: 0;
+    margin: auto 0 0;
     gap: 4px;
   }
   .warn,
