@@ -41,8 +41,9 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
 * **Where a panel is shown** (owner, 2026-11-29): a panel that combines data from more than one
   device, such as a cycles panel with a compare device, is shown on its location, not on a
   device page. An admin places a panel in any location, and it may read data from any visible
-  device, wherever that device is; there is no location tree rule to satisfy. This supersedes `docs/specs/panels.md`, which put panels on locations out of scope; the spec
-  that moves them is not yet written.
+  device, wherever that device is; there is no location tree rule to satisfy. This supersedes
+  `docs/specs/panels.md`, which put panels on locations out of scope; the spec that moves them
+  is not yet written.
 
 Rules every panel kind follows:
 
