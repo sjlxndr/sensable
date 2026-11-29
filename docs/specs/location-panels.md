@@ -1,6 +1,6 @@
 # Spec: panels on locations
 
-Status: spec, in review. Feature branch `feature/location-panels`. Follows
+Status: implemented, in review (PR #75). Feature branch `feature/location-panels`. Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown", and
 prepares the shape its rule "A kind is an add-on; panel support is core" needs (#76).
 
@@ -370,7 +370,8 @@ Nothing yet.
   ignored-config warning, which counts only `hidden` and `stale_after` now.
 * Write checks run in the order mode (409), then 404, then 422: title, location, room in the
   location, `settings.device`, property, above, compare. Each 422 detail starts with the field
-  path.
+  path. A body that fails its shape check (an unknown or missing field, a wrong type) is 422
+  before any of these, since FastAPI validates it before the route runs.
 * Audit details: create `{kind, id, location_id, title, settings}`; update
   `{location_id, title, settings}`; delete none; order `{ids}`.
 * The switch takes the same two locks as the panel writes. More than 20 panels naming one

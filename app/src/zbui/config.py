@@ -162,12 +162,18 @@ class CyclesSettings(_Strict):
     )
 
 
+def _no_schema_default(schema: dict[str, Any]) -> None:
+    """Keep a computed default out of the JSON Schema, where editors would offer it as a value."""
+    schema.pop("default", None)
+
+
 class CyclesPanel(_Strict):
     kind: Literal["cycles"]
     id: str = Field(
         "panel",
         pattern=_ID_RE,
         description="Unique across the site. Default: a slug of the title, or `panel`.",
+        json_schema_extra=_no_schema_default,
     )
     location: str = Field(pattern=_ID_RE, description="Id of the location it is shown on.")
     title: str = Field(min_length=1, max_length=60, description="Heading.")

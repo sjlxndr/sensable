@@ -23,8 +23,10 @@ Two areas already moved: device names ([ADR-0016](0016-rename-devices-from-the-z
 renamed in Zigbee2MQTT) and locations ([ADR-0017](0017-manage-locations-from-the-zbui-ui.md),
 a one-way switch from the file to zbui's database). What is left:
 
-* **Per device** (`DeviceOverride` in `app/src/zbui/config.py`): `panels`, `hidden`,
-  `stale_after`. `label` is covered by ADR-0016 and `location` by ADR-0017.
+* **Per device** (`DeviceOverride` in `app/src/zbui/config.py`): `hidden`, `stale_after`.
+  `label` is covered by ADR-0016 and `location` by ADR-0017.
+* **Panels:** the top-level `panels` list
+  ([docs/specs/location-panels.md](../specs/location-panels.md)).
 * **Alerts:** `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour`.
 * **Site-wide settings:** `units`, `retention`, `features`.
 

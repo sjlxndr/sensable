@@ -44,12 +44,12 @@ All notable changes to this project are documented here. The format follows
 - `./zbui` CLI and idempotent `setup` that generates secrets and renders the Mosquitto,
   Zigbee2MQTT and Pomerium configuration.
 - Docs: hardware-day runbook, IdP guides, exposure options, local TLS.
-- Device panels (`devices.<name>.panels`, ADR-0014): configured views on a device page, each
-  with its own endpoints under `/devices/{id}/panels/{panel_id}/`.
+- Panels (ADR-0014): configured views shown on a location, each with its own endpoints under
+  `/api/v1/panels/{panel_id}/`.
 - On/off cycle tracking, the first panel kind (`kind: cycles`): how often a device such as a
   thermostat heater on a power-metering plug turns on and how long it stays on, per range and
   per day, compared with another series such as outdoor temperature (`.../cycles`,
-  `.../cycles/daily`, and the device page).
+  `.../cycles/daily`, `.../summary`, the location page and the dashboard).
 - Rename a device from its page (admins, ADR-0016): zbui asks Zigbee2MQTT to rename it, so the
   new friendly name replaces the IEEE address in Zigbee2MQTT, its MQTT topics and zbui (unless
   `devices.<IEEE>.label` is set). The form lists config entries that use the old name. The
@@ -63,7 +63,9 @@ All notable changes to this project are documented here. The format follows
   its devices, and the dashboard shows a one-line summary of each panel above the location's
   device cards, such as "Heater: on now, since 14:02 · 4 times today, 2 h 10 m". The device
   page shows no panels. `devices.<name>.panels` and the `/devices/{id}/panels...` routes are
-  removed, with no compatibility path; panel routes are under `/api/v1/panels`.
+  removed, with no compatibility path; panel routes are under `/api/v1/panels`. A
+  `config/zbui.yaml` that still has `devices.<name>.panels` fails to load, even after the device
+  settings switch: move each entry to `panels:` before upgrading.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only

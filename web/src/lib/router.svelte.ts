@@ -27,6 +27,13 @@ class Router {
         return;
       const url = new URL(a.href);
       if (url.origin !== window.location.origin || url.pathname.startsWith('/api/')) return;
+      // A link to a fragment of this page, such as the skip link, is the browser's to follow.
+      if (
+        url.hash &&
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      )
+        return;
       e.preventDefault();
       this.go(url.pathname + url.search + url.hash);
     });

@@ -226,6 +226,11 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(page).to_have_url(f"{BASE}/locations/greenhouse")
     expect(page.get_by_role("heading", level=1)).to_have_text("Greenhouse")
     expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
+    # The skip link is a fragment of this page, which the browser follows by focusing main.
+    page.get_by_role("link", name="Skip to content").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("main#content")).to_be_focused()
+    expect(page).to_have_url(f"{BASE}/locations/greenhouse#content")
 
     page.get_by_role("button", name="Add panel").click()
     title = page.get_by_label("Title")
@@ -252,10 +257,20 @@ def test_manage_device_settings(browser: Browser) -> None:
     editor = page.get_by_role("region", name="Edit panels")
     expect(editor.get_by_role("listitem").nth(0)).to_contain_text("Plug power")
 
-    page.get_by_role("button", name="Remove Plug power").click()
+    page.get_by_role("button", name="Edit Plug power").click()
+    expect(title).to_have_value("Plug power")
+    title.fill("Plug watts")
+    page.get_by_role("button", name="Save panel").click()
+    expect(page.get_by_role("heading", name="Plug watts", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_have_count(0)
+
+    page.get_by_role("button", name="Remove Plug watts").click()
     page.get_by_role("dialog").get_by_role("button", name="Remove").click()
     expect(page.get_by_role("heading", name="Edit panels")).to_be_focused()
-    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_have_count(0)
+    expect(page.get_by_role("heading", name="Plug watts", exact=True)).to_have_count(0)
+
+    page.goto(f"{BASE}/locations/no-such-place")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Location not found")
 
     page.goto(f"{BASE}/devices/{plug['id']}")
     expect(page.get_by_role("heading", name="History")).to_be_visible()
@@ -268,6 +283,9 @@ def test_manage_device_settings(browser: Browser) -> None:
     hidden = f"{plug['label']} is hidden"
     expect(page.get_by_role("status").filter(has_text=hidden)).to_be_visible()
     expect(card).to_have_count(0)
+    expect(summary).to_have_text("Heater: device unavailable", timeout=10000)
+    page.goto(f"{BASE}/locations/greenhouse")
+    expect(page.get_by_text("This panel's device is unavailable.")).to_be_visible()
 
     page.goto(f"{BASE}/settings")
     section.get_by_role("button", name=f"Unhide {plug['label']}").click()

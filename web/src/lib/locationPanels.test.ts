@@ -95,6 +95,7 @@ describe('minutes', () => {
     expect(minutes(45 * 60 + 20)).toBe('45 m');
     expect(minutes(2 * 3600 + 10 * 60)).toBe('2 h 10 m');
     expect(minutes(3600)).toBe('1 h 0 m');
+    expect(minutes(59.6)).toBe('0 m');
   });
 });
 

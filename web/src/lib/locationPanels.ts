@@ -43,7 +43,7 @@ export function dashboardGroups(
 
 /** Whole minutes as `2 h 10 m`, `45 m` or `0 m`. */
 export function minutes(seconds: number): string {
-  const m = Math.floor(Math.round(seconds) / 60);
+  const m = Math.floor(seconds / 60);
   return m < 60 ? `${m} m` : `${Math.floor(m / 60)} h ${m % 60} m`;
 }
 
