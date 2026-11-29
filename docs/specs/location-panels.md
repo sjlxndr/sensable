@@ -397,7 +397,8 @@ Nothing yet.
   device clears the property, and drops a compare naming that same device.
 * Element ids avoid the `#panel-<id>` link target: `edit-panel-<id>`, `up-panel-<id>`,
   `down-panel-<id>`, and `cycles-<id>` inside the cycles view. The router keeps a link's `#`
-  part.
+  part, and leaves a link to a fragment of the current page, such as the skip link, to the
+  browser.
 * The cycles view names its device ("On means Greenhouse outlet power above 50 W.", and in the
   overlay chart's title), since it no longer sits on that device's page.
 * Settings shows "Panels without a location" to admins always, with "None." when empty; in
