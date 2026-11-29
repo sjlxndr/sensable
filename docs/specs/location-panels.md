@@ -1,0 +1,27 @@
+# Spec: panels on locations
+
+Status: draft, decisions being collected. Feature branch `feature/location-panels`. Follows
+[ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown".
+
+## Audience
+
+The owner, who settles the open decisions, and whoever implements and reviews the change. They
+take from here where a panel lives, what it may read, and how it is shown.
+
+## Decisions so far
+
+* A panel that combines data from more than one device is shown on its location, not on a
+  device page. An admin places it in any location, and it may read data from any visible
+  device, wherever that device is (ADR-0014).
+* A location panel is shown twice: in full on a new page for its location, and as a short
+  summary in that location's group on the dashboard, linking to the full panel (owner,
+  2026-11-29).
+* The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
+  the plug's `power`, compared with `outdoor_th`'s temperature.
+
+## Open decisions
+
+* Whether a single-device panel, with no compare, stays on the device page.
+* What the dashboard summary shows.
+* How panels move from per-device storage (`device_settings.panels`, `/devices/{id}/panels`, the
+  device-page editor) to locations.
