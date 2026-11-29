@@ -15,7 +15,7 @@ services:
       - ./tests/e2e:/e2e:ro
       - ./data/certs:/certs:ro
     ports: ["127.0.0.1:9443:9443"]
-    # Compose's --wait needs a healthcheck on every service it waits on, dependencies included.
+    # Compose 2.40's --wait fails on a service with no healthcheck, dependencies included.
     # The image's own healthcheck probes the app's port, which the mock IdP does not serve.
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9443), 2)"]
