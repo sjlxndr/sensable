@@ -56,9 +56,12 @@ def idp_host() -> str:
 
 
 def wait(what: str, get: Callable[[], object], want: object) -> None:
-    got = None
+    got: object = None
     for _ in range(15):
-        got = get()
+        try:
+            got = get()
+        except OSError as e:  # Pomerium may refuse or reset connections while it reloads
+            got = e
         if got == want:
             print(f"ok: {what}")
             return

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# End-to-end test: full stack + TEST-ONLY mock IdP + Playwright (Chromium).
+# End-to-end test: full stack + TEST-ONLY mock IdPs + Playwright (Chromium), then checks that a
+# running Pomerium applies a reissued leaf and an IdP change in place.
 # Uses its own throwaway copy of the repo so your .env, config and data are untouched.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -9,7 +10,8 @@ chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 export COMPOSE_PROJECT_NAME=zbui-e2e
 unset COMPOSE_FILE  # .env names the files, as ./zbui requires
 cleanup() {
-  (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-reload,e2e-check docker compose down -v >/dev/null 2>&1)
+  (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-reload,e2e-check docker compose down -v >/dev/null 2>&1) ||
+    true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -53,17 +55,19 @@ export NO_PROXY="localhost,.localhost,127.0.0.1" no_proxy="localhost,.localhost,
 # A running Pomerium applies a reissued leaf and an IdP change in place, without being recreated
 # (docs/specs/config-reload.md, criteria 8 and 9).
 fail() { echo "FAIL: $*" >&2; dc ps -a; dc logs --tail=80 pomerium; exit 1; }
-pom="$(dc ps -q pomerium)"
+# Docker restarts a crashed container under the same id, so its start time is part of the identity.
+pomerium() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(dc ps -q pomerium)"; }
+pom="$(pomerium)"
 leaf="$(sha256sum < data/certs/server.crt)"
 sed -i 's/^ZBUI_LOCAL_CERT_EXTRA_NAMES=.*/&,reissued.zbui.localhost/' .env
 ./zbui up >/dev/null || fail "./zbui up failed"
 [[ "$(sha256sum < data/certs/server.crt)" != "$leaf" ]] || fail "setup did not reissue the leaf"
 dc run --rm reload-check cert || fail "Pomerium still serves the old leaf"
-[[ "$(dc ps -q pomerium)" == "$pom" ]] || fail "Pomerium was recreated to serve the new leaf"
+[[ "$(pomerium)" == "$pom" ]] || fail "Pomerium was recreated to serve the new leaf"
 
 dc run --rm reload-check idp idp.zbui.localhost || fail "sign-in did not start at the first IdP"
 sed -i 's|^ZBUI_IDP_PROVIDER_URL=.*|ZBUI_IDP_PROVIDER_URL=https://idp2.zbui.localhost:9443|' .env
 ./zbui up >/dev/null || fail "./zbui up failed"
 dc run --rm reload-check idp idp2.zbui.localhost || fail "Pomerium still uses the old IdP"
-[[ "$(dc ps -q pomerium)" == "$pom" ]] || fail "Pomerium was recreated to use the new IdP"
+[[ "$(pomerium)" == "$pom" ]] || fail "Pomerium was recreated to use the new IdP"
 echo "e2e: Pomerium applied a reissued leaf and an IdP change in place"
