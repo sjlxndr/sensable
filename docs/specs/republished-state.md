@@ -1,6 +1,6 @@
 # Spec: a republished state is not news from the device
 
-Status: draft (issue #54).
+Status: implemented (PR #60).
 
 **Audience:** whoever implements or reviews the fix for #54, and later whoever changes how ingest
 treats state messages. It says which state messages zbui counts as news from the device, and why
@@ -83,8 +83,8 @@ sends none, and a Zigbee2MQTT whose `advanced.last_seen` is `disable` or `epoch`
   - a value that differs from the stored one, including a nested object or a list that differs;
   - a key the stored state does not have, even with the value `null`;
   - a value of another JSON type that Python compares as equal (`true` against `1`).
-- CI already runs `gitleaks` for secrets and `npm audit` for the frontend's dependencies. Python
-  dependency scanning is issue #38, already open, so this spec files nothing new.
+- CI already runs `gitleaks` for secrets, `npm audit` for the frontend's dependencies and
+  `pip-audit` for the Python environment, so this spec files nothing new.
 
 ## Scope
 
@@ -150,6 +150,9 @@ None.
   `AlertDefaults` and `config/zbui.example.yaml`) already describes the new behavior, so it stays.
 - `FakeZ2M` drops only the uncached keys it lists. The subset rule treats every uncached key the
   same way, so testing `action` covers the rest.
+- Zigbee2MQTT saves its state cache every few minutes and when it stops cleanly. After a crash,
+  its startup republish can carry older values than zbui stored. Those differ, so the message is
+  a report and overwrites the stored values, as today.
 - A Zigbee2MQTT or zbui restart no longer resolves stale alerts or refreshes `last_seen`. A
   restart is not news from the devices either, so this is the same fix, not a side effect.
 - Setup renders `last_seen: ISO_8601`, but Zigbee2MQTT owns `configuration.yaml` once setup

@@ -70,13 +70,14 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
      availability enabled in Z2M; enabled in our template).
    - `<base>/bridge/response/<request>` → the answer to a bridge request zbui sent, matched by
      topic and `transaction` (ADR-0015, ADR-0016).
-2. **Normalize.** For each state message: store the raw JSON once; for each key whose
-   `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
+2. **Normalize.** For each state message that is a report, not one Z2M only republishes
+   ([republished-state spec](specs/republished-state.md)): store the raw JSON once; for each key
+   whose `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
    Unknown keys stay in raw JSON and are still shown in the UI. **This is why new device types
    need no code changes**: the catalog tells us what a key means and its unit.
 3. **Identity.** Devices are keyed by **IEEE address**, not friendly name, so a rename in Z2M
    doesn't orphan history. Friendly name is a mutable attribute.
-4. **Evaluate.** Each new value runs through the rule engine (section 6).
+4. **Evaluate.** Each new value from a report runs through the rule engine (section 6).
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
