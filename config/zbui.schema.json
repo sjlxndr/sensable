@@ -112,7 +112,6 @@
     },
     "CyclesPanel": {
       "additionalProperties": false,
-      "description": "On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md).",
       "properties": {
         "kind": {
           "const": "cycles",
@@ -120,18 +119,45 @@
           "type": "string"
         },
         "id": {
-          "default": "cycles",
-          "description": "Unique within the device.",
+          "default": "panel",
+          "description": "Unique across the site. Default: a slug of the title, or `panel`.",
           "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
           "title": "Id",
           "type": "string"
         },
+        "location": {
+          "description": "Id of the location it is shown on.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Location",
+          "type": "string"
+        },
         "title": {
-          "default": "Cycles",
-          "description": "Section heading.",
+          "description": "Heading.",
           "maxLength": 60,
           "minLength": 1,
           "title": "Title",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/CyclesSettings"
+        }
+      },
+      "required": [
+        "kind",
+        "location",
+        "title",
+        "settings"
+      ],
+      "title": "CyclesPanel",
+      "type": "object"
+    },
+    "CyclesSettings": {
+      "additionalProperties": false,
+      "description": "On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md).",
+      "properties": {
+        "device": {
+          "description": "Friendly name or IEEE address of the device tracked.",
+          "title": "Device",
           "type": "string"
         },
         "property": {
@@ -159,10 +185,10 @@
         }
       },
       "required": [
-        "kind",
+        "device",
         "property"
       ],
-      "title": "CyclesPanel",
+      "title": "CyclesSettings",
       "type": "object"
     },
     "DeviceOverride": {
@@ -211,14 +237,6 @@
           "default": null,
           "description": "Overrides alerts.defaults.stale_after.",
           "title": "Stale After"
-        },
-        "panels": {
-          "description": "Views shown on the device page, in this order.",
-          "items": {
-            "$ref": "#/$defs/CyclesPanel"
-          },
-          "title": "Panels",
-          "type": "array"
         }
       },
       "title": "DeviceOverride",
@@ -533,6 +551,14 @@
       "description": "Keyed by Zigbee2MQTT friendly name or IEEE address.",
       "title": "Devices",
       "type": "object"
+    },
+    "panels": {
+      "description": "Views shown on locations, in this order within each location (docs/specs/location-panels.md).",
+      "items": {
+        "$ref": "#/$defs/CyclesPanel"
+      },
+      "title": "Panels",
+      "type": "array"
     },
     "alerts": {
       "$ref": "#/$defs/Alerts"
