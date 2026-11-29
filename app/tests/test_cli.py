@@ -15,7 +15,7 @@ from .conftest import REPO
 # builds append their own suffix.
 STUB = """#!/bin/sh
 if [ "$*" = "compose version --short" ] || [ "$*" = "compose version" ]; then
-  [ -n "$FAKE_COMPOSE" ] || { echo "docker: 'compose' is not a docker command." >&2; exit 1; }
+  [ -n "$FAKE_COMPOSE" ] || { echo "docker: unknown command: docker compose" >&2; exit 1; }
   echo "$FAKE_COMPOSE"
   exit 0
 fi
