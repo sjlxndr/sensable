@@ -64,7 +64,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
      power source, and the `exposes` definitions (property name, type, unit, value range, access).
    - `<base>/bridge/state`, `<base>/bridge/info` → coordinator health, channel, version, and
      whether permit join is open and until when.
-   - `<base>/bridge/event` → join and interview progress; `<base>/bridge/response/<request>` →
+   - `<base>/bridge/event` → joins, interviews and leaves; `<base>/bridge/response/<request>` →
      the answer to a request zbui sent, matched by its `transaction` (step 7).
    - `<base>/<friendly_name>` → state payload (JSON object).
    - `<base>/<friendly_name>/availability` → `{"state":"online"|"offline"}` (requires
@@ -80,8 +80,9 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
 7. **Pair.** With `features.pairing`, admins open permit join and remove devices through
-   `<base>/bridge/request/permit_join` and `<base>/bridge/request/device/remove`, and see
-   `bridge/event` join progress over SSE ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)).
+   `<base>/bridge/request/permit_join` and `<base>/bridge/request/device/remove`
+   ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Join progress from `bridge/event` reaches
+   every signed-in user over SSE as the `pairing` event, whatever the flag says.
 
 ## 4. Configuration model
 
