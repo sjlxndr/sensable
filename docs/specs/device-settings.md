@@ -191,7 +191,8 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
 * A hidden battery device still raises battery-low alerts, because `AlertEngine.on_values`
   adds the built-in rule without checking `hidden`
   ([#73](https://github.com/sjlxndr/zbui/issues/73)). Until it is fixed, a battery-low alert
-  that hiding returned to ok fires again on the device's next reading. The same is true of a device hidden in the config today.
+  that hiding returned to ok fires again on the device's next reading. The same is true of a
+  device hidden in the config today.
 
 ### Assumptions
 
