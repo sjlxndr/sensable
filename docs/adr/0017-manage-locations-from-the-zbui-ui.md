@@ -29,7 +29,8 @@ Where locations are read today:
 
 * `device_out` and `get_site` in `app/src/zbui/api/routes.py` (`DeviceOut.location`,
   `SiteOut.locations`), and the `location` filter on `GET /devices`.
-* `AlertEngine` in `app/src/zbui/alerts.py`: `_loc_parent` and `_ancestors` for rule matching,
+* `AlertEngine` in `app/src/zbui/alerts.py`: `rules_for`, which reads the device's
+  `override().location`, with `_loc_parent` and `_ancestors` for rule matching,
   `_label` for the location name carried on each alert event and on each active alert
   (`AlertOut.location`). `_loc_parent` is built once, in `__init__`.
 * `Notifier` in `app/src/zbui/push.py`: `_loc_ids`, built once in `__init__`, maps the event's
@@ -49,19 +50,26 @@ Where locations are read today:
 
 ### Where these conflict
 
-* **The YAML stays, but stops being read for locations.** After the switch, `locations` and
-  `devices.<key>.location` in the file are ignored. Refusing a file that still holds them would
-  force an edit on every install that switches; ignoring them silently would hide a dead edit.
-  The app logs a warning at start naming what it ignored, and the Locations section says the
-  file is no longer read for them.
-* **Config alert rules name locations the config may not define.** `alerts.rules[].match.location`
-  stays in the YAML, and after the switch it may name a location created in the UI. So the check
-  of rule and device location references moves out of `SiteConfig._refs` and runs at app start
-  against whichever source is in effect. `zbui check-config` (`./zbui check`) runs without the
-  database, so it no longer catches an unknown location in a rule or device entry; app start
-  still does, with the same message.
+* **The YAML stays, but stops setting locations.** After the switch, the names, parents and
+  order in the file's `locations`, and every `devices.<key>.location`, stop taking effect; the
+  `locations` ids still declare what alert rules may name (next bullet). Refusing a file that
+  still holds them would force an edit on every install that switches; ignoring them silently
+  would hide a dead edit. The app logs a warning at start, and the Locations section says so.
+* **Config alert rules name locations, and after the switch the UI owns them.**
+  `alerts.rules[].match.location` stays in the YAML. `SiteConfig._refs` keeps checking it
+  against the YAML's own `locations`, because `./zbui check` and the setup that `./zbui up`
+  runs both load the file without the database, and moving the check to app start would turn a
+  typo refused at setup into a container restarting in a loop. So after the switch the YAML's
+  `locations` still declares the ids its rules may name, and is otherwise not read: to write a
+  rule for a location created in the UI, the operator also lists that id in the YAML. At app
+  start in database mode, a rule naming an id the database lacks stops the app.
 * **A UI delete can break a config rule.** Deleting a location that a config rule matches would
   make the next start fail. The delete is refused while a rule names it.
+* **Moving a device can strand an alert.** `rules_for` decides which rules are evaluated for a
+  device, but a firing or pending `alert_state` row for a rule that no longer covers the device
+  is never touched again: it keeps sending reminders and never resolves. A config edit had the
+  same flaw at restart; a move in the UI makes it routine, so a change that takes a device out of
+  a rule's scope resolves that alert.
 * **Renaming a location breaks push muting by name.** `Notifier` maps the event's location name
   back to an id, which a rename made while the app runs would break. Alert events carry the
   location id as well, and muting uses the id.
@@ -70,7 +78,8 @@ Where locations are read today:
   for every device in Zigbee2MQTT's device list. A `devices.<key>.location` whose key matches
   no such device (not paired yet, removed, or known only as a placeholder) cannot be resolved
   to a lasting id and is not copied. Since the switch is one-way, the admin sees what would
-  not be copied before confirming.
+  not be copied before confirming. The switch's own answer is authoritative, since the catalog
+  can change between the preview and the switch.
 
 ## Considered Options
 
@@ -89,10 +98,18 @@ and drops the config as a way to seed a new install.
 
 * A `kv` row `locations.source` records the switch. Absent, locations come from the config, as
   today. `database`, they come from two new tables, `locations` and `device_locations`.
-* A `Layout` in `app/src/zbui/layout.py` holds the locations and device assignments in effect,
-  built from the config or the database at start and updated in place on each change. Every
-  reader listed under Context reads it instead of `cfg.locations` and `override().location`.
-  The other `override()` fields (`label`, `hidden`, `stale_after`, `panels`) are read as today.
+* A `Layout` in `app/src/zbui/layout.py` answers two questions: the locations in effect, in
+  order, and a device's location. In config mode it answers from the config on every call,
+  resolving the device through `Device.override` as today, so a rename or a placeholder
+  replaced by the catalog behaves as it does now. In database mode it answers from an in-memory
+  copy of the two tables, loaded at start and replaced after each committed write, never before
+  the commit or after a failed one. `device_out`, `get_site`, the `GET /devices` filter,
+  `AlertEngine.rules_for`, `_ancestors`, `_label` and `Notifier`'s muting read it instead of
+  `cfg.locations` and `override().location`. The other `override()` fields (`label`, `hidden`,
+  `stale_after`, `panels`) are read as today.
+* Location writes, the switch included, take one `asyncio.Lock` and re-check the mode inside
+  it, so two admins cannot create the same id, switch twice, or reorder against a list that
+  changed meanwhile.
 * Every change is written to the audit log and announced to signed-in clients as a `site` SSE
   event, so the dashboard regroups without a reload.
 * Device assignments are keyed by IEEE address, so a rename (ADR-0016) no longer drops a
@@ -102,8 +119,9 @@ and drops the config as a way to seed a new install.
 
 ### In scope
 
-Acceptance criteria. Every route below requires the admin role and, for writes, the CSRF
-header; "refused in config mode" means 409 with a detail naming the switch.
+Acceptance criteria. Every new route below requires the admin role and, for writes, the CSRF
+header; `GET /site` and `GET /devices` keep their viewer access. "Refused in config mode" means
+409 with a detail naming the switch.
 
 1. **Source.** `GET /site` gains `locations_source`: `"config"` or `"database"`. With no
    `locations.source` row, every reader behaves as today.
@@ -113,24 +131,31 @@ header; "refused in config mode" means 409 with a detail naming the switch.
    `device_locations` keyed by device id, then writes `locations.source = database`, all in
    one transaction. It answers 200 with
    `{"locations": <count>, "devices": <count>, "unresolved": [<config keys>]}`, where
+   `devices` counts the `device_locations` rows written (devices with a location) and
    `unresolved` lists the `devices.<key>` entries with a `location` that matched no such
    device. `GET /locations/import` answers the same body for what a switch would copy now,
-   writing nothing. In database mode both answer 409. Audited as `location.import` with the
-   three values.
+   writing nothing. In database mode both answer 409. A config whose locations break
+   criterion 10 (a name over 60 characters or with a control character, or more than 200
+   locations) is refused by both with 422 naming the offending ids, and nothing is written.
+   Audited as `location.import` with the three values.
 3. **Ignored config.** In database mode, at start, when the YAML holds any `locations` or any
-   `devices.<key>.location`, the app logs one warning naming the count of each as ignored.
+   `devices.<key>.location`, the app logs one warning giving the count of each and saying they
+   no longer set locations, the `locations` ids serving only as the ids rules may name.
 4. **Create.** `POST /locations` with `{"name", "parent"?}` creates a location at the end of
    the order and answers 201 with it. Its id is the name lowercased, each run of characters
    outside `a-z0-9` replaced by `-`, trimmed of `-`, cut to 59 characters (room for a `-200`
    suffix within the 63 characters ids allow) and trimmed of `-` again, `location` if that
    leaves nothing, and suffixed `-2`, `-3`, ... on collision. Ids never change afterwards.
-5. **Edit.** `PATCH /locations/{id}` with `name` and/or `parent` (null for top level) updates it.
-   A parent that is unknown, is the location itself or is one of its descendants answers 422.
+   An unknown `parent` answers 422.
+5. **Edit.** `PATCH /locations/{id}` with `name` and/or `parent` updates it: an absent field is
+   left as it is, and `"parent": null` moves it to the top level. A body with neither answers
+   422, as does a parent that is unknown, is the location itself or is one of its descendants.
 6. **Order.** `PUT /locations/order` with `{"ids": [...]}` sets the order. A list that is not
    exactly the current ids, each once, answers 422.
-7. **Delete.** `DELETE /locations/{id}` answers 204 and leaves the devices that were in it with
-   no location. It answers 409 while the location has children, or while a config rule's
-   `match.location` names it, with the rule ids in the detail.
+7. **Delete.** `DELETE /locations/{id}` answers 204 and, in the same transaction, deletes the
+   `device_locations` rows that named it, so those devices have no location. It answers 409
+   while the location has children, or while a config rule's `match.location` names it, with
+   the rule ids in the detail. An unknown id answers 404 here and on `PATCH`.
 8. **Move a device.** `PUT /devices/{device_id}/location` with `{"location": <id or null>}`
    sets or clears the device's location and answers with the updated `DeviceOut`. A device id
    not in the registry, or hidden, answers 404, as every device route does. An unknown
@@ -138,16 +163,19 @@ header; "refused in config mode" means 409 with a detail naming the switch.
    removed device) answers 409, as a rename does (ADR-0016), since a placeholder's id is
    replaced when the catalog arrives.
 9. **Refused in config mode.** Criteria 4 to 8 are refused in config mode.
-10. **Validation.** Names are trimmed and must be 1 to 60 characters; there may be at most 200
-    locations (the cap on `muted_locations`). Either breach answers 422.
-11. **Startup references.** In config mode, an unknown location in a `parent`, a
-    `devices.<key>.location` or a rule's `match.location` stops the app at start, as today. In
-    database mode, an unknown location in a rule's `match.location` stops it; device entries are
-    not checked, since they are ignored. `SiteConfig._refs` keeps the duplicate-id and `parent`
-    checks.
+10. **Validation.** Names are trimmed as device names are (`_trim` in `app/src/zbui/naming.py`),
+    must be 1 to 60 characters, and must not contain a character `_CONTROL` in that file
+    matches; there may be at most 200 locations (the cap on `muted_locations`). Any breach
+    answers 422.
+11. **Startup references.** `SiteConfig._refs` is unchanged, so `./zbui check`, setup and app
+    start refuse a YAML that is inconsistent with itself, in either mode. In database mode, app
+    start also refuses a rule whose `match.location` names an id the `locations` table lacks,
+    with a message naming the rule and saying locations are managed in zbui.
 12. **Live effect.** After each change in criteria 2 and 4 to 8, without a restart: `GET /site`
     and `GET /devices` reflect it, alert rules match by the new tree, and a `site` SSE event is
-    published. The web app reloads the site and device list on that event, and the
+    published. A firing or pending threshold alert whose rule no longer covers its device after
+    the change returns to ok, and a firing one records a `resolved` event, as if its value had
+    cleared. The web app reloads the site and device list on that event, and the
     `GET /events` route description lists it.
 13. **Push muting by id.** Alert events carry `location_id` beside `location`, and
     `muted_locations` is checked against the id, so a renamed location stays muted.
@@ -156,22 +184,29 @@ header; "refused in config mode" means 409 with a detail naming the switch.
     the values written.
 15. **UI: switch.** Settings shows admins a Locations section. In config mode it lists the
     locations read-only and offers "Manage locations in zbui", which explains that the switch
-    is one-way and that `config/zbui.yaml` stops being read for locations, shows what
+    is one-way and that `config/zbui.yaml` stops setting locations, shows what
     criterion 2's preview would copy and any unresolved keys, asks for confirmation, then
     switches.
 16. **UI: manage.** In database mode the section adds, renames, re-parents, reorders (with move
     up and move down buttons) and deletes locations, shows refusals from the API as errors, and
-    says the YAML is no longer read for locations. In database mode the device page also gives
+    says the YAML no longer sets locations. In database mode the device page also gives
     admins a location select. Both meet WCAG 2.2 AA: every control has a visible label or
     accessible name, errors and results are announced, reordering needs no dragging, and focus
-    stays on the moved row's button after a move.
+    stays on the moved row's button after a move. A Playwright test in `tests/e2e/test_e2e.py`
+    switches, creates a location, moves it with the keyboard and checks focus and the announced
+    status, and moves a device from its page.
 17. **Storage.** Alembic migration `0003` adds `locations` (`id` primary key, `name`, `parent`,
-    `position`) and `device_locations` (`device_id` primary key, `location_id`), and runs on
-    SQLite, PostgreSQL and TimescaleDB.
-18. **Docs.** `docs/architecture.md` section 4 and the `locations` comment in
-    `config/zbui.example.yaml` say the YAML seeds locations until the switch, and the
-    architecture decision table lists this ADR as D15. `CHANGELOG.md`
-    gets an *Added* line. `docs/api/openapi.json` is regenerated.
+    `position`) and `device_locations` (`device_id` primary key, `location_id`), with no foreign
+    keys: the app keeps them consistent inside its transactions. The storage tests for them run
+    on SQLite, PostgreSQL and TimescaleDB: CI's `storage-postgres` job and the list in AGENTS.md
+    ("Storage tests on PostgreSQL and TimescaleDB") name the new test file.
+18. **No markup.** `test_web_renders_no_markup_from_strings` in `app/tests/test_rename.py` still
+    passes over the new components.
+19. **Docs.** `docs/architecture.md` section 4, the `locations` comment in
+    `config/zbui.example.yaml`, the README's configuration table and `docs/hardware-day.md`'s
+    note on names say the YAML seeds locations until the switch, and the architecture decision
+    table lists this ADR as D15. `CHANGELOG.md` gets an *Added* line.
+    `docs/api/openapi.json` is regenerated.
 
 ### Out of scope
 
@@ -204,6 +239,13 @@ None yet.
   matters only for alert rules, as today.
 * `site` is a new SSE event rather than a reuse of `catalog`, so clients that only need the
   device list are not made to reload the site.
+* One app process: the image runs a single `serve` with no workers, so one in-memory `Layout`
+  and one lock are enough. A second replica would need both moved into the database.
+* A removed device's `device_locations` row is kept, so a device re-paired under the same IEEE
+  address returns to its location.
+* Location names need not be unique, as in the config today.
+* A stranded alert returns to ok with a `resolved` event rather than being deleted, so the
+  alert history and push followers see it end.
 
 ## Threat model
 
@@ -214,13 +256,14 @@ What crosses the boundary, and who controls it:
 
 What must be refused, each with its own test:
 
-1. A viewer or operator calling any new route: 403.
-2. A write without the CSRF header: 403, via the existing middleware.
-3. A name empty after trimming or over 60 characters, a 201st location, an unknown or cyclic
-   parent, and an order list that is not a permutation: 422, and nothing written.
-4. A device id not in the registry or hidden: 404.
+1. A viewer or operator calling any new route: 403 (the criteria lead-in).
+2. A write without the CSRF header: 403, via the existing middleware (the criteria lead-in).
+3. A name empty after trimming, over 60 characters or holding a control character, a 201st
+   location, an unknown or cyclic parent, and an order list that is not a permutation: 422,
+   and nothing written (criteria 4 to 6 and 10).
+4. A device id not in the registry or hidden: 404 (criterion 8).
 5. A location name rendered as markup: `web/src` uses no `{@html` and no `innerHTML`, asserted on
-   source because the property is textual (the existing test from ADR-0016 covers it).
+   source because the property is textual (criterion 18).
 
 CI already runs secret scanning (gitleaks) and an npm audit. The missing Python dependency audit
 is tracked in issue #38.
