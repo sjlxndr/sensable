@@ -32,18 +32,26 @@ Neither setup nor the docs say the CA has to be replaced.
 1. **What the CA permits.** The leaf's names are the set setup already builds: `ZBUI_DOMAIN`,
    the auth and Zigbee2MQTT names, and the extra names. A new CA's `NameConstraints` permit one DNS
    subtree per name in that set that is not under another name in it. "Under" follows RFC 5280's
-   DNS constraint rule: `b` is under `a` when `b` equals `a` or ends with `.` followed by `a`. With
-   the default names this is `ZBUI_DOMAIN` alone, as today.
+   DNS constraint rule: `b` is under `a` when `b` equals `a` or ends with `.` followed by `a`.
+   Names are compared and written lowercased: `build_plan` lowercases the domain and the extra
+   names but not `ZBUI_AUTH_DOMAIN` or `ZBUI_Z2M_DOMAIN`. With the default names this is
+   `ZBUI_DOMAIN` alone, as today.
 2. **When an existing CA is replaced.** Setup reuses the existing CA only when every leaf name is
    under one of the CA's permitted subtrees (and the CA has a `SubjectKeyIdentifier`, as today).
-   Otherwise it makes a new CA by rule 1, and prints a note naming the names the old CA did not
-   cover and saying to trust the new `data/certs/ca.crt` again on each device.
+   Otherwise it makes a new CA by rule 1 and prints one note (not also the "created local CA"
+   note), which names the names the old CA did not cover and says to trust the new
+   `data/certs/ca.crt` again on each device and then run `./zbui restart`. The restart is needed
+   because the app loads the CA only at start (`JwtHeaderVerifier` builds its SSL context in its
+   constructor) and its input hash covers only `config/zbui.yaml`, and whether a running Pomerium
+   picks up a new certificate is untested (#49). The existing replacement of a CA without a
+   `SubjectKeyIdentifier` prints one note the same way.
 3. **The leaf.** A replaced CA means a new leaf: the existing check, which reissues the leaf when
    its issuer key differs from the CA's, already does this.
 4. **Fewer names.** Removing a name, or changing it to one the CA already covers, keeps the CA.
-5. **Docs.** `docs/local-tls.md` says the CA is constrained to the names zbui serves, and that
-   changing `ZBUI_DOMAIN`, or adding a name outside the names the CA covers, makes setup replace
-   the CA and the devices must trust the new one.
+5. **Docs.** `docs/local-tls.md` says the CA permits the names it was created for and everything
+   under them, so a broad name (say `home.arpa`) widens what it can sign for; and that changing
+   `ZBUI_DOMAIN`, or adding a name the CA does not cover, makes setup replace the CA, after which
+   each device must trust the new one and `./zbui restart` applies it.
 
 ## Scope
 
@@ -60,17 +68,20 @@ issued leaf against `data/certs/ca.crt` with `cryptography`'s verifier, for ever
 3. With the default names, the CA permits exactly `ZBUI_DOMAIN`.
 4. Adding an extra name under `ZBUI_DOMAIN` on an existing CA keeps the CA and reissues the leaf,
    which verifies for every name.
-5. Removing an extra name that sat outside `ZBUI_DOMAIN` keeps the CA.
-6. A rerun with nothing changed changes nothing (`test_setup_is_idempotent`, unchanged).
-7. `docs/local-tls.md` describes rules 1 and 2; `CHANGELOG.md` has a *Fixed* line.
+5. Removing an extra name that sat outside `ZBUI_DOMAIN` keeps the CA. The test first asserts
+   that the CA was created permitting that name, so it cannot pass on today's code by accident.
+6. A rerun with nothing changed changes nothing: `test_setup_is_idempotent` for the default
+   names, and a rerun with an outside name leaves `ca.crt`, `local-ca.key` and `server.crt`
+   byte-identical.
+7. A replacement prints exactly one CA note, naming the uncovered names and `./zbui restart`.
+8. `docs/local-tls.md` describes rules 1, 2 and 5; `CHANGELOG.md` has a *Fixed* line.
 
 ### Out of scope
 
 - The `acme`, `tunnel` and `proxy` modes, which render no local CA (`tests/e2e/proxy.sh` calls
   `render_local_ca` itself, with names all under `zbui.localhost`; unaffected).
 - IP addresses in the certificate: extra names are DNS names only, as today.
-- Removing the old CA from devices: the operator does that, as `docs/local-tls.md` already says
-  when switching to a real domain.
+- Removing an old CA from devices, which only the operator can do.
 - Validating that extra names are well-formed hostnames.
 
 ### Deferred
@@ -80,6 +91,9 @@ None yet.
 ### Assumptions
 
 - Fewer names keep the CA (rule 4): replacing it would make every device trust a new CA for no
-  change in what works, and the old CA permits only names the operator configured.
-- The verifier used by the tests (`cryptography` 50) enforces DNS name constraints the way
-  browsers do: the reproduction above matched the issue's reading of the code.
+  change in what works, and the old CA permits only names the operator configured, now or earlier.
+- A CA is never narrowed or merged: switching `ZBUI_DOMAIN` back and forth replaces it each
+  time, and each old CA stays trusted on devices until the operator removes it.
+- The verifier used by the tests (`cryptography`'s `PolicyBuilder`, 50.0.2 here; CI installs the
+  latest) enforces DNS name constraints the way browsers do: the reproduction above matched the
+  issue's reading of the code. No browser was tried.
