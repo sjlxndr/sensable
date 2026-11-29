@@ -121,6 +121,8 @@ REPORT: dict[str, Any] = {
     "count": 1,
     "color": {"x": 0.1, "y": 0.2},
     "effects": ["a", "b"],
+    # PostgreSQL's JSONB returns object keys shortest first, so these come back reordered.
+    "options": {"transition": 2, "x": 1},
     "action": "single",
     "last_seen": SEEN,
 }
@@ -194,7 +196,6 @@ def test_report_with_a_newer_last_seen_resolves_stale(client: TestClient) -> Non
         pytest.param({"contact": None}, id="new-key-null"),
         pytest.param({"count": True}, id="true-for-1"),
         pytest.param({"count": 1.0}, id="float-for-int"),
-        pytest.param({"last_seen": 1767247200000}, id="last-seen-number"),
         pytest.param({"last_seen": "2026-01-01T06:00:00.001Z"}, id="last-seen-other"),
     ],
 )
@@ -213,9 +214,15 @@ def test_first_message_is_a_report(client: TestClient) -> None:
     assert client.app.state.svc.registry.get(TH).last_seen == R0  # type: ignore[attr-defined]
 
 
-def test_without_last_seen_is_a_report(client: TestClient) -> None:
+@pytest.mark.parametrize(
+    "last_seen",
+    [pytest.param({}, id="absent"), pytest.param({"last_seen": 1767247200000}, id="number")],
+)
+def test_without_a_string_last_seen_is_a_report(
+    client: TestClient, last_seen: dict[str, Any]
+) -> None:
     feed(client, f"{T}/bridge/devices", bridge_devices())
-    plain = {k: v for k, v in REPORT.items() if k != "last_seen"}
+    plain = {**{k: v for k, v in REPORT.items() if k != "last_seen"}, **last_seen}
     _handle(client, plain, R0)
     _handle(client, plain, R0 + timedelta(hours=1))
     assert len(_messages(client)) == 2

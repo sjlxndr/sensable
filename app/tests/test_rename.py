@@ -76,8 +76,9 @@ class FakeZ2M:
     payload, an invalid name, a name or id another device or group already has, an unknown
     device. On success it answers in the real order: clear the old state topic, republish
     `bridge/devices`, republish the device's cached state under the new name, then the response.
-    Its cache holds what `report` fed, merged, without the keys Zigbee2MQTT does not cache, and
-    like `publishEntityState` it publishes nothing for an empty cache.
+    Its cache holds what `report` fed, merged, without the keys Zigbee2MQTT does not cache. It
+    republishes nothing for a device the test has not reported for, where Zigbee2MQTT would
+    still send the device's `last_seen` and `linkquality` if it had heard from it.
     """
 
     def __init__(self, devices: list[dict[str, Any]]) -> None:
