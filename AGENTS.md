@@ -128,7 +128,9 @@ never point it at a database you care about.
   (`.github/dependabot.yml`). Bundle the open ones into a single `chore/dependabot-<date>`
   branch by merging each PR's branch, so GitHub marks them merged when the bundle lands.
 - CI's `python` job runs `pip-audit --skip-editable` and fails on any known vulnerability in what
-  it installs. Run `.venv/bin/pip-audit --skip-editable` to check locally.
+  it installs. `.venv/bin/pip-audit --skip-editable` checks locally, but `make dev-setup` also
+  installs `pre-commit`, `playwright` and `pillow`, which CI's `python` job does not, so a local
+  run can flag a package CI never sees.
 - `web/package.json` pins exact versions; keep it that way (`npm install --save-exact`).
 - TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
   (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.
