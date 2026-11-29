@@ -3173,7 +3173,7 @@
           "devices": {
             "type": "integer",
             "title": "Devices",
-            "description": "Device locations copied, one per catalog device."
+            "description": "Device locations copied: catalog devices that have one."
           },
           "unresolved": {
             "items": {

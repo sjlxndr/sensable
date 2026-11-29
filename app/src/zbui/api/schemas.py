@@ -52,7 +52,7 @@ class LocationOrderIn(BaseModel):
 
 class LocationImportOut(BaseModel):
     locations: int = Field(description="Locations copied from the config.")
-    devices: int = Field(description="Device locations copied, one per catalog device.")
+    devices: int = Field(description="Device locations copied: catalog devices that have one.")
     unresolved: list[str] = Field(
         description="`devices` keys with a location that match no device in the catalog."
     )
