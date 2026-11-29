@@ -5,7 +5,15 @@
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import { ApiError, get, send } from '../lib/api';
-  import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
+  import {
+    ago,
+    dateTime,
+    extraState,
+    formatValue,
+    historyCharts,
+    label,
+    linkQuality,
+  } from '../lib/format';
   import { PANELS } from '../lib/panels';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
@@ -15,6 +23,8 @@
 
   const device = $derived(app.devices[id]);
   let hours = $state(24);
+  // Which property the shared dew point / absolute humidity chart shows; the first by default.
+  let measure = $state<string | null>(null);
   let events = $state<AlertEvent[]>([]);
   let raw = $state<string | null>(null);
   let busy = $state<string | null>(null);
@@ -38,6 +48,7 @@
         ['numeric', 'binary'].includes(p.type),
     ),
   );
+  const charts = $derived(historyCharts(measured));
   const diagnostics = $derived(
     (device?.properties ?? []).filter(
       (p) => p.access & 1 && (p.diagnostic || p.category === 'diagnostic'),
@@ -53,6 +64,11 @@
   const canRemove = $derived(
     !!app.site?.features.pairing && app.has('admin') && device?.in_catalog,
   );
+
+  $effect(() => {
+    void id;
+    measure = null;
+  });
 
   $effect(() => {
     void id;
@@ -160,14 +176,30 @@
       </div>
     </div>
     <div class="grid charts">
-      {#each measured as p (p.property)}
+      {#each charts as c (c.key)}
+        {@const p = c.properties.find((q) => q.property === measure) ?? c.properties[0]!}
         <Chart
           deviceId={device.id}
           property={p.property}
           title={label(p, p.property)}
+          uid={c.key}
           {hours}
           step={p.type === 'binary'}
+          actions={c.properties.length > 1 ? measures : undefined}
         />
+        {#snippet measures()}
+          <div class="row" role="group" aria-label="Humidity measure">
+            {#each c.properties as q (q.property)}
+              <button
+                aria-pressed={p === q}
+                class:primary={p === q}
+                onclick={() => (measure = q.property)}
+              >
+                {label(q, q.property)}
+              </button>
+            {/each}
+          </div>
+        {/snippet}
       {:else}
         <p class="muted">This device reports no numeric measurements.</p>
       {/each}

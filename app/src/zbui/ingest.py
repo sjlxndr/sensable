@@ -25,6 +25,7 @@ import aiomqtt
 from prometheus_client import Counter
 
 from .catalog import parse_bridge_devices
+from .derived import derive
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -199,18 +200,23 @@ class Ingest:
                 MQTT_MESSAGES.labels("republished").inc()
                 return
             MQTT_MESSAGES.labels("state").inc()
+            derived = derive(dev.properties, payload)
+            # A payload key naming a derived property is not the device's to set.
+            reported = {k: v for k, v in payload.items() if k not in derived}
             values: list[tuple[str, float]] = []
-            for key, val in payload.items():
+            for key, val in reported.items():
                 spec = dev.spec(key, val)
                 if spec is None:
                     continue
                 v = spec.to_value(val)
                 if v is not None:
                     values.append((key, v))
-            dev.state = {**dev.state, **payload}
+            values += [(k, v) for k, v in derived.items() if v is not None]
+            state = {**reported, **derived}
+            dev.state = {**dev.state, **state}
             dev.last_seen = now
         await self.storage.record_state(dev.id, dev.friendly_name, now, payload, values, dev.state)
-        self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": payload})
+        self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": state})
         await self.alerts.on_values(dev, dict(values), now)
 
     # ------------------------------------------------------------------ MQTT loop

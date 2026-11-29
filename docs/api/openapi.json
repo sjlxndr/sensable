@@ -3797,7 +3797,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "State",
-            "description": "Latest merged payload as published by Z2M."
+            "description": "Latest merged payload as published by Z2M, plus derived properties (null when the latest message could not give one)."
           },
           "stale_after": {
             "anyOf": [
@@ -4629,6 +4629,12 @@
               }
             ],
             "title": "Group"
+          },
+          "derived": {
+            "type": "boolean",
+            "title": "Derived",
+            "description": "Computed by zbui from other properties (docs/specs/derived-humidity.md).",
+            "default": false
           }
         },
         "type": "object",

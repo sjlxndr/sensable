@@ -159,6 +159,10 @@ class PropertyOut(BaseModel):
     description: str | None = None
     category: str | None = None
     group: str | None = None
+    derived: bool = Field(
+        False,
+        description="Computed by zbui from other properties (docs/specs/derived-humidity.md).",
+    )
 
 
 class CompareOut(BaseModel):
@@ -192,7 +196,10 @@ class DeviceOut(BaseModel):
     availability: Literal["online", "offline"] | None
     last_seen: datetime | None
     properties: list[PropertyOut]
-    state: dict[str, Any] = Field(description="Latest merged payload as published by Z2M.")
+    state: dict[str, Any] = Field(
+        description="Latest merged payload as published by Z2M, plus derived properties "
+        "(null when the latest message could not give one)."
+    )
     stale_after: str | None = Field(
         description="The device's own stale-after; null when it uses the site default."
     )

@@ -20,7 +20,8 @@ const TEMP = prop('temperature', { unit: '°C' });
 const HUM = prop('humidity', { unit: '%' });
 const DP = prop('dew_point', { unit: '°C', derived: true });
 const AH = prop('absolute_humidity', { unit: 'g/m³', derived: true });
-const keys = (cs: { properties: Property[] }[]) => cs.map((c) => c.properties.map((p) => p.property));
+const keys = (cs: { properties: Property[] }[]) =>
+  cs.map((c) => c.properties.map((p) => p.property));
 
 // docs/specs/derived-humidity.md, Device page
 describe('historyCharts', () => {

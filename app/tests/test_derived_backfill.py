@@ -154,6 +154,13 @@ def _compress(settings: Settings) -> None:
                 "SELECT compress_chunk(c, if_not_compressed => true) FROM show_chunks('readings') c"
             )
         )
+        compressed = conn.scalar(
+            text(
+                "SELECT count(*) FROM timescaledb_information.chunks"
+                " WHERE hypertable_name = 'readings' AND is_compressed"
+            )
+        )
+        assert compressed, "no readings chunk was compressed"
 
     if settings.database_url.startswith("postgresql"):
         _run(settings, go)
@@ -191,10 +198,6 @@ def _last_state(settings: Settings, dev: str) -> dict[str, Any]:
     return _run(settings, go)
 
 
-def _derived(rollups: dict[tuple[str, str, datetime], Any]) -> dict[tuple[str, str, datetime], Any]:
-    return {k: v for k, v in rollups.items() if k[1] in ("dew_point", "absolute_humidity")}
-
-
 def test_backfill_and_downgrade(settings: Settings) -> None:
     _migrate(settings, command.upgrade, BEFORE)
     _seed(settings, watermark=True)
@@ -220,12 +223,11 @@ def test_backfill_and_downgrade(settings: Settings) -> None:
         8.62,
     ]
     after = _rollups(settings)
-    assert {k: v for k, v in after.items() if k not in _derived(after)} == before
-    assert _derived(after) == {
+    assert {k: after[k] for k in before} == before
+    assert {k: v for k, v in after.items() if k not in before} == {
         (A, "dew_point", _at(0, 0)): (9.26, 20.0, 29.26, 2),
         (A, "absolute_humidity", _at(0, 0)): (8.62, 17.24, 25.86, 2),
         (B, "absolute_humidity", _at(0, 0)): (8.62, 8.62, 8.62, 1),
-        (B, "dew_point", _at(0, 0)): (11.5, 11.5, 11.5, 1),
     }
     assert _readings(settings, B, "dew_point") == [(_at(0, 0), 11.5)]
     assert _readings(settings, B, "absolute_humidity") == [(_at(0, 0), 8.62)]
