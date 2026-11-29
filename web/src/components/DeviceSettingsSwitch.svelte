@@ -20,9 +20,10 @@
 
   $effect(() => {
     void app.site; // reloaded after every settings change
+    if (!managed) return;
     get<HiddenDevice[]>('/device-settings/hidden')
       .then((h) => (hidden = h))
-      .catch(() => (hidden = []));
+      .catch((e) => (error = refusal(e)));
   });
 
   async function openSwitch(): Promise<void> {

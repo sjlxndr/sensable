@@ -1,6 +1,6 @@
 # Spec: per-device settings managed from the zbui UI
 
-Status: spec, in review. Feature branch `feature/device-settings`. Phase 1 of
+Status: implemented, in review. Feature branch `feature/device-settings`. Phase 1 of
 [ADR-0018](../adr/0018-manage-site-config-from-the-zbui-ui.md).
 
 ## Audience

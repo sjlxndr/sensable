@@ -439,6 +439,7 @@ def test_order_must_list_every_panel_once(settings: Settings, ids: list[str]) ->
         ({"compare": {"device_id": "outdoor_th", "property": "temperature"}}, "device_id"),
         ({"compare": {"device_id": "0xffffffffffffffff", "property": "temperature"}}, "device_id"),
         ({"compare": {"device_id": OUTDOOR, "property": "nope"}}, "property"),
+        ({"compare": {"device_id": OUTDOOR, "property": "temperature", "extra": 1}}, "extra"),
         ({"kind": "other"}, "kind"),
         ({"extra": 1}, "extra"),
     ],
@@ -451,6 +452,81 @@ def test_panel_refusals(settings: Settings, over: dict[str, Any], field: str) ->
         assert field in r.text
         assert put(c, PLUG, "heater", panel(**over)).status_code == 422
         assert panel_ids(c, PLUG) == ["heater"]
+
+
+def test_order_refuses_unknown_fields(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        url = f"/api/v1/devices/{PLUG}/panel-order"
+        r = c.put(url, json={"ids": ["heater"], "extra": 1}, headers=H)
+        assert r.status_code == 422 and "extra" in r.text
+        assert c.put(url, json={"ids": ["heater"]}, headers=H).status_code == 204
+
+
+def test_compare_property_must_be_numeric(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        body = panel(property="temperature", compare={"device_id": PLUG, "property": "state"})
+        r = add(c, TH, body)  # state is binary
+        assert r.status_code == 422 and "compare.property" in r.text
+        body["compare"]["property"] = "power"
+        assert add(c, TH, body).status_code == 201
+
+
+def test_compare_with_a_device_outside_the_device_list_is_refused(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        stray = svc(c).registry.get("stray").id
+        r = add(c, PLUG, panel(compare={"device_id": stray, "property": "temperature"}))
+        assert r.status_code == 422 and "compare.device_id" in r.json()["detail"]
+
+
+def test_a_device_outside_the_device_list_is_unresolved(settings: Settings) -> None:
+    with stack(settings, config(stray={"hidden": True})) as c:
+        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        assert "devices.stray" in preview(c).json()["unresolved"]
+        switch(c)
+        stray = svc(c).registry.get("stray")
+        assert not svc(c).device_settings.hidden(stray)
+
+
+def test_a_failed_commit_leaves_the_settings_as_they_were(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with stack(settings) as c:
+        switch(c)
+        patch(c, TH, {"stale_after": "1h"})
+
+        async def fail(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("database gone")
+
+        storage = svc(c).storage
+        real = storage.save_device_settings
+        monkeypatch.setattr(storage, "save_device_settings", fail)
+        admin = svc(c).device_settings_admin
+        dev = svc(c).registry.by_id[TH]
+        with pytest.raises(RuntimeError):
+            c.portal.call(admin.update_settings, "admin@example.com", dev, {"stale_after": "2h"})  # type: ignore[union-attr]
+        assert device(c, TH)["stale_after"] == "1h"
+        monkeypatch.setattr(storage, "save_device_settings", real)
+        assert patch(c, TH, {"stale_after": "3h"}).status_code == 200  # the lock was released
+
+
+def test_concurrent_edits_take_one_lock(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        admin = svc(c).device_settings_admin
+        dev = svc(c).registry.by_id[PLUG]
+
+        async def both() -> list[Any]:
+            return await asyncio.gather(
+                admin.add_panel("admin@example.com", dev, panel(title="Pump", above=10.0)),
+                admin.add_panel("admin@example.com", dev, panel(title="Fan", above=10.0)),
+            )
+
+        c.portal.call(both)  # type: ignore[union-attr]
+        assert sorted(panel_ids(c, PLUG)) == ["fan", "heater", "pump"]
 
 
 def test_compare_with_a_hidden_device_is_refused(settings: Settings) -> None:
@@ -533,17 +609,25 @@ def test_unknown_hidden_and_outside_devices(settings: Settings) -> None:
 
 # ---------------------------------------------------------------- effect
 def test_hiding_resolves_its_alerts(settings: Settings) -> None:
+    built_in = ["offline", "stale", "battery-low"]
     with stack(settings) as c:
         switch(c)
-        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 3}', T0)
-        c.portal.call(svc(c).alerts.tick, T0 + timedelta(minutes=11))  # type: ignore[union-attr]
+        tick = svc(c).alerts.tick
+        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 3, "battery": 5}', T0)
+        c.portal.call(tick, T0 + timedelta(minutes=11))  # type: ignore[union-attr]
+        c.portal.call(tick, T0 + timedelta(hours=3))  # type: ignore[union-attr]
         handle(c, "zigbee2mqtt/greenhouse_th/availability", '{"state": "offline"}', T0)
-        assert alert_state(c, "greenhouse-too-cold", TH) == "firing"
-        assert alert_state(c, "offline", TH) == "firing"
+        for rule in ["greenhouse-too-cold", *built_in]:
+            assert alert_state(c, rule, TH) == "firing", rule
         patch(c, TH, {"hidden": True})
-        assert alert_state(c, "greenhouse-too-cold", TH) == "ok"
-        assert alert_state(c, "offline", TH) == "ok"
+        for rule in ["greenhouse-too-cold", *built_in]:
+            assert alert_state(c, rule, TH) == "ok", rule
         assert [a for a in svc(c).alerts.active() if a["device_id"] == TH] == []
+        patch(c, TH, {"hidden": False})
+        later = T0 + timedelta(hours=4)
+        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 3}', later)
+        c.portal.call(tick, later + timedelta(minutes=11))  # type: ignore[union-attr]
+        assert alert_state(c, "greenhouse-too-cold", TH) == "firing"  # evaluated again
 
 
 def test_each_change_publishes_site(settings: Settings) -> None:
