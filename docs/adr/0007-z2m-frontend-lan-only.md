@@ -5,6 +5,8 @@ date: 2026-11-26
 
 # Zigbee2MQTT frontend is LAN-only by default
 
+Amended by [ADR-0015](0015-pairing-from-the-zbui-ui.md): pairing and device removal are also available in the zbui UI.
+
 ## Context and Problem Statement
 
 The Zigbee2MQTT frontend can permit-join, remove devices, push OTA firmware and read the network key. Its own auth is a static token.
