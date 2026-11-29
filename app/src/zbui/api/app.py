@@ -22,6 +22,7 @@ from ..auth import IdentityVerifier, build_verifier
 from ..bus import Bus
 from ..config import Settings, SiteConfig, load_site_config
 from ..ingest import Ingest
+from ..layout import Layout, Locations
 from ..push import Notifier
 from ..registry import Registry
 from ..storage.repo import Storage
@@ -43,6 +44,8 @@ class Services:
     notifier: Notifier
     ingest: Ingest
     verifier: IdentityVerifier
+    layout: Layout
+    locations: Locations
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -53,7 +56,10 @@ async def build_services(
     registry = Registry(cfg)
     registry.load_rows(await storage.list_devices())
     bus = Bus()
-    alerts = AlertEngine(cfg, registry, storage, bus)
+    layout = Layout(cfg)
+    alerts = AlertEngine(cfg, registry, storage, bus, layout)
+    locations = Locations(cfg, layout, storage, registry, alerts, bus)
+    await locations.start()
     await alerts.load()
     notifier = Notifier(settings, cfg, storage)
     alerts.listeners.append(notifier.on_alert)
@@ -68,6 +74,8 @@ async def build_services(
         notifier,
         ingest,
         verifier or build_verifier(settings),
+        layout,
+        locations,
     )
 
 

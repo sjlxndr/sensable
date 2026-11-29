@@ -187,3 +187,21 @@ describe('bridge and pairing events', () => {
     expect(app.joins).toEqual([{ ieee: '0x1', status: 'joined' }]);
   });
 });
+
+describe('site events', () => {
+  test('a site event reloads the site and the device list', async () => {
+    responses['/site'] = { locations_source: 'config', locations: [] };
+    const app = await started();
+    responses['/site'] = {
+      locations_source: 'database',
+      locations: [{ id: 'shed', name: 'Shed', parent: null }],
+    };
+    api.calls.length = 0;
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.calls).toEqual(expect.arrayContaining(['/site', '/devices?limit=500', '/alerts']));
+    expect(app.site!.locations_source).toBe('database');
+    expect(app.site!.locations.map((l) => l.id)).toEqual(['shed']);
+    responses['/site'] = {};
+  });
+});

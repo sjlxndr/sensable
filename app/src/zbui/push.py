@@ -117,7 +117,6 @@ class Notifier:
         self.subject = settings.vapid_subject or settings.public_origin
         self._sent: dict[str, deque[float]] = defaultdict(deque)
         self._suppressed: dict[str, int] = defaultdict(int)
-        self._loc_ids = {loc.name: loc.id for loc in cfg.locations}
 
     @property
     def enabled(self) -> bool:
@@ -151,7 +150,7 @@ class Notifier:
                 continue
             if ev.rule.id in p["muted_rules"]:
                 continue
-            if ev.location and self._loc_ids.get(ev.location) in p["muted_locations"]:
+            if ev.location_id and ev.location_id in p["muted_locations"]:
                 continue
             subs = await self.storage.list_push_subscriptions(user["id"])
             if not subs or not self._allowed(user["id"]):

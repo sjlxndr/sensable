@@ -109,7 +109,7 @@ auth:
     - email: bob@example.com
       roles: [viewer]
 
-locations:
+locations:                     # seeds locations until an admin moves them into zbui (ADR-0017)
   - id: greenhouse
     name: Greenhouse
   - id: porch
@@ -143,6 +143,11 @@ The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes 
 Mosquitto configs from these values, renders Pomerium policy from `auth.users`, and validates
 everything against a JSON Schema, failing fast with a line-numbered error.
 
+Locations and each device's `location` come from this file until an admin chooses **Settings →
+Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
+database, which sets them from then on; the file's `locations` ids still say which ids alert
+rules may name.
+
 ## 5. Storage
 
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
@@ -153,6 +158,8 @@ everything against a JSON Schema, failing fast with a line-numbered error.
   derived per request from `readings` with `LAG()`, so they reach back as far as
   `retention.readings` ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
+- `locations` and `device_locations`: empty until an admin moves locations into zbui
+  ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.
@@ -310,5 +317,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D12 | UI layers | Automatic property views; configured panels from a built-in registry | [0014](adr/0014-property-layer-and-built-in-panels.md) |
 | D13 | Pairing in the UI | Permit join and remove for admins, off by default; Z2M frontend kept | [0015](adr/0015-pairing-from-the-zbui-ui.md) |
 | D14 | Renaming in the UI | Admins rename through Zigbee2MQTT's bridge API | [0016](adr/0016-rename-devices-from-the-zbui-ui.md) |
+| D15 | Locations in the UI | Config seeds them; a one-way admin switch moves them to the database | [0017](adr/0017-manage-locations-from-the-zbui-ui.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

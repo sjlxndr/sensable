@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import Locations from '../components/Locations.svelte';
   import Pairing from '../components/Pairing.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { dateTime } from '../lib/format';
@@ -210,6 +211,7 @@
   {#if status}<p role="status">{status}</p>{/if}
 
   {#if app.site?.features.pairing && app.has('admin')}<Pairing />{/if}
+  {#if app.has('admin')}<Locations />{/if}
 
   <section class="card">
     <h2>About</h2>

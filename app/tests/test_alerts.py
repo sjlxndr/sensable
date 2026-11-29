@@ -91,7 +91,7 @@ def test_state_survives_restart(client: TestClient) -> None:
     assert len(events) == 1
     from zbui.alerts import AlertEngine
 
-    fresh = AlertEngine(svc.cfg, svc.registry, svc.storage, svc.bus)
+    fresh = AlertEngine(svc.cfg, svc.registry, svc.storage, svc.bus, svc.layout)
     client.portal.call(fresh.load)
     fresh.listeners = [events.append]  # type: ignore[list-item]
     assert fresh.active()[0]["state"] == "firing"

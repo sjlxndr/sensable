@@ -26,6 +26,7 @@ from .storage.repo import utcnow
 
 if TYPE_CHECKING:
     from .bus import Bus
+    from .layout import Layout
     from .registry import Device, Registry
     from .storage.repo import Storage
 
@@ -85,6 +86,7 @@ class AlertEvent:
     unit: str | None
     label: str
     location: str | None
+    location_id: str | None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +98,7 @@ class AlertEvent:
             "device_id": self.device.id,
             "device_label": self.label,
             "location": self.location,
+            "location_id": self.location_id,
             "property": self.rule.property,
             "value": self.value,
             "unit": self.unit,
@@ -122,8 +125,11 @@ def _threshold(r: ThresholdRule, default_repeat: timedelta) -> Rule:
 
 
 class AlertEngine:
-    def __init__(self, cfg: SiteConfig, registry: Registry, storage: Storage, bus: Bus) -> None:
+    def __init__(
+        self, cfg: SiteConfig, registry: Registry, storage: Storage, bus: Bus, layout: Layout
+    ) -> None:
         self.cfg = cfg
+        self.layout = layout
         self.registry = registry
         self.storage = storage
         self.bus = bus
@@ -145,7 +151,6 @@ class AlertEngine:
         }
         self.states: dict[str, AlertState] = {}
         self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
-        self._loc_parent = {loc.id: loc.parent for loc in cfg.locations}
 
     async def load(self) -> None:
         for row in await self.storage.load_alert_states():
@@ -161,18 +166,10 @@ class AlertEngine:
         self._update_gauge()
 
     # ------------------------------------------------------------------ matching
-    def _ancestors(self, loc: str | None) -> set[str]:
-        out: set[str] = set()
-        while loc and loc not in out:
-            out.add(loc)
-            loc = self._loc_parent.get(loc)
-        return out
-
     def rules_for(self, dev: Device) -> list[Rule]:
-        ov = dev.override(self.cfg)
-        if ov.hidden:
+        if dev.override(self.cfg).hidden:
             return []
-        locs = self._ancestors(ov.location)
+        locs = self.layout.ancestors(self.layout.location_of(dev))
         out = []
         for cr in self.cfg.alerts.rules:
             m = cr.match
@@ -184,10 +181,11 @@ class AlertEngine:
                 out.append(self.rules[cr.id])
         return out
 
-    def _label(self, dev: Device) -> tuple[str, str | None]:
-        ov = dev.override(self.cfg)
-        loc = next((x.name for x in self.cfg.locations if x.id == ov.location), None)
-        return ov.label or dev.friendly_name, loc
+    def _label(self, dev: Device) -> tuple[str, str | None, str | None]:
+        """The device's label, and its location's name and id."""
+        loc = self.layout.find(self.layout.location_of(dev))
+        label = dev.override(self.cfg).label or dev.friendly_name
+        return label, loc.name if loc else None, loc.id if loc else None
 
     def _state(self, rule: Rule, dev: Device) -> AlertState:
         key = f"{rule.id}|{dev.id}"
@@ -237,9 +235,10 @@ class AlertEngine:
         now: datetime,
         value: float | None,
     ) -> None:
-        label, loc = self._label(dev)
+        label, loc, loc_id = self._label(dev)
         spec = dev.properties.get(rule.property or "")
-        ev = AlertEvent(kind, rule, dev, now, value, spec.unit if spec else None, label, loc)
+        unit = spec.unit if spec else None
+        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id)
         title = f"{rule.name}" if kind != "resolved" else f"Resolved: {rule.name}"
         await self.storage.add_alert_event(
             {
@@ -349,6 +348,17 @@ class AlertEngine:
                 )
                 await self._emit("reminder", rule, dev, now, st.value)
 
+    async def rescope(self, now: datetime | None = None) -> None:
+        """Return to ok every pending or firing config-rule alert whose device the rule no longer matches."""
+        now = now or utcnow()
+        for st in list(self.states.values()):
+            rule = self.rules.get(st.rule_id)
+            dev = self.registry.by_id.get(st.device_id)
+            if st.state == "ok" or rule is None or dev is None:
+                continue
+            if rule not in self.rules_for(dev):
+                await self._transition(rule, dev, st, "ok", now, st.value)
+
     def active(self) -> list[dict[str, Any]]:
         out = []
         for st in self.states.values():
@@ -358,7 +368,7 @@ class AlertEngine:
             dev = self.registry.by_id.get(st.device_id)
             if rule is None or dev is None:
                 continue
-            label, loc = self._label(dev)
+            label, loc, _ = self._label(dev)
             out.append(
                 {
                     "rule_id": rule.id,
