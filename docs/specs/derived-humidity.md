@@ -58,10 +58,10 @@ properties: when the catalog is applied and when devices are loaded from the dat
 startup. Derived specs are never written to `devices.properties`, and no row written there
 carries a `derived` key. Two changes make that hold: `apply_catalog` builds its stored rows
 from the catalog's properties alone, not from the device's properties with derived ones
-added, and `_spec_row` drops the `derived` field, which today it would keep because it drops
-only None. A spec built without the field reads as false. The column then holds only what the
-catalog gave, so an older image reading it after a rollback sees the shape it knows, and "the
-stored properties name a key" always means the device reports it itself.
+added, and `_spec_row` drops the `derived` field, which it would otherwise keep because it
+drops only None. A spec built without the field reads as false. The column then holds only
+what the catalog gave, so an older image reading it after a rollback sees the shape it knows,
+and "the stored properties name a key" always means the device reports it itself.
 
 Devices zbui knows only from state messages, with no catalog entry, get no derived properties.
 
@@ -194,10 +194,11 @@ Acceptance criteria:
 7. A state message with an input missing or out of range stores no derived reading, stores the
    reported readings, and sets the derived keys to null in the device state and live event,
    tested end to end with `RH = 150` on every storage leg. Non-finite input is tested at the
-   formula only, because a non-finite value already fails the whole write (#79): on SQLite a NaN
-   reading violates `readings.value NOT NULL`, and on PostgreSQL the payload itself fails,
-   since `messages.payload` and `devices.last_state` are JSON and the bare `NaN` or `Infinity`
-   that `json.dumps` writes is not valid JSON there.
+   formula, not end to end, because a message carrying one fails the whole write on some
+   backends (#79): on SQLite a NaN reading violates `readings.value NOT NULL`, and on
+   PostgreSQL the payload itself fails, since `messages.payload` and `devices.last_state` are
+   JSON and the bare `NaN` or `Infinity` that `json.dumps` writes is not valid JSON there.
+   Infinity on SQLite is stored, and the formula refuses it.
 8. A payload carrying `dew_point` for a device where it is derived stores no reported
    `dew_point` reading and does not change the state's `dew_point`; the stored raw message
    keeps the key.
@@ -206,9 +207,11 @@ Acceptance criteria:
 11. The backfill migration inserts derived readings for stored pairs, applying the formula's
     refusals and clamp; inserts derived rollup rows only for hours before the watermark whose
     pair count matches the temperature rollup count, skipping a partly pruned hour and one with
-    a single-input message, and none without a watermark; leaves every other rollup row
-    unchanged; skips a key the device reports itself; and its downgrade removes the derived
-    readings, rollup rows and `last_state` keys it selects. On TimescaleDB the test compresses
+    a single-input message, and none without a watermark; builds each derived rollup row from
+    the derived readings stored for that hour, so an hour where every pair is refused for a key
+    gets no row for it; leaves every other rollup row unchanged; skips a key the device reports
+    itself; and its downgrade removes the derived readings, rollup rows and `last_state` keys
+    it selects. On TimescaleDB the test compresses
     the chunk holding the pairs before upgrading and again before downgrading. The tests live
     in `app/tests/test_derived_backfill.py`, which joins the file list of CI's
     `storage-postgres` job and both places AGENTS.md lists those files.
@@ -259,9 +262,10 @@ None yet.
   transaction with startup waiting on it, in batches of 10,000 pairs.
 - TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks; CI pins
   2.32.1.
-- PR #75 adds migration `0005_panels` and edits the same file lists in `.github/workflows/ci.yml`
-  and AGENTS.md; whichever merges second renumbers its migration, chains onto the other and
-  resolves those lists.
+- PR #75 adds migration `0005_panels`, edits the same file lists in `.github/workflows/ci.yml`
+  and AGENTS.md, and also touches CHANGELOG.md, `docs/architecture.md` and
+  `docs/specs/heater-cycles.md`; whichever merges second renumbers its migration, chains onto
+  the other and resolves those files.
 - PR #80 adds `docs/adr/0019-local-suite-attested-before-merge.md`; whichever merges second
   renumbers its ADR file and every ADR-0019 reference and link on its branch.
 
