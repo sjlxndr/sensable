@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
@@ -28,9 +29,11 @@ from ..registry import Registry
 from ..storage.repo import Storage
 from . import problems
 from .routes import router
-from .security import SecurityMiddleware
+from .security import DOCS_CSP, SecurityMiddleware
 
 log = logging.getLogger(__name__)
+
+OPENAPI_URL = "/api/v1/openapi.json"
 
 
 @dataclass
@@ -125,8 +128,8 @@ def create_app(
         title="zbui API",
         version=__version__,
         lifespan=lifespan,
-        openapi_url="/api/v1/openapi.json",
-        docs_url="/api/v1/docs",
+        openapi_url=OPENAPI_URL,
+        docs_url=None,
         redoc_url=None,
         description="Zigbee2MQTT monitoring API. Errors are RFC 9457 Problem Details; "
         "timestamps RFC 3339 UTC; values SI/metric.",
@@ -153,6 +156,18 @@ def create_app(
             {"status": "ok" if ok else "unavailable", "checks": checks},
             status_code=200 if ok else 503,
         )
+
+    if settings.api_docs_enabled:
+
+        @app.get("/api/v1/docs", include_in_schema=False)
+        async def api_docs() -> HTMLResponse:
+            resp = get_swagger_ui_html(
+                openapi_url=OPENAPI_URL,
+                title=f"{app.title} - Swagger UI",
+                swagger_favicon_url="/favicon.ico",
+            )
+            resp.headers["Content-Security-Policy"] = DOCS_CSP
+            return resp
 
     if settings.metrics_enabled:
 

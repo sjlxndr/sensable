@@ -23,9 +23,14 @@ Frontend against a local backend without the proxy:
 
 ```bash
 ZBUI_AUTH_VERIFIER=lan-only ZBUI_CONFIG_FILE=config/zbui.yaml ZBUI_DATABASE_URL=sqlite+aiosqlite:///./dev.db \
-  ZBUI_STATIC_DIR= .venv/bin/zbui serve --host 127.0.0.1 &
+  ZBUI_STATIC_DIR= ZBUI_API_DOCS_ENABLED=true .venv/bin/zbui serve --host 127.0.0.1 &
 cd web && npm run dev
 ```
+
+`ZBUI_API_DOCS_ENABLED=true` serves Swagger UI at `http://127.0.0.1:8000/api/v1/docs`. It is for
+development only: the page loads its script and stylesheet from cdn.jsdelivr.net, so that one
+route gets a CSP allowing them and an inline script. Swagger's "Try it out" does not send the
+`X-Requested-With: zbui` header, so writes through it fail the CSRF check.
 
 ## Adding support for a device type
 
