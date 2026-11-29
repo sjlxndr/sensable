@@ -217,7 +217,8 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
 
 * Switching back from the database to the config.
 * Moving other device settings to the database: `label` (ADR-0016 renames in Zigbee2MQTT
-  instead), `hidden`, `stale_after` and `panels` stay in the YAML.
+  instead), `hidden`, `stale_after` and `panels` stay in the YAML. They later moved behind a
+  switch of their own: [device-settings.md](../specs/device-settings.md).
 * Alert rules in the database or the UI.
 * Renaming the "Other devices" heading. It is the group for devices with no location; once
   every device has one, it is not shown.

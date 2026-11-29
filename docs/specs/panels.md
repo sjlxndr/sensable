@@ -124,7 +124,8 @@ behavior is otherwise unchanged from heater-cycles.md.
 - Any panel kind other than cycles.
 - Panels on locations or on the dashboard; panels belong to a device.
 - Loading panel code from outside the app build.
-- Editing panels from the UI, per-user panels, and layout beyond config order.
+- Editing panels from the UI, per-user panels, and layout beyond config order. Editing panels
+  from the UI was later brought in by [device-settings.md](device-settings.md).
 - Any change to what cycles calculate or display, beyond showing the panel title.
 
 ### Deferred
@@ -155,7 +156,8 @@ behavior is otherwise unchanged from heater-cycles.md.
 
 What crosses the boundary: path and query parameters from authenticated users (viewer role and
 up), now including `panel_id`. Panel settings come from the site config, which the owner
-controls. No new ingest path and no write.
+controls. No new ingest path and no write. Once device settings are managed in zbui, admins write
+panel settings instead; [device-settings.md](device-settings.md)'s Threat model covers that.
 
 What must be refused:
 

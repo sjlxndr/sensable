@@ -103,7 +103,8 @@ short for the two paths below.
 
 `compare` resolves through the registry by friendly name or IEEE address. A compare device that
 is unknown or hidden resolves to null, in `DeviceOut` and in `/cycles/daily` alike, so a hidden
-device's data never leaves through a compare link.
+device's data never leaves through a compare link. Once device settings are managed in zbui, a
+panel stores its compare device by IEEE address only ([device-settings.md](device-settings.md)).
 
 Each cycles panel appears in `DeviceOut.panels` ([panels.md](panels.md)) as
 `{kind, id, title, property, above, compare: {device_id, property} | null}`, so the frontend
