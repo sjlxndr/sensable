@@ -57,6 +57,21 @@ _IGNORED_BRIDGE = (
 )
 
 
+def is_republish(stored: dict[str, Any], payload: dict[str, Any]) -> bool:
+    """Zigbee2MQTT resending state zbui already has, not news from the device.
+
+    True when the payload carries a string `last_seen` and every key in it is already stored
+    with the same JSON value (docs/specs/republished-state.md).
+    """
+    if not isinstance(payload.get("last_seen"), str):
+        return False
+    return all(k in stored and _json(stored[k]) == _json(v) for k, v in payload.items())
+
+
+def _json(v: Any) -> str:
+    return json.dumps(v, sort_keys=True)
+
+
 class Ingest:
     def __init__(
         self,
@@ -178,9 +193,12 @@ class Ingest:
         await self.alerts.on_availability(dev, state, now)
 
     async def _state(self, name: str, payload: dict[str, Any], now: datetime) -> None:
-        MQTT_MESSAGES.labels("state").inc()
         async with self.registry.lock:
             dev = self.registry.resolve_topic_name(name)
+            if is_republish(dev.state, payload):
+                MQTT_MESSAGES.labels("republished").inc()
+                return
+            MQTT_MESSAGES.labels("state").inc()
             values: list[tuple[str, float]] = []
             for key, val in payload.items():
                 spec = dev.spec(key, val)

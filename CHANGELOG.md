@@ -63,6 +63,11 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A rename or a Zigbee2MQTT restart no longer resolves a firing "No recent data" alert, and
+  neither does a zbui restart or reconnect for a device with Zigbee2MQTT's `retain` option: zbui
+  ignores state that Zigbee2MQTT only republishes, with an unchanged `last_seen` and values, and
+  counts it as `republished` in `zbui_mqtt_messages_total`
+  ([#54](https://github.com/sjlxndr/zbui/issues/54)).
 - `./zbui up` applies a changed `.env` or `config/zbui.yaml` to a running stack: Pomerium reloads
   its routes and policies in place, and the app and Mosquitto are recreated when a file they read
   at start changes ([#42](https://github.com/sjlxndr/zbui/issues/42)). A `ZBUI_TLS` or IdP change
