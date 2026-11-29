@@ -157,6 +157,8 @@ rules may name.
   derived per request from `readings` with `LAG()`, so they reach back as far as
   `retention.readings` ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
+- `locations` and `device_locations`: empty until an admin moves locations into zbui
+  ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

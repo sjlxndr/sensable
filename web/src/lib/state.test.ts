@@ -199,7 +199,7 @@ describe('site events', () => {
     api.calls.length = 0;
     FakeEventSource.all[0]!.emit('site', {});
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.calls).toEqual(expect.arrayContaining(['/site', '/devices?limit=500']));
+    expect(api.calls).toEqual(expect.arrayContaining(['/site', '/devices?limit=500', '/alerts']));
     expect(app.site!.locations_source).toBe('database');
     expect(app.site!.locations.map((l) => l.id)).toEqual(['shed']);
     responses['/site'] = {};

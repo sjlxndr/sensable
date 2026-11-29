@@ -16,6 +16,7 @@
   let preview = $state<LocationImport | null>(null);
   let dialog = $state<HTMLDialogElement>();
   let opener = $state<HTMLButtonElement>();
+  let cancel = $state<HTMLButtonElement>();
   let newName = $state('');
   let newParent = $state('');
   let newInput = $state<HTMLInputElement>();
@@ -30,6 +31,7 @@
   async function act(fn: () => Promise<unknown>, done: string): Promise<boolean> {
     busy = true;
     error = null;
+    status = ''; // a repeated message must change the live region's text to be announced again
     try {
       await fn();
       await app.reloadSite();
@@ -49,6 +51,7 @@
       preview = await get<LocationImport>('/locations/import');
       await tick();
       dialog?.showModal();
+      cancel?.focus(); // not the irreversible Switch
     } catch (e) {
       error = detail(e);
     }
@@ -161,6 +164,7 @@
               bind:value={editName}
               maxlength="60"
               autocomplete="off"
+              aria-describedby={error ? 'loc-error' : undefined}
             />
             <label for="loc-parent-{l.id}">Parent</label>
             <select id="loc-parent-{l.id}" bind:value={editParent}>
@@ -267,7 +271,7 @@
     {/if}
     <div class="row">
       <button class="primary" disabled={busy} onclick={doSwitch}>Switch</button>
-      <button disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
+      <button bind:this={cancel} disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
     </div>
   </dialog>
 </section>

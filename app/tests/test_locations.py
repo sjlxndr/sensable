@@ -136,7 +136,7 @@ def test_config_mode_follows_a_rename_as_today(settings: Settings) -> None:
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
-        # The devices.greenhouse_th entry no longer matches, exactly as before this change.
+        # The devices.greenhouse_th entry no longer matches the renamed device.
         assert device_loc(c, TH) is None
 
 
@@ -314,6 +314,7 @@ def test_patch_refusals(settings: Settings) -> None:
         create(c, "Tray", parent="bench")
         url = "/api/v1/locations/greenhouse"
         assert c.patch(url, json={}, headers=H).status_code == 422
+        assert c.patch(url, json={"name": None}, headers=H).status_code == 422
         assert c.patch(url, json={"parent": "greenhouse"}, headers=H).status_code == 422
         assert c.patch(url, json={"parent": "bench"}, headers=H).status_code == 422
         assert c.patch(url, json={"parent": "tray"}, headers=H).status_code == 422
@@ -568,7 +569,10 @@ def test_rule_naming_an_id_the_database_lacks_is_logged_and_matches_nothing(
 
 
 # ---------------------------------------------------------------- push muting
-def test_muting_follows_the_location_id_through_a_rename(settings: Settings) -> None:
+@pytest.mark.parametrize("muted", [["greenhouse"], []])
+def test_muting_follows_the_location_id_through_a_rename(
+    settings: Settings, muted: list[str]
+) -> None:
     with stack(settings) as c:
         n = svc(c).notifier
         n.private_pem = generate_vapid_pem()
@@ -591,7 +595,7 @@ def test_muting_follows_the_location_id_through_a_rename(settings: Settings) -> 
             "a",
             "UA",
         )
-        prefs = {"push": {"muted_locations": ["greenhouse"]}}
+        prefs = {"push": {"muted_locations": muted}}
         assert c.put("/api/v1/me/preferences", json=prefs, headers=H).status_code == 200
         switch(c)
         c.patch("/api/v1/locations/greenhouse", json={"name": "Glasshouse"}, headers=H)
@@ -606,4 +610,4 @@ def test_muting_follows_the_location_id_through_a_rename(settings: Settings) -> 
         [ev] = [e for e in events if e.rule.id == "greenhouse-too-cold"]
         assert ev.location == "Glasshouse"
         assert ev.as_dict()["location_id"] == "greenhouse"
-        assert sent == []
+        assert len(sent) == (0 if muted else 1)  # unmuted is the control: the push does go out

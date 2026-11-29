@@ -72,11 +72,12 @@ class AppState {
     this.devices = all;
   }
 
-  /** Locations changed: the site's list and every device's location. */
+  /** Locations changed: the site's list, every device's location, and alerts they rescoped. */
   async reloadSite(): Promise<void> {
     try {
       this.site = await get<Site>('/site');
       await this.loadDevices();
+      await this.refreshAlerts();
     } catch {
       /* next event or reconnect will retry */
     }
