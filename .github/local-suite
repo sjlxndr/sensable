@@ -15,7 +15,6 @@ GRYPE_IMAGE=anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76
 
 missing=()
 docker info >/dev/null || missing+=("Docker does not answer (docker info failed): start it")
-docker buildx version >/dev/null || missing+=("docker buildx: install the Docker buildx plugin")
 docker compose version >/dev/null || missing+=("docker compose: install the Docker Compose plugin")
 declare -A provides=(
   [git]="sudo apt install git"
@@ -29,9 +28,6 @@ declare -A provides=(
 for tool in git make python3 npm certutil flock jq; do
   command -v "$tool" >/dev/null || missing+=("$tool: ${provides[$tool]}")
 done
-# Registered until the next reboot.
-[[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]] ||
-  missing+=("arm64 emulation: docker run --privileged --rm tonistiigi/binfmt --install arm64")
 if ((${#missing[@]})); then
   printf 'local-suite: missing prerequisites:\n' >&2
   printf '  %s\n' "${missing[@]}" >&2
@@ -99,13 +95,7 @@ for image in postgres:17 timescale/timescaledb:2.32.1-pg17; do
   docker rm -f "$db" >/dev/null
 done
 
-# Both architectures the image ships for, on a builder that can emulate arm64. The result
-# stays in that builder's cache; the e2e run below uses the amd64 image compose builds.
-docker buildx inspect zbui-suite >/dev/null 2>&1 ||
-  docker buildx create --name zbui-suite --driver docker-container >/dev/null
-docker buildx build --builder zbui-suite --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION="$ZBUI_VERSION" --build-arg REVISION="$sha" -f app/Dockerfile .
-
+# The host's architecture only, the one production runs (ADR-0019, Out of scope).
 docker compose build app simulator
 docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
 docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
