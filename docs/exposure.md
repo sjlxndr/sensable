@@ -24,7 +24,8 @@ and can see the traffic. The domain must use Cloudflare DNS.
 1. Cloudflare dashboard → Zero Trust → Networks → Tunnels → create a tunnel (cloudflared type) and
    copy its **token**.
 2. Add two public hostnames to the tunnel, both with service `http://pomerium:80`:
-   `<domain>` and `auth.<domain>`.
+   `<domain>` and `auth.<domain>`. With `ZBUI_Z2M_PROXY_ROUTE=true`, add `z2m.<domain>` the same
+   way.
 3. `.env`:
    ```bash
    ZBUI_TLS=tunnel
@@ -49,7 +50,8 @@ the traffic in plaintext, as Cloudflare does in option B. Behavior and threat mo
 Needs Docker Compose 2.24 or later. The proxy must run as a container and serve the zbui names on
 443; a proxy installed directly on the host, or on another port, is not supported.
 
-1. DNS: point `<domain>` and `auth.<domain>` at the host, as for the proxy's other sites.
+1. DNS: point `<domain>` and `auth.<domain>` at the host, as for the proxy's other sites (and
+   `z2m.<domain>` if you turn on `ZBUI_Z2M_PROXY_ROUTE`).
 2. Create the shared network once. It belongs to neither stack, so `./zbui down` leaves it alone:
    ```bash
    docker network create zbui-proxy
@@ -65,7 +67,25 @@ Needs Docker Compose 2.24 or later. The proxy must run as a container and serve 
    listener off the host's ports. `./zbui` takes `COMPOSE_FILE` from `.env` only. If the network
    is missing, `./zbui up` fails with `network zbui-proxy declared as external, but could not be
    found`, naming your network if you set `ZBUI_PROXY_NETWORK`.
-4. Attach your proxy's container to the network. With Compose, in the proxy's own compose file:
+4. Attach your proxy's container to the network.
+
+   First, if your proxy reaches an upstream of its own called `pomerium` (say, a Pomerium in the
+   proxy's stack), rename that upstream. On `zbui-proxy`, zbui's Pomerium answers to
+   `zbui-pomerium` and also to `pomerium`, the name Compose gives every service, so a proxy that
+   sends its own traffic to `pomerium` may reach zbui's instead and those sites fail. Give the
+   upstream a network alias in the proxy's compose file:
+   ```yaml
+   services:
+     pomerium:
+       networks:
+         default:
+           aliases: [proxy-pomerium]
+   ```
+   recreate that service (`docker compose up -d pomerium`), and point the proxy's config at the
+   new name (`proxy_pass https://proxy-pomerium;`). Do all of this before the next part: the
+   recreated proxy starts with whatever config is on disk.
+
+   Then, in the proxy's own compose file:
    ```yaml
    services:
      nginx:
@@ -74,15 +94,24 @@ Needs Docker Compose 2.24 or later. The proxy must run as a container and serve 
      zbui-proxy:
        external: true
    ```
-   then recreate it (`docker compose up -d nginx`).
+   and recreate it (`docker compose up -d nginx`).
+5. Get certificates for `<domain>` and `auth.<domain>` (and `z2m.<domain>` with
+   `ZBUI_Z2M_PROXY_ROUTE`) the way your proxy gets its others. With certbot's webroot, the
+   challenge arrives over plain HTTP, so add and load the port-80 server block below first, on its
+   own: the 443 block names certificate files that don't exist yet, and `nginx -t` fails on it.
+   Then, with `-w` the directory nginx serves as `root` for `/.well-known/acme-challenge/`:
+   ```bash
+   certbot certonly --webroot -w /var/www/certbot -d <domain> -d auth.<domain>
+   ```
+   and add the 443 block. To add `z2m.<domain>` to an existing certificate later, run the same
+   command with `--expand` and every name, the old ones included.
+6. `./zbui up`, then test the proxy's config and reload it (with nginx,
+   `nginx -t && nginx -s reload`). A reload also picks up renewed certificates.
 
-   On this network zbui's Pomerium answers to `zbui-pomerium` and also to `pomerium`, the name
-   Compose gives every service. If your proxy reaches an upstream of its own called `pomerium`
-   (say, a Pomerium in the proxy's stack), give that upstream another name first, for example a
-   network alias in the proxy's compose file, or the proxy may send its traffic to zbui.
-5. Get certificates for `<domain>` and `auth.<domain>` the way your proxy gets its others (for
-   example certbot's webroot), and add the server blocks below.
-6. `./zbui up`, then reload the proxy.
+   If the proxy's config file is bind-mounted on its own (a single file, not a directory),
+   overwrite it in place with `cp`. An editor or a tool that saves by replacing the file leaves the
+   running container reading the old copy, and the reload changes nothing; recreate the container
+   in that case.
 
 nginx, with `<domain>` filled in. Pomerium is reached as `zbui-pomerium`, and the name is
 resolved per request through Docker's DNS, so nginx and your other sites still start while zbui
