@@ -376,6 +376,33 @@ Nothing yet.
 * The switch takes the same two locks as the panel writes. More than 20 panels naming one
   location gives one `panels.<id>.location` entry in `invalid` per panel there.
 * `Locations` holds the `Panels` reader; `DeviceSettingsAdmin` reaches it through `Locations`.
+* The web app loads panels once from `GET /panels`, before the site, and reloads them on the
+  `site` and `catalog` events, on reconnect and after each write. A summary also refreshes on a
+  state event from its device, at most every 30 seconds.
+* Summary times are 24-hour English (`14:02`, `Tue 21:40`) whatever the browser's language, and
+  durations are whole minutes, rounded down. Two more summary texts cover the request itself:
+  "Heater: loading…" and "Heater: could not load"; a 404 reads as "device unavailable".
+* "No devices yet" shows only when the dashboard has nothing at all to show; a site whose only
+  panels are unplaced still shows it.
+* The location page lists only the location's own devices, under a "Devices" heading, with
+  "No devices in this location." when it has none. The time range group shows only when the
+  location has panels, and an unavailable panel shows its title and "This panel's device is
+  unavailable." The 24 h to 1 year ranges live in `web/src/lib/ranges.ts`, shared with the
+  device page.
+* The editor is an "Edit panels" card at the end of the location page. Removing a panel moves
+  focus to its heading; saving a panel into another location moves focus there and announces
+  "Saved <title> on <location>."
+* The editor's device list offers only devices with a numeric or binary property. Picking a new
+  device clears the property, and drops a compare naming that same device.
+* Element ids avoid the `#panel-<id>` link target: `edit-panel-<id>`, `up-panel-<id>`,
+  `down-panel-<id>`, and `cycles-<id>` inside the cycles view. The router keeps a link's `#`
+  part.
+* The cycles view names its device ("On means Greenhouse outlet power above 50 W.", and in the
+  overlay chart's title), since it no longer sits on that device's page.
+* Settings shows "Panels without a location" to admins always, with "None." when empty; in
+  database mode each listed panel has a location picker, Move and Remove.
+* e2e's `test_device_page_loads_each_series_once` becomes `test_pages_load_each_series_once`,
+  checking the device page and the greenhouse page separately.
 
 ## Threat model
 
