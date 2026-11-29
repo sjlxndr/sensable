@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# TEST-ONLY overlay: adds a mock OIDC provider so the full login flow runs without real IdP
-# credentials. Used by tests/e2e/run.sh. Never use in a real deployment.
+# TEST-ONLY overlay: adds mock OIDC providers so the full login flow runs without real IdP
+# credentials, and a probe for run.sh's reload checks. Used by tests/e2e/run.sh and proxy.sh.
+# Never use in a real deployment.
 services:
-  mock-idp:
+  mock-idp: &mock-idp
     image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
     entrypoint: ["python", "/e2e/mock_idp.py"]
     user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
@@ -23,6 +24,29 @@ services:
     networks:
       edge:
         aliases: [idp.zbui.localhost]
+  # run.sh switches ZBUI_IDP_PROVIDER_URL to this one to check Pomerium applies it in place.
+  mock-idp2:
+    <<: *mock-idp
+    profiles: [e2e-reload]
+    environment:
+      MOCK_IDP_ISSUER: https://idp2.zbui.localhost:9443
+      MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
+      TLS_CERT: /certs/server.crt
+      TLS_KEY: /certs/server.key
+    ports: []
+    networks:
+      edge:
+        aliases: [idp2.zbui.localhost]
+  # Probes Pomerium from inside Docker, as the app's JWKS fetch does (tests/e2e/reload_check.py).
+  reload-check:
+    image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
+    profiles: [e2e-check]
+    entrypoint: ["python", "/e2e/reload_check.py"]
+    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+    volumes:
+      - ./tests/e2e:/e2e:ro
+      - ./data/certs:/certs:ro
+    networks: [edge]
   pomerium:
     environment:
       SSL_CERT_FILE: /certs/ca.crt  # trust the local CA for the mock IdP
