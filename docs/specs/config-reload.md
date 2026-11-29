@@ -9,8 +9,8 @@ to one reaches a running container.
 ## Problem
 
 `./zbui up` runs setup and then `docker compose up -d`. Setup's `_write` in
-`app/src/zbui/setup.py` saves each file it renders by writing a temporary file and renaming it
-over the old one, which gives the file a new inode. `compose.yaml` mounts some of these files on
+`app/src/zbui/setup.py` leaves a file alone when its content is unchanged, and otherwise writes
+a temporary file and renames it over the old one, which gives the file a new inode. `compose.yaml` mounts some of these files on
 their own (single-file bind mounts), and such a mount keeps pointing at the old inode. `up -d`
 recreates only services whose Compose definition changed, so a running container goes on
 reading the old file.
@@ -32,9 +32,14 @@ Requirement, from the issue: after changing `.env` or `config/zbui.yaml` and run
 | `app` | `config/zbui.yaml` | at start | setup writes `ZBUI_INPUTS_SHA256` into `data/app.env`, the app's `env_file`, so Compose recreates the app when the file changes |
 | `mosquitto` | `data/mosquitto/config/passwd`, `data/mosquitto/config/acl`, `deploy/mosquitto/mosquitto.conf` | at start | setup writes `ZBUI_INPUTS_SHA256` into a new `data/mosquitto.env`, which becomes Mosquitto's `env_file`, so Compose recreates Mosquitto when any of the three changes |
 
+Pomerium's other generated file, `secrets/pomerium.env`, is already its `env_file`, so Compose
+recreates Pomerium when it changes (for example, a new IdP client secret). That needs no change.
+
 `ZBUI_INPUTS_SHA256` is the SHA-256 over the service's input files in the order listed, each
 contributing its path relative to the repo root, a NUL byte, its contents and a NUL byte. The app
-ignores it (`Settings` has `extra="ignore"`) and Mosquitto never reads its environment.
+ignores it (`Settings` has `extra="ignore"`) and Mosquitto never reads its environment. Every
+input is a file the repo ships or setup has just written, so a missing input is an error, not
+an empty hash.
 
 When no input changed, the env files are byte-identical, setup does not rewrite them, and
 `up -d` leaves every container running. The mechanism lives in setup and `compose.yaml`, so
@@ -43,9 +48,10 @@ When no input changed, the env files are byte-identical, setup does not rewrite 
 The first `./zbui up` after this change lands recreates `pomerium`, `app` and `mosquitto` once,
 because their Compose definitions change.
 
-The docs that tell operators to run `./zbui restart pomerium app` after a config change (the
-README's Configuration section, `docs/idp/README.md`, `docs/local-tls.md`) say `./zbui up` is
-enough. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule change instead of
+The docs that tell operators to restart services after a config change say `./zbui up` is
+enough: the README's Configuration section (`./zbui restart pomerium app`, and `mosquitto` after
+a base-topic or `dev` profile change), `docs/idp/README.md` and `docs/local-tls.md`.
+`docs/hardware-day.md` step 7 uses `./zbui up` after a rule change instead of
 `./zbui restart app`.
 
 ## Scope
@@ -55,20 +61,25 @@ enough. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule change inste
 Criteria 1 to 4 run against the real stack in `tests/e2e/proxy.sh`, after its existing checks,
 each followed by `./zbui up`:
 
-1. Setting `ZBUI_Z2M_PROXY_ROUTE=true` in `.env` makes Pomerium answer a request for
-   `z2m.zbui.localhost` with a redirect to sign-in (404 before), within 30 s, while the Pomerium
-   container's id stays the same.
+1. Setting `ZBUI_Z2M_PROXY_ROUTE=true` in `.env` makes Pomerium answer
+   `http://zbui-pomerium:80/` with `Host: z2m.zbui.localhost` by redirecting to sign-in (404
+   before), within 30 s, while the Pomerium container's id stays the same. The checker container
+   sends the request, as it does for its unknown-Host check.
 2. Replacing `config/zbui.yaml` with a copy whose `site.name` differs makes
-   `GET /api/v1/site` (signed in) return the new name.
+   `GET /api/v1/site` return the new name. A new checker mode signs in through the mock IdP and
+   reads it in the same run, since the cookie jar does not outlive a checker container.
 3. Removing `dev` from `COMPOSE_PROFILES` makes Mosquitto refuse a publish with the simulator's
-   credentials, which it accepted before.
+   credentials, which it accepted before. The publish runs on the host as
+   `docker compose exec -T mosquitto mosquitto_pub -u simulator -P <secrets/mqtt_simulator.txt>`,
+   as `./zbui pair` publishes; the secret file stays after `dev` is removed.
 4. A further `./zbui up` with nothing changed leaves every container id the same.
 
 Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
 
 5. `data/app.env` and `data/mosquitto.env` each hold `ZBUI_INPUTS_SHA256` equal to the hash
    defined above over that service's inputs, and the value changes when one input changes.
-6. `test_setup_is_idempotent` still passes with the new file.
+6. `test_setup_is_idempotent` still passes with the new file. `_repo` in that file copies
+   `deploy/mosquitto/mosquitto.conf` into the test repo, since setup now reads it.
 
 7. The docs listed under Behavior no longer tell operators to restart services after a config
    change.
