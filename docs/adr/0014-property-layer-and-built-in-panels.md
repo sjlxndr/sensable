@@ -42,10 +42,15 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
   device, such as a cycles panel with a compare device, is shown on its location, not on a
   device page. An admin places a panel in any location, and it may read data from any visible
   device, wherever that device is; there is no location tree rule to satisfy. This supersedes
-  `docs/specs/panels.md`, which put panels on locations out of scope; the spec that moves them
-  is not yet written.
+  `docs/specs/panels.md`, which put panels on locations out of scope;
+  [docs/specs/location-panels.md](../specs/location-panels.md) moves them.
 
 Rules every panel kind follows:
+
+* **A kind is an add-on; panel support is core** (owner, 2026-11-29). The core owns storage,
+  placement, order, the editor shell, the switch and the routes every panel shares. A kind is
+  one backend folder and one web folder, found by the core without a registry to edit; adding
+  it is adding the folders, and removing it is deleting them. Core code never names a kind.
 
 * **Calculation stays on the server.** Anything derived from stored data (counts, durations,
   aggregates, comparisons) comes from the panel's endpoints. A component may do display
