@@ -348,6 +348,7 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
     metrics_enabled: bool = False
+    api_docs_enabled: bool = False  # Swagger UI at /api/v1/docs; development only
 
     @property
     def public_host(self) -> str:

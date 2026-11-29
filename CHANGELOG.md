@@ -63,6 +63,10 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The interactive API docs at `/api/v1/docs` are off unless `ZBUI_API_DOCS_ENABLED=true`, which
+  is for development only. They showed a blank page in every deployment, because the CSP
+  blocked Swagger UI's scripts. The **Settings → About** link now opens
+  `/api/v1/openapi.json`.
 - `./zbui` refuses a missing Docker Compose or one older than 2.24 with a message naming 2.24, and
   the version it found when there is one, instead of every command failing on a schema error
   ([#51](https://github.com/sjlxndr/zbui/issues/51)).

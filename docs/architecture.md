@@ -269,6 +269,9 @@ route as an option.
   `no-new-privileges`. Coordinator passed with `devices:` only to z2m.
 - Headers: HSTS (proxy), strict CSP (`default-src 'self'`; no inline scripts), `frame-ancestors
   'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Content-Type-Options`.
+  The one exception is Swagger UI at `/api/v1/docs`, which exists only when
+  `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
+  inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
   scan (gitleaks) and CI scan.
 - SBOM (CycloneDX via Syft) and image vulnerability scan (Trivy or Grype) in CI, plus dependency

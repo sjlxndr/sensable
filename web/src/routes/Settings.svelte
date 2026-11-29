@@ -225,7 +225,9 @@
       <dt>Channel</dt>
       <dd>{app.site?.bridge.channel ?? '—'}</dd>
     </dl>
-    <p class="small"><a href="/api/v1/docs" target="_blank" rel="noopener">API documentation</a></p>
+    <p class="small">
+      <a href="/api/v1/openapi.json" target="_blank" rel="noopener">API description (OpenAPI)</a>
+    </p>
   </section>
 {/if}
 
