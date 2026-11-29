@@ -34,6 +34,9 @@ auth:
 
 # Locations group devices on the dashboard and in alert rules. Optional `parent`
 # makes a hierarchy (a rule matching "garden" also covers "greenhouse").
+# These and each device's `location` below seed zbui until an admin chooses
+# Settings > Locations > Manage locations in zbui, a one-way switch to the database
+# (ADR-0017). After it, edit locations in the UI; alert rules still name ids listed here.
 locations:
   - id: garden
     name: Garden

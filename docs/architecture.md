@@ -108,7 +108,7 @@ auth:
     - email: bob@example.com
       roles: [viewer]
 
-locations:
+locations:                     # seeds locations until an admin moves them into zbui (ADR-0017)
   - id: greenhouse
     name: Greenhouse
   - id: porch
@@ -141,6 +141,11 @@ alerts:
 The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes the Z2M and
 Mosquitto configs from these values, renders Pomerium policy from `auth.users`, and validates
 everything against a JSON Schema, failing fast with a line-numbered error.
+
+Locations and each device's `location` come from this file until an admin chooses **Settings →
+Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
+database, which sets them from then on; the file's `locations` ids still say which ids alert
+rules may name.
 
 ## 5. Storage
 

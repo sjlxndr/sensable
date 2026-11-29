@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Locations managed from the UI (ADR-0017): admins open **Settings → Locations → Manage
+  locations in zbui**, a one-way switch that copies `locations` and each device's `location`
+  from `config/zbui.yaml` into the database. From then on admins add, rename, re-parent,
+  reorder and delete locations there, and set each device's location from its page; the file no
+  longer sets them, and alert rules still name location ids from it. Push muting now matches
+  a location by id, so renaming a location keeps it muted.
 - Pairing from the UI (ADR-0015), off by default: with `features.pairing: true`, admins open
   permit join from **Settings → Pair devices** (up to 254 s, optionally through one router), see
   devices join and finish their interview, and remove a device from its page, with a force

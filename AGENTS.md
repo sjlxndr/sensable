@@ -81,14 +81,16 @@ not.
 
 ### Storage tests on PostgreSQL and TimescaleDB
 
-CI runs `tests/test_ingest.py` and `tests/test_alerts.py` against both images in its matrix.
+CI runs `tests/test_ingest.py`, `tests/test_alerts.py`, `tests/test_cycles.py` and
+`tests/test_locations.py` against both images in its matrix.
 To do the same locally, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
   -e POSTGRES_DB=zbui -p 55432:5432 timescale/timescaledb:2.32.1-pg17
 ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
-  ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py
+  ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_cycles.py \
+  tests/test_locations.py
 docker rm -f zbui-ts
 ```
 

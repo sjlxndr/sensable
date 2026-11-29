@@ -228,7 +228,8 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
 3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`.
 
 Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
-show up in the UI, just without your labels.
+show up in the UI, just without your labels. Once an admin has moved locations into zbui
+(**Settings → Locations**), set a device's location from its page instead.
 
 ## 6. Check the mesh
 
