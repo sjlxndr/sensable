@@ -18,6 +18,8 @@ if [[ "$uid" == 0 ]]; then
   echo "zbui: running as root; containers will use uid $uid (set ZBUI_UID to change)" >&2
 fi
 export ZBUI_UID="$uid" ZBUI_GID="$gid"
+# Compose files come from .env only, so Compose loads what `zbui setup` validated.
+unset COMPOSE_FILE
 
 dc() { docker compose "$@"; }
 

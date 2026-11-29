@@ -30,7 +30,8 @@ links to them rather than repeating them.
 | `config/` | `zbui.example.yaml` and its JSON Schema `zbui.schema.json`. `config/zbui.yaml` is site config and is never committed |
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
-| `tests/e2e/` | Full-stack test: compose override, a TEST-ONLY mock IdP, Playwright |
+| `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
+| `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
 
 ## Setting up a checkout
@@ -75,6 +76,7 @@ not.
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest, for logic in `src/lib/` |
 | Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker, `certutil` (`libnss3-tools`) and Playwright Chromium in `.venv` |
+| `compose.proxy.yaml`, `ZBUI_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
 | `.github/workflows/` | push and read the PR's CI run | The only real test of a workflow change |
 
 ### Storage tests on PostgreSQL and TimescaleDB

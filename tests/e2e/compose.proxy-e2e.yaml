@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-ONLY overlay for tests/e2e/proxy.sh: a TLS-terminating nginx in front of Pomerium on the
+# shared proxy network, plus a curl checker. Loaded after compose.proxy.yaml and compose.e2e.yaml.
+services:
+  proxy-nginx:
+    image: nginx:1.31.9-alpine
+    volumes:
+      - ./tests/e2e/nginx-proxy.conf:/etc/nginx/nginx.conf:ro
+      - ./data/certs:/certs:ro
+    networks: [proxy]
+  mock-idp:
+    ports: !reset []
+    # Compose's --wait needs a healthcheck on every service it waits on, dependencies included.
+    healthcheck:
+      disable: false
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9443), 2)"]
+      interval: 2s
+    networks:
+      proxy:
+        aliases: [idp.zbui.localhost]
+  checker:
+    image: curlimages/curl:8.18.0
+    profiles: [e2e-check]
+    entrypoint: ["sh", "/e2e/proxy_check.sh"]
+    volumes:
+      - ./tests/e2e:/e2e:ro
+      - ./data/certs/ca.crt:/certs/ca.crt:ro
+    networks: [proxy]

@@ -105,6 +105,7 @@ jobs:
           sudo apt-get install -y libnss3-tools
       - run: docker compose build app simulator
       - run: tests/e2e/run.sh
+      - run: tests/e2e/proxy.sh
 
   secrets:
     runs-on: ubuntu-latest

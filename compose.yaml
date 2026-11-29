@@ -8,7 +8,11 @@
 #   tunnel     Cloudflare Tunnel instead of port forwarding (ZBUI_TLS=tunnel)
 #   timescale  PostgreSQL + TimescaleDB instead of SQLite
 #
-# Only the proxy publishes ports to the Internet. MQTT is never published.
+# Overlays (list in COMPOSE_FILE in .env):
+#   compose.proxy.yaml   behind your existing reverse proxy instead (ZBUI_TLS=proxy)
+#
+# Only the proxy publishes ports to the Internet (with compose.proxy.yaml, your own proxy does).
+# MQTT is never published.
 name: zbui
 
 x-hardening: &hardening

@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `ZBUI_TLS=proxy`: run behind a reverse proxy container that already serves 80/443 on the host,
+  over a shared Docker network, with the `compose.proxy.yaml` overlay. `./zbui` now ignores a
+  `COMPOSE_FILE` set in the shell; `.env` decides.
 - Architecture document and ADRs 0000–0014.
 - App: MQTT ingest of Zigbee2MQTT topics, device catalog from `bridge/devices` exposes,
   storage on SQLite or PostgreSQL/TimescaleDB, hourly rollups and retention, alert engine

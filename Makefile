@@ -2,7 +2,7 @@
 PY ?= .venv/bin/python
 CHROMIUM ?=
 
-.PHONY: dev-setup test lint format openapi schema e2e images clean
+.PHONY: dev-setup test lint format openapi schema e2e e2e-proxy images clean
 
 dev-setup:
 	python3 -m venv .venv
@@ -34,6 +34,9 @@ schema:
 
 e2e:
 	CHROMIUM=$(CHROMIUM) tests/e2e/run.sh
+
+e2e-proxy:
+	tests/e2e/proxy.sh
 
 images:
 	docker compose build app simulator

@@ -23,6 +23,6 @@ Trust the CA once on each device you test with:
 `*.localhost` resolves to the same machine only, so to test from a phone use a LAN-resolvable name
 in `ZBUI_DOMAIN` (e.g. `zbui.home.arpa` in your router's DNS) and re-run `./zbui setup`.
 
-Switching to the real domain: set `ZBUI_DOMAIN`, `ZBUI_TLS=acme` (or `tunnel`), register the IdP
-redirect URI for the real auth hostname, then run `./zbui up`. You can remove the local CA from
-your devices afterwards.
+Switching to the real domain: set `ZBUI_DOMAIN`, `ZBUI_TLS=acme` (or `tunnel` or `proxy`, each
+with the extra steps in [exposure.md](exposure.md)), register the IdP redirect URI for the real
+auth hostname, then run `./zbui up`. You can remove the local CA from your devices afterwards.
