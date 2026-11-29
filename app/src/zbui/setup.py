@@ -482,7 +482,7 @@ def render_local_ca(p: Plan) -> list[str]:
             replaced = "replaced outdated local CA"
         else:
             nc = ca_crt.extensions.get_extension_for_class(x509.NameConstraints).value
-            permitted = [s.value.lower() for s in nc.permitted_subtrees or []]
+            permitted = [s.value for s in nc.permitted_subtrees or []]
             uncovered = [n for n in names if not any(_under(n, s) for s in permitted)]
             if uncovered:
                 replaced = f"replaced local CA, which did not cover {', '.join(uncovered)}"

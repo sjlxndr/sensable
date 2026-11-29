@@ -273,6 +273,43 @@ def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  #
     assert "trust the new data/certs/ca.crt" in note and "./zbui restart" in note
 
 
+def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path: Path) -> None:
+    """The state #44 left behind: a leaf for the new names, signed by the old domain's CA."""
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    root = _repo(tmp_path, _local_env())
+    assert run(root) == 0
+    old_key = serialization.load_pem_private_key((root / "secrets/local-ca.key").read_bytes(), None)
+    old_ca = x509.load_pem_x509_certificate((root / "data/certs/ca.crt").read_bytes())
+    names = ["auth.zbui.home.arpa", "z2m.zbui.home.arpa", "zbui.home.arpa"]
+    leaf_key = ec.generate_private_key(ec.SECP256R1())
+    now = dt.datetime.now(dt.UTC)
+    leaf = (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "zbui.home.arpa")]))
+        .issuer_name(old_ca.subject)
+        .public_key(leaf_key.public_key())
+        .serial_number(1)
+        .not_valid_before(now)
+        .not_valid_after(now + dt.timedelta(days=397))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(old_key.public_key()), False
+        )
+        .sign(old_key, hashes.SHA256())
+    )
+    (root / "data/certs/server.crt").write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
+    (root / ".env").write_text(_local_env("zbui.home.arpa"))
+    assert run(root) == 0
+    assert _permitted(root) == ["zbui.home.arpa"]
+    assert _verify_every_name(root) == names
+
+
 @pytest.mark.parametrize(
     ("extra", "outside"),
     [

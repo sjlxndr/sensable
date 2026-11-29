@@ -50,7 +50,7 @@ Neither setup nor the docs say the CA has to be replaced.
 4. **Fewer names.** Removing a name, or changing it to one the CA already covers, keeps the CA.
 5. **Docs.** `docs/local-tls.md` says the CA permits the names it was created for and everything
    under them, so a broad name (say `home.arpa`) widens what it can sign for; and that changing
-   `ZBUI_DOMAIN`, or adding a name the CA does not cover, makes setup replace the CA, after which
+   `ZBUI_DOMAIN` to, or adding, a name the CA does not cover makes setup replace the CA, after which
    each device must trust the new one and `./zbui restart` applies it.
 
 ## Scope
