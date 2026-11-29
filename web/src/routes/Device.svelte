@@ -6,7 +6,7 @@
   import RenameDevice from '../components/RenameDevice.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
-  import { PANELS } from '../lib/panels';
+  import { RANGES } from '../lib/ranges';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
   import type { AlertEvent, Page, Property } from '../lib/types';
@@ -21,13 +21,6 @@
   let message = $state<string | null>(null);
   let removeMessage = $state<string | null>(null);
   let removeFailed = $state(false);
-
-  const RANGES = [
-    { h: 24, label: '24 h' },
-    { h: 24 * 7, label: '7 days' },
-    { h: 24 * 30, label: '30 days' },
-    { h: 24 * 365, label: '1 year' },
-  ];
 
   const measured = $derived(
     (device?.properties ?? []).filter(
@@ -173,11 +166,6 @@
       {/each}
     </div>
   </section>
-
-  {#each device.panels as panel (`${device.id}/${panel.id}`)}
-    {@const Panel = PANELS[panel.kind]}
-    <Panel {device} {panel} {hours} />
-  {/each}
 
   <section aria-labelledby="now">
     <h2 id="now">Current values</h2>
