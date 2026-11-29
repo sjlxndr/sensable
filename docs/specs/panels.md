@@ -122,7 +122,9 @@ behavior is otherwise unchanged from heater-cycles.md.
 
 - The property layer from ADR-0014: controls for numeric, enum and composite properties.
 - Any panel kind other than cycles.
-- Panels on locations or on the dashboard; panels belong to a device.
+- Panels on locations or on the dashboard; panels belong to a device. Superseded: a panel that
+  combines data from more than one device is shown on its location
+  ([ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown").
 - Loading panel code from outside the app build.
 - Editing panels from the UI, per-user panels, and layout beyond config order. Editing panels
   from the UI was later brought in by [device-settings.md](device-settings.md).
