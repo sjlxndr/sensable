@@ -1,6 +1,6 @@
 # Spec: `./zbui up` applies config changes to a running stack
 
-Status: draft (issue #42).
+Status: implemented (issue #42).
 
 **Audience:** whoever implements or reviews the fix for #42, and later whoever changes how a
 service reads its configuration. It says which files each service reads, when, and how a change
@@ -115,10 +115,10 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
 
 - A TLS-mode switch (`local` to `acme`, say) or an IdP change that touches only
   `data/pomerium/config.yaml` relies on Pomerium hot-reloading its certificate, autocert and IdP
-  settings, which the scratch test did not exercise.
+  settings, which the scratch test did not exercise (#48).
 - In `local` mode, setup renews the leaf certificate in `data/certs` under the same path, so
   Pomerium's config does not change. Whether a running Pomerium picks up the new certificate is
-  untested.
+  untested (#49).
 
 ### Assumptions
 
