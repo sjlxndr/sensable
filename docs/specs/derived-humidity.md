@@ -211,10 +211,10 @@ Acceptance criteria:
     the derived readings stored for that hour, so an hour where every pair is refused for a key
     gets no row for it; leaves every other rollup row unchanged; skips a key the device reports
     itself; and its downgrade removes the derived readings, rollup rows and `last_state` keys
-    it selects. On TimescaleDB the test compresses
-    the chunk holding the pairs before upgrading and again before downgrading. The tests live
-    in `app/tests/test_derived_backfill.py`, which joins the file list of CI's
-    `storage-postgres` job and both places AGENTS.md lists those files.
+    it selects. On TimescaleDB the test compresses the chunk holding the pairs before upgrading
+    and again before downgrading. The tests live in `app/tests/test_derived_backfill.py`, which
+    joins the file list of CI's `storage-postgres` job and both places AGENTS.md lists those
+    files.
 12. The device page shows one derived chart after humidity and no separate chart for either
     derived property, opening on dew point; the toggle switches it to absolute humidity and
     back, with `aria-pressed` on the chosen button, and a slow response for the property
