@@ -1,7 +1,8 @@
 # Spec: panels on locations
 
-Status: draft, decisions settled; behavior and criteria to follow. Feature branch `feature/location-panels`. Follows
-[ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown".
+Status: draft, decisions settled; behavior and criteria to follow. Feature branch
+`feature/location-panels`. Follows [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md),
+"Where a panel is shown".
 
 ## Audience
 
