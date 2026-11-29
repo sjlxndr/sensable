@@ -21,11 +21,14 @@ take from here where a panel lives, what it may read, and how it is shown.
   device cards (owner, 2026-11-29).
 * Every panel lives on a location, including one that reads a single device; the device page
   shows no panels. One store, one editor and one set of routes (owner, 2026-11-29).
+* Panels are stored as their own list, each naming its location: a top-level `panels:` list in
+  `config/zbui.yaml`, and a `panels` table that replaces the `device_settings.panels` column.
+  Phase 1's switch (docs/specs/device-settings.md) governs them, as it governs hidden and
+  stale-after; `devices.<key>.panels` is removed. No stored or configured panels exist to move:
+  the owner's config holds none, and the owner's database predates phase 1 (owner, 2026-11-29).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
   the plug's `power`, compared with `outdoor_th`'s temperature.
 
 ## Open decisions
 
 * What the dashboard summary shows.
-* How panels move from per-device storage (`device_settings.panels`, `/devices/{id}/panels`, the
-  device-page editor) to locations.
