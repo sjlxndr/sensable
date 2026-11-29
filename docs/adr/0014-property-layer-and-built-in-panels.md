@@ -41,8 +41,9 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
 * **Where a panel is shown** (owner, 2026-11-29): a panel that combines data from more than one
   device, such as a cycles panel with a compare device, is shown on its location, not on a
   device page. An admin places a panel in any location, and it may read data from any visible
-  device, wherever that device is; there is no location tree rule to satisfy. This supersedes
-  `docs/specs/panels.md`, which put panels on locations out of scope;
+  device, wherever that device is; there is no location tree rule to satisfy. Every panel lives
+  on a location, including one that reads a single device, and the device page shows none.
+  This supersedes `docs/specs/panels.md`, which put panels on locations out of scope;
   [docs/specs/location-panels.md](../specs/location-panels.md) moves them.
 
 Rules every panel kind follows:
@@ -51,7 +52,6 @@ Rules every panel kind follows:
   placement, order, the editor shell, the switch and the routes every panel shares. A kind is
   one backend folder and one web folder, found by the core without a registry to edit; adding
   it is adding the folders, and removing it is deleting them. Core code never names a kind.
-
 * **Calculation stays on the server.** Anything derived from stored data (counts, durations,
   aggregates, comparisons) comes from the panel's endpoints. A component may do display
   arithmetic, such as a percentage of the shown range, and pick its own request window. Times
@@ -78,8 +78,8 @@ controls first; then further panel kinds as the owner's own use cases need them.
 
 ### Confirmation
 
-Each panel kind has a spec under `docs/specs/`; the registry itself is specified in
-`docs/specs/panels.md`.
+Each panel kind has a spec under `docs/specs/`; the core, and how it finds and loads kinds, is
+specified in `docs/specs/panels.md` and `docs/specs/location-panels.md`.
 
 ## Pros and Cons of the Options
 
