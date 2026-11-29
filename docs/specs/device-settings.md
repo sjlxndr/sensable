@@ -50,14 +50,17 @@ today: `label` is ADR-0016's, and `location` is ADR-0017's `Layout`.
 
 `DeviceOut` gains `stale_after`: the device's own stale-after in the duration form (`30m`), or
 null when it uses the site default. `SiteOut` gains `stale_after_default`: the duration form of
-`alerts.defaults.stale_after`, or null when stale alerts are off. `DeviceOut` does not gain
-`hidden`, since a hidden device is not in `GET /devices`.
+`alerts.defaults.stale_after`, or null when the site has no default, in which case only
+devices with their own stale-after raise stale alerts. `DeviceOut` does not gain `hidden`,
+since a hidden device is not in `GET /devices`.
 
 ### Switch
 
 `GET /device-settings/import` previews and `POST /device-settings/import` performs the switch.
-The switch works on the devices in Zigbee2MQTT's device list (`Device.in_catalog`); placeholder
-and removed devices are not resolved, since their ids are not stable.
+The switch works on the devices in Zigbee2MQTT's device list (`Device.in_catalog`).
+Placeholder devices are not resolved, since their ids are not stable, and neither are removed
+ones, which are not in the list: an entry for either is reported as `unresolved` and not copied,
+so it does not come back if the device rejoins.
 
 An entry **holds a setting** when it has a non-default value: `panels` not empty, `hidden:
 true`, or `stale_after` set. For each device in the list, the switch takes the entry
@@ -78,13 +81,15 @@ Both answer:
 * `unresolved`: `devices.<key>` entries that hold a setting and are not copied, because the key
   matches no device in the list, or because it is the IEEE key of a device whose friendly-name
   key `Device.override` picks instead.
-* `unresolved_compare`: panels whose compare device matches no device in the list. The panel is
-  copied without its compare series.
-* `invalid`: config paths whose value the edit routes would refuse (criteria 6 and 12), with
-  the reason, for example `devices.greenhouse_plug.panels.heater.property: "pwer" is not a
-  numeric or binary property of the device`. The preview lists them; `POST` answers 422 with the
-  same body and writes nothing while the list is not empty. The operator fixes the YAML, runs
-  `./zbui up`, and switches. So the database never holds a setting the edit routes would refuse.
+* `unresolved_compare`: panels whose compare device matches no device in the list, or is
+  hidden in the config. The panel is copied without its compare series, which `compare_device`
+  answers as null today in both cases.
+* `invalid`: config paths whose value the edit routes would refuse (criteria 6 and 12, apart
+  from a hidden compare device, which goes in `unresolved_compare`), with the reason, for
+  example `devices.greenhouse_plug.panels.heater.property: "pwer" is not a numeric or binary
+  property of the device`. The preview lists them; `POST` answers 422 with the same body and
+  writes nothing while the list is not empty. The operator fixes the YAML, runs `./zbui up`,
+  and switches. So the database never holds a setting the edit routes would refuse.
 
 ### Edits
 
@@ -156,9 +161,10 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
 6. **Settings.** `PATCH /devices/{id}/settings` with `hidden` and/or `stale_after` answers
    `{"hidden", "stale_after"}`. An absent field is left as is; `stale_after: null` clears it, so
    the device uses `alerts.defaults.stale_after`. An empty body is 422 ("nothing to change"),
-   and so is `hidden: null`. `stale_after` takes what `parse_duration` in
-   `app/src/zbui/config.py` accepts (`30m`, `2h`, `1.5h`, `1d`, or seconds as a number) and
-   must be from 1 minute to 365 days. It works on a hidden device. Refused in config mode.
+   and so is `hidden: null`. `stale_after` is a string in the form `parse_duration` in
+   `app/src/zbui/config.py` accepts (`30m`, `2h`, `1.5h`, `1d`) or a JSON number of seconds,
+   and must be a whole number of seconds from 1 minute to 365 days. It works on a hidden
+   device. Refused in config mode.
 7. **Hidden list.** `GET /device-settings/hidden` lists the hidden devices in the device list,
    with id and label, in either mode.
 8. **Add a panel.** `POST /devices/{id}/panels` with `{"kind": "cycles", "title", "property",
@@ -195,11 +201,12 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
     without a restart, hiding returns the device's alerts to ok (built-in ones included), and a
     `site` SSE event is published. The `GET /events` description says `site` also follows
     device settings changes.
-15. **Rename.** `name_refs` takes the mode. In database mode it lists no
+15. **Rename.** `name_refs` gains two arguments, the `DeviceSettings` reader and ADR-0017's
+    `Layout`, for their two sources. While device settings come from the database it lists no
     `devices.<key>.panels.*.compare.device` path, since the database refers to compare devices
     by IEEE address, and lists `devices.<name>` only when that entry holds a `label`, or a
-    `location` while locations come from the config. Its callers, `get_device_name` in
-    `app/src/zbui/api/routes.py` and the tests in `app/tests/test_rename.py`, pass the mode. A
+    `location` while `Layout` answers from the config. Its callers, `get_device_name` in
+    `app/src/zbui/api/routes.py` and the tests in `app/tests/test_rename.py`, pass both. A
     test renames a device used as a compare device after the switch and shows the panel still
     compares against it.
 16. **Audit.** Criteria 4, 6 and 8 to 11 are audited as `device_settings.import` (no target,
@@ -209,8 +216,8 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
 17. **Concurrency.** Every write, the switch included, takes one `asyncio.Lock` and re-checks
     the mode inside it.
 18. **Storage.** Alembic migration `0004` adds `device_settings` (`device_id` primary key,
-    `hidden` not null, `stale_after_seconds` nullable float, `panels` JSON not null). It runs on
-    SQLite, PostgreSQL and TimescaleDB. The new test file joins the fixed list that CI's
+    `hidden` not null, `stale_after_seconds` nullable integer, `panels` JSON not null). It
+    runs on SQLite, PostgreSQL and TimescaleDB. The new test file joins the fixed list that CI's
     `storage-postgres` legs run (`.github/workflows/ci.yml`), and the list and command in
     `AGENTS.md`.
 19. **UI: switch.** Settings shows admins a Device settings section. In config mode it explains
@@ -224,7 +231,7 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
     * a Hide device button, with a confirmation, after which the app goes to the dashboard and
       announces that the device is hidden;
     * a Stale after field, blank meaning the site default, which its hint shows
-      (`stale_after_default`, or "off");
+      (`stale_after_default`, or "none" when it is null);
     * the device's panels in order, each with "Edit <title>", "Remove <title>" (with a
       confirmation), "Move <title> up" and "Move <title> down" buttons;
     * a panel form, for Add and Edit: Title; Property, a list of the device's numeric and binary
@@ -285,11 +292,12 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
   a table per setting: they are always read together, and the row is small.
 * The switch refuses while the config holds a setting the edit routes would refuse, as
   ADR-0017's switch does for location names, so the database holds only valid settings.
-* A compare device that cannot be resolved at the switch drops the compare series rather than
-  the panel, and the preview names it, so the switch copies as much as it can.
+* A compare device that cannot be resolved at the switch, or is hidden in the config, drops
+  the compare series rather than the panel, and the preview names it, so the switch copies as
+  much as it can.
 * `stale_after` gets bounds (1 minute to 365 days) that the config does not have, so a typo in
-  the UI cannot set seconds or centuries; it is stored as float seconds, since `parse_duration`
-  accepts fractions.
+  the UI cannot set seconds or centuries, and must be whole seconds, which the duration form
+  answers exactly. A config value that breaks either is listed in `invalid`.
 * `label` keeps working from the file after the switch: it is not one of phase 1's settings,
   and ADR-0016 rejected database labels.
 * A new panel's id derives from its title, as a location's does from its name (`new_id` in
