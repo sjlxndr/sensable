@@ -1,8 +1,8 @@
 # Spec: panels on locations
 
 Status: spec, in review. Feature branch `feature/location-panels`. Follows
-[ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown" and "A
-kind is an add-on; panel support is core".
+[ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown", and
+prepares the shape its rule "A kind is an add-on; panel support is core" needs (#76).
 
 ## Audience
 
@@ -61,15 +61,22 @@ and cycles models and `DeviceOut` in `app/src/zbui/api/schemas.py`; `web/src/App
 `web/src/routes/Device.svelte`, `Dashboard.svelte`, `Settings.svelte`,
 `web/src/components/Cycles.svelte`, `DeviceSettings.svelte`, `DeviceSettingsSwitch.svelte`,
 `web/src/lib/panels.ts`, `state.svelte.ts`, `types.ts` and `deviceSettings.ts`; and
-`app/tests/test_cycles.py`, `test_device_settings.py`, `test_rename.py` and
-`test_manage_device_settings` in `tests/e2e/test_e2e.py`.
+`app/tests/test_cycles.py`, `test_device_settings.py`, `test_rename.py`,
+`web/src/lib/deviceSettings.test.ts` and `test_manage_device_settings` in
+`tests/e2e/test_e2e.py`. Within `device_settings.py`, the `DeviceSettingsAdmin` constructor
+gains `Locations` and `Layout` for the panel writes, `DeviceSettingsAdmin.start` changes its
+ignored-config warning, and `DeviceSettings.of`, `_row` and `_entry` lose panels. New files:
+`app/src/zbui/panels.py`, migration `0005_panels.py`, `app/tests/test_panels.py`, and
+`web/src/routes/Location.svelte`.
 
 ## Behavior
 
 ### A panel
 
 A panel is a record of its own: the common fields `kind`, `id`, `location` and `title`, and the
-kind's own `settings`. In `config/zbui.yaml`:
+kind's own `settings`. `location` in the file is `location_id` in the API and the table. An
+`id` matches the id pattern every config id uses (`_ID_RE` in `app/src/zbui/config.py`). In
+`config/zbui.yaml`:
 
 ```yaml
 panels:
@@ -92,10 +99,12 @@ so a panel added today covers past readings.
 
 In the file a device reference is a friendly name or an IEEE address. In the API and the
 database it is an IEEE address only, in the kind's own fields (for cycles, `settings.device`
-and `settings.compare.device`).
+and `settings.compare.device`); the one exception is a config-mode reference that resolves to
+no device, which the API answers as written, to admins only (see "What a panel may read").
 
 Config load checks the shape of each panel (its fields, types and `kind`) and that ids are
-unique. It does not check a panel's devices or properties, which needs the device list, nor
+unique, defaulted ones included: two panels with the same title and no `id` are refused as
+duplicates. It does not check a panel's devices or properties, which needs the device list, nor
 its location, since the layout may come from the database; the switch and the edit routes
 check those.
 
@@ -105,6 +114,9 @@ The `device_settings.source` row of phase 1 says where panels come from. In conf
 come from the top-level `panels:` list, in order. In database mode they come from a new
 `panels` table: `id` (primary key), `kind`, `location_id` (no foreign key, so a panel can
 outlive its location), `position` within its location, `title`, and `settings` as JSON.
+
+Panel order is location by location, in the layout's location order, then by position within
+a location (file order in config mode); unplaced panels come last, by id.
 
 A `Panels` reader in `app/src/zbui/panels.py` answers: every panel in order, the panels of one
 location in order, and one panel by id. In database mode it answers from an in-memory copy of
@@ -157,8 +169,9 @@ panel of another kind.
 Admin routes, database mode only, else 409 naming the switch:
 
 * `POST /panels` with `{kind, location_id, title, settings}` adds a panel at the end of its
-  location and answers 201 with the panel. Its id is a slug of the title made unique across
-  the site, as phase 1 makes panel ids (`new_id`), or `panel` when the slug is empty.
+  location and answers 201 with the panel. Its id is `new_id(title, taken, fallback="panel")`
+  from `app/src/zbui/layout.py`, where `taken` is every panel id on the site (phase 1 passed
+  one device's).
 * `PUT /panels/{id}` with `{location_id, title, settings}` replaces them and keeps `id` and
   `kind`; a `kind` in the body is an unknown field. A changed `location_id` moves the panel to
   the end of the new location.
@@ -186,14 +199,22 @@ removed.
 ### Switch
 
 Phase 1's switch copies `panels:` along with hidden and stale-after, and its preview counts
-copied panels. `settings.device` and `settings.compare.device` are resolved to IEEE addresses:
-an unresolved `device` leaves the panel uncopied, listed in `unresolved` as
-`panels.<id>.settings.device`; an unresolved compare is dropped and listed in
-`unresolved_optional` as `panels.<id>.settings.compare.device` (renamed from phase 1's
-`unresolved_compare`, which named one kind's field). A panel whose settings the edit routes
-would refuse is in `invalid`, and the switch refuses while `invalid` is not empty. The
-location is the one check the switch does not apply: a panel whose location the layout does
-not hold is copied, and is unplaced.
+copied panels. `settings.device` and `settings.compare.device` are resolved to IEEE addresses
+of devices in the device list:
+
+* An unresolved `device` leaves the panel uncopied, listed in `unresolved` as
+  `panels.<id>.settings.device`. A `device` that resolves to a device the config hides is
+  copied; the panel is then unavailable until the device is unhidden.
+* An unresolved compare, or one the config hides, is dropped and listed in
+  `unresolved_optional` as `panels.<id>.settings.compare.device`, as phase 1 treats a hidden
+  compare. The key is renamed from phase 1's `unresolved_compare`, which named one kind's field.
+* A panel with a field the edit routes would refuse, other than its device's availability and
+  its location, is in `invalid`, as is every panel of a location id named by more than 20
+  panels. The switch refuses while `invalid` is not empty.
+* A panel whose location the layout does not hold is copied, and is unplaced.
+
+The `device_settings` rows, the `panels` rows and the `device_settings.source` key are written
+in one transaction, as phase 1's criterion 4 requires of the switch.
 
 ### Locations
 
@@ -208,7 +229,8 @@ Migration `0005_panels` creates `panels` and drops `device_settings.panels` with
 `op.batch_alter_table`, so it runs on SQLite as well as PostgreSQL and TimescaleDB. The drop
 does not copy what the column holds: a database switched under phase 1 loses its stored panels.
 Only development and test databases can hold any (see "Decisions so far"). Its downgrade drops
-`panels` and adds the column back, empty.
+`panels` and adds the column back with a server default of `[]`, so it succeeds on a table
+that holds rows.
 
 ### Pages
 
@@ -237,9 +259,10 @@ Only development and test databases can hold any (see "Decisions so far"). Its d
 1. **Config.** `panels:` is a top-level list as in "A panel". Load refuses a duplicate panel
    id, an unknown kind, a wrong shape or unknown field at either level, and a
    `devices.<key>.panels` key (removed). A missing `id` is a slug of the title.
-2. **Reader.** `Panels` answers in both modes as in "Source"; nothing else reads panel
-   settings. The ignored-config warning is logged as in "Source".
-3. **Storage.** As in "Storage", on all three databases, downgrade included.
+2. **Reader.** `Panels` answers in both modes, in the order "Source" gives. The
+   ignored-config warning is logged as in "Source".
+3. **Storage.** As in "Storage", on all three databases. A test upgrades a database holding
+   `device_settings` rows to `0005`, downgrades it to `0004`, and sees the rows kept.
 4. **List and read.** `GET /panels`, with and without `location`, and `GET /panels/{id}`
    answer as in "API", with `available`, `placed` and `settings` as in "What a panel may read"
    and "Where a panel is shown".
@@ -249,7 +272,8 @@ Only development and test databases can hold any (see "Decisions so far"). Its d
    its stale-after.
 7. **Add, change, remove, order.** The admin routes, each refused in config mode, with the id
    rule, locking, live effect and audit in "API".
-8. **Switch.** Copies, reports and refuses as in "Switch", copying an unplaced panel.
+8. **Switch.** Copies, reports and refuses as in "Switch", in one transaction, copying an
+   unplaced panel and a panel on a device the config hides.
 9. **Location delete.** Refused as in "Locations", in both modes.
 10. **Rename.** `name_refs` reports `panels.<id>.settings.device` and
     `panels.<id>.settings.compare.device` for config panels naming the device by friendly name,
@@ -262,7 +286,8 @@ Only development and test databases can hold any (see "Decisions so far"). Its d
     IEEE address of an available device; `settings.property` a numeric or binary property of
     it; `settings.above` finite; `settings.compare.device` the IEEE address of an available
     device and `settings.compare.property` a numeric property of it.
-13. **Refusals.** Each has a test: no session, 401; a viewer or operator on an admin route,
+13. **Refusals.** Each has a test: no identity assertion, with the header verifier that
+    `app/tests/conftest.py` uses, 401; a viewer or operator on an admin route,
     403; a write without the CSRF header, 403; an unknown panel, or an unknown location in a
     path or query, 404; config mode, 409; every rule in criterion 12, 422; an unknown field in
     any body or in `settings`, `kind` on `PUT` included, 422.
@@ -271,8 +296,9 @@ Only development and test databases can hold any (see "Decisions so far"). Its d
 15. **Location page and editor** as in "Pages".
 16. **Dashboard** as in "Pages". The cycles summary line reads, for example, "Heater: on now,
     since 14:02 · 4 times today, 2 h 10 m"; "Heater: off since Tue 21:40 · 0 times today,
-    0 m" (a `since` before today carries its weekday); "Heater: on · 4 times today, 2 h 10 m"
-    when `since` is null; "Heater: no recent reading"; or "Heater: device unavailable".
+    0 m" (a `since` before today carries its weekday); "Heater: on · 1 time today, 45 m" or
+    "Heater: off · 0 times today, 0 m" when `since` is null; "Heater: no recent reading"; or
+    "Heater: device unavailable". "time" is singular for 1 and plural otherwise.
 17. **Device page** shows no panels.
 18. **Accessibility.** WCAG 2.2 AA as CONTRIBUTING.md asks, and as phase 1's criterion 21 sets
     for the editor; the location page has one `h1`, each panel a heading, and the dashboard
@@ -283,6 +309,7 @@ Only development and test databases can hold any (see "Decisions so far"). Its d
     unhide the plug as now.
 20. **Docs.** `config/zbui.example.yaml` moves the Heater panel to `panels:`;
     `docs/specs/panels.md`, `docs/specs/heater-cycles.md`, `docs/specs/device-settings.md`,
+    `docs/adr/0016-rename-devices-from-the-zbui-ui.md`,
     `docs/adr/0018-manage-site-config-from-the-zbui-ui.md`, `docs/architecture.md` and
     `CHANGELOG.md` say where panels live now; `docs/api/openapi.json` and
     `config/zbui.schema.json` are regenerated; the new `app/tests/test_panels.py` joins the
@@ -334,9 +361,9 @@ names, numbers, device references), and path and query parameters from signed-in
 Phase 1 covers the same boundary; this moves it to new routes.
 
 **What must be refused**, each an acceptance criterion with its test (criteria 12 and 13): a
-request with no session; a non-admin write; a write without the CSRF header; a write in config
-mode; an unknown kind; a body naming a device that is hidden, unknown or not in Zigbee2MQTT's
-device list, a location not in the layout, or a property of the wrong type; more than 20 panels
-in a location; an unknown field at either level. A hidden device's data must not leave through
-any panel route, summary or listing (criteria 4 and 5). Titles are stored and shown verbatim,
-never as markup.
+request with no identity assertion; a non-admin write; a write without the CSRF header; a
+write in config mode; an unknown kind; a body naming a device that is hidden, unknown or not in
+Zigbee2MQTT's device list, a location not in the layout, or a property of the wrong type; more
+than 20 panels in a location; an unknown field at either level. A hidden device's data must
+not leave through any panel route, summary or listing (criteria 4 and 5). Titles are stored and
+shown verbatim, never as markup.
