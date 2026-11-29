@@ -17,14 +17,15 @@ Three per-device settings live only in `config/zbui.yaml`, under `devices.<key>`
 editing the file and running `./zbui up`, and nothing checks that a panel's property is one
 the device reports, so a typo yields a panel that never shows a cycle.
 
-Where they are read today, all through `Device.override` in `app/src/zbui/registry.py`:
+Where they are read today, through `Device.override` in `app/src/zbui/registry.py` unless
+noted:
 
 * `hidden`: `Registry.visible`; `get_device` and `compare_device` in
   `app/src/zbui/api/routes.py`; `AlertEngine.rules_for`, `on_availability` and `tick` in
   `app/src/zbui/alerts.py`.
 * `stale_after`: `AlertEngine.tick`.
 * `panels`: `device_out` and `panel_of` in `app/src/zbui/api/routes.py`; `name_refs` in
-  `app/src/zbui/naming.py`.
+  `app/src/zbui/naming.py`, which reads `cfg.devices` directly (criterion 13).
 
 ## Behavior
 
@@ -41,7 +42,7 @@ A `DeviceSettings` reader in `app/src/zbui/device_settings.py` answers one quest
 `hidden`, `stale_after` and `panels`. In config mode it answers from `Device.override` on every
 call. In database mode it answers from an in-memory copy of the table, loaded at start and
 replaced after each committed write, never before the commit or after a failed one. Every
-reader listed under Problem uses it instead of `Device.override` for these three fields.
+reader listed under Problem except `name_refs` uses it for these three fields.
 `label` and `location` are read as today: `label` is ADR-0016's, and `location` is ADR-0017's
 `Layout`.
 
@@ -70,16 +71,19 @@ In database mode an admin can, for a device in Zigbee2MQTT's device list:
 * hide or unhide it, and set or clear its stale-after;
 * add a panel, change one, remove one, and set their order.
 
-A new panel's id is a slug of its title, unique within the device; changing the title keeps
-the id, so the panel's API paths do not move. The only kind is `cycles`.
+A new panel's id is a slug of its title, unique within the device, or `panel` when nothing
+is left of the title; changing the title keeps the id, so the panel's API paths do not move.
+The only kind is `cycles`.
 
 ### Effect
 
 After each committed change, without a restart:
 
 * `GET /devices`, `GET /devices/{id}` and the panel endpoints answer from the new settings.
-* Hiding a device returns each of its pending or firing alerts to ok, built-in ones included,
-  with the same `_transition` a rule leaving scope uses (`AlertEngine.rescope`).
+* Hiding a device returns each of its pending or firing alerts to ok. Config-rule alerts
+  already do, through `AlertEngine.rescope`, because `rules_for` answers no rules for a hidden
+  device. `rescope` skips built-in alerts (offline, stale, battery) today, so it is extended to
+  return those of a hidden device to ok as well, through the same `_transition`.
 * A new stale-after applies from the next `tick`.
 * Signed-in clients get a `site` SSE event, which already reloads the site, the devices and the
   alerts (`reloadSite` in `web/src/lib/state.svelte.ts`).
@@ -122,7 +126,7 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
    the same body; the id is kept. 404 for an unknown panel. Refused in config mode.
 9. **Remove a panel.** `DELETE /devices/{id}/panels/{panel_id}` answers 204. 404 for an unknown
    panel. Refused in config mode.
-10. **Order.** `PUT /devices/{id}/panels/order` with `{"ids": [...]}` sets the order. A list
+10. **Order.** `PUT /devices/{id}/panel-order` with `{"ids": [...]}` sets the order. A list
     that is not every panel id exactly once is 422. Refused in config mode.
 11. **Panel validation.** Each refusal is 422 with a detail naming the field:
     * `title` is trimmed as device names are (`trim` in `app/src/zbui/naming.py`) and must be 1
@@ -135,7 +139,7 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
     * Unknown fields are refused: the new input models set `extra="forbid"`.
 12. **Live effect.** After each change in criteria 3 and 5 to 10: the readers answer from it
     without a restart, hiding returns the device's alerts to ok, and a `site` SSE event is
-    published.
+    published. The `GET /events` description says `site` also follows device settings changes.
 13. **Rename.** `name_refs` lists no `panels.*.compare.device` path in database mode, because
     the database refers to compare devices by IEEE address.
 14. **Audit.** Criteria 3 and 5 to 10 are audited as `device_settings.import`,
@@ -145,7 +149,9 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
     the mode inside it.
 16. **Storage.** Alembic migration `0004` adds `device_settings` (`device_id` primary key,
     `hidden` not null, `stale_after_seconds` nullable integer, `panels` JSON not null). It runs
-    on SQLite, PostgreSQL and TimescaleDB, and CI's `storage-postgres` legs run the new tests.
+    on SQLite, PostgreSQL and TimescaleDB. The new test file joins the fixed list that CI's
+    `storage-postgres` legs run (`.github/workflows/ci.yml`), and the list and command in
+    `AGENTS.md`.
 17. **UI: switch.** Settings shows admins a Device settings section. In config mode it explains
     what the switch does, shows the preview, including any unresolved entries, and switches
     after a confirmation. In database mode it says the YAML no longer sets these three
@@ -160,13 +166,17 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
       visible devices or None; and Compare property, a list of that device's numeric properties.
     Errors from the API are shown next to the control that caused them, in a `role="alert"`
     element, and focus returns to the control after each change.
-19. **No markup.** `test_web_renders_no_markup_from_strings` in `app/tests/test_rename.py` still
-    passes, so a panel title renders as text.
-20. **e2e.** `tests/e2e/test_e2e.py` signs in as an admin, switches device settings, adds a
-    cycles panel on the simulator's `greenhouse_plug` with property `power`, and sees its
-    section on the device page.
+19. **No markup.** A panel title holding markup is stored and answered verbatim (a test), and
+    `test_web_renders_no_markup_from_strings` in `app/tests/test_rename.py` still passes, so
+    the web app has no `{@html}` or `innerHTML` that could render it as markup.
+20. **e2e.** `tests/e2e/test_e2e.py` signs in as an admin, switches device settings, sees the
+    example config's Heater panel on `greenhouse_plug` still shown (copied by the switch), adds
+    a second cycles panel there with property `power`, and sees its section on the device
+    page. The switch is one-way, so the test runs after every test that reads device settings
+    from the config, and before `test_manage_locations_last`, which stays last.
 21. **Docs.** `config/zbui.example.yaml`'s `panels`, `hidden` and `stale_after` comments,
     `docs/architecture.md` and `CHANGELOG.md` say the switch exists and what it stops.
+    `docs/api/openapi.json` is regenerated (`make openapi`).
 
 ### Out of scope
 
@@ -178,7 +188,10 @@ Acceptance criteria. Every new route requires the admin role and, for writes, th
 
 ### Deferred
 
-None yet.
+* A hidden battery device still raises battery-low alerts, because `AlertEngine.on_values`
+  adds the built-in rule without checking `hidden`
+  ([#73](https://github.com/sjlxndr/zbui/issues/73)). Until it is fixed, a battery-low alert that hiding returned to ok fires again on the
+  device's next reading. The same is true of a device hidden in the config today.
 
 ### Assumptions
 
@@ -191,7 +204,9 @@ None yet.
 * `label` keeps working from the file after the switch: it is not one of phase 1's settings,
   and ADR-0016 rejected database labels.
 * A new panel's id derives from its title, as a location's does from its name (`new_id` in
-  `app/src/zbui/layout.py`).
+  `app/src/zbui/layout.py`), with `panel` as the fallback.
+* Panel order has its own path, `/devices/{id}/panel-order`, so that no panel id can collide
+  with it.
 
 ## Threat model
 
@@ -203,6 +218,6 @@ None yet.
   * a viewer or operator calling any new route: 403;
   * a write without the CSRF header: 403;
   * a device not in the device list: 409; an unknown device: 404;
-  * a title holding markup, which is stored but rendered as text (criterion 19).
+  * a title holding markup is not refused but kept as text (criterion 19).
 * **CI scanning:** CI runs `pip-audit` and `npm audit` on the dependencies and gitleaks for
   secrets (`.github/workflows/ci.yml`), so no scanning finding is filed.
