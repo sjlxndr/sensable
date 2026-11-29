@@ -30,6 +30,10 @@ take from here where a panel lives, what it may read, and how it is shown.
 * A cycles panel's dashboard summary says whether it is on now and since when, and today's
   times on and total time on, for example "Heater: on now, since 14:02 · 4 times today,
   2 h 10 m" (owner, 2026-11-29).
+* Panel support is a core part of the app; each panel kind is an add-on. The core owns storage,
+  placement, order, the editor shell, the switch and the routes every panel shares; a kind
+  brings its own settings, validation, data and drawing. Adding a kind, or removing one, must be
+  trivial and touch nothing outside the kind and its registration (owner, 2026-11-29).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
   the plug's `power`, compared with `outdoor_th`'s temperature.
 
