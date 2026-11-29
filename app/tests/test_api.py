@@ -140,9 +140,13 @@ def test_api_docs_in_dev(settings: Settings) -> None:
         c.headers.update({"X-Test-User": "admin@example.com"})
         r = c.get("/api/v1/docs")
         assert r.status_code == 200
+        assert "SwaggerUIBundle" in r.text and "/api/v1/openapi.json" in r.text
         csp = r.headers["content-security-policy"]
-        assert "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net" in csp
-        assert "style-src 'self' https://cdn.jsdelivr.net" in csp
+        assert (
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/"
+            in csp
+        )
+        assert "style-src 'self' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/" in csp
         assert "frame-ancestors 'none'" in csp
         other = c.get("/api/v1/site").headers["content-security-policy"]
         assert "cdn.jsdelivr.net" not in other and "'unsafe-inline'" not in other

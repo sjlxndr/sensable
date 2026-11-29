@@ -41,8 +41,8 @@ CSP = _csp()
 # from jsdelivr and starts them with an inline script.
 DOCS_CSP = _csp(
     {
-        "script-src": "'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-        "style-src": "'self' https://cdn.jsdelivr.net",
+        "script-src": "'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/",
+        "style-src": "'self' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/",
     }
 )
 
