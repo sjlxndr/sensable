@@ -64,7 +64,7 @@ and cycles models and `DeviceOut` in `app/src/zbui/api/schemas.py`; `web/src/App
 `app/tests/test_cycles.py`, `test_device_settings.py`, `test_rename.py`,
 `web/src/lib/deviceSettings.test.ts` and `test_manage_device_settings` in
 `tests/e2e/test_e2e.py`. Within `device_settings.py`, the `DeviceSettingsAdmin` constructor
-gains `Locations` and `Layout` for the panel writes, `DeviceSettingsAdmin.start` changes its
+gains `Locations` for the panel writes, `DeviceSettingsAdmin.start` changes its
 ignored-config warning, and `DeviceSettings.of`, `_row` and `_entry` lose panels. New files:
 `app/src/zbui/panels.py`, migration `0005_panels.py`, `app/tests/test_panels.py`, and
 `web/src/routes/Location.svelte`.
@@ -99,12 +99,15 @@ so a panel added today covers past readings.
 
 In the file a device reference is a friendly name or an IEEE address. In the API and the
 database it is an IEEE address only, in the kind's own fields (for cycles, `settings.device`
-and `settings.compare.device`); the one exception is a config-mode reference that resolves to
-no device, which the API answers as written, to admins only (see "What a panel may read").
+and `settings.compare.device`); the one exception is a config-mode `settings.device` that
+resolves to no device, which the API answers as written, to admins only (see "What a panel may
+read").
 
 Config load checks the shape of each panel (its fields, types and `kind`) and that ids are
 unique, defaulted ones included: two panels with the same title and no `id` are refused as
-duplicates. It does not check a panel's devices or properties, which needs the device list, nor
+duplicates. A defaulted id is the title slugged by the rule `new_id` uses, falling back to
+`panel` when the slug is empty; the slug function moves out of `app/src/zbui/layout.py` to
+where `config.py` can import it. It does not check a panel's devices or properties, which needs the device list, nor
 its location, since the layout may come from the database; the switch and the edit routes
 check those.
 
@@ -134,7 +137,9 @@ now answers as unavailable.
 
 On reads, a panel whose `settings.device` is unavailable is **unavailable**: it is listed with
 `available: false` and, to anyone but an admin, `settings: null`, so viewers do not see a hidden
-device's address or the panel's settings on it. Its summary and data routes answer 404, and the
+device's address or the panel's settings on it. An admin sees `settings.device` as the device's
+IEEE address when it names a known device, hidden or outside the device list included, and as
+written when it names none, which only a config panel can. Its summary and data routes answer 404, and the
 UI says the device is unavailable. An unavailable compare is left out (`compare: null`), as
 `compare_device` does today. So a hidden device's data never leaves through a panel.
 
