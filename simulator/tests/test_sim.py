@@ -118,19 +118,30 @@ def test_join_only_while_permitted() -> None:
 
 
 def test_devices_can_join_and_leave_while_reporting() -> None:
-    class SlowClient(FakeClient):
-        async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
-            await asyncio.sleep(0.005)  # a real publish yields to the event loop
+    class PausingClient(FakeClient):
+        """Holds the first device report until released, so the loop is mid-iteration."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.paused = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def publish(
+            self, topic: str, payload: str, qos: int = 0, retain: bool = False
+        ) -> None:
+            if not topic.startswith("z2m/bridge") and not self.paused.is_set():
+                self.paused.set()
+                await self.release.wait()
             await super().publish(topic, payload, qos, retain)
 
     async def go() -> None:
-        sim, c = _sim(), SlowClient()
-        sim.tick = 0.02
-        loop = asyncio.create_task(sim.loop(c))
+        sim, c = _sim(), PausingClient()
         await sim.on_request(c, "permit_join", {"time": 30})
-        for i in range(5):
-            await sim.join(c, f"new{i}", "SNZB-02WD")
-            await sim.on_request(c, "device/remove", {"id": f"new{i}", "force": True})
+        loop = asyncio.create_task(sim.loop(c))
+        await c.paused.wait()
+        await sim.join(c, "new", "SNZB-02WD")
+        await sim.on_request(c, "device/remove", {"id": "th", "force": True})
+        c.release.set()
         await asyncio.sleep(0.05)
         assert not loop.done(), loop.exception()
         loop.cancel()

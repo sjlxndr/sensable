@@ -44,7 +44,7 @@ flowchart LR
   Z -- "zigbee2mqtt/#" --> M
   S -. "same topics, dev only" .-> M
   M -- subscribe --> A
-  A -- "…/set (operator role only)" --> M
+  A -- "…/set (operator role only),<br/>bridge/request/permit_join and device/remove (admin only)" --> M
   A --- DB
   U -- HTTPS 443 --> P
   P -- "OIDC" --> IdP
@@ -62,7 +62,10 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
    `zigbee2mqtt`). Handled topics, exactly as Zigbee2MQTT publishes them:
    - `<base>/bridge/devices` (retained) → device catalog: IEEE address, model, vendor,
      power source, and the `exposes` definitions (property name, type, unit, value range, access).
-   - `<base>/bridge/state`, `<base>/bridge/info` → coordinator health, channel, version.
+   - `<base>/bridge/state`, `<base>/bridge/info` → coordinator health, channel, version, and
+     whether permit join is open and until when.
+   - `<base>/bridge/event` → join and interview progress; `<base>/bridge/response/<request>` →
+     the answer to a request zbui sent, matched by its `transaction` (step 7).
    - `<base>/<friendly_name>` → state payload (JSON object).
    - `<base>/<friendly_name>/availability` → `{"state":"online"|"offline"}` (requires
      availability enabled in Z2M; enabled in our template).
@@ -76,6 +79,9 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
+7. **Pair.** With `features.pairing`, admins open permit join and remove devices through
+   `<base>/bridge/request/permit_join` and `<base>/bridge/request/device/remove`, and see
+   `bridge/event` join progress over SSE ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)).
 
 ## 4. Configuration model
 

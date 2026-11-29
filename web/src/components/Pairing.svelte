@@ -88,9 +88,7 @@
       </label>
     </div>
     <p>
-      <button class="primary" disabled={busy} onclick={openJoin}>
-        Open joining
-      </button>
+      <button class="primary" disabled={busy} onclick={openJoin}>Open joining</button>
     </p>
   {/if}
   <p class="small muted">
