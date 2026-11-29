@@ -118,7 +118,8 @@ Acceptance criteria:
 
 ### Deferred
 
-* A push notification to admins when permit join opens.
+* A push notification to admins when permit join opens
+  ([#58](https://github.com/sjlxndr/zbui/issues/58)).
 
 ### Assumptions
 
