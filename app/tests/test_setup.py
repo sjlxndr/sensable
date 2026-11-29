@@ -4,6 +4,7 @@ import hashlib
 import shutil
 from pathlib import Path
 
+import pytest
 import yaml
 
 from zbui.setup import mosquitto_hash, parse_env, run
@@ -208,3 +209,172 @@ def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monke
         assert run(root) == 2
         assert "compose.proxy.yaml" in capsys.readouterr().err
         assert not (root / "data/pomerium/config.yaml").exists()
+
+
+# ---------------------------------------------------------------- local CA (docs/specs/local-ca-names.md)
+def _local_env(domain: str = "zbui.localhost", **extra: str) -> str:
+    env = ENV.replace("ZBUI_DOMAIN=zbui.localhost", f"ZBUI_DOMAIN={domain}")
+    return env + "".join(f"{k}={v}\n" for k, v in extra.items())
+
+
+def _ca_files(root: Path) -> dict[str, bytes]:
+    files = ["data/certs/ca.crt", "secrets/local-ca.key", "data/certs/server.crt"]
+    return {f: (root / f).read_bytes() for f in files}
+
+
+def _permitted(root: Path) -> list[str]:
+    from cryptography import x509
+
+    ca = x509.load_pem_x509_certificate((root / "data/certs/ca.crt").read_bytes())
+    nc = ca.extensions.get_extension_for_class(x509.NameConstraints).value
+    return sorted(n.value for n in nc.permitted_subtrees or [])
+
+
+def _verify_every_name(root: Path) -> list[str]:
+    """Verifies the leaf against the local CA, name constraints included, for each of its names."""
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.x509.verification import PolicyBuilder, Store
+
+    ca = x509.load_pem_x509_certificate((root / "data/certs/ca.crt").read_bytes())
+    leaf = x509.load_pem_x509_certificate((root / "data/certs/server.crt").read_bytes())
+    names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    dns = names.get_values_for_type(x509.DNSName)
+    policy = PolicyBuilder().store(Store([ca])).time(dt.datetime.now(dt.UTC))
+    for name in dns:
+        policy.build_server_verifier(x509.DNSName(name)).verify(leaf, [])
+    return sorted(dns)
+
+
+def _ca_notes(out: str) -> list[str]:
+    return [line for line in out.splitlines() if "local CA" in line]
+
+
+def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, _local_env())
+    assert run(root) == 0
+    before = _ca_files(root)
+    capsys.readouterr()
+    (root / ".env").write_text(_local_env("zbui.home.arpa"))
+    assert run(root) == 0
+    after = _ca_files(root)
+    assert after["data/certs/ca.crt"] != before["data/certs/ca.crt"]
+    assert after["secrets/local-ca.key"] != before["secrets/local-ca.key"]
+    assert _permitted(root) == ["zbui.home.arpa"]
+    assert _verify_every_name(root) == [
+        "auth.zbui.home.arpa",
+        "z2m.zbui.home.arpa",
+        "zbui.home.arpa",
+    ]
+    (note,) = _ca_notes(capsys.readouterr().out)
+    assert "replaced local CA" in note
+    assert "auth.zbui.home.arpa, z2m.zbui.home.arpa, zbui.home.arpa" in note
+    assert "trust the new data/certs/ca.crt" in note and "./zbui restart" in note
+
+
+@pytest.mark.parametrize(
+    ("extra", "outside"),
+    [
+        ({"ZBUI_AUTH_DOMAIN": "login.localhost"}, "login.localhost"),
+        # A shared suffix without a label boundary is not under the domain.
+        ({"ZBUI_LOCAL_CERT_EXTRA_NAMES": "myzbui.localhost"}, "myzbui.localhost"),
+    ],
+    ids=["auth", "suffix-not-a-label"],
+)
+def test_fresh_ca_covers_a_name_outside_the_domain(
+    tmp_path: Path, extra: dict[str, str], outside: str
+) -> None:
+    root = _repo(tmp_path, _local_env(**extra))
+    assert run(root) == 0
+    assert _permitted(root) == sorted([outside, "zbui.localhost"])
+    assert outside in _verify_every_name(root)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"ZBUI_AUTH_DOMAIN": "Auth.ZBUI.localhost"},
+        {"ZBUI_LOCAL_CERT_EXTRA_NAMES": "idp.zbui.localhost"},
+    ],
+    ids=["defaults", "auth-uppercase", "extra-under-domain"],
+)
+def test_ca_permits_only_the_domain_when_every_name_is_under_it(
+    tmp_path: Path, extra: dict[str, str]
+) -> None:
+    root = _repo(tmp_path, _local_env(**extra))
+    assert run(root) == 0
+    assert _permitted(root) == ["zbui.localhost"]
+    _verify_every_name(root)
+
+
+def test_extra_name_under_the_domain_keeps_the_ca(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _local_env())
+    assert run(root) == 0
+    before = _ca_files(root)
+    (root / ".env").write_text(_local_env(ZBUI_LOCAL_CERT_EXTRA_NAMES="idp.zbui.localhost"))
+    assert run(root) == 0
+    after = _ca_files(root)
+    assert after["data/certs/ca.crt"] == before["data/certs/ca.crt"]
+    assert after["data/certs/server.crt"] != before["data/certs/server.crt"]
+    assert "idp.zbui.localhost" in _verify_every_name(root)
+
+
+def test_removing_an_outside_name_keeps_the_ca(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _local_env(ZBUI_LOCAL_CERT_EXTRA_NAMES="zbui.home.arpa"))
+    assert run(root) == 0
+    assert _permitted(root) == ["zbui.home.arpa", "zbui.localhost"]
+    ca = (root / "data/certs/ca.crt").read_bytes()
+    (root / ".env").write_text(_local_env())
+    assert run(root) == 0
+    assert (root / "data/certs/ca.crt").read_bytes() == ca
+    assert "zbui.home.arpa" not in _verify_every_name(root)
+
+
+def test_rerun_with_an_outside_name_changes_nothing(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _local_env(ZBUI_AUTH_DOMAIN="login.localhost"))
+    assert run(root) == 0
+    before = _ca_files(root)
+    assert run(root) == 0
+    assert _ca_files(root) == before
+
+
+def test_ca_without_key_identifier_is_replaced_with_one_note(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    root = _repo(tmp_path, _local_env())
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "old CA")])
+    now = dt.datetime.now(dt.UTC)
+    old = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now)
+        .not_valid_after(now + dt.timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    (root / "secrets").mkdir()
+    (root / "secrets/local-ca.key").write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    (root / "data/certs").mkdir(parents=True)
+    (root / "data/certs/ca.crt").write_bytes(old.public_bytes(serialization.Encoding.PEM))
+    assert run(root) == 0
+    (note,) = _ca_notes(capsys.readouterr().out)
+    assert "replaced outdated local CA" in note and "./zbui restart" in note
+    assert _permitted(root) == ["zbui.localhost"]
+    _verify_every_name(root)
