@@ -47,7 +47,27 @@ Steps marked ⚠️ change the host or the coordinator. Read them before running
    DEV=/dev/serial/by-id/usb-...   # your path from above
    ```
 
-### If no serial device appears: brltty or ModemManager
+5. ⚠️ Keep ModemManager off the stick. Check whether it runs on this host:
+   `systemctl is-active ModemManager`. It can probe every new serial port with AT commands,
+   which can upset the dongle, and does it again on every replug and boot. A log line like
+   `couldn't check support for device '...': not supported by any plugin`
+   (`journalctl -u ModemManager`) means it probed the stick and let it go. If it's `active`, add
+   a udev rule that tells it to ignore this stick, matched by the stick's USB serial number:
+
+   ```bash
+   serial="$(udevadm info -q property -n "$DEV" | sed -n 's/^ID_SERIAL_SHORT=//p')"
+   echo "ATTRS{serial}==\"$serial\", ENV{ID_MM_DEVICE_IGNORE}=\"1\"" |
+     sudo tee /etc/udev/rules.d/99-zigbee-mm-ignore.rules
+   sudo udevadm control --reload
+   sudo udevadm trigger --action=change "$(readlink -f "$DEV")"
+   udevadm info -q property -n "$DEV" | grep ID_MM_DEVICE_IGNORE   # want ID_MM_DEVICE_IGNORE=1
+   ```
+
+   The `change` trigger applies the rule without unplugging the stick. If you don't use a
+   cellular modem on this host, you can turn ModemManager off entirely instead:
+   `sudo systemctl disable --now ModemManager`.
+
+### If no serial device appears: brltty
 
 On Ubuntu, **brltty** (a braille-display daemon) can grab CH340/CH9102 USB-serial chips the
 moment they're plugged in. `dmesg` then shows `usbfs: interface 0 claimed by ch341 while 'brltty'
@@ -57,21 +77,6 @@ sets config` or the device disconnects right away.
 - ⚠️ **Fix** (pick one, and ask yourself whether anyone uses a braille display on this server):
   - Least invasive: `sudo systemctl mask brltty-udev.service brltty.service` then replug.
   - Or remove it: `sudo apt remove brltty` (Ubuntu Server rarely needs it).
-
-**ModemManager** probes new serial ports and can send AT commands to the dongle, which upsets
-it. Check `systemctl is-active ModemManager`. A log line like `couldn't check support for device
-'...': not supported by any plugin` means it probed the stick and let it go; it probes again on
-every replug and boot. If it's active and you don't use a cellular modem:
-
-- ⚠️ Preferred, scoped to this stick: find its USB serial number with
-  `udevadm info -q property -n "$DEV" | grep ID_SERIAL_SHORT`, then create
-  `/etc/udev/rules.d/99-zigbee-mm-ignore.rules`:
-  ```
-  ATTRS{serial}=="<ID_SERIAL_SHORT>", ENV{ID_MM_DEVICE_IGNORE}="1"
-  ```
-  then `sudo udevadm control --reload && sudo udevadm trigger`, and replug.
-  `udevadm info -q property -n "$DEV" | grep ID_MM` should then show `ID_MM_DEVICE_IGNORE=1`.
-- Or disable it entirely: `sudo systemctl disable --now ModemManager`.
 
 ### Permissions
 

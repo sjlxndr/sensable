@@ -102,7 +102,9 @@ Any [Zigbee2MQTT-supported coordinator](https://www.zigbee2mqtt.io/guide/adapter
 | ConBee II/III, RaspBee | `deconz` | |
 | SMLIGHT SLZB-06 (network) | `zstack` or `ember` | `ZBUI_ZIGBEE_SERIAL_PORT=tcp://<ip>:6638` |
 
-Use a **USB extension cable** and keep the stick away from USB 3 ports.
+Use a **USB extension cable** and keep the stick away from USB 3 ports. If the host runs
+ModemManager, tell it to leave the stick alone ([hardware-day](docs/hardware-day.md) step 1,
+item 5), or it can probe the stick with modem commands on every boot.
 
 Reference devices: SONOFF SNZB-02WD (temperature/humidity) and THIRDREALITY smart plug
 (3RSP02028BZ). Any other device works too; anything that isn't temperature or humidity is shown
