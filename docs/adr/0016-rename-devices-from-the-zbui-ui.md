@@ -157,7 +157,9 @@ Acceptance criteria:
    `devices.<key>.panels.<panel id>.compare.device`, where `<key>` is the entry holding the
    panel. A device whose friendly name is still its IEEE address has none, since those
    references keep matching by IEEE address. The rename form lists them with a warning that
-   they stop matching.
+   they stop matching. Since panels moved to locations
+   ([docs/specs/location-panels.md](../specs/location-panels.md)), the panel paths are
+   `panels.<panel id>.settings.device` and `panels.<panel id>.settings.compare.device`.
 10. `id_label` is `devices.<IEEE>.label`, or null. When it is set, the rename form says that
     label is what zbui shows after the rename.
 11. The rename control is shown only to admins and only for devices in Zigbee2MQTT's device list.

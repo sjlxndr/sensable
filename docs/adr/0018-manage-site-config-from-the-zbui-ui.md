@@ -37,7 +37,8 @@ Each phase gets its own spec, branch and PR, in this order:
 
 1. **Per-device settings:** panels, hidden, stale-after. This is what the owner needs first,
    to set up a cycles panel on the greenhouse plug. The panel form offers only properties the
-   device reports.
+   device reports. Panels have since moved off devices onto locations, under the same switch
+   ([docs/specs/location-panels.md](../specs/location-panels.md)).
 2. **Alerts:** defaults, rules and the notification cap.
 3. **Units and retention.**
 4. **Features:** `control` and `pairing`.

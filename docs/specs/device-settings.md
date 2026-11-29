@@ -3,6 +3,11 @@
 Status: implemented, in review. Feature branch `feature/device-settings`. Phase 1 of
 [ADR-0018](../adr/0018-manage-site-config-from-the-zbui-ui.md).
 
+Superseded in part by [location-panels.md](location-panels.md): this switch still governs
+panels, but they are copied from the top-level `panels:` list into the `panels` table, edited on
+each location's page through `/api/v1/panels`, and the `device_settings.panels` column is gone.
+The switch report's `unresolved_compare` is now `unresolved_optional`.
+
 ## Audience
 
 Whoever implements phase 1, who works from the acceptance criteria, and the owner, who uses

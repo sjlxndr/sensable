@@ -10,8 +10,9 @@ All notable changes to this project are documented here. The format follows
 - Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
   `panels`, `hidden` and `stale_after` from `config/zbui.yaml` into the database. From then on
-  admins add, edit, reorder and remove cycles panels, hide a device and set its stale-after from
-  the device page, and unhide devices from Settings; the file no longer sets those three keys.
+  admins hide a device and set its stale-after from the device page, add, edit, reorder and
+  remove panels on each location's page, and unhide devices from Settings; the file no longer
+  sets those three keys.
   Hiding a device now also returns its active offline, stale and battery alerts to ok, though a
   battery alert can fire again on the hidden device's next reading (#73).
 - Locations managed from the UI (ADR-0017): admins open **Settings → Locations → Manage
@@ -56,6 +57,13 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
+  list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
+  `settings`, including the device it reads. Each location has a page showing its panels before
+  its devices, and the dashboard shows a one-line summary of each panel above the location's
+  device cards, such as "Heater: on now, since 14:02 · 4 times today, 2 h 10 m". The device
+  page shows no panels. `devices.<name>.panels` and the `/devices/{id}/panels...` routes are
+  removed, with no compatibility path; panel routes are under `/api/v1/panels`.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only
