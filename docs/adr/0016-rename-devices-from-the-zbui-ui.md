@@ -41,7 +41,9 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
   `{"data": {"from", "to", "homeassistant_rename"}, "status": "ok", "transaction"}`. On failure
   it answers `{"data": {}, "status": "error", "error": <message>, "transaction"}`.
 * zbui's ingest ignores empty payloads, so the cleared old topics do not create a placeholder
-  device.
+  device. The availability under the new name follows `bridge/devices`: the availability
+  listener publishes it only once the broker has acknowledged the cleared old topic, by which
+  time the rename has sent `bridge/devices`.
 
 ## Decision Drivers
 
@@ -71,11 +73,10 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
   devices hold (criterion 5). Collisions zbui cannot see, such as a group's name or id, come back
   from Zigbee2MQTT.
 * **A rename looks like a state report.** Zigbee2MQTT republishes the device's cached state under
-  the new name (`publishEntityState`), and zbui's ingest takes it as a fresh report: one reading
-  with the cached values and `last_seen` set to the rename time. A firing stale alert resolves,
-  with a "resolved" event and push, and fires again after `stale_after`. Availability is
-  republished as it is, so an offline device stays offline. This is accepted for now (see
-  Assumptions and Deferred).
+  the new name (`publishEntityState`). Taken as a fresh report, it would resolve a firing stale
+  alert. zbui's ingest recognizes it by its unchanged `last_seen` and values and ignores it
+  ([republished-state spec](../specs/republished-state.md), #54). Availability is republished as
+  it is, so an offline device stays offline.
 
 ## Considered Options
 
@@ -184,11 +185,9 @@ Acceptance criteria:
 
 ### Deferred
 
-* Keep the state Zigbee2MQTT republishes on a rename from resolving a firing stale alert (#54).
-* An availability message under a new name can arrive before `bridge/devices` (Zigbee2MQTT does
-  not await its availability listener), so `Registry.resolve_topic_name` briefly creates an
-  `unknown-...` placeholder that can raise an offline alert. This happens today for renames made
-  in the Zigbee2MQTT frontend too (#55).
+None. The republished state (#54) is handled by the
+[republished-state spec](../specs/republished-state.md). Availability under the new name does
+not arrive before `bridge/devices` (#55, closed with the evidence).
 
 ### Assumptions
 
@@ -210,8 +209,6 @@ Acceptance criteria:
   `<base>/+/+/+/set` grants, so a renamed device can still be commanded.
 * References by name are warned about, not refused: a rename that breaks a config reference is a
   choice the admin can make, and fixing the config is theirs.
-* The republished state counting as a report is accepted for now: it is one reading of values
-  the device really had. The false "resolved" on a stale device is the cost, and is Deferred.
 * A 200 means the registry already has the new name. Zigbee2MQTT publishes `bridge/devices`
   before the response, both at its default QoS 0, Mosquitto keeps one publisher's order for a
   subscriber, and `Ingest.run` handles messages one at a time, resolving the waiting request from

@@ -126,7 +126,7 @@ devices:                       # optional overrides; undeclared devices still ap
 
 alerts:
   defaults:
-    stale_after: 30m           # no message in this long → stale
+    stale_after: 30m           # nothing new from the device in this long → stale
     battery_low: 20            # %
   rules:
     - name: Greenhouse too cold
@@ -168,7 +168,9 @@ Per (rule, device) state machine: `ok → pending (condition true, waiting out "
 ok (only after crossing the clear threshold)`. That gives hysteresis and debounce.
 
 - **Rule types:** threshold (any numeric property, `above`/`below` + clear bound), stale (no
-  message within `stale_after`), offline (Z2M availability), battery low.
+  report from the device within `stale_after`; state Z2M only republishes does not count, see
+  [the republished-state spec](specs/republished-state.md)), offline (Z2M availability),
+  battery low.
 - **Rate limiting:** notify on transition to firing and on resolve; re-notify at most every
   `repeat`; global per-user cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
