@@ -139,8 +139,9 @@ It works device by device in batches of 10,000 pairs, inside the one transaction
 healthcheck, so a slow backfill delays the app without restarting it. Measured for one device
 with a year of one-minute readings: about 15 s on SQLite and about 110 s on TimescaleDB with
 those readings in compressed chunks, where the inserts take nearly all the time. A backfill
-that runs past about 90 seconds (the healthcheck's 20 s start period and three failed 30 s
-probes) shows the container unhealthy in `docker ps` until it ends.
+that runs past about 90 seconds (three failed 30 s probes, the first one interval after start
+and so already past the 20 s start period) shows the container unhealthy in `docker ps` until
+it ends.
 
 The downgrade selects devices and keys by the same rule, deletes their derived readings and
 rollup rows, and removes the derived keys from those devices' `devices.last_state`.
@@ -263,8 +264,8 @@ None yet.
   its derived keys are absent from state and Current values leaves those rows out.
 - The two derived properties share one chart only when both are derived.
 - Panel and compare pickers offer derived properties.
-- The backfill is an Alembic migration with its own copies of the formula and tables, run in one
-  transaction with startup waiting on it, in batches of 10,000 pairs.
+- The backfill is an Alembic migration with its own copies of the formula, the device rule and
+  the tables, run in one transaction with startup waiting on it, in batches of 10,000 pairs.
 - TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks; CI pins
   2.32.1.
 - PR #75 adds migration `0005_panels`, edits the same file lists in `.github/workflows/ci.yml`
