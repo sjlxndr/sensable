@@ -390,8 +390,8 @@ Nothing yet.
   unavailable." The 24 h to 1 year ranges live in `web/src/lib/ranges.ts`, shared with the
   device page.
 * The editor is an "Edit panels" card at the end of the location page. Removing a panel moves
-  focus to its heading; saving a panel into another location moves focus there and announces
-  "Saved <title> on <location>."
+  focus to the card's heading, and so does saving a panel into another location, which
+  announces "Saved <title> on <location>."
 * The editor's device list offers only devices with a numeric or binary property. Picking a new
   device clears the property, and drops a compare naming that same device.
 * Element ids avoid the `#panel-<id>` link target: `edit-panel-<id>`, `up-panel-<id>`,
