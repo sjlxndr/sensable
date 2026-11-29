@@ -126,6 +126,28 @@ def test_health(client: TestClient) -> None:
     assert client.get("/metrics").status_code == 200
 
 
+def test_api_docs_off_by_default(client: TestClient) -> None:
+    assert client.get("/api/v1/docs").status_code == 404
+    assert client.get("/api/v1/openapi.json").status_code == 200
+
+
+def test_api_docs_in_dev(settings: Settings) -> None:
+    from zbui.api.app import create_app
+
+    dev = settings.model_copy(update={"api_docs_enabled": True})
+    app = create_app(dev, site_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        r = c.get("/api/v1/docs")
+        assert r.status_code == 200
+        csp = r.headers["content-security-policy"]
+        assert "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net" in csp
+        assert "style-src 'self' https://cdn.jsdelivr.net" in csp
+        assert "frame-ancestors 'none'" in csp
+        other = c.get("/api/v1/site").headers["content-security-policy"]
+        assert "cdn.jsdelivr.net" not in other and "'unsafe-inline'" not in other
+
+
 def test_openapi_in_sync(client: TestClient) -> None:
     """docs/api/openapi.json must match what the app serves. Regenerate with `make openapi`."""
     spec = client.get("/api/v1/openapi.json").json()

@@ -57,6 +57,10 @@ All notable changes to this project are documented here. The format follows
   The README covers rebuilding after `git pull`.
 - Docker Compose 2.24 or later is required in every mode, not only `ZBUI_TLS=proxy`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
+- The interactive API docs at `/api/v1/docs` are off unless `ZBUI_API_DOCS_ENABLED=true`, which
+  is for development only. They showed a blank page in every deployment, because the CSP
+  blocked Swagger UI's scripts. The **Settings → About** link now opens
+  `/api/v1/openapi.json`.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
   browser's zone.
 - Dashboard device cards keep the "Seen, Battery, Link" line at the bottom of the card, so it

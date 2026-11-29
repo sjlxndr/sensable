@@ -139,8 +139,10 @@ Details: [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md
 - [Architecture](docs/architecture.md) and [decision records](docs/adr/)
 - [Hardware day runbook](docs/hardware-day.md)
 - [Sign-in providers](docs/idp/README.md) · [Exposure options](docs/exposure.md) · [Local HTTPS](docs/local-tls.md)
-- API: OpenAPI 3.1 at `/api/v1/openapi.json` (interactive docs at `/api/v1/docs`), also in
-  [docs/api/openapi.json](docs/api/openapi.json)
+- API: OpenAPI 3.1 at `/api/v1/openapi.json`, also in
+  [docs/api/openapi.json](docs/api/openapi.json). Interactive docs (Swagger UI) at
+  `/api/v1/docs` are for development only and need `ZBUI_API_DOCS_ENABLED=true`
+  ([CONTRIBUTING](CONTRIBUTING.md))
 
 ## License
 

@@ -15,21 +15,35 @@ from .problems import problem
 
 log = logging.getLogger("zbui.http")
 
-CSP = "; ".join(
-    [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self'",
-        "img-src 'self' data:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        "manifest-src 'self'",
-        "worker-src 'self'",
-        "object-src 'none'",
-        "base-uri 'none'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    ]
+_DIRECTIVES = {
+    "default-src": "'self'",
+    "script-src": "'self'",
+    "style-src": "'self'",
+    "img-src": "'self' data:",
+    "font-src": "'self'",
+    "connect-src": "'self'",
+    "manifest-src": "'self'",
+    "worker-src": "'self'",
+    "object-src": "'none'",
+    "base-uri": "'none'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+}
+
+
+def _csp(override: dict[str, str] | None = None) -> str:
+    d = {**_DIRECTIVES, **(override or {})}
+    return "; ".join(f"{k} {v}" for k, v in d.items())
+
+
+CSP = _csp()
+# Development only (Settings.api_docs_enabled): FastAPI's Swagger UI page loads its assets
+# from jsdelivr and starts them with an inline script.
+DOCS_CSP = _csp(
+    {
+        "script-src": "'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "style-src": "'self' https://cdn.jsdelivr.net",
+    }
 )
 
 BASE_HEADERS = {
