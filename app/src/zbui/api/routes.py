@@ -438,8 +438,8 @@ async def bridge_call(
     request: str,
     payload: dict[str, Any],
     detail: dict[str, Any],
-) -> dict[str, Any]:
-    """Send a bridge request, audit its outcome and return the response's ``data``."""
+) -> None:
+    """Send a bridge request and audit its outcome; raise ApiError unless it succeeded."""
     try:
         resp = await s.ingest.bridge_request(request, payload)
     except RuntimeError as exc:
@@ -451,8 +451,6 @@ async def bridge_call(
     await s.storage.audit(p.email, action, target, {**detail, "result": "ok" if ok else "error"})
     if not ok:
         raise ApiError(502, f"Zigbee2MQTT: {resp.get('error') or 'request failed'}")
-    data = resp.get("data")
-    return data if isinstance(data, dict) else {}
 
 
 @router.post(

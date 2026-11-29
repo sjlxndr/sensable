@@ -8,6 +8,7 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
+import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -41,6 +42,8 @@ class FakeZ2M:
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.unresponsive: set[str] = set()
         self.silent = False
+        self.broken = False
+        self.before: list[Any] = []  # delivered on the response topic ahead of the answer
 
     def _resolve(self, key: str) -> str | None:
         if key in self.names:
@@ -88,6 +91,8 @@ class FakeZ2M:
         return {"data": {}, "status": "error", "error": f"Unknown request '{req}'"}
 
     async def publish(self, topic: str, payload: str, qos: int = 0) -> None:
+        if self.broken:
+            raise aiomqtt.MqttError("Operation timed out")
         body = json.loads(payload)
         self.sent.append((topic, body))
         prefix = f"{T}/bridge/request/"
@@ -97,10 +102,14 @@ class FakeZ2M:
         resp = self._answer(req, body)
         if "transaction" in body:
             resp["transaction"] = body["transaction"]
-        raw = json.dumps(resp).encode()
-        asyncio.get_running_loop().call_soon(
-            lambda: asyncio.ensure_future(self.ingest.handle(f"{T}/bridge/response/{req}", raw))
-        )
+        raws = [m if isinstance(m, bytes) else json.dumps(m).encode() for m in self.before]
+        raws.append(json.dumps(resp).encode())
+
+        async def deliver() -> None:
+            for raw in raws:
+                await self.ingest.handle(f"{T}/bridge/response/{req}", raw)
+
+        asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(deliver()))
 
 
 @pytest.fixture
@@ -175,6 +184,16 @@ def test_permit_join_device_must_be_a_router(
 ) -> None:
     c, fake = paired
     r = c.post(PERMIT, json={"time": 60, "device": device})
+    assert r.status_code == 422 and "router" in r.json()["detail"]
+    assert fake.sent == []
+
+
+def test_permit_join_device_must_still_be_in_the_catalog(
+    paired: tuple[TestClient, FakeZ2M],
+) -> None:
+    c, fake = paired
+    feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    r = c.post(PERMIT, json={"time": 60, "device": "greenhouse_plug"})
     assert r.status_code == 422 and "router" in r.json()["detail"]
     assert fake.sent == []
 
@@ -261,6 +280,7 @@ def test_no_response_times_out(paired: tuple[TestClient, FakeZ2M]) -> None:
     assert c.post(PERMIT, json={"time": 60}).status_code == 504
     assert c.delete(f"/api/v1/devices/{PLUG}").status_code == 504
     assert [r["detail"]["result"] for r in audits(c)] == ["timeout", "timeout"]
+    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
 
 
 def test_mqtt_disconnected(paired: tuple[TestClient, FakeZ2M]) -> None:
@@ -271,13 +291,24 @@ def test_mqtt_disconnected(paired: tuple[TestClient, FakeZ2M]) -> None:
     assert audits(c) == []
 
 
-def test_foreign_and_stray_responses_are_ignored(paired: tuple[TestClient, FakeZ2M]) -> None:
-    c, _ = paired
-    # Another client's transaction, no transaction at all, and a non-JSON body.
-    feed(c, f"{T}/bridge/response/permit_join", {"data": {}, "status": "ok", "transaction": 7})
-    feed(c, f"{T}/bridge/response/permit_join", {"data": {}, "status": "ok"})
-    feed(c, f"{T}/bridge/response/permit_join", b"garbage")
-    assert c.post(PERMIT, json={"time": 30}).status_code == 200
+def test_publish_failure(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, fake = paired
+    fake.broken = True
+    r = c.post(PERMIT, json={"time": 60})
+    assert r.status_code == 503 and "MQTT" in r.json()["detail"]
+    assert audits(c) == []
+    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
+
+
+def test_only_the_matching_response_answers(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, fake = paired
+    # While the request waits: another client's error, one with no transaction, a non-JSON body.
+    err = {"data": {}, "status": "error", "error": "not yours"}
+    fake.before = [{**err, "transaction": "someone-else"}, err, {**err, "transaction": 7}, b"x"]
+    r = c.post(PERMIT, json={"time": 30})
+    assert r.status_code == 200
+    assert [r["detail"]["result"] for r in audits(c)] == ["ok"]
+    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------- live state

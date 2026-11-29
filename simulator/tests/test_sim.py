@@ -52,7 +52,9 @@ DEVICES = "th:SNZB-02WD,plug:3RSP02028BZ"
 
 
 def _sim() -> Simulator:
-    return Simulator(parse_devices(DEVICES), "z2m", 1, 5, 25)
+    sim = Simulator(parse_devices(DEVICES), "z2m", 1, 5, 25)
+    sim.interview_s = 0
+    return sim
 
 
 def test_permit_join_request_updates_info_and_answers() -> None:
@@ -113,3 +115,24 @@ def test_join_only_while_permitted() -> None:
         ("device_interview", "successful"),
     ]
     assert "new" in sim.devices
+
+
+def test_devices_can_join_and_leave_while_reporting() -> None:
+    class SlowClient(FakeClient):
+        async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+            await asyncio.sleep(0.005)  # a real publish yields to the event loop
+            await super().publish(topic, payload, qos, retain)
+
+    async def go() -> None:
+        sim, c = _sim(), SlowClient()
+        sim.tick = 0.02
+        loop = asyncio.create_task(sim.loop(c))
+        await sim.on_request(c, "permit_join", {"time": 30})
+        for i in range(5):
+            await sim.join(c, f"new{i}", "SNZB-02WD")
+            await sim.on_request(c, "device/remove", {"id": f"new{i}", "force": True})
+        await asyncio.sleep(0.05)
+        assert not loop.done(), loop.exception()
+        loop.cancel()
+
+    asyncio.run(go())

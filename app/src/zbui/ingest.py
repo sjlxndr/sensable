@@ -237,7 +237,8 @@ class Ingest:
     async def bridge_request(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Send ``<base>/bridge/request/<name>`` and return Zigbee2MQTT's response.
 
-        Raises RuntimeError when MQTT is down, TimeoutError when no response arrives.
+        Raises RuntimeError when MQTT is down or the publish fails, TimeoutError when no response
+        arrives.
         """
         if self.client is None:
             raise RuntimeError("MQTT not connected")
@@ -245,11 +246,14 @@ class Ingest:
         fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._pending[tx] = fut
         try:
-            await self.client.publish(
-                f"{self.base}/bridge/request/{name}",
-                json.dumps({**payload, "transaction": tx}),
-                qos=1,
-            )
+            try:
+                await self.client.publish(
+                    f"{self.base}/bridge/request/{name}",
+                    json.dumps({**payload, "transaction": tx}),
+                    qos=1,
+                )
+            except aiomqtt.MqttError as exc:
+                raise RuntimeError(f"MQTT publish failed: {exc}") from exc
             return await asyncio.wait_for(fut, self.request_timeout)
         finally:
             del self._pending[tx]

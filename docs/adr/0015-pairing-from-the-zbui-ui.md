@@ -133,8 +133,8 @@ Acceptance criteria:
   name, the form Zigbee2MQTT's docs give for that field.
 * `permit_join_end` is epoch milliseconds in zigbee-herdsman's code (`Date.now() + time * 1000`),
   although Zigbee2MQTT's docs show a seconds-sized example. The API turns it into RFC 3339.
-* The `bridge` live event carries the whole bridge snapshot, so permit join changes reach the UI
-  through the event that already carried the bridge state.
+* The `bridge` live event carries the bridge state and every `bridge/info` field zbui keeps, so
+  permit join changes reach the UI through the event that already carried the bridge state.
 * The simulator answers both requests and can fake a join, so the feature can be exercised on
   the dev stack without a coordinator.
 

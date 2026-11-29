@@ -61,6 +61,7 @@ class Simulator:
         self.permit_join_end: int | None = None  # epoch ms
         self._permit_timer: asyncio.TimerHandle | None = None
         self._joined = 0
+        self.interview_s = 2.0
 
     def sim_time(self, now: float) -> float:
         return self.start + (now - self.start) * self.speed
@@ -167,7 +168,7 @@ class Simulator:
         await self.pub(c, "bridge/event", {"type": "device_joined", "data": ident})
         started = {**ident, "status": "started"}
         await self.pub(c, "bridge/event", {"type": "device_interview", "data": started})
-        await asyncio.sleep(2)
+        await asyncio.sleep(self.interview_s)
         done = {
             **ident,
             "status": "successful",
@@ -226,7 +227,8 @@ class Simulator:
         while True:
             now = time.time()
             dt, last = now - last, now
-            for d in self.devices.values():
+            # A copy: join and remove change the dict while a publish is awaited.
+            for d in list(self.devices.values()):
                 if not d.reporting:
                     continue
                 payload = step(d, self.env, self.sim_time(now), now, dt)
