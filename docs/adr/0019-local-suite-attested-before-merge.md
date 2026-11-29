@@ -117,6 +117,9 @@ What must be refused, each with its own test:
    into a new head nobody attested.
 5. `tests/e2e/run.sh` refuses to run its tests when the stack publishes a port on any address
    but 127.0.0.1, through `tests/e2e/loopback-only`.
+6. `.github/attest-by-hand` refuses to run as a `gh` login other than the repository's owner,
+   whose status alone `check-attested` accepts, and a PR whose commit list does not end at the
+   head it read.
 
 Item 2 reads the author login GitHub links to each commit. A commit's author is a git header
 anyone pushing to the branch can set, so the check holds only while the owner and Dependabot
@@ -187,8 +190,8 @@ so). The missing secret scanning in CI is issue #81.
 
 Dependabot bundles, `.github/attest-by-hand OWNER/REPO PR`, new:
 
-10. It reads the PR, refuses it on Threat model items 2 to 4, fetches the head SHA it read,
-    at depth 1, into a new directory under the checkout's `.tmp/`, runs `.github/local-suite`
+10. It reads the PR, refuses it on Threat model items 2, 3, 4 and 6, fetches the head SHA it
+    read, at depth 1, into a new directory under the checkout's `.tmp/`, runs `.github/local-suite`
     there, and on success posts `local-suite` as `success` on that head. It removes the clone
     at exit.
 11. AGENTS.md gives the procedure: on the owner's word for that bundle, run it, then run
@@ -198,7 +201,7 @@ Dependabot bundles, `.github/attest-by-hand OWNER/REPO PR`, new:
 Docs:
 
 12. These say that the local suite is what tests a change, that `merge-queue` runs it before
-    every merge, and what `attested.yml` checks: AGENTS.md (Known tensions, Setting up a
+    every merge, and what `attested.yml` checks: AGENTS.md (Known tensions, Layout, Setting up a
     checkout, Which checks prove a change, Storage tests, Traps, Repo rules, Dependencies),
     CONTRIBUTING.md, `docs/architecture.md` (storage, the security bullets and the standards
     map's SBOM row), `docs/exposure.md`. Comments in
@@ -214,8 +217,9 @@ Acceptance:
     no `local-suite` status, on a `local-suite` failure, on a success created by another
     login (Threat model 1), and on a failed API read.
   * `attest-by-hand` refuses, before cloning anything, a PR with a commit by another login or
-    with no linked login (2), one from a fork (3) and one behind `main` (4), and on a PR it
-    accepts fetches exactly the head SHA it read, at depth 1.
+    with no linked login (2), one from a fork (3), one behind `main` (4), and a run as another
+    login or on a commit list that ends elsewhere (6); and on a PR it accepts, it fetches
+    exactly the head SHA it read, at depth 1.
   * `tests/e2e/loopback-only`, against a fake `docker`, passes on ports published on 127.0.0.1
     or none, and fails naming the port on one published on `0.0.0.0` or `[::]` (5).
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
