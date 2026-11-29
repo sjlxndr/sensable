@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import Chart from '../components/Chart.svelte';
+  import DeviceLocation from '../components/DeviceLocation.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
@@ -227,6 +228,9 @@
         {#if device.description}<dt>Description</dt>
           <dd>{device.description}</dd>{/if}
       </dl>
+      {#if app.has('admin') && device.in_catalog && app.site?.locations_source === 'database'}
+        <DeviceLocation {device} />
+      {/if}
       {#if app.has('admin') && device.in_catalog}
         <RenameDevice {device} />
       {/if}

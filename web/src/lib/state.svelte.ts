@@ -72,6 +72,16 @@ class AppState {
     this.devices = all;
   }
 
+  /** Locations changed: the site's list and every device's location. */
+  async reloadSite(): Promise<void> {
+    try {
+      this.site = await get<Site>('/site');
+      await this.loadDevices();
+    } catch {
+      /* next event or reconnect will retry */
+    }
+  }
+
   async refreshAlerts(): Promise<void> {
     try {
       this.alerts = await get<Alert[]>('/alerts');
@@ -128,6 +138,7 @@ class AppState {
     });
     es.addEventListener('alert', () => void this.refreshAlerts());
     es.addEventListener('catalog', () => void this.loadDevices());
+    es.addEventListener('site', () => void this.reloadSite());
     es.addEventListener('bridge', (ev) => {
       const m = JSON.parse((ev as MessageEvent).data);
       if (this.site) Object.assign(this.site.bridge, m);

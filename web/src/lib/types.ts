@@ -7,12 +7,21 @@ export interface Location {
   parent: string | null;
 }
 
+/** What switching locations to the database copies (GET /locations/import). */
+export interface LocationImport {
+  locations: number;
+  devices: number;
+  unresolved: string[];
+}
+
 export interface Site {
   name: string;
   timezone: string;
   units: { temperature: 'celsius' | 'fahrenheit' };
   features: { control: boolean; pairing: boolean; push: boolean };
   locations: Location[];
+  /** `config` while config/zbui.yaml sets locations; `database` once an admin moved them. */
+  locations_source: 'config' | 'database';
   bridge: {
     state: string | null;
     version: string | null;

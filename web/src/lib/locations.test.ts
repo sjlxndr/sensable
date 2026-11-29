@@ -24,7 +24,12 @@ describe('moveBy', () => {
 });
 
 describe('parentChoices', () => {
-  const all = [loc('garden'), loc('greenhouse', 'garden'), loc('bench', 'greenhouse'), loc('porch')];
+  const all = [
+    loc('garden'),
+    loc('greenhouse', 'garden'),
+    loc('bench', 'greenhouse'),
+    loc('porch'),
+  ];
 
   test('leaves out the location itself and its descendants', () => {
     expect(parentChoices(all, 'greenhouse').map((l) => l.id)).toEqual(['garden', 'porch']);
