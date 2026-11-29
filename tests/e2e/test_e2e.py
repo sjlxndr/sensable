@@ -173,3 +173,56 @@ def test_api_rejects_forged_identity_header(browser: Browser) -> None:
     status = page.evaluate("""fetch('/api/v1/site', {headers: {Accept: 'application/json',
         'X-Pomerium-Jwt-Assertion': 'eyJhbGciOiJub25lIn0.e30.'}}).then(r => r.status)""")
     assert status == 401
+
+
+def test_manage_locations_last(browser: Browser) -> None:
+    """ADR-0017 criteria 15 and 16. The switch is one-way, so this runs last in the file.
+
+    Puts greenhouse_th back in Greenhouse before it ends, so the dashboard reads as it did.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/settings")
+    section = page.get_by_role("region", name="Locations")
+    expect(section.get_by_text("greenhouse", exact=True)).to_be_visible()
+    expect(section.get_by_role("button", name="Delete Greenhouse")).to_have_count(0)
+
+    section.get_by_role("button", name="Manage locations in zbui").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("one-way")
+    expect(dialog).to_contain_text("3 locations")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_contain_text("Locations are managed in zbui")
+
+    section.get_by_label("New location").fill("Potting shed")
+    section.get_by_role("button", name="Add location").click()
+    expect(section.get_by_text("potting-shed", exact=True)).to_be_visible()
+    up = section.get_by_role("button", name="Move Potting shed up")
+    up.focus()
+    page.keyboard.press("Enter")
+    expect(section.get_by_role("status")).to_contain_text("Moved Potting shed up")
+    expect(up).to_be_focused()
+    rows = section.get_by_role("listitem")
+    expect(rows.nth(2)).to_contain_text("Potting shed")
+
+    section.get_by_label("New location").fill("\n")
+    section.get_by_role("button", name="Add location").click()
+    expect(section.get_by_role("alert")).to_be_visible()
+
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    th = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+    page.goto(f"{BASE}/devices/{th}")
+    select = page.get_by_label("Location")
+    select.select_option(label="Potting shed")
+    expect(page.get_by_role("status").filter(has_text="Potting shed")).to_be_visible()
+    page.goto(f"{BASE}/")
+    expect(page.get_by_role("heading", name="Potting shed", exact=True)).to_be_visible()
+
+    page.goto(f"{BASE}/devices/{th}")
+    page.get_by_label("Location").select_option(label="Greenhouse")
+    expect(page.get_by_role("status").filter(has_text="Greenhouse")).to_be_visible()
+    page.goto(f"{BASE}/settings")
+    page.get_by_role("button", name="Delete Potting shed").click()
+    expect(section.get_by_text("potting-shed", exact=True)).to_have_count(0)
