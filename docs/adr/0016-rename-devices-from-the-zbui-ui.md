@@ -214,9 +214,8 @@ Acceptance criteria:
   the device really had. The false "resolved" on a stale device is the cost, and is Deferred.
 * A 200 means the registry already has the new name. Zigbee2MQTT publishes `bridge/devices`
   before the response, both at its default QoS 0, Mosquitto keeps one publisher's order for a
-  subscriber, and
-  `Ingest.run` handles messages one at a time, resolving the waiting request from inside that
-  loop.
+  subscriber, and `Ingest.run` handles messages one at a time, resolving the waiting request from
+  inside that loop.
 * `name_refs` is on an admin-only route rather than `DeviceOut`, so config paths and rule ids
   are not shown to viewers.
 
