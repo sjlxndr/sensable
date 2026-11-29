@@ -2,12 +2,14 @@
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
 import type { TempUnit } from './format';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
-import type { Alert, Device, Me, Page, Site } from './types';
+import type { Alert, Device, Me, Page, Panel, Site } from './types';
 
 class AppState {
   site = $state<Site | null>(null);
   me = $state<Me | null>(null);
   devices = $state<Record<string, Device>>({});
+  /** Every panel on the site, in order; replaced on each reload, so watchers see a `site` event. */
+  panels = $state<Panel[]>([]);
   alerts = $state<Alert[]>([]);
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
   live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
@@ -46,11 +48,14 @@ class AppState {
 
   async load(): Promise<void> {
     try {
-      const [site, me, alerts] = await Promise.all([
+      const [site, me, alerts, panels] = await Promise.all([
         get<Site>('/site'),
         get<Me>('/me'),
         get<Alert[]>('/alerts'),
+        get<Panel[]>('/panels'),
       ]);
+      // Before the site: pages render once it is set, and a location page needs its panels.
+      this.panels = panels;
       this.site = site;
       this.me = me;
       this.alerts = alerts;
@@ -74,12 +79,21 @@ class AppState {
     this.devices = all;
   }
 
-  /** Locations changed: the site's list, every device's location, and alerts they rescoped. */
+  /** Locations or panels changed: the site, each device's location, panels, rescoped alerts. */
   async reloadSite(): Promise<void> {
     try {
       this.site = await get<Site>('/site');
       await this.loadDevices();
+      this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
+    } catch {
+      /* next event or reconnect will retry */
+    }
+  }
+
+  async loadPanels(): Promise<void> {
+    try {
+      this.panels = await get<Panel[]>('/panels');
     } catch {
       /* next event or reconnect will retry */
     }
@@ -140,7 +154,8 @@ class AppState {
       if (d) d.availability = m.state;
     });
     es.addEventListener('alert', () => void this.refreshAlerts());
-    es.addEventListener('catalog', () => void this.loadDevices());
+    // A device leaving or joining the device list changes which panels are available.
+    es.addEventListener('catalog', () => void this.loadDevices().then(() => this.loadPanels()));
     es.addEventListener('site', () => void this.reloadSite());
     es.addEventListener('bridge', (ev) => {
       const m = JSON.parse((ev as MessageEvent).data);

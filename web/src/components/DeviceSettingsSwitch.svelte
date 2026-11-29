@@ -76,9 +76,9 @@
   <h2 id="device-settings-heading" tabindex="-1" bind:this={heading}>Device settings</h2>
   {#if managed}
     <p class="small muted">
-      Panels, hidden devices and stale-after are managed here and on each device's page. The
-      <code>panels</code>, <code>hidden</code> and <code>stale_after</code> keys under
-      <code>devices</code> in config/zbui.yaml no longer set them.
+      Hidden devices and stale-after are managed here and on each device's page, and panels on each
+      location's page. The <code>panels</code> list and the <code>hidden</code> and
+      <code>stale_after</code> keys under <code>devices</code> in config/zbui.yaml no longer set them.
     </p>
     <h3>Hidden devices</h3>
     <ul class="hidden">
@@ -96,7 +96,8 @@
   {:else}
     <p class="small muted">
       Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in zbui instead
-      to add and edit panels, hide devices and set stale-after from each device's page.
+      to add and edit panels on each location's page, and to hide devices and set stale-after from
+      each device's page.
     </p>
     <p>
       <button disabled={busy} onclick={openSwitch}>Manage device settings in zbui</button>
@@ -133,20 +134,20 @@
       {/if}
       {#if preview.unresolved.length}
         <p>
-          These <code>devices</code> entries are not copied, because they match no paired device or another
+          These entries are not copied, because their device matches no paired device, or another
           key for the same device wins:
         </p>
         <ul>
           {#each preview.unresolved as key (key)}<li><code>{key}</code></li>{/each}
         </ul>
       {/if}
-      {#if preview.unresolved_compare.length}
+      {#if preview.unresolved_optional.length}
         <p>
           These panels are copied without their compare series, because its device is unknown or
           hidden:
         </p>
         <ul>
-          {#each preview.unresolved_compare as key (key)}<li><code>{key}</code></li>{/each}
+          {#each preview.unresolved_optional as key (key)}<li><code>{key}</code></li>{/each}
         </ul>
       {/if}
     {/if}

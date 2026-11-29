@@ -3,7 +3,7 @@ import { ApiError } from './api';
 import { label } from './format';
 import type { Device, Property } from './types';
 
-/** Properties a cycles panel can follow: numeric or binary (docs/specs/device-settings.md). */
+/** Properties a cycles panel can follow: numeric or binary (docs/specs/location-panels.md). */
 export function panelProperties(d: Device): Property[] {
   return d.properties.filter((p) => p.type === 'numeric' || p.type === 'binary');
 }
@@ -11,6 +11,13 @@ export function panelProperties(d: Device): Property[] {
 /** Properties a compare series can show: numeric only. */
 export function compareProperties(d: Device): Property[] {
   return d.properties.filter((p) => p.type === 'numeric');
+}
+
+/** Devices a cycles panel can follow: listed devices with a numeric or binary property. */
+export function panelDevices(all: Device[]): Device[] {
+  return all
+    .filter((d) => d.in_catalog && panelProperties(d).length)
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Devices a panel on `self` can compare with: the other listed devices with a numeric property. */

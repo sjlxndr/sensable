@@ -19,7 +19,8 @@ export interface DeviceSettingsImport {
   devices: number;
   panels: number;
   unresolved: string[];
-  unresolved_compare: string[];
+  /** Optional parts not copied, such as a compare series whose device is unknown or hidden. */
+  unresolved_optional: string[];
   /** Config paths zbui would refuse, each with the reason; the switch is refused while any. */
   invalid: string[];
 }
@@ -98,20 +99,46 @@ export interface Device {
   state: Record<string, unknown>;
   /** The device's own stale-after (`30m`); null when it uses the site default. */
   stale_after: string | null;
-  panels: Panel[];
 }
 
+/** A cycles panel's own settings; device references are IEEE addresses. */
+export interface CyclesSettings {
+  device: string;
+  property: string;
+  above: number;
+  /** Null when there is no compare series or its device is unavailable. */
+  compare: { device: string; property: string } | null;
+}
+
+/** A panel on a location (docs/specs/location-panels.md). */
 export interface CyclesPanel {
   kind: 'cycles';
   id: string;
+  location_id: string;
   title: string;
-  property: string;
-  above: number;
-  compare: { device_id: string; property: string } | null;
+  /** Whether the panel's device is in the device list and not hidden. */
+  available: boolean;
+  /** Whether `location_id` names a location that exists. */
+  placed: boolean;
+  /** Null for an unavailable panel unless the reader is an admin. */
+  settings: CyclesSettings | null;
 }
 
 // One member per panel kind (docs/specs/panels.md).
 export type Panel = CyclesPanel;
+
+/** GET /panels/{id}/summary for a cycles panel. */
+export interface CyclesSummary {
+  kind: 'cycles';
+  /** Null when the device has no reading within its stale-after. */
+  on: boolean | null;
+  /** RFC 3339; null when the state has not changed in the last 7 days, or `on` is null. */
+  since: string | null;
+  today_starts: number;
+  today_on_seconds: number;
+}
+
+export type PanelSummary = CyclesSummary;
 
 export interface Interval {
   start: string;
