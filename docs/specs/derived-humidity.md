@@ -3,6 +3,24 @@
 Status: spec, in review. Feature branch `feature/derived-humidity`. Decision record:
 [ADR-0019](../adr/0019-derived-properties-computed-at-ingest.md).
 
+## Audience
+
+The owner, who checks the behavior against what was asked, and whoever writes the tests and
+code for PR #77, who takes the acceptance criteria from here. Operators reading the CHANGELOG
+land here to learn which devices get the new chart and what the upgrade migration does.
+
+Where the stated constraints pull against each other:
+
+- "Every device that can report temperature and humidity" against the unit gate: a device
+  whose exposes give temperature in anything but °C gets no derived property.
+- "Every device" against inputs read from the message alone: a site that turns off
+  Zigbee2MQTT's `cache_state`, so that a message may carry one input without the other, gets
+  derived values only from messages that carry both.
+- "A third chart" against devices with more measurements: the derived chart is an extra chart,
+  third only on a device with exactly temperature and humidity.
+- ADR-0019's "existing views work unchanged" against dashboard cards, which exclude derived
+  properties by an explicit filter.
+
 ## Problem
 
 A thermometer/hygrometer such as the SONOFF SNZB-02WD reports `temperature` and `humidity`, and
@@ -11,7 +29,7 @@ is to condensing, or how much water it holds compared with air at another temper
 
 Requirements as stated by the owner (2026-11-29):
 
-- Every device that can report temperature and humidity gets a third chart by default.
+- Every device that can report temperature and humidity gets an extra chart by default.
 - The chart shows dew point by default and can be toggled to absolute humidity.
 - Both are computed at ingest and stored (ADR-0019).
 
@@ -19,7 +37,8 @@ Requirements as stated by the owner (2026-11-29):
 
 ### Which devices
 
-The catalog adds two derived properties to a device when its exposes include both:
+A device gets derived properties when its catalog properties (from `bridge/devices` exposes)
+include both:
 
 - `temperature`: numeric, unit `°C`
 - `humidity`: numeric, unit `%`
@@ -29,10 +48,16 @@ The catalog adds two derived properties to a device when its exposes include bot
 | `dew_point` | Dew point | `°C` |
 | `absolute_humidity` | Absolute humidity | `g/m³` |
 
-Each is a `PropertySpec` with `type: numeric`, read-only access, no category and
-`derived: true`, placed directly after `humidity` in the device's property order. A property
-the device's exposes already name is not derived: the device's own `dew_point` wins, and only
-`absolute_humidity` is added. No configuration turns derivation on or off.
+Each is a `PropertySpec` with `type: numeric`, access 1 (`ACCESS_STATE`, published only), no
+category and `derived: true`. A key the device's exposes already name is not derived: a device
+reporting its own `dew_point` gets only `absolute_humidity` derived, and one reporting its own
+`absolute_humidity` gets only `dew_point`. No configuration turns derivation on or off.
+
+The registry adds the derived specs, directly after `humidity`, whenever it sets a device's
+properties: when the catalog is applied and when devices are loaded from the database at
+startup. Derived specs are never written to `devices.properties`; that column holds only what
+the catalog gave. So an older image reading the column after a rollback sees the shape it
+knows, and "the stored properties name a key" always means the device reports it itself.
 
 Devices zbui knows only from state messages, with no catalog entry, get no derived properties.
 
@@ -41,53 +66,69 @@ Devices zbui knows only from state messages, with no catalog entry, get no deriv
 Magnus formula over water, Sonntag constants, with `T` the temperature in °C and `RH` the
 relative humidity in %:
 
-- saturation vapor pressure `es = 6.112 · exp(17.62 · T / (243.12 + T))` hPa
-- vapor pressure `e = es · RH / 100`
-- dew point `Td = 243.12 · ln(e / 6.112) / (17.62 − ln(e / 6.112))` °C
-- absolute humidity `AH = 216.7 · e / (273.15 + T)` g/m³
+- saturation vapor pressure `es = 6.112 * exp(17.62 * T / (243.12 + T))` hPa
+- vapor pressure `e = es * RH / 100`
+- dew point `Td = 243.12 * ln(e / 6.112) / (17.62 - ln(e / 6.112))` °C
+- absolute humidity `AH = 216.7 * e / (273.15 + T)` g/m³
 
-Both are rounded to 2 decimal places when stored. Reference points the tests pin: `T = 20`,
-`RH = 50` gives `Td ≈ 9.26` and `AH ≈ 8.62`; `RH = 100` gives `Td = T`.
+Both are rounded to 2 decimal places. Reference points the tests pin: `T = 20`, `RH = 50` gives
+`Td = 9.26` and `AH = 8.62`; `RH = 100` gives `Td = T`.
+
+The formula is one function in `app/src/zbui/derived.py`, which takes `T` and `RH` and returns
+each derived value or None for a refused one:
+
+- Both are refused when `T` or `RH` is not a finite number (a JSON boolean is not a number),
+  when `RH <= 0` or `RH > 105`, or when `T` is outside `[-45, 60]`, the range the Magnus
+  constants hold for.
+- `RH` in `(100, 105]` is taken as 100: a calibrated sensor can overshoot at saturation, which
+  is where dew point matters most.
+- Dew point alone is refused when it comes out below -45 °C, which a very low `RH` gives;
+  absolute humidity does not depend on that range and is still returned.
 
 ### Ingest
 
-When a state message for a device with derived properties carries both inputs as finite
-numbers, ingest computes each derived value and:
+On a state message for a device with derived properties, ingest reads `T` and `RH` from the
+message itself and, for each derived property:
 
-- stores it as a reading with the message's timestamp, alongside the reported readings;
-- adds it to the device's state and to the state on the live event, so the Current values list
-  and a live chart see it as they see a reported property;
-- passes it to alert evaluation with the reported values, so an alert rule may name
-  `dew_point` or `absolute_humidity`.
+- with a value: stores it as a reading at the message's timestamp alongside the reported
+  readings, sets it in the device's state, and puts it in the live event's state;
+- refused, or an input missing from the message: stores no reading, and sets the key to null
+  in the device's state and the live event, so the page shows "—" rather than a value from an
+  older message.
 
-The stored raw message stays exactly what Zigbee2MQTT sent. Republish detection
-(`docs/specs/republished-state.md`) compares the payload with stored state as now; derived keys
-are never in a payload, so they do not affect it.
+Derived values are passed to alert evaluation with the reported values, so an alert rule may
+name `dew_point` or `absolute_humidity`.
 
-No derived value is computed, and none is stored, when:
+A payload key that names one of the device's derived properties is not the device's to set:
+it stores no reading and does not reach the device's state or the live event. The stored raw
+message stays exactly what Zigbee2MQTT sent, such a key included. Republish detection
+(`docs/specs/republished-state.md`) compares the payload with stored state as now.
 
-- either input is missing from the message, or is not a finite number (a JSON boolean is not a
-  number);
-- `RH` is not in `(0, 100]`;
-- `T` is outside `[-45, 60]`, the range the Magnus constants hold for;
-- the computed dew point is below -45 °C, which a very low `RH` gives.
-
-A message that is refused this way still stores its reported readings.
+`DeviceOut.state`'s description changes from "Latest merged payload as published by Z2M." to
+say it also holds derived properties.
 
 ### Backfill
 
-A new migration fills in derived history once, for every device whose stored properties name
-`temperature` in `°C` and `humidity` in `%`. For each derived property that device's stored
-properties do not already name:
+A new migration fills in derived history once. It applies to every device whose stored
+properties name `temperature` in `°C` and `humidity` in `%`, and to each derived key those
+stored properties do not name. For each such device and key:
 
 - For every stored pair of `temperature` and `humidity` readings with the same timestamp, it
-  inserts the derived reading, under the same refusals as ingest.
-- For every hour before the rollup watermark that has derived readings, it inserts that hour's
-  rollup row for the derived property only. It never deletes or rewrites rollup rows of any
-  other property, since their hour's raw readings may already be pruned.
+  inserts the derived reading. It applies the formula's range refusals and the `RH` clamp; a
+  stored reading is always a finite number, and a boolean was already stored as 1 or 0, so
+  those refusals cannot apply.
+- When the `rollup_watermark` kv row exists, for every hour before it, it inserts that hour's
+  rollup row for the derived key only when the hour's pair count equals the count in the
+  device's `temperature` rollup row for the same hour. That skips an hour whose raw readings
+  were partly pruned. It never deletes or rewrites any other rollup row. With no watermark it
+  inserts no rollup rows; the next `Storage.rollup` makes them.
 
-Hours whose raw readings were already pruned get no derived values. The downgrade deletes the
-derived readings and rollup rows of the same devices and properties.
+It works device by device in batches of 10,000 pairs, inside the one transaction
+`migrate.upgrade` opens. Startup waits for it; nothing in `compose.yaml` waits on the app's
+healthcheck, so a slow backfill delays the app without restarting it.
+
+The downgrade selects devices and keys by the same rule, deletes their derived readings and
+rollup rows, and removes the derived keys from those devices' `devices.last_state`.
 
 The migration carries its own copy of the formula and the device rule, so it keeps doing what
 it did when it was written when the application's copy changes later.
@@ -99,17 +140,23 @@ the existing readings endpoint, `/devices/{id}/properties/{prop}/readings`, unch
 
 ### Device page
 
-- The History section shows one chart for the derived pair, directly after the humidity chart.
-  It opens on dew point.
+- When both derived properties are present, the History section shows one chart for them,
+  directly after the humidity chart. It opens on dew point.
 - The chart's card holds a two-button group, labeled "Humidity measure", with "Dew point" and
   "Absolute humidity", styled and announced like the time-range buttons (`aria-pressed`).
-  Choosing one redraws the chart from that property's readings for the current time range.
+  Choosing one clears the chart and loads that property's readings for the current time
+  range. A response for a property no longer selected is dropped, and live updates append only
+  to the selected property's series.
 - Dew point follows the °C/°F setting as temperature does. Absolute humidity is always g/m³.
-- A device whose own `dew_point` is reported, with only `absolute_humidity` derived, shows each
-  as an ordinary chart with no toggle.
-- Current values lists both derived properties with their labels and units.
+- A device with only one derived property shows it as an ordinary chart with no toggle.
+- Current values lists each derived property with its label and unit, or "—" when null.
 
-Dashboard cards do not show derived properties.
+### Elsewhere in the UI
+
+- Dashboard cards do not show derived properties: `primaryProperties` in
+  `web/src/lib/format.ts` leaves out a property with `derived: true`.
+- The panel property and compare pickers offer derived properties like any numeric property, so
+  a cycles panel may compare against dew point.
 
 ## Scope
 
@@ -117,38 +164,56 @@ Dashboard cards do not show derived properties.
 
 Acceptance criteria:
 
-1. A catalog device exposing numeric `temperature` in °C and `humidity` in % gets `dew_point` and
-   `absolute_humidity` after `humidity`, with `derived: true`, in the API's `properties`.
-2. A device exposing its own `dew_point` gets only `absolute_humidity` derived, and its reported
-   `dew_point` readings are stored as before, with no second reading per message.
+1. A catalog device exposing numeric `temperature` in °C and `humidity` in % has `dew_point` and
+   `absolute_humidity` after `humidity` in the API's `properties`, with `derived: true`;
+   reported properties have `derived: false`.
+2. A device exposing its own `dew_point` gets only `absolute_humidity` derived, and one exposing
+   its own `absolute_humidity` gets only `dew_point`; the reported key's readings are stored
+   as before, one per message.
 3. A device whose temperature is not in °C, or that lacks either input, gets no derived property.
-4. A state message with both inputs stores both derived readings at the message timestamp,
-   with the formula's values, and the live event and device state carry them.
-5. Each refusal under Ingest stores no derived reading and still stores the reported ones:
-   missing input, non-finite input, boolean input, `RH` of 0 and above 100, `T` below -45 and
-   above 60, and a dew point below -45 (`T = 20`, `RH = 0.1`).
-6. The raw message stored for a state message carries no derived keys.
-7. An alert rule on `dew_point` evaluates on derived values.
-8. The backfill migration inserts derived readings for stored pairs, inserts derived rollup
-   rows for hours before the watermark, leaves other properties' rollup rows unchanged, skips
-   a derived property the device reports itself, and its downgrade removes exactly what it
-   added. This holds on SQLite, PostgreSQL and TimescaleDB: the migration's tests live in
-   `app/tests/test_derived_backfill.py`, which joins the file list of CI's `storage-postgres`
-   job and of AGENTS.md's local Postgres run.
-9. The device page shows one derived chart after humidity, opening on dew point; the toggle
-   switches it to absolute humidity and back, with `aria-pressed` on the chosen button.
-10. Dew point charts and values convert with the °F setting; absolute humidity does not.
-11. Dashboard cards show no derived property.
-12. `docs/api/openapi.json` is regenerated; `CHANGELOG.md` has a line under Unreleased;
-    `docs/architecture.md`'s decision table lists ADR-0019.
+4. Derived specs are present after a restart (loaded from the database) and absent from
+   `devices.properties`.
+5. The formula function returns the reference values; refuses both for NaN, Infinity, a
+   boolean, `RH` of 0, negative `RH`, `RH` above 105, and `T` below -45 or above 60; clamps
+   `RH = 103` to 100; and at `T = 20`, `RH = 0.1` refuses dew point but returns absolute
+   humidity. Tests in `app/tests/test_derived.py`.
+6. A state message with both inputs stores both derived readings at the message timestamp with
+   the formula's values, and the device state and live event carry them.
+7. A state message with an input missing or out of range stores no derived reading, stores the
+   reported readings, and sets the derived keys to null in the device state and live event.
+   An Infinity temperature is tested end to end; NaN is tested at the formula only, because a
+   NaN reading already fails the whole write on SQLite (#79).
+8. A payload carrying `dew_point` for a device where it is derived stores no reported
+   `dew_point` reading and does not change the state's `dew_point`; the stored raw message
+   keeps the key.
+9. The raw message stored for a state message carries no derived keys it did not arrive with.
+10. An alert rule on `dew_point` evaluates on derived values.
+11. The backfill migration inserts derived readings for stored pairs, applying the range
+    refusals and clamp; inserts derived rollup rows only for whole hours before the watermark,
+    and none without a watermark; leaves every other rollup row unchanged; skips a key the
+    device reports itself; and its downgrade removes the derived readings, rollup rows and
+    `last_state` keys it selects. On TimescaleDB the test compresses the chunk holding the
+    pairs before upgrading and again before downgrading. The tests live in
+    `app/tests/test_derived_backfill.py`, which joins the file list of CI's `storage-postgres`
+    job and both places AGENTS.md lists those files.
+12. The device page shows one derived chart after humidity, opening on dew point; the toggle
+    switches it to absolute humidity and back, with `aria-pressed` on the chosen button, and a
+    slow response for the property switched away from does not replace the shown series.
+13. Dew point charts and values convert with the °F setting; absolute humidity does not.
+14. Dashboard cards show no derived property.
+15. `docs/api/openapi.json` is regenerated; `CHANGELOG.md` has a line under Unreleased;
+    `docs/architecture.md` lists ADR-0019 in its decision table and derived readings under
+    Storage.
 
 ### Out of scope
 
 - Other derived quantities (heat index, VPD, wet bulb), and any configuration of derivation.
 - Remembering the toggle's choice across page loads or devices.
-- Derived values on location panels or dashboard cards.
+- Derived values on dashboard cards.
 - Recomputing stored derived values if the formula changes.
-- Devices without a catalog entry.
+- Devices without a catalog entry, and messages stored before a device's catalog entry arrived.
+- Reading a missing input from the device's earlier state.
+- Making a NaN reading storable (#79).
 
 ### Deferred
 
@@ -157,28 +222,43 @@ None yet.
 ### Assumptions
 
 - Property keys `dew_point` and `absolute_humidity`, matching Zigbee2MQTT's naming style, so a
-  device that reports `dew_point` itself is detected by its key.
+  device that reports either itself is detected by its key.
 - Inputs gated on unit `°C` and `%`; Zigbee2MQTT reports temperature in °C.
-- Magnus with Sonntag constants (17.62, 243.12), valid −45 to 60 °C; inputs outside that range
+- Magnus with Sonntag constants (17.62, 243.12), valid -45 to 60 °C; inputs outside that range
   are refused rather than extrapolated.
-- `RH` of exactly 0 is refused (dew point is undefined there); 100 is accepted.
-- Stored values rounded to 2 decimals.
+- `RH` of 0 or below is refused (dew point is undefined there); `RH` in (100, 105] is clamped
+  to 100, and above 105 is refused as a fault.
+- Values rounded to 2 decimals.
+- Inputs come from the message alone. Zigbee2MQTT's `cache_state` is on by default and puts
+  every key in every message (`docs/specs/republished-state.md`); a site with it off is
+  falsified by a device whose messages carry one input at a time.
+- A refused or missing derived value is null in state, not the last good value.
+- Derived specs live in memory only, added by the registry, so a rollback to an image without
+  this change reads `devices.properties` unchanged.
 - The toggle resets to dew point on each page load.
-- The two derived properties share one chart only when both are derived; a native `dew_point`
-  is shown on its own, like any reported property.
-- The backfill is an Alembic migration with its own copy of the formula, because a migration
-  must keep the behavior it had when it was written.
-- PR #75 adds migration `0005_panels`; whichever of the two merges second takes the next
-  revision number and chains onto the other.
+- The two derived properties share one chart only when both are derived.
+- Panel and compare pickers offer derived properties.
+- The backfill is an Alembic migration with its own copy of the formula, run in one
+  transaction with startup waiting on it, in batches of 10,000 pairs.
+- TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks; CI pins
+  2.32.1.
+- PR #75 adds migration `0005_panels` and edits the same file lists in `.github/workflows/ci.yml`
+  and AGENTS.md; whichever merges second renumbers its migration, chains onto the other and
+  resolves those lists.
 
 ## Threat model
 
-Device payloads are controlled by whoever can publish to the broker or pair a device. What
-crosses the boundary here is two numbers per message, already parsed as JSON by ingest.
+Device payloads are controlled by whoever can publish to the broker or pair a device, and so
+are the exposes in `bridge/devices`, at the same broker-ACL trust level. What crosses the
+boundary here is two numbers per message, the exposes' unit strings that decide which devices
+get derived properties, and any payload key that collides with a derived one.
 
-- Python's `json.loads` accepts `NaN` and `Infinity`; a non-finite input must not produce a
-  stored derived value (criterion 5).
-- An input outside the formula's range must not produce a derived value (criterion 5).
-- Derivation adds no new input path, endpoint or permission.
-- CI already runs dependency scanning (`pip-audit`, `npm audit`) and secret scanning
-  (gitleaks); this change adds no dependency.
+Refusals, each an acceptance criterion:
+
+- Python's `json.loads` accepts `NaN` and `Infinity`; a non-finite input yields no derived
+  value (criteria 5 and 7).
+- A boolean or an out-of-range input yields no derived value (criteria 5 and 7).
+- A payload cannot set a derived property's reading or state (criterion 8).
+
+Derivation adds no endpoint or permission. CI already runs dependency scanning (`pip-audit`,
+`npm audit`) and secret scanning (gitleaks); this change adds no dependency.

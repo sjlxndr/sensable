@@ -160,6 +160,9 @@ devices from Settings, and the file's values for those three keys are ignored; `
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
+- Dew point and absolute humidity are stored in `readings` like reported properties, one row
+  each per message from a device with temperature and humidity
+  ([ADR-0019](adr/0019-derived-properties-computed-at-ingest.md))
 - On/off cycles (`kind: cycles` panels, from `devices.<name>.panels` or `device_settings`) have
   no table: they are derived per request from `readings` with `LAG()`, so they reach back as far
   as `retention.readings` ([spec](specs/heater-cycles.md))

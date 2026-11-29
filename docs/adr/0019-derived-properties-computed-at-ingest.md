@@ -27,17 +27,18 @@ hourly min and max from theirs.
 Chosen option: "Compute at ingest and store the result as readings of its own property"
 (owner, 2026-11-29).
 
-* A derived property is a `PropertySpec` the catalog adds to a device, marked `derived`. Ingest
-  computes its value from the same message's inputs and stores it as an ordinary reading, so
-  the readings endpoint, hourly rollups, retention, live chart updates and alert rules treat it
-  like any reported property.
+* A derived property is a `PropertySpec` the registry adds to a device in memory, marked
+  `derived` and never written to `devices.properties`. Ingest computes its value from the same
+  message's inputs and stores it as an ordinary reading, so the readings endpoint, hourly
+  rollups, retention, live chart updates and alert rules treat it like any reported property.
 * History from before the change is filled in once, by a migration that pairs stored readings.
 * zbui never derives a property a device already reports itself.
 
 ### Consequences
 
-* Good: every existing view works on derived values unchanged, and long ranges cost no more
-  than they do for a reported property.
+* Good: charts, rollups, retention and alerts work on derived values unchanged, and long ranges
+  cost no more than they do for a reported property. A view that should leave derived values
+  out, such as dashboard cards, filters on `derived`.
 * Good: values stay exact for as long as rollups are kept, past the raw retention window.
 * Bad: more rows, one per derived property per message.
 * Bad: a change to a formula applies only to new readings, unless a migration recomputes the
