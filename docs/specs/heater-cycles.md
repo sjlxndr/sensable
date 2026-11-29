@@ -219,8 +219,8 @@ time-range buttons:
   365 days) keeps: older days report no cycles, and a state older than retention is not carried
   in.
 - Live reload keys on the cycle property appearing in an SSE state event, which carries the
-  device's MQTT payload as received, plus any derived properties
-  ([derived-humidity.md](derived-humidity.md)). With Zigbee2MQTT's `cache_state` at its
+  device's MQTT payload, less any key that names a derived property, plus the derived
+  properties ([derived-humidity.md](derived-humidity.md)). With Zigbee2MQTT's `cache_state` at its
   default (on; the generated config does not set it), each message carries the device's full
   cached state, so `power` is in every message. Falsified by a plug message without `power`,
   which would leave the shading stale until the next one that has it.

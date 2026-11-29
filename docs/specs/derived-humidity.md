@@ -56,10 +56,12 @@ reporting its own `dew_point` gets only `absolute_humidity` derived, and one rep
 The registry adds the derived specs, directly after `humidity`, whenever it sets a device's
 properties: when the catalog is applied and when devices are loaded from the database at
 startup. Derived specs are never written to `devices.properties`, and no row written there
-carries a `derived` key: `_spec_row` leaves it out, and a spec built without it reads as false.
-That column holds only what the catalog gave, so an older image reading it after a rollback
-sees the shape it knows, and "the stored properties name a key" always means the device
-reports it itself.
+carries a `derived` key. Two changes make that hold: `apply_catalog` builds its stored rows
+from the catalog's properties alone, not from the device's properties with derived ones
+added, and `_spec_row` drops the `derived` field, which today it would keep because it drops
+only None. A spec built without the field reads as false. The column then holds only what the
+catalog gave, so an older image reading it after a rollback sees the shape it knows, and "the
+stored properties name a key" always means the device reports it itself.
 
 Devices zbui knows only from state messages, with no catalog entry, get no derived properties.
 
@@ -107,8 +109,9 @@ message stays exactly what Zigbee2MQTT sent, such a key included. Republish dete
 (`docs/specs/republished-state.md`) compares the payload with stored state as now.
 
 `DeviceOut.state`'s description changes from "Latest merged payload as published by Z2M." to
-say it also holds derived properties. The live event's `state` is likewise the payload plus
-the derived keys, which `docs/specs/heater-cycles.md` now says too.
+say it also holds derived properties. The live event's `state` is likewise the payload, less
+any key that names a derived property, plus the derived keys; `docs/specs/heater-cycles.md`
+says the same.
 
 ### Backfill
 
@@ -127,7 +130,9 @@ stored properties do not name. For each such device and key:
   where a message carried only one input, or with no `temperature` rollup row, and since
   `Storage.rollup` never revisits hours before the watermark, those hours stay without a
   derived rollup row. It never deletes or rewrites any other rollup row. With no watermark it
-  inserts no rollup rows; the next `Storage.rollup` makes them.
+  inserts no rollup rows; the next `Storage.rollup` makes them. The row is built, per derived
+  key, from the derived readings the hour yields after refusals, so its `count` is theirs; an
+  hour where every pair is refused for that key gets no row.
 
 It works device by device in batches of 10,000 pairs, inside the one transaction
 `migrate.upgrade` opens. Startup waits for it; nothing in `compose.yaml` waits on the app's
@@ -189,8 +194,10 @@ Acceptance criteria:
 7. A state message with an input missing or out of range stores no derived reading, stores the
    reported readings, and sets the derived keys to null in the device state and live event,
    tested end to end with `RH = 150` on every storage leg. Non-finite input is tested at the
-   formula only, because a non-finite reading already fails the whole write: NaN on SQLite,
-   and by #79's reading of the schema, NaN and Infinity on PostgreSQL.
+   formula only, because a non-finite value already fails the whole write (#79): on SQLite a NaN
+   reading violates `readings.value NOT NULL`, and on PostgreSQL the payload itself fails,
+   since `messages.payload` and `devices.last_state` are JSON and the bare `NaN` or `Infinity`
+   that `json.dumps` writes is not valid JSON there.
 8. A payload carrying `dew_point` for a device where it is derived stores no reported
    `dew_point` reading and does not change the state's `dew_point`; the stored raw message
    keeps the key.
@@ -223,7 +230,7 @@ Acceptance criteria:
 - Recomputing stored derived values if the formula changes.
 - Devices without a catalog entry, and messages stored before a device's catalog entry arrived.
 - Reading a missing input from the device's earlier state.
-- Making a NaN reading storable (#79).
+- Making a message with a non-finite value storable (#79).
 
 ### Deferred
 
@@ -256,8 +263,7 @@ None yet.
   and AGENTS.md; whichever merges second renumbers its migration, chains onto the other and
   resolves those lists.
 - PR #80 adds `docs/adr/0019-local-suite-attested-before-merge.md`; whichever merges second
-  renumbers its ADR and updates the links to it (here: this spec, CHANGELOG.md, and
-  `docs/architecture.md`'s D17 row and Storage line).
+  renumbers its ADR file and every ADR-0019 reference and link on its branch.
 
 ## Threat model
 
@@ -269,7 +275,7 @@ get derived properties, and any payload key that collides with a derived one.
 Refusals, each an acceptance criterion:
 
 - Python's `json.loads` accepts `NaN` and `Infinity`; a non-finite input yields no derived
-  value (criteria 5 and 7).
+  value (criterion 5).
 - A boolean or an out-of-range input yields no derived value (criteria 5 and 7).
 - A payload cannot set a derived property's reading or state (criterion 8).
 
