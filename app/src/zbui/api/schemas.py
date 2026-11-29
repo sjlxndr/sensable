@@ -62,12 +62,13 @@ class DeviceSettingsImportOut(BaseModel):
     devices: int = Field(description="Devices with at least one setting copied.")
     panels: int = Field(description="Panels copied.")
     unresolved: list[str] = Field(
-        description="`devices` entries holding a setting that are not copied: the key matches no "
-        "device in the device list, or is the IEEE key of a device whose friendly-name key wins."
+        description="Config paths not copied: `devices` entries holding a setting whose key "
+        "matches no device in the device list, or is the IEEE key of a device whose friendly-name "
+        "key wins; and `panels.<id>.settings.device` for a panel whose device matches none."
     )
-    unresolved_compare: list[str] = Field(
-        description="Panels whose compare device matches no device in the list or is hidden; "
-        "they are copied without the compare series."
+    unresolved_optional: list[str] = Field(
+        description="`panels.<id>.settings.compare.device` for a panel whose compare device "
+        "matches no device in the list or is hidden; it is copied without the compare series."
     )
     invalid: list[str] = Field(
         description="Config paths zbui would refuse, each with the reason. The switch answers "
@@ -98,21 +99,35 @@ class HiddenDeviceOut(BaseModel):
     label: str
 
 
-class CompareIn(_Forbid):
-    device_id: str = Field(description="IEEE address of a visible device in the device list.")
+class CyclesCompareIn(_Forbid):
+    device: str = Field(description="IEEE address of a visible device in the device list.")
     property: str = Field(description="A numeric property of that device.")
 
 
-class CyclesPanelIn(_Forbid):
-    kind: Literal["cycles"]
-    title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
+class CyclesSettingsIn(_Forbid):
+    device: str = Field(description="IEEE address of a visible device in the device list.")
     property: str = Field(description="A numeric or binary property of the device.")
     above: float = Field(0.0, description="A reading strictly above this counts as on.")
-    compare: CompareIn | None = Field(None, description="Omit for no compare series.")
+    compare: CyclesCompareIn | None = Field(None, description="Omit for no compare series.")
+
+
+class PanelIn(_Forbid):
+    kind: Literal["cycles"]
+    location_id: str = Field(description="An existing location.")
+    title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
+    settings: CyclesSettingsIn
+
+
+class PanelPutIn(_Forbid):
+    location_id: str = Field(description="An existing location; a new one moves it to the end.")
+    title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
+    settings: CyclesSettingsIn
 
 
 class PanelOrderIn(_Forbid):
-    ids: list[str] = Field(description="Every panel id of the device exactly once, in order.")
+    ids: list[str] = Field(
+        description="Every panel id of the location exactly once, in the new order."
+    )
 
 
 class DeviceLocationIn(BaseModel):
@@ -130,7 +145,7 @@ class SiteOut(BaseModel):
         "has moved them into zbui (ADR-0017)."
     )
     device_settings_source: Literal["config", "database"] = Field(
-        description="`config` while config/zbui.yaml sets panels, hidden and stale_after; "
+        description="`config` while config/zbui.yaml sets hidden, stale_after and panels; "
         "`database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
     )
     stale_after_default: str | None = Field(
@@ -166,15 +181,48 @@ class CompareOut(BaseModel):
     property: str
 
 
-class CyclesPanelOut(BaseModel):
-    kind: Literal["cycles"]
-    id: str
-    title: str
+class CyclesCompareOut(BaseModel):
+    device: str
+    property: str
+
+
+class CyclesSettingsOut(BaseModel):
+    device: str = Field(
+        description="IEEE address; as written in config/zbui.yaml when it names no known device."
+    )
     property: str
     above: float
-    compare: CompareOut | None = Field(
-        description="Null when no compare series is set or its device is unknown or hidden."
+    compare: CyclesCompareOut | None = Field(
+        description="Null when no compare series is set or its device is unavailable."
     )
+
+
+class PanelOut(BaseModel):
+    kind: Literal["cycles"]
+    id: str
+    location_id: str
+    title: str
+    available: bool = Field(
+        description="Whether the panel's device is in the device list and not hidden."
+    )
+    placed: bool = Field(description="Whether `location_id` names a location that exists.")
+    settings: CyclesSettingsOut | None = Field(
+        description="Null for an unavailable panel unless the reader is an admin."
+    )
+
+
+class CyclesSummaryOut(BaseModel):
+    kind: Literal["cycles"]
+    on: bool | None = Field(
+        description="Whether the latest reading counts as on; null when there is none within "
+        "the device's stale-after (its own, else the site default, else 7 days)."
+    )
+    since: datetime | None = Field(
+        description="Start of the current on or off period; null when it has not changed in the "
+        "last 7 days or `on` is null."
+    )
+    today_starts: int = Field(description="Cycles started today, in the site timezone.")
+    today_on_seconds: float = Field(description="Time on today, in the site timezone.")
 
 
 class DeviceOut(BaseModel):
@@ -196,7 +244,6 @@ class DeviceOut(BaseModel):
     stale_after: str | None = Field(
         description="The device's own stale-after; null when it uses the site default."
     )
-    panels: list[CyclesPanelOut] = Field(description="Views for the device page, in order.")
 
 
 class PointOut(BaseModel):

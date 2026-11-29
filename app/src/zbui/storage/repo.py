@@ -27,6 +27,7 @@ from .tables import (
     kv,
     locations,
     messages,
+    panels,
     push_subscriptions,
     readings,
     readings_hourly,
@@ -351,6 +352,24 @@ class Storage:
         async with self.engine.connect() as conn:
             return (await conn.execute(q)).scalar()
 
+    async def last_reading(
+        self, device_id: str, prop: str, before: datetime
+    ) -> tuple[datetime, float] | None:
+        """The last reading strictly before ``before``, as ``(ts, value)``."""
+        q = (
+            select(readings.c.ts, readings.c.value)
+            .where(
+                readings.c.device_id == device_id,
+                readings.c.property == prop,
+                readings.c.ts < before,
+            )
+            .order_by(readings.c.ts.desc(), readings.c.value.desc())
+            .limit(1)
+        )
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(q)).first()
+        return (row.ts, row.value) if row else None
+
     async def latest_values(self, device_id: str) -> dict[str, tuple[datetime, float]]:
         sub = (
             select(readings.c.property, func.max(readings.c.ts).label("ts"))
@@ -496,9 +515,14 @@ class Storage:
             return [dict(r) for r in (await conn.execute(select(device_settings))).mappings()]
 
     async def save_device_settings(
-        self, rows: Sequence[dict[str, Any]], *, switch: bool = False
+        self,
+        rows: Sequence[dict[str, Any]],
+        *,
+        panel_rows: Sequence[dict[str, Any]] | None = None,
+        switch: bool = False,
     ) -> None:
-        """Upsert ``rows`` in one transaction; ``switch`` also records the database as source."""
+        """Upsert ``rows`` in one transaction, replacing every panel when ``panel_rows`` is given;
+        ``switch`` also records the database as source."""
         async with self.engine.begin() as conn:
             for row in rows:
                 await conn.execute(
@@ -506,8 +530,26 @@ class Storage:
                 )
             if rows:
                 await conn.execute(insert(device_settings), list(rows))
+            if panel_rows is not None:
+                await self._replace_panels(conn, panel_rows)
             if switch:
                 await self._set_kv(conn, DEVICE_SETTINGS_SOURCE_KEY, "database")
+
+    # ---------------------------------------------------------------- panels
+    async def load_panels(self) -> list[dict[str, Any]]:
+        q = select(panels).order_by(panels.c.position, panels.c.id)
+        async with self.engine.connect() as conn:
+            return [dict(r) for r in (await conn.execute(q)).mappings()]
+
+    async def save_panels(self, rows: Sequence[dict[str, Any]]) -> None:
+        """Replace every panel in one transaction."""
+        async with self.engine.begin() as conn:
+            await self._replace_panels(conn, rows)
+
+    async def _replace_panels(self, conn: AsyncConnection, rows: Sequence[dict[str, Any]]) -> None:
+        await conn.execute(delete(panels))
+        if rows:
+            await conn.execute(insert(panels), list(rows))
 
     # ---------------------------------------------------------------- alerts
     async def load_alert_states(self) -> list[dict[str, Any]]:

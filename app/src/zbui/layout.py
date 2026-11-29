@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from typing import TYPE_CHECKING, Any
 
 from .config import Location, SiteConfig
 from .naming import CONTROL, trim
+from .slug import slug
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
+    from .panels import Panels
     from .registry import Device, Registry
     from .storage.repo import Storage
 
@@ -26,8 +27,6 @@ log = logging.getLogger(__name__)
 
 MAX_NAME = 60
 MAX_LOCATIONS = 200  # the cap on a user's muted_locations
-_SLUG_CUT = 59  # leaves room for a "-200" suffix within the 63 characters an id allows
-_NOT_SLUG = re.compile(r"[^a-z0-9]+")
 SWITCH_FIRST = (
     "locations come from config/zbui.yaml; switch with POST /api/v1/locations/import first"
 )
@@ -53,7 +52,7 @@ def clean_location_name(raw: str) -> str:
 
 
 def new_id(name: str, taken: set[str], fallback: str = "location") -> str:
-    base = _NOT_SLUG.sub("-", name.lower()).strip("-")[:_SLUG_CUT].strip("-") or fallback
+    base = slug(name, fallback)
     if base not in taken:
         return base
     n = 2
@@ -118,6 +117,7 @@ class Locations:
         registry: Registry,
         alerts: AlertEngine,
         bus: Bus,
+        panels: Panels,
     ) -> None:
         self.cfg = cfg
         self.layout = layout
@@ -125,6 +125,7 @@ class Locations:
         self.registry = registry
         self.alerts = alerts
         self.bus = bus
+        self.panels = panels
         self.lock = asyncio.Lock()
 
     async def start(self) -> None:
@@ -263,6 +264,13 @@ class Locations:
             if rules:
                 raise LocationError(
                     409, f"config/zbui.yaml alert rules match this location: {', '.join(rules)}"
+                )
+            named = [p.id for p in self.panels.all() if p.location == loc_id]
+            if named and self.panels.database:
+                raise LocationError(409, "location has panels; move or delete them first")
+            if named:
+                raise LocationError(
+                    409, f"config/zbui.yaml panels name this location: {', '.join(named)}"
                 )
             assign = {d: v for d, v in self.layout.assignments.items() if v != loc_id}
             await self._commit([x for x in locs if x.id != loc_id], assign)

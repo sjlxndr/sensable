@@ -29,6 +29,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .slug import slug
+
 _DURATION_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(s|m|h|d)\s*$")
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
@@ -145,12 +147,10 @@ class CompareRef(_Strict):
     property: str
 
 
-class CyclesPanel(_Strict):
+class CyclesSettings(_Strict):
     """On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md)."""
 
-    kind: Literal["cycles"]
-    id: str = Field("cycles", pattern=_ID_RE, description="Unique within the device.")
-    title: str = Field("Cycles", min_length=1, max_length=60, description="Section heading.")
+    device: str = Field(description="Friendly name or IEEE address of the device tracked.")
     property: str = Field(description="Numeric or binary property, e.g. power.")
     above: float = Field(
         0.0,
@@ -162,6 +162,25 @@ class CyclesPanel(_Strict):
     )
 
 
+class CyclesPanel(_Strict):
+    kind: Literal["cycles"]
+    id: str = Field(
+        "panel",
+        pattern=_ID_RE,
+        description="Unique across the site. Default: a slug of the title, or `panel`.",
+    )
+    location: str = Field(pattern=_ID_RE, description="Id of the location it is shown on.")
+    title: str = Field(min_length=1, max_length=60, description="Heading.")
+    settings: CyclesSettings
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_id(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("id") is None and isinstance(data.get("title"), str):
+            return {**data, "id": slug(data["title"], "panel")}
+        return data
+
+
 # A union of every panel kind once there is more than one (docs/specs/panels.md).
 Panel = CyclesPanel
 
@@ -171,18 +190,6 @@ class DeviceOverride(_Strict):
     label: str | None = None
     hidden: bool = False
     stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
-    panels: list[Panel] = Field(
-        default_factory=list, description="Views shown on the device page, in this order."
-    )
-
-    @field_validator("panels")
-    @classmethod
-    def _unique_panel_ids(cls, v: list[Panel]) -> list[Panel]:
-        ids = [p.id for p in v]
-        dup = sorted({i for i in ids if ids.count(i) > 1})
-        if dup:
-            raise ValueError(f"duplicate panel id(s): {', '.join(dup)}")
-        return v
 
 
 class Match(_Strict):
@@ -270,9 +277,23 @@ class SiteConfig(_Strict):
     devices: dict[str, DeviceOverride] = Field(
         default_factory=dict, description="Keyed by Zigbee2MQTT friendly name or IEEE address."
     )
+    panels: list[Panel] = Field(
+        default_factory=list,
+        description="Views shown on locations, in this order within each location "
+        "(docs/specs/location-panels.md).",
+    )
     alerts: Alerts = Field(default_factory=Alerts)
     features: Features = Field(default_factory=Features)
     retention: Retention = Field(default_factory=Retention)
+
+    @field_validator("panels")
+    @classmethod
+    def _unique_panel_ids(cls, v: list[Panel]) -> list[Panel]:
+        ids = [p.id for p in v]
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            raise ValueError(f"duplicate panel id(s): {', '.join(dup)}")
+        return v
 
     @model_validator(mode="after")
     def _refs(self) -> SiteConfig:

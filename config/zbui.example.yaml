@@ -57,20 +57,27 @@ devices:
   greenhouse_plug:
     location: greenhouse
     label: Greenhouse outlet
-    # stale_after, hidden and panels take effect from this file until an admin chooses
+    # stale_after and hidden take effect from this file until an admin chooses
     # Settings > Device settings > Manage device settings in zbui; from then on zbui sets them
     # and these keys are ignored (docs/specs/device-settings.md).
     # stale_after: 30m          # override alerts.defaults.stale_after for this device
     # hidden: true              # hide from UI and alerts
-    panels:                     # views on the device page, in this order
-      - kind: cycles            # count on/off cycles, e.g. a thermostat heater on this plug
-        # id: heater            # default: the kind; unique within the device
-        title: Heater           # section heading; default "Cycles"
-        property: power         # numeric or binary property
-        above: 50               # W; above this counts as on (set between idle and heating draw)
-        compare:                # optional series shown alongside, by day and on the chart
-          device: outdoor_th
-          property: temperature
+
+# Optional views on location pages, in this order within each location. Like stale_after and
+# hidden, they take effect from this file until the device settings switch above; from then on
+# zbui sets them and this list is ignored (docs/specs/location-panels.md).
+panels:
+  - kind: cycles                # count on/off cycles, e.g. a thermostat heater on a plug
+    # id: heater                # default: a slug of the title; unique across the site
+    location: greenhouse        # a location id
+    title: Heater               # heading
+    settings:
+      device: greenhouse_plug   # friendly name or IEEE address
+      property: power           # numeric or binary property
+      above: 50                 # W; above this counts as on (set between idle and heating draw)
+      compare:                  # optional series shown alongside, by day and on the chart
+        device: outdoor_th
+        property: temperature
 
 alerts:
   defaults:
