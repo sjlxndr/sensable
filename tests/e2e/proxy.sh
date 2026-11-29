@@ -77,7 +77,8 @@ up_healthy() {
   ./zbui up >/dev/null || fail "./zbui up failed"
   local _
   for _ in $(seq 30); do
-    dc ps --format '{{.Health}}' app pomerium mosquitto | grep -qvx healthy || return 0
+    [[ "$(dc ps --format '{{.Health}}' app pomerium mosquitto | grep -cx healthy)" == 3 ]] &&
+      return 0
     sleep 2
   done
   fail "app, pomerium and mosquitto not healthy 60 s after ./zbui up"

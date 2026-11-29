@@ -10,10 +10,10 @@ to one reaches a running container.
 
 `./zbui up` runs setup and then `docker compose up -d`. Setup's `_write` in
 `app/src/zbui/setup.py` leaves a file alone when its content is unchanged, and otherwise writes
-a temporary file and renames it over the old one, which gives the file a new inode. `compose.yaml` mounts some of these files on
-their own (single-file bind mounts), and such a mount keeps pointing at the old inode. `up -d`
-recreates only services whose Compose definition changed, so a running container goes on
-reading the old file.
+a temporary file and renames it over the old one, which gives the file a new inode.
+`compose.yaml` mounts some of these files on their own (single-file bind mounts), and such a
+mount keeps pointing at the old inode. `up -d` recreates only services whose Compose definition
+changed, so a running container goes on reading the old file.
 
 Seen on 2026-11-28: after `ZBUI_Z2M_PROXY_ROUTE=true` and `./zbui up`, Pomerium answered 404 for
 `z2m.<domain>` until `docker compose restart pomerium`.
@@ -54,11 +54,12 @@ The first `./zbui up` after this change lands recreates `pomerium`, `app` and `m
 because their Compose definitions change. When Mosquitto is recreated, its clients (the app,
 Zigbee2MQTT, the simulator) reconnect.
 
-The docs that tell operators to restart services after a config change will say `./zbui up` is
-enough: the README's Configuration section (`./zbui restart pomerium app`, and `mosquitto` after
-a base-topic or `dev` profile change), `docs/idp/README.md` and `docs/local-tls.md`.
-`docs/hardware-day.md` step 7 uses `./zbui up` after a rule change instead of
-`./zbui restart app`.
+The docs that told operators to restart services after a config change say `./zbui up` is
+enough, except after a `ZBUI_TLS` or IdP change, where they keep `./zbui restart pomerium` until
+#48 shows an in-place reload works: the README's Configuration section (`./zbui restart pomerium
+app`, and `mosquitto` after a base-topic or `dev` profile change), `docs/idp/README.md` and
+`docs/local-tls.md`. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule change instead
+of `./zbui restart app`.
 
 ## Scope
 
@@ -96,9 +97,9 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
    it.
 
 7. The docs listed under Behavior no longer tell operators to restart services after a config
-   change, and the README's Requirements name Compose 2.24 for every mode. `CHANGELOG.md` gets a
-   *Fixed* line under Unreleased, and its *Changed* line about applying config changes is
-   updated to match.
+   change, except Pomerium after a `ZBUI_TLS` or IdP change (#48), and the README's Requirements
+   name Compose 2.24 for every mode. `CHANGELOG.md` gets a *Fixed* line under Unreleased, and
+   its *Changed* line about applying config changes is updated to match.
 
 ### Out of scope
 

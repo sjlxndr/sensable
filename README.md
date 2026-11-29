@@ -84,9 +84,11 @@ Both examples are fully commented. Roles: **viewer** (read-only), **operator** (
 when `features.control: true`), **admin** (also sees raw messages and the optional Z2M route).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
-stack picks up the change: Pomerium reloads its config in place, and Compose recreates the app
-or Mosquitto when a file it reads only at start has changed. With nothing changed, it leaves
-every container running.
+stack picks up the change: Pomerium reloads its routes and policies in place, and Compose
+recreates the app or Mosquitto when a file it reads only at start has changed. With nothing
+changed, it leaves every container running. After changing `ZBUI_TLS` or the IdP settings, also
+run `./zbui restart pomerium`: an in-place reload of those is untested
+([#48](https://github.com/sjlxndr/zbui/issues/48)).
 
 ## Hardware
 

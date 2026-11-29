@@ -101,6 +101,12 @@ def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     mosq2 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
     assert mosq2 != mosq and mosq2 == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
+    conf = root / "deploy/mosquitto/mosquitto.conf"
+    conf.write_text(conf.read_text() + "# changed\n")
+    assert run(root) == 0
+    mosq3 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    assert mosq3 != mosq2 and mosq3 == _inputs_sha256(root, MOSQUITTO_INPUTS)
+
 
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)

@@ -43,5 +43,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - `./zbui up` applies a changed `.env` or `config/zbui.yaml` to a running stack: Pomerium reloads
-  its config in place, and the app and Mosquitto are recreated when a file they read at start
-  changes. A restart is no longer needed ([#42](https://github.com/sjlxndr/zbui/issues/42)).
+  its routes and policies in place, and the app and Mosquitto are recreated when a file they read
+  at start changes ([#42](https://github.com/sjlxndr/zbui/issues/42)). A `ZBUI_TLS` or IdP change
+  still takes `./zbui restart pomerium` (#48). After upgrading, run `./zbui build` before `./zbui
+  up`, since setup runs inside the app image; that first `up` recreates `pomerium`, `app` and
+  `mosquitto` once.
