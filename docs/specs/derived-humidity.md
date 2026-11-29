@@ -18,8 +18,8 @@ Where the stated constraints pull against each other:
   derived values only from messages that carry both.
 - "A third chart" against devices with more measurements: the derived chart is an extra chart,
   third only on a device with exactly temperature and humidity.
-- ADR-0019's "existing views work unchanged" against dashboard cards, which exclude derived
-  properties by an explicit filter.
+- ADR-0019's statement that charts, rollups, retention and alerts work on derived values
+  unchanged against dashboard cards, which exclude derived properties by an explicit filter.
 
 ## Problem
 
@@ -29,7 +29,7 @@ is to condensing, or how much water it holds compared with air at another temper
 
 Requirements as stated by the owner (2026-11-29):
 
-- Every device that can report temperature and humidity gets an extra chart by default.
+- Every device that can report temperature and humidity gets a third chart by default.
 - The chart shows dew point by default and can be toggled to absolute humidity.
 - Both are computed at ingest and stored (ADR-0019).
 
@@ -55,9 +55,11 @@ reporting its own `dew_point` gets only `absolute_humidity` derived, and one rep
 
 The registry adds the derived specs, directly after `humidity`, whenever it sets a device's
 properties: when the catalog is applied and when devices are loaded from the database at
-startup. Derived specs are never written to `devices.properties`; that column holds only what
-the catalog gave. So an older image reading the column after a rollback sees the shape it
-knows, and "the stored properties name a key" always means the device reports it itself.
+startup. Derived specs are never written to `devices.properties`, and no row written there
+carries a `derived` key: `_spec_row` leaves it out, and a spec built without it reads as false.
+That column holds only what the catalog gave, so an older image reading it after a rollback
+sees the shape it knows, and "the stored properties name a key" always means the device
+reports it itself.
 
 Devices zbui knows only from state messages, with no catalog entry, get no derived properties.
 
@@ -105,7 +107,8 @@ message stays exactly what Zigbee2MQTT sent, such a key included. Republish dete
 (`docs/specs/republished-state.md`) compares the payload with stored state as now.
 
 `DeviceOut.state`'s description changes from "Latest merged payload as published by Z2M." to
-say it also holds derived properties.
+say it also holds derived properties. The live event's `state` is likewise the payload plus
+the derived keys, which `docs/specs/heater-cycles.md` now says too.
 
 ### Backfill
 
@@ -114,18 +117,22 @@ properties name `temperature` in `°C` and `humidity` in `%`, and to each derive
 stored properties do not name. For each such device and key:
 
 - For every stored pair of `temperature` and `humidity` readings with the same timestamp, it
-  inserts the derived reading. It applies the formula's range refusals and the `RH` clamp; a
-  stored reading is always a finite number, and a boolean was already stored as 1 or 0, so
-  those refusals cannot apply.
+  inserts the derived reading. It applies the formula's refusals and the `RH` clamp. It cannot
+  tell a reading stored from a JSON boolean (as 1 or 0) from a number and accepts that; a
+  non-finite stored value is refused by the finite check.
 - When the `rollup_watermark` kv row exists, for every hour before it, it inserts that hour's
-  rollup row for the derived key only when the hour's pair count equals the count in the
-  device's `temperature` rollup row for the same hour. That skips an hour whose raw readings
-  were partly pruned. It never deletes or rewrites any other rollup row. With no watermark it
+  rollup row for the derived key only when the hour's count of stored same-timestamp pairs,
+  counted before refusals, equals the count in the device's `temperature` rollup row for the
+  same hour. That skips an hour whose raw readings were partly pruned; it also skips an hour
+  where a message carried only one input, or with no `temperature` rollup row, and since
+  `Storage.rollup` never revisits hours before the watermark, those hours stay without a
+  derived rollup row. It never deletes or rewrites any other rollup row. With no watermark it
   inserts no rollup rows; the next `Storage.rollup` makes them.
 
 It works device by device in batches of 10,000 pairs, inside the one transaction
 `migrate.upgrade` opens. Startup waits for it; nothing in `compose.yaml` waits on the app's
-healthcheck, so a slow backfill delays the app without restarting it.
+healthcheck, so a slow backfill delays the app without restarting it, though `docker ps`
+shows the container unhealthy while it runs.
 
 The downgrade selects devices and keys by the same rule, deletes their derived readings and
 rollup rows, and removes the derived keys from those devices' `devices.last_state`.
@@ -141,7 +148,7 @@ the existing readings endpoint, `/devices/{id}/properties/{prop}/readings`, unch
 ### Device page
 
 - When both derived properties are present, the History section shows one chart for them,
-  directly after the humidity chart. It opens on dew point.
+  directly after the humidity chart, in place of a chart each. It opens on dew point.
 - The chart's card holds a two-button group, labeled "Humidity measure", with "Dew point" and
   "Absolute humidity", styled and announced like the time-range buttons (`aria-pressed`).
   Choosing one clears the chart and loads that property's readings for the current time
@@ -172,7 +179,7 @@ Acceptance criteria:
    as before, one per message.
 3. A device whose temperature is not in °C, or that lacks either input, gets no derived property.
 4. Derived specs are present after a restart (loaded from the database) and absent from
-   `devices.properties`.
+   `devices.properties`, and no stored property row carries a `derived` key.
 5. The formula function returns the reference values; refuses both for NaN, Infinity, a
    boolean, `RH` of 0, negative `RH`, `RH` above 105, and `T` below -45 or above 60; clamps
    `RH = 103` to 100; and at `T = 20`, `RH = 0.1` refuses dew point but returns absolute
@@ -180,25 +187,28 @@ Acceptance criteria:
 6. A state message with both inputs stores both derived readings at the message timestamp with
    the formula's values, and the device state and live event carry them.
 7. A state message with an input missing or out of range stores no derived reading, stores the
-   reported readings, and sets the derived keys to null in the device state and live event.
-   An Infinity temperature is tested end to end; NaN is tested at the formula only, because a
-   NaN reading already fails the whole write on SQLite (#79).
+   reported readings, and sets the derived keys to null in the device state and live event,
+   tested end to end with `RH = 150` on every storage leg. Non-finite input is tested at the
+   formula only, because a non-finite reading already fails the whole write: NaN on SQLite,
+   and by #79's reading of the schema, NaN and Infinity on PostgreSQL.
 8. A payload carrying `dew_point` for a device where it is derived stores no reported
    `dew_point` reading and does not change the state's `dew_point`; the stored raw message
    keeps the key.
 9. The raw message stored for a state message carries no derived keys it did not arrive with.
 10. An alert rule on `dew_point` evaluates on derived values.
-11. The backfill migration inserts derived readings for stored pairs, applying the range
-    refusals and clamp; inserts derived rollup rows only for whole hours before the watermark,
-    and none without a watermark; leaves every other rollup row unchanged; skips a key the
-    device reports itself; and its downgrade removes the derived readings, rollup rows and
-    `last_state` keys it selects. On TimescaleDB the test compresses the chunk holding the
+11. The backfill migration inserts derived readings for stored pairs, applying the formula's
+    refusals and clamp; inserts derived rollup rows only for hours before the watermark whose
+    pair count matches the temperature rollup count, skipping a partly pruned hour and one with
+    a single-input message, and none without a watermark; leaves every other rollup row
+    unchanged; skips a key the device reports itself; and its downgrade removes the derived
+    readings, rollup rows and `last_state` keys it selects. On TimescaleDB the test compresses the chunk holding the
     pairs before upgrading and again before downgrading. The tests live in
     `app/tests/test_derived_backfill.py`, which joins the file list of CI's `storage-postgres`
     job and both places AGENTS.md lists those files.
-12. The device page shows one derived chart after humidity, opening on dew point; the toggle
-    switches it to absolute humidity and back, with `aria-pressed` on the chosen button, and a
-    slow response for the property switched away from does not replace the shown series.
+12. The device page shows one derived chart after humidity and no separate chart for either
+    derived property, opening on dew point; the toggle switches it to absolute humidity and
+    back, with `aria-pressed` on the chosen button, and a slow response for the property
+    switched away from does not replace the shown series.
 13. Dew point charts and values convert with the °F setting; absolute humidity does not.
 14. Dashboard cards show no derived property.
 15. `docs/api/openapi.json` is regenerated; `CHANGELOG.md` has a line under Unreleased;
@@ -229,8 +239,8 @@ None yet.
 - `RH` of 0 or below is refused (dew point is undefined there); `RH` in (100, 105] is clamped
   to 100, and above 105 is refused as a fault.
 - Values rounded to 2 decimals.
-- Inputs come from the message alone. Zigbee2MQTT's `cache_state` is on by default and puts
-  every key in every message (`docs/specs/republished-state.md`); a site with it off is
+- Inputs come from the message alone. Zigbee2MQTT's `cache_state` is on by default and sends
+  the full cached state in each message (`docs/specs/heater-cycles.md`); a site with it off is
   falsified by a device whose messages carry one input at a time.
 - A refused or missing derived value is null in state, not the last good value.
 - Derived specs live in memory only, added by the registry, so a rollback to an image without
@@ -245,6 +255,9 @@ None yet.
 - PR #75 adds migration `0005_panels` and edits the same file lists in `.github/workflows/ci.yml`
   and AGENTS.md; whichever merges second renumbers its migration, chains onto the other and
   resolves those lists.
+- PR #80 adds `docs/adr/0019-local-suite-attested-before-merge.md`; whichever merges second
+  renumbers its ADR and updates the links to it (here: this spec, CHANGELOG.md, and
+  `docs/architecture.md`'s D17 row and Storage line).
 
 ## Threat model
 
