@@ -8,7 +8,13 @@ die() { echo "zbui: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required (see README: Requirements)"; }
 
 need docker
-docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
+# compose.yaml's long env_file form (path/required) needs Compose 2.24.
+compose_version="$(docker compose version --short 2>/dev/null)" \
+  || die "Docker Compose 2.24 or later is required (see README: Requirements)"
+if ! [[ "$compose_version" =~ ^([0-9]+)\.([0-9]+) ]] \
+  || (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 24) )); then
+  die "Docker Compose 2.24 or later is required, found $compose_version (see README: Requirements)"
+fi
 
 # Containers run as the invoking user so data/ and secrets/ stay owned by you.
 # Under sudo, use the real user; refuse to run the stack as root.
