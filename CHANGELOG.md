@@ -39,10 +39,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
-  rule keyed on the stick's serial number, probing the firmware without joining `dialout`, and
-  pairing through the admin-only `z2m.<domain>` route. Exposure option C has you rename the
-  proxy's own `pomerium` upstream before attaching the proxy to the shared network, and covers
-  certificates and config reloads. The README covers rebuilding after `git pull`.
+  rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
+  probing the firmware without joining `dialout`, and pairing through the admin-only
+  `z2m.<domain>` route. Exposure option C has you rename the proxy's own `pomerium` upstream
+  before attaching the proxy to the shared network, and covers certificates and config reloads.
+  The README covers rebuilding after `git pull`.
 - Docker Compose 2.24 or later is required in every mode, not only `ZBUI_TLS=proxy`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
