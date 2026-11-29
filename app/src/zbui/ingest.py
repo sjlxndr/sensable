@@ -129,7 +129,7 @@ class Ingest:
             return
         txn = payload.get("transaction") if isinstance(payload, dict) else None
         fut = self._pending.get((path, txn)) if isinstance(txn, str) else None
-        if fut is not None:
+        if fut is not None and not fut.done():
             fut.set_result(payload)
 
     async def _availability(self, name: str, payload: Any, now: datetime) -> None:

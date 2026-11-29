@@ -464,3 +464,19 @@ def test_web_renders_no_markup_from_strings() -> None:
         and ("{@html" in p.read_text() or "innerHTML" in p.read_text())
     ]
     assert hits == []
+
+
+def test_response_after_timeout_is_ignored(settings: Settings) -> None:
+    # asyncio.timeout cancels the waiting future before bridge_request's finally drops it, so a
+    # response handled in between finds a cancelled future.
+    with stack(settings) as (c, _):
+        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+
+        async def go() -> None:
+            fut = asyncio.get_running_loop().create_future()
+            fut.cancel()
+            ingest._pending[("device/rename", "late")] = fut
+            await ingest.handle(RESPONSE, _raw({"data": {}, "status": "ok", "transaction": "late"}))
+            del ingest._pending[("device/rename", "late")]
+
+        c.portal.call(go)  # type: ignore[union-attr]
