@@ -55,10 +55,12 @@ there is no attestation; all tests run locally and are attested.
   published Pomerium on `0.0.0.0:443` and `:80`, and `tests/e2e/test_e2e.py` reached it at
   `https://zbui.localhost`. On the owner's host another stack holds both ports, and the
   published ports also exposed a stack signing in through the TEST-ONLY mock IdP on every
-  interface. Settled by the owner on 2026-11-29: `run.sh` binds Pomerium to 127.0.0.1 on
-  ports free at the start of the run, and `test_e2e.py` reads the origin from the
-  environment. `app/src/zbui/setup.py` already renders a non-443 public URL with its port.
-  Accepted: e2e no longer covers the default 443 origin, which setup's unit tests cover.
+  interface. Settled by the owner on 2026-11-29: the e2e stack publishes Pomerium on 127.0.0.1
+  only, at a free port. The public URL cannot carry that port: setup renders a non-443 port
+  into the app's public URL but not into Pomerium's routes or sign-in redirect (issue #82), so
+  a browser sent to `https://zbui.localhost:<port>` is redirected to `https://auth.zbui.localhost`
+  on 443. So the public URL keeps 443, and Chromium maps the two hosts' port 443 to the free
+  port (In scope, items 8 and 9).
 * **The owner's computer is not CI's runner.** The suite runs the app's tests on the host's
   `python3` and Node (3.14 and 25 on 2026-11-29), where CI used 3.13 and 22; the images still
   build on the versions `app/Dockerfile` pins. Accepted: `app/pyproject.toml` declares 3.12
@@ -72,8 +74,8 @@ there is no attestation; all tests run locally and are attested.
   registers it.
 * **Scanners on the host against scanners CI pinned.** The host's `gitleaks` is 8.16, the
   pre-commit hook pins v8.24.0, and the host has no `grype`. Settled: the suite runs both from
-  their published images at pinned versions, gitleaks at the pre-commit hook's version, with
-  the clone or the image archive mounted read-only and no Docker socket. grype scans the
+  their published images, pinned by tag and digest, gitleaks at the pre-commit hook's version,
+  with the clone or the image archive mounted read-only and no Docker socket. grype scans the
   image, as CI's `anchore/scan-action` did, from an archive `docker save` writes.
 * **A shallow clone against a history scan.** CI's gitleaks action scanned every commit of a
   pull request. `merge-queue` clones the head at depth 1, so the suite scans the files of the
@@ -84,11 +86,18 @@ there is no attestation; all tests run locally and are attested.
   code, and a rebuild would replace the image the operator's dev stack uses. The e2e compose
   projects (`zbui-e2e`, `zbui-e2e-proxy`) have fixed names, and `merge-queue`'s lock does not
   cover a by-hand run. Settled: the suite builds the app image under a tag of its own,
-  `zbui:suite-<sha>`, and removes it at exit; it holds a lock of its own for the whole run, so
+  `zbui:suite-<sha>`, by exporting `ZBUI_IMAGE` and `ZBUI_VERSION` to setup, Compose and the
+  e2e scripts, and removes it at exit; it holds a lock of its own for the whole run, so
   two runs on one host wait for each other. The simulator's tag, `zbsim:local`, is fixed in
   `compose.yaml`, so the suite rebuilds that one from the head; it is a dev-only image. The
   buildx builder `zbui-suite` and grype's database volume `zbui-suite-grype` stay between
-  runs, as caches.
+  runs, as caches. The suite installs into the checkout's `.venv` and `web/node_modules`, so in
+  a worktree whose dependencies are links into the primary checkout it would write there; it
+  refuses to start on either link.
+* **The owner and the operator are one account.** `check-attested` accepts a status the
+  repository's owner created, and `merge-queue` and `attest-by-hand` post it as the `gh`
+  login they run as. Settled: the suite is run as the owner's `gh` login; a status posted from
+  another account, such as a second account on the same host, fails the check.
 
 ## Threat model
 
@@ -108,17 +117,24 @@ What must be refused, each with its own test:
 4. It refuses a PR whose head is behind `main`, since `merge-queue` would bring it current
    into a new head nobody attested.
 5. `tests/e2e/run.sh` refuses to run its tests when the stack publishes a port on any address
-   but 127.0.0.1.
+   but 127.0.0.1, through `tests/e2e/loopback-only`.
 
-The scanner images run with no Docker socket and read-only mounts, at pinned versions; this
-is checked by reading `.github/local-suite`, since it is a property of the command line.
+Item 2 reads the author login GitHub links to each commit. A commit's author is a git header
+anyone pushing to the branch can set, so the check holds only while the owner and Dependabot
+are the only ones who can push to this repository's branches, as now.
+
+`attest-by-hand` clones the head SHA it checked, not the branch, so a push after its checks
+is not what it tests or attests. The scanner images run with no Docker socket and read-only
+mounts, pinned by digest. Both are properties of the command line, checked by reading the
+scripts.
+
 Running the suite on a bundle at all is the owner's word for that bundle; no code can check
 it, and AGENTS.md says so.
 
 Scanning in CI: after this change the repository's CI runs no scanner. GitHub's Dependabot
 alerts are on (the vulnerability-alerts API answers 204), which covers dependency scanning;
-GitHub's secret scanning is not available on this plan. The missing secret scanning in CI is
-filed as an issue in this repository.
+GitHub's secret scanning is disabled on this repository (its alerts API answers 404 saying
+so). The missing secret scanning in CI is issue #81.
 
 ## Decision Outcome
 
@@ -140,8 +156,9 @@ filed as an issue in this repository.
 
 4. Before anything else it checks that `docker info`, `docker buildx version` and `docker
    compose version` answer, that every other tool it runs (`git`, `make`, `python3`, `npm`,
-   `certutil`, `flock`) is on `PATH`, and that `/proc/sys/fs/binfmt_misc/qemu-aarch64` exists.
-   It exits 1 naming everything missing, with what provides each.
+   `certutil`, `flock`, `jq`) is on `PATH`, and that `/proc/sys/fs/binfmt_misc/qemu-aarch64`
+   exists. It exits 1 naming everything missing, with what provides each. It also exits 1 if
+   `.venv` or `web/node_modules` is a symbolic link.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
 6. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
    that fails:
@@ -162,18 +179,20 @@ filed as an issue in this repository.
 
 `tests/e2e/`:
 
-8. `run.sh` binds Pomerium's HTTPS and HTTP ports to 127.0.0.1, on ports free when the run
-   starts, writes them to the throwaway copy's `.env`, and passes the HTTPS one to the test.
-   Before the tests it fails if any container of its project publishes a port on an address
-   other than 127.0.0.1.
-9. `test_e2e.py` reads its origin, `https://zbui.localhost:<port>`, from the environment
-   `run.sh` sets.
+8. `compose.e2e.yaml` replaces Pomerium's published ports with its 443 on 127.0.0.1, at a port
+   Docker picks, and publishes no HTTP port. `run.sh` reads that port once the stack is up and
+   passes it to the test as `ZBUI_E2E_HTTPS_PORT`. Before the tests it runs
+   `tests/e2e/loopback-only zbui-e2e`, new, which fails naming each port a container of the
+   project publishes on an address other than 127.0.0.1.
+9. `test_e2e.py` keeps its origin, `https://zbui.localhost`, and launches Chromium with host
+   resolver rules mapping `zbui.localhost:443` and `auth.zbui.localhost:443` to that port.
 
-Dependabot bundles, `.github/attest-by-hand PR`, new:
+Dependabot bundles, `.github/attest-by-hand OWNER/REPO PR`, new:
 
-10. It reads the PR, refuses it on Threat model items 2 to 4, clones its head at depth 1 into a
-    new directory under the checkout's `.tmp/`, runs `.github/local-suite` there, and on
-    success posts `local-suite` as `success` on that head. It removes the clone at exit.
+10. It reads the PR, refuses it on Threat model items 2 to 4, fetches the head SHA it read,
+    at depth 1, into a new directory under the checkout's `.tmp/`, runs `.github/local-suite`
+    there, and on success posts `local-suite` as `success` on that head. It removes the clone
+    at exit.
 11. AGENTS.md gives the procedure: on the owner's word for that bundle, run it, then run
     `merge-queue` on that PR alone, before anything else merges. If `main` moves first, the
     bundle is brought current and attested again.
@@ -182,8 +201,9 @@ Docs:
 
 12. These say that the local suite is what tests a change, that `merge-queue` runs it before
     every merge, and what `attested.yml` checks: AGENTS.md (Known tensions, Setting up a
-    checkout, Which checks prove a change, Storage tests, Traps, Dependencies),
-    CONTRIBUTING.md, `docs/architecture.md`, `docs/exposure.md`. Comments in
+    checkout, Which checks prove a change, Storage tests, Traps, Repo rules, Dependencies),
+    CONTRIBUTING.md, `docs/architecture.md` (storage, the security bullets and the standards
+    map's SBOM row), `docs/exposure.md`. Comments in
     `app/tests/conftest.py` and `tests/e2e/mock_idp.py` that name CI as what runs a test name
     the local suite instead.
 
@@ -197,11 +217,12 @@ Acceptance:
     login (Threat model 1), and on a failed API read.
   * `attest-by-hand` refuses, before cloning anything, a PR with a commit by another login or
     with no linked login (2), one from a fork (3) and one behind `main` (4).
-* `tests/e2e/run.sh` fails before its tests on a stack that publishes a port on 0.0.0.0 (5),
-  shown by running it once with the bind overridden.
+  * `tests/e2e/loopback-only`, against a fake `docker`, passes on ports published on 127.0.0.1
+    or none, and fails naming the port on one published on `0.0.0.0` or `[::]` (5).
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
-  with the other stack holding 80 and 443. Afterwards no container named `zbui-suite-*` and no
-  `zbui:suite-*` image remain, and `zbui:local` has the image ID it had before.
+  with the other stack holding 80 and 443, once arm64 emulation is registered. Afterwards no
+  container named `zbui-suite-*` and no `zbui:suite-*` image remain, and `zbui:local` has the
+  image ID it had before.
 * It exits non-zero in a fresh clone of a commit that breaks one unit test, and in one that
   adds a file holding a fake AWS key, at the gitleaks step.
 * With one prerequisite missing (`PATH` without `certutil`), it exits 1 before installing
@@ -218,10 +239,11 @@ Acceptance:
   time in its own clone, and the suite already runs `make lint`.
 * Changing `merge-queue`'s author gate.
 * The mock IdP's fixed host port, 127.0.0.1:9443.
+* A public HTTPS port other than 443 outside proxy mode (issue #82).
 
 ### Deferred
 
-* Secret scanning in CI, filed as an issue (Threat model).
+* Secret scanning in CI: issue #81.
 
 ### Assumptions
 
@@ -233,6 +255,11 @@ Acceptance:
   that for gitleaks and a unit test, not for every step.
 * The storage test files are listed in AGENTS.md and the local suite. A pytest marker would
   make that one list; left as it is here.
+* The e2e browser reaches the free port through Chromium's `--host-resolver-rules`, so the test
+  keeps the 443 origin it had; making setup render a non-443 port into Pomerium's config instead
+  is issue #82.
+* The refusals of item 10's SHA pin and the scanners' mounts and digests have no test of
+  their own: each is a property of the command line, and a test would parse the script.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
