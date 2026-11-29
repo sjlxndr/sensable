@@ -23,7 +23,8 @@ units:
 auth:
   # Allowlist. Only these accounts can sign in; everyone else is denied by the proxy
   # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if
-  # features.control is on) < admin (also sees raw messages, optional Z2M route).
+  # features.control is on) < admin (also sees raw messages, optional Z2M route, and pairs
+  # and removes devices if features.pairing is on).
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
   users:
     - email: you@example.com
@@ -103,6 +104,7 @@ alerts:
 
 features:
   control: false                # allow operators to switch writable devices from the UI (ADR-0010)
+  pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)
 
 retention:
   raw_messages: 30d             # raw JSON payloads

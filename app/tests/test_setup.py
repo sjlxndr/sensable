@@ -79,23 +79,6 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert (root / "secrets").stat().st_mode & 0o077 == 0
 
 
-def test_zbui_mqtt_user_writes_commands_and_the_rename_request_only(tmp_path: Path) -> None:
-    # Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
-    root = _repo(tmp_path, ENV)
-    assert run(root) == 0
-    acl = (root / "data/mosquitto/config/acl").read_text().split("\n\n")
-    [block] = [b for b in acl if b.startswith("user zbui\n")]
-    lines = block.splitlines()[1:]
-    assert [ln for ln in lines if ln.startswith("topic read")] == ["topic read zigbee2mqtt/#"]
-    assert [ln for ln in lines if ln.startswith("topic write")] == [
-        "topic write zigbee2mqtt/+/set",
-        "topic write zigbee2mqtt/+/+/set",
-        "topic write zigbee2mqtt/+/+/+/set",
-        "topic write zigbee2mqtt/bridge/request/device/rename",
-    ]
-    assert [ln for ln in lines if not ln.startswith(("topic ", "#"))] == []
-
-
 def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
@@ -123,6 +106,36 @@ def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     assert run(root) == 0
     mosq3 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
     assert mosq3 != mosq2 and mosq3 == _inputs_sha256(root, MOSQUITTO_INPUTS)
+
+
+def _acl_users(acl: str) -> dict[str, list[str]]:
+    users: dict[str, list[str]] = {}
+    current: list[str] = []
+    for line in acl.splitlines():
+        if line.startswith("user "):
+            current = users.setdefault(line.split(" ", 1)[1], [])
+        elif line.startswith("topic "):
+            current.append(line)
+    return users
+
+
+def test_app_acl_allows_only_commands_and_three_bridge_requests(tmp_path: Path) -> None:
+    """ADR-0015 and ADR-0016: the app may write device `/set` topics and three bridge requests.
+
+    Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
+    """
+    root = _repo(tmp_path, ENV)
+    run(root)
+    zbui = _acl_users((root / "data/mosquitto/config/acl").read_text())["zbui"]
+    assert zbui == [
+        "topic read zigbee2mqtt/#",
+        "topic write zigbee2mqtt/+/set",
+        "topic write zigbee2mqtt/+/+/set",
+        "topic write zigbee2mqtt/+/+/+/set",
+        "topic write zigbee2mqtt/bridge/request/permit_join",
+        "topic write zigbee2mqtt/bridge/request/device/remove",
+        "topic write zigbee2mqtt/bridge/request/device/rename",
+    ]
 
 
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:

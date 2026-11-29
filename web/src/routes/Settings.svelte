@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import Pairing from '../components/Pairing.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { dateTime } from '../lib/format';
   import { currentSubscription, pushSupport, subscribe, unsubscribe } from '../lib/push';
@@ -207,6 +208,8 @@
     {/if}
   </section>
   {#if status}<p role="status">{status}</p>{/if}
+
+  {#if app.site?.features.pairing && app.has('admin')}<Pairing />{/if}
 
   <section class="card">
     <h2>About</h2>

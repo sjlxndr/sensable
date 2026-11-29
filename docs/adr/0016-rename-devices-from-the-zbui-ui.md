@@ -100,7 +100,7 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
   the client (MQTT 3.1.1), so the rename times out.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
   waits for the message on the matching `bridge/response/...` topic carrying that id. ADR-0015's
-  endpoints, when built, use it too.
+  pairing and removal endpoints use the same helper, each request with its own timeout.
 * Every rename request zbui publishes is written to the audit log with its outcome.
 
 ## Scope
@@ -180,7 +180,7 @@ Acceptance criteria:
   join).
 * Hidden devices (`devices.<key>.hidden`): every device route answers 404 for them, and so do
   these.
-* ADR-0015's pairing and removal endpoints, which reuse the request/reply helper later.
+* ADR-0015's pairing and removal endpoints, built separately (PR #52) on the same helper.
 
 ### Deferred
 

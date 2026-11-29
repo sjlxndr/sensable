@@ -162,7 +162,7 @@ def stack(
         ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
         z2m.ingest = ingest
         ingest.client = z2m
-        ingest.bridge_timeout = 0.3
+        ingest.rename_timeout = 0.3
         yield c, z2m
 
 

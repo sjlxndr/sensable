@@ -4,7 +4,9 @@
 Topic conventions (unchanged from Zigbee2MQTT):
   <base>/bridge/devices         retained device catalog
   <base>/bridge/state           {"state": "online"|"offline"}
-  <base>/bridge/info            version, coordinator, network
+  <base>/bridge/info            version, coordinator, network, permit join
+  <base>/bridge/event           device joined / interviewed / left
+  <base>/bridge/response/<req>  answers to our bridge requests, matched by transaction
   <base>/<friendly_name>        device state (JSON object)
   <base>/<friendly_name>/availability  {"state": "online"|"offline"}
 Friendly names may contain "/", so parsing works from the end of the topic.
@@ -15,8 +17,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import secrets
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import aiomqtt
@@ -36,11 +38,17 @@ log = logging.getLogger(__name__)
 
 MQTT_MESSAGES = Counter("zbui_mqtt_messages_total", "MQTT messages received", ["kind"])
 
+# Seconds to wait for Zigbee2MQTT to answer a bridge request. A remove waits on the device's
+# leave response, which Zigbee2MQTT itself gives up on after about 10 s.
+REQUEST_TIMEOUT = 30.0
+# A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
+RENAME_TIMEOUT = 10.0
+_PAIRING_EVENTS = ("device_joined", "device_interview", "device_leave")
+
 _IGNORED_SUFFIXES = ("/set", "/get")
 _IGNORED_BRIDGE = (
     "request/",
     "logging",
-    "event",
     "extensions",
     "groups",
     "definitions",
@@ -66,7 +74,8 @@ class Ingest:
         self.bus = bus
         self.connected = False
         self.client: aiomqtt.Client | None = None
-        self.bridge_timeout = 10.0
+        self.request_timeout = REQUEST_TIMEOUT
+        self.rename_timeout = RENAME_TIMEOUT
         self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------ dispatch
@@ -94,9 +103,6 @@ class Ingest:
             MQTT_MESSAGES.labels("ignored").inc()
 
     async def _bridge(self, sub: str, raw: bytes) -> None:
-        if sub.startswith("response/"):
-            self._response(sub[len("response/") :], raw)
-            return
         if sub.startswith(_IGNORED_BRIDGE):
             return
         try:
@@ -104,7 +110,11 @@ class Ingest:
         except (UnicodeDecodeError, json.JSONDecodeError):
             # Very old Z2M published bridge/state as plain "online"/"offline".
             payload = {"state": raw.decode(errors="replace")}
-        if sub == "devices" and isinstance(payload, list):
+        if sub.startswith("response/"):
+            self._response(sub[len("response/") :], payload)
+        elif sub == "event":
+            self._event(payload)
+        elif sub == "devices" and isinstance(payload, list):
             MQTT_MESSAGES.labels("catalog").inc()
             async with self.registry.lock:
                 rows = self.registry.apply_catalog(parse_bridge_devices(payload))
@@ -113,24 +123,47 @@ class Ingest:
             self.bus.publish("catalog", {"count": len(rows)})
         elif sub == "state":
             self.registry.bridge["state"] = (payload or {}).get("state")
-            self.bus.publish("bridge", {"state": self.registry.bridge["state"]})
+            self._publish_bridge()
         elif sub == "info" and isinstance(payload, dict):
             self.registry.bridge["info"] = {
                 "version": payload.get("version"),
                 "coordinator": (payload.get("coordinator") or {}).get("type"),
                 "channel": (payload.get("network") or {}).get("channel"),
                 "permit_join": payload.get("permit_join"),
+                "permit_join_end": _epoch_ms(payload.get("permit_join_end")),
             }
+            self._publish_bridge()
 
-    def _response(self, path: str, raw: bytes) -> None:
-        try:
-            payload = json.loads(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return
+    def _publish_bridge(self) -> None:
+        b = self.registry.bridge
+        self.bus.publish("bridge", {"state": b["state"], **(b["info"] or {})})
+
+    def _response(self, path: str, payload: Any) -> None:
         txn = payload.get("transaction") if isinstance(payload, dict) else None
         fut = self._pending.get((path, txn)) if isinstance(txn, str) else None
         if fut is not None and not fut.done():
             fut.set_result(payload)
+
+    def _event(self, payload: Any) -> None:
+        """Relay join progress to the UI. Every field is device-supplied; only strings pass."""
+        if not isinstance(payload, dict) or payload.get("type") not in _PAIRING_EVENTS:
+            return
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            return
+        out: dict[str, Any] = {"type": payload["type"]}
+        for key in ("ieee_address", "friendly_name", "status"):
+            if isinstance(data.get(key), str):
+                out[key] = data[key]
+        if isinstance(data.get("supported"), bool):
+            out["supported"] = data["supported"]
+        definition = data.get("definition")
+        if isinstance(definition, dict):
+            for key in ("model", "vendor", "description"):
+                if isinstance(definition.get(key), str):
+                    out[key] = definition[key]
+        if "ieee_address" in out:
+            self.bus.publish("pairing", out)
 
     async def _availability(self, name: str, payload: Any, now: datetime) -> None:
         MQTT_MESSAGES.labels("availability").inc()
@@ -197,16 +230,22 @@ class Ingest:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
 
+    async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
+        if self.client is None:
+            raise RuntimeError("MQTT not connected")
+        await self.client.publish(f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1)
+
     async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Publish ``<base>/bridge/request/<path>`` and return Zigbee2MQTT's response to it.
 
         The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
-        ``transaction``. Raises ``RuntimeError`` when nothing could be published and
-        ``TimeoutError`` when no response arrives within ``bridge_timeout`` seconds.
+        ``transaction``. Raises ``RuntimeError`` when MQTT is down or the publish fails. It waits
+        until cancelled, so callers bound it with ``asyncio.timeout`` (``request_timeout``,
+        ``rename_timeout``).
         """
         if self.client is None:
             raise RuntimeError("MQTT not connected")
-        txn = secrets.token_hex(8)
+        txn = uuid.uuid4().hex
         key = (path, txn)
         self._pending[key] = asyncio.get_running_loop().create_future()
         try:
@@ -218,12 +257,13 @@ class Ingest:
                 )
             except aiomqtt.MqttError as exc:
                 raise RuntimeError(f"MQTT publish failed: {exc}") from exc
-            async with asyncio.timeout(self.bridge_timeout):
-                return await self._pending[key]
+            return await self._pending[key]
         finally:
             del self._pending[key]
 
-    async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
-        if self.client is None:
-            raise RuntimeError("MQTT not connected")
-        await self.client.publish(f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1)
+
+def _epoch_ms(v: Any) -> str | None:
+    """Zigbee2MQTT's ``permit_join_end`` (epoch milliseconds) as an RFC 3339 string."""
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        return None
+    return datetime.fromtimestamp(v / 1000, UTC).isoformat()

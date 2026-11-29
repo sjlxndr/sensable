@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Pairing from the UI (ADR-0015), off by default: with `features.pairing: true`, admins open
+  permit join from **Settings → Pair devices** (up to 254 s, optionally through one router), see
+  devices join and finish their interview, and remove a device from its page, with a force
+  remove for one that does not answer. The `zbui` MQTT user may now write
+  `bridge/request/permit_join` and `bridge/request/device/remove`; after upgrading, `./zbui build`
+  then `./zbui up` regenerates the ACL and recreates Mosquitto with it. The simulator answers both
+  requests, and `./zbui sim join NAME MODEL` fakes a device joining.
 - `ZBUI_TLS=proxy`: run behind a reverse proxy container that already serves 80/443 on the host,
   over a shared Docker network, with the `compose.proxy.yaml` overlay. `./zbui` now ignores a
   `COMPOSE_FILE` set in the shell; `.env` decides.
@@ -37,10 +44,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
-  rule keyed on the stick's serial number, probing the firmware without joining `dialout`, and
-  pairing through the admin-only `z2m.<domain>` route. Exposure option C has you rename the
-  proxy's own `pomerium` upstream before attaching the proxy to the shared network, and covers
-  certificates and config reloads. The README covers rebuilding after `git pull`.
+  rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
+  probing the firmware without joining `dialout`, and pairing through the admin-only
+  `z2m.<domain>` route. Exposure option C has you rename the proxy's own `pomerium` upstream
+  before attaching the proxy to the shared network, and covers certificates and config reloads.
+  The README covers rebuilding after `git pull`.
 - Docker Compose 2.24 or later is required in every mode, not only `ZBUI_TLS=proxy`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the

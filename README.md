@@ -81,8 +81,8 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
-when `features.control: true`), **admin** (also renames devices and sees raw messages and the
-optional Z2M route).
+when `features.control: true`), **admin** (also renames devices, sees raw messages and the
+optional Z2M route, and pairs and removes devices when `features.pairing: true`).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
 stack picks up the change: Pomerium reloads its routes and policies in place, and Compose
@@ -103,7 +103,9 @@ Any [Zigbee2MQTT-supported coordinator](https://www.zigbee2mqtt.io/guide/adapter
 | ConBee II/III, RaspBee | `deconz` | |
 | SMLIGHT SLZB-06 (network) | `zstack` or `ember` | `ZBUI_ZIGBEE_SERIAL_PORT=tcp://<ip>:6638` |
 
-Use a **USB extension cable** and keep the stick away from USB 3 ports.
+Use a **USB extension cable** and keep the stick away from USB 3 ports. If the host runs
+ModemManager, tell it to leave the stick alone ([hardware-day](docs/hardware-day.md) step 1,
+item 5), or it can probe the stick with modem commands on every boot.
 
 Reference devices: SONOFF SNZB-02WD (temperature/humidity) and THIRDREALITY smart plug
 (3RSP02028BZ). Any other device works too; anything that isn't temperature or humidity is shown
