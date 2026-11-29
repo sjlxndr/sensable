@@ -70,13 +70,14 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
      availability enabled in Z2M; enabled in our template).
    - `<base>/bridge/response/<request>` → the answer to a bridge request zbui sent, matched by
      topic and `transaction` (ADR-0015, ADR-0016).
-2. **Normalize.** For each state message: store the raw JSON once; for each key whose
-   `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
+2. **Normalize.** For each state message that is a report, not one Z2M only republishes
+   ([republished-state spec](specs/republished-state.md)): store the raw JSON once; for each key
+   whose `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
    Unknown keys stay in raw JSON and are still shown in the UI. **This is why new device types
    need no code changes**: the catalog tells us what a key means and its unit.
 3. **Identity.** Devices are keyed by **IEEE address**, not friendly name, so a rename in Z2M
    doesn't orphan history. Friendly name is a mutable attribute.
-4. **Evaluate.** Each new value runs through the rule engine (section 6).
+4. **Evaluate.** Each new value from a report runs through the rule engine (section 6).
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
@@ -126,7 +127,7 @@ devices:                       # optional overrides; undeclared devices still ap
 
 alerts:
   defaults:
-    stale_after: 30m           # no message in this long → stale
+    stale_after: 30m           # nothing new from the device in this long → stale
     battery_low: 20            # %
   rules:
     - name: Greenhouse too cold
@@ -168,7 +169,9 @@ Per (rule, device) state machine: `ok → pending (condition true, waiting out "
 ok (only after crossing the clear threshold)`. That gives hysteresis and debounce.
 
 - **Rule types:** threshold (any numeric property, `above`/`below` + clear bound), stale (no
-  message within `stale_after`), offline (Z2M availability), battery low.
+  report from the device within `stale_after`; state Z2M only republishes does not count, see
+  [the republished-state spec](specs/republished-state.md)), offline (Z2M availability),
+  battery low.
 - **Rate limiting:** notify on transition to firing and on resolve; re-notify at most every
   `repeat`; global per-user cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
