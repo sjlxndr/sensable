@@ -282,7 +282,7 @@ route as an option.
   `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
   inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
-  scan (gitleaks), and the same scan in the local suite.
+  scan (gitleaks) of staged changes, and a gitleaks scan of the head's files in the local suite.
 - Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
   `web/`, `pip-audit` for the Python environment the suite installs. No SBOM is made since
   [ADR-0019](adr/0019-local-suite-attested-before-merge.md) moved every check off CI.

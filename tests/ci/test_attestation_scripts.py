@@ -126,15 +126,24 @@ def test_check_attested_refuses(gh, api, message):
     assert message in r.stderr
 
 
-def pr_api(*, head_repo: str = REPO, authors: list = ("owner", "dependabot[bot]"), behind=0):
+def pr_api(
+    *,
+    head_repo: str = REPO,
+    authors: list = ("owner", "dependabot[bot]"),
+    behind=0,
+    viewer="owner",
+    last_sha=HEAD,
+):
+    shas = ["c" * 40] * (len(authors) - 1) + [last_sha]
     return {
-        "user": {"login": "owner"},
+        "user": {"login": viewer},
         f"repos/{REPO}/pulls/7": {
             "head": {"sha": HEAD, "repo": {"full_name": head_repo}},
             "base": {"ref": "main"},
         },
         f"repos/{REPO}/pulls/7/commits": [
-            {"author": None if a is None else {"login": a}} for a in authors
+            {"sha": sha, "author": None if a is None else {"login": a}}
+            for sha, a in zip(shas, authors, strict=True)
         ],
         f"repos/{REPO}/compare/main...{HEAD}": {"behind_by": behind},
     }
@@ -147,8 +156,10 @@ def pr_api(*, head_repo: str = REPO, authors: list = ("owner", "dependabot[bot]"
         (pr_api(authors=["dependabot[bot]", None]), "commits by none"),
         (pr_api(head_repo="mallory/zbui"), "head branch is in mallory/zbui"),
         (pr_api(behind=2), "2 commits behind main"),
+        (pr_api(viewer="other"), "logged in as other, not the repository's owner owner"),
+        (pr_api(last_sha="d" * 40), "does not end at the head"),
     ],
-    ids=["stranger", "no-login", "fork", "behind"],
+    ids=["stranger", "no-login", "fork", "behind", "not-owner", "list-moved"],
 )
 def test_attest_by_hand_refuses_before_cloning(gh, api, message):
     r = gh("attest-by-hand", REPO, "7", api=api)
@@ -176,7 +187,7 @@ printf '%s\n' "$FAKE_DOCKER_PORTS"
     ids=["loopback", "none", "all-interfaces", "ipv6-any"],
 )
 def test_e2e_stack_publishes_on_loopback_only(tmp_path: Path, ports: str, exposed: str | None):
-    """docs/adr/0019-local-suite-attested-before-merge.md, Threat model: run.sh's port check."""
+    """docs/adr/0019-local-suite-attested-before-merge.md, Threat model 5: the check run.sh calls."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "docker").write_text(FAKE_DOCKER)

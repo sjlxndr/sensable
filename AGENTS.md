@@ -31,6 +31,8 @@ links to them rather than repeating them.
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
+| `.github/` | `local-suite` (every check, attested before each merge), `check-attested` (run by `workflows/attested.yml`), `attest-by-hand` (Dependabot bundles); ADR-0019 |
+| `tests/ci/` | Tests of those scripts and `tests/e2e/loopback-only`, against fakes of `gh`, `git` and `docker` |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
 
@@ -74,7 +76,7 @@ not.
 ## Which checks prove a change
 
 There is no pull request CI ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)).
-`.github/local-suite` runs every check below in a fresh clone, and `merge-queue` runs it on a
+`.github/local-suite` runs every check below, and `merge-queue` runs it in a fresh clone of a
 PR's head before it promotes the PR. `.github/workflows/attested.yml`, on every push to `main`,
 fails a merge unless its head carries a `local-suite` success the repository's owner posted and
 has the merge's tree. A session attests its own PR ahead of the owner's merge with
@@ -146,9 +148,10 @@ never point it at a database you care about.
 - A bundle carries Dependabot's commits, so `merge-queue` will not run the local suite on it.
   Only on the owner's word for that bundle, since the suite then runs its new upstream packages
   with the owner's credentials: run `.github/attest-by-hand sjlxndr/zbui <PR>` from the primary
-  checkout, then `merge-queue` on that PR alone, before anything else merges. It refuses a PR
-  with commits by anyone but you and `dependabot[bot]`, one from a fork, and one behind `main`;
-  if `main` moves first, bring the bundle current and attest it again.
+  checkout, as the owner's `gh` login, then `merge-queue` on that PR alone, before anything
+  else merges. It refuses another login, a PR with commits by anyone but you and
+  `dependabot[bot]`, one from a fork, and one behind `main`; if `main` moves first, bring the
+  bundle current and attest it again.
 - The local suite runs `pip-audit --skip-editable` on the app and the simulator before it
   installs Playwright, and fails on any known vulnerability. `make dev-setup` also installs
   `pre-commit`, `playwright` and `pillow`, so `.venv/bin/pip-audit --skip-editable` in a dev
