@@ -67,11 +67,10 @@ there is no attestation; all tests run locally and are attested.
   and up. CI's e2e job installed Chromium's system libraries with `playwright install
   --with-deps`, which needs root; the suite installs the browser only, so a host missing those
   libraries fails at the e2e step.
-* **The arm64 build needs host setup.** The arm64 half of the image build runs under QEMU,
-  which needs an `aarch64` handler registered with the kernel's `binfmt_misc`. It was not
-  registered on the owner's host on 2026-11-29, and the registration does not survive a
-  reboot. Settled: the suite checks for it before it starts and names the command that
-  registers it.
+* **CI's arm64 build needs host setup.** CI built the image for amd64 and arm64. Locally the
+  arm64 half runs under QEMU, which needs an `aarch64` handler registered with the kernel's
+  `binfmt_misc` after every reboot, and production runs on x86_64. Settled by the owner on
+  2026-11-29: the suite builds for the host's architecture only (Out of scope).
 * **Scanners on the host against scanners CI pinned.** The host's `gitleaks` is 8.16, the
   pre-commit hook pins v8.24.0, and the host has no `grype`. Settled: the suite runs both from
   their published images, pinned by tag and digest, gitleaks at the pre-commit hook's version,
@@ -89,11 +88,11 @@ there is no attestation; all tests run locally and are attested.
   `zbui:suite-<sha>`, by exporting `ZBUI_IMAGE` and `ZBUI_VERSION` to setup, Compose and the
   e2e scripts, and removes it at exit; it holds a lock of its own for the whole run, so
   two runs on one host wait for each other. The simulator's tag, `zbsim:local`, is fixed in
-  `compose.yaml`, so the suite rebuilds that one from the head; it is a dev-only image. The
-  buildx builder `zbui-suite` and grype's database volume `zbui-suite-grype` stay between
-  runs, as caches. The suite installs into the checkout's `.venv` and `web/node_modules`, so in
-  a worktree whose dependencies are links into the primary checkout it would write there; it
-  refuses to start on either link.
+  `compose.yaml`, so the suite rebuilds that one from the head; it is a dev-only image.
+  grype's database volume `zbui-suite-grype` stays between runs, as a cache. The suite
+  installs into the checkout's `.venv` and `web/node_modules`, so in a worktree whose
+  dependencies are links into the primary checkout it would write there; it refuses to start
+  on either link.
 * **The owner and the operator are one account.** `check-attested` accepts a status the
   repository's owner created, and `merge-queue` and `attest-by-hand` post it as the `gh`
   login they run as. Settled: the suite is run as the owner's `gh` login; a status posted from
@@ -154,23 +153,21 @@ so). The missing secret scanning in CI is issue #81.
 
 `.github/local-suite`, new, the command whose success the `local-suite` status records:
 
-4. Before anything else it checks that `docker info`, `docker buildx version` and `docker
-   compose version` answer, that every other tool it runs (`git`, `make`, `python3`, `npm`,
-   `certutil`, `flock`, `jq`) is on `PATH`, and that `/proc/sys/fs/binfmt_misc/qemu-aarch64`
-   exists. It exits 1 naming everything missing, with what provides each. It also exits 1 if
-   `.venv` or `web/node_modules` is a symbolic link.
+4. Before anything else it checks that `docker info` and `docker compose version` answer,
+   and that every other tool it runs (`git`, `make`, `python3`, `npm`, `certutil`, `flock`,
+   `jq`) is on `PATH`. It exits 1 naming everything missing, with what provides each. It also
+   exits 1 if `.venv` or `web/node_modules` is a symbolic link.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
 6. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
    that fails:
    * gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`) on the clone's files, before anything is
      installed into it;
-   * a `.venv` with the app and the simulator, then `pip-audit --skip-editable`, then
-     Playwright and its Chromium;
+   * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
+     --skip-editable`, then Playwright and its Chromium;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
    * `make lint` and `make test`, and the tests in `tests/ci/`;
    * the storage tests on `postgres:17` and on `timescale/timescaledb:2.32.1-pg17`;
-   * the app image for amd64 and arm64 on the buildx builder `zbui-suite`, without loading it;
-   * the app image for amd64 as `zbui:suite-<sha>`, and the simulator image;
+   * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
    * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
      severity or above;
    * `tests/e2e/run.sh` and `tests/e2e/proxy.sh` on those images.
@@ -222,7 +219,7 @@ Acceptance:
   * `tests/e2e/loopback-only`, against a fake `docker`, passes on ports published on 127.0.0.1
     or none, and fails naming the port on one published on `0.0.0.0` or `[::]` (5).
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
-  with the other stack holding 80 and 443, once arm64 emulation is registered. Afterwards no
+  with the other stack holding 80 and 443. Afterwards no
   container named `zbui-suite-*` and no `zbui:suite-*` image remain, and `zbui:local` has the
   image ID it had before.
 * It exits non-zero in a fresh clone of a commit that breaks one unit test, and in one that
@@ -235,6 +232,8 @@ Acceptance:
 ### Out of scope
 
 * Testing the app on CI's pinned Python and Node versions.
+* An arm64 image build (owner, 2026-11-29: production is x86_64). `README.md`'s Raspberry Pi
+  hosts are left as they are; nothing here builds for arm64.
 * An SBOM. CI uploaded one as a run artifact, which no tooling here reads;
   `docs/architecture.md` listed it among CI's checks and is updated to say it is no longer made.
 * A `.github/local-lint`: run beside the suite it would install the same dependencies a second
@@ -264,6 +263,9 @@ Acceptance:
   `web/node_modules`, have no test of their own: the first two are properties of the command
   line, which a test could check only by parsing the script, and the third is a guard for the
   operator rather than a trust-boundary refusal.
+* The suite upgrades the new venv's pip before installing: the pip a venv bundles is the host
+  Python's (25.1.1 on 2026-11-29), which `pip-audit` flags, where CI's `setup-python` shipped a
+  current one.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
@@ -274,5 +276,6 @@ Acceptance:
   `merge-queue` makes by bringing a PR current. A session's `merge-queue --attest-only` run
   after its last push takes that wait off the owner's run.
 * A draft gets no test until a session or `merge-queue` runs the suite on it.
-* A host that loses its `binfmt_misc` registration, or any prerequisite, cannot attest until
-  it is restored.
+* A host missing any prerequisite cannot attest until it is restored.
+* An arm64 build, including the Raspberry Pi hosts `README.md` lists, is not tested before a
+  merge.
