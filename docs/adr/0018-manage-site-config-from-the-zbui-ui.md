@@ -46,7 +46,7 @@ Each phase gets its own spec, branch and PR, in this order:
 
 * **ADR-0017's switch was for one area.** A one-way switch per area leaves an install with
   some areas in the file and some in the database, and the admin has to track which. A single
-  switch would move areas whose UI is not built yet.
+  switch would move areas whose UI is not built yet. Settled under Decided.
 * **Alert rules name locations, and `./zbui check` validates those names from the file.**
   ADR-0017 kept the rules' location references in the file for this reason: `SiteConfig._refs`
   refuses an unknown location at setup, before the app starts. Rules in the database lose that
@@ -63,17 +63,22 @@ Each phase gets its own spec, branch and PR, in this order:
   version control and copy it to a new install. Settings in the database are only in the
   database and its backups.
 
+## Decided
+
+* **One switch per area**, as for locations (ADR-0017). Each phase adds its own one-way switch
+  from the file to zbui's database, and ships without waiting for the later phases. Until all
+  four land, an install can run some areas from the file and some from the database, so the
+  Settings page shows which source each area uses.
+* **The file seeds an area until its switch, then stops setting it**, as for locations. After
+  the switch the database wins: the file's entries for that area stop taking effect, the app
+  logs a warning at start while the file still holds them, and Settings says so.
+
 ## Open decisions
 
 Settled in the spec of the phase that first needs them:
 
 * Where UI-managed settings are stored, and how they are validated without the file's schema
   check (phase 1).
-* One switch for everything, or one per area (phase 1).
-* Whether the file keeps seeding a new install for each area, as it does for locations
-  (phase 1).
-* Whether the UI or the file wins when an operator edits a section the UI already manages, and
-  how the operator learns the edit took no effect (phase 1).
 * What happens to a database alert rule whose device or location is removed (phase 2).
 * Whether `features` move to the UI at all, or stay in the file as the one opt-in that needs
   host access (phase 4).
