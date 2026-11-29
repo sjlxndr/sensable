@@ -207,7 +207,8 @@ class DeviceNameOut(BaseModel):
         "matching nothing."
     )
     id_label: str | None = Field(
-        description="`devices.<IEEE address>.label`, which zbui shows in place of any new name."
+        description="`devices.<IEEE address>.label`, which zbui shows for the device after a "
+        "rename."
     )
 
 

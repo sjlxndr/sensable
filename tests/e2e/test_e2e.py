@@ -107,6 +107,43 @@ def test_device_page_loads_each_series_once(browser: Browser) -> None:
     assert all(n == 1 for n in paths.values()), paths
 
 
+def check_rename_form(page: Page, base: str) -> None:
+    """ADR-0016 criterion 11: focus moves into the form and back, errors are announced.
+
+    Leaves the device's name unchanged: the only submit is a name zbui refuses with 422.
+    """
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    th = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+    page.goto(f"{base}/devices/{th}")
+    opener = page.get_by_role("button", name="Rename", exact=True)
+    opener.click()
+    field = page.get_by_label("New name")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("greenhouse_th")
+    expect(page.get_by_text("devices.greenhouse_th", exact=True)).to_be_visible()
+    field.fill("bridge")
+    page.get_by_role("button", name="Rename", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("bridge")
+    expect(field).to_be_focused()
+    expect(field).to_have_attribute("aria-invalid", "true")
+    expect(field).to_have_attribute("aria-describedby", "rename-help rename-error")
+    page.get_by_role("button", name="Cancel").focus()
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
+    expect(opener).to_be_focused()
+    opener.click()
+    page.get_by_role("button", name="Cancel").click()
+    expect(opener).to_be_focused()
+
+
+def test_admin_rename_form_focus_and_errors(browser: Browser) -> None:
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    check_rename_form(page, BASE)
+
+
 def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Greenhouse sensor")).to_be_visible(timeout=20000)

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Friendly-name rules for renaming a device from the UI (docs/adr/0016-rename-devices-from-the-zbui-ui.md).
+"""Renaming a device from the UI (docs/adr/0016-rename-devices-from-the-zbui-ui.md).
 
-The syntax rules are Zigbee2MQTT 2.14.3's ``validateFriendlyName`` plus zbui's own: the
-``devices.friendly_name`` column length, the depth the ``/set`` ACL grants cover, and the topics
-``Ingest.handle`` routes elsewhere or ignores.
+``clean_name`` applies the name rules: Zigbee2MQTT 2.14.3's ``validateFriendlyName`` plus zbui's
+own (the ``devices.friendly_name`` column length, the depth the ``/set`` ACL grants cover, and the
+topics ``Ingest.handle`` routes elsewhere or ignores). ``name_taken`` checks the name against the
+catalog, and ``name_refs`` lists the config entries that refer to a device by its current name.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from .registry import Device, Registry
 MAX_LENGTH = 255
 MAX_SLASHES = 2
 
-_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f﷐-﷯￾￿]")
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\ufdd0-\ufdef\ufffe\uffff]")
 _SLASH_DIGITS = re.compile(r"/[0-9]*$")
 _INGEST_SUFFIXES = ("/set", "/get", "/availability")
 
@@ -24,9 +25,9 @@ _INGEST_SUFFIXES = ("/set", "/get", "/availability")
 def _trim(s: str) -> str:
     """Strip what Python's ``str.strip()`` strips plus U+FEFF, a superset of JS ``trim()``."""
     i, j = 0, len(s)
-    while i < j and (s[i].isspace() or s[i] == "﻿"):
+    while i < j and (s[i].isspace() or s[i] == "\ufeff"):
         i += 1
-    while j > i and (s[j - 1].isspace() or s[j - 1] == "﻿"):
+    while j > i and (s[j - 1].isspace() or s[j - 1] == "\ufeff"):
         j -= 1
     return s[i:j]
 

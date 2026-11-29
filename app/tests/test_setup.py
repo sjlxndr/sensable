@@ -80,6 +80,7 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_zbui_mqtt_user_writes_commands_and_the_rename_request_only(tmp_path: Path) -> None:
+    # Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
     acl = (root / "data/mosquitto/config/acl").read_text().split("\n\n")

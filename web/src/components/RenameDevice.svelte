@@ -11,6 +11,7 @@
   let name = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let invalid = $state(false);
   let status = $state('');
   let input = $state<HTMLInputElement>();
   let opener = $state<HTMLButtonElement>();
@@ -20,6 +21,7 @@
 
   async function show(): Promise<void> {
     error = null;
+    invalid = false;
     status = '';
     info = null;
     name = device.friendly_name;
@@ -44,6 +46,7 @@
     e.preventDefault();
     busy = true;
     error = null;
+    invalid = false;
     try {
       const r = await send<{ from: string; to: string }>('PUT', url, { name });
       status = `Renamed to ${r.to}.`;
@@ -51,15 +54,18 @@
       await close();
     } catch (err) {
       error = detail(err);
+      invalid = err instanceof ApiError && err.status === 422;
       busy = false;
       input?.focus();
     }
   }
 
   function onkeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && !busy) void close();
+    if (open && e.key === 'Escape' && !busy) void close();
   }
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if open}
   <form class="rename" onsubmit={submit} aria-labelledby="rename-heading">
@@ -69,12 +75,11 @@
       id="rename-name"
       bind:this={input}
       bind:value={name}
-      {onkeydown}
       maxlength="255"
       autocomplete="off"
       spellcheck="false"
-      aria-describedby="rename-help"
-      aria-invalid={error ? 'true' : undefined}
+      aria-describedby={error ? 'rename-help rename-error' : 'rename-help'}
+      aria-invalid={invalid ? 'true' : undefined}
     />
     <p id="rename-help" class="small muted">
       The name changes in Zigbee2MQTT and in its MQTT topics, so anything else subscribed to the old
@@ -92,11 +97,11 @@
     {/if}
     {#if info?.id_label}
       <p class="small">
-        zbui will keep showing this device as <strong>{info.id_label}</strong>, its label in
-        config/zbui.yaml.
+        After the rename, zbui shows this device as <strong>{info.id_label}</strong>, the label set
+        for its IEEE address in config/zbui.yaml.
       </p>
     {/if}
-    {#if error}<div class="banner crit" role="alert">{error}</div>{/if}
+    {#if error}<div id="rename-error" class="banner crit" role="alert">{error}</div>{/if}
     <div class="row">
       <button class="primary" type="submit" disabled={busy}>
         {busy ? 'Renaming…' : 'Rename'}

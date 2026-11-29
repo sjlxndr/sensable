@@ -2204,7 +2204,7 @@
               }
             ],
             "title": "Id Label",
-            "description": "`devices.<IEEE address>.label`, which zbui shows in place of any new name."
+            "description": "`devices.<IEEE address>.label`, which zbui shows for the device after a rename."
           }
         },
         "type": "object",

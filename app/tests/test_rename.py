@@ -53,6 +53,21 @@ def z2m_name_errors(name: str) -> str | None:
     return None
 
 
+# ECMAScript WhiteSpace and LineTerminator: what JS String.prototype.trim() strips.
+_JS_SPACE = set("\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff") | {
+    chr(c) for c in range(0x2000, 0x200B)
+}
+
+
+def js_trim(s: str) -> str:
+    i, j = 0, len(s)
+    while i < j and s[i] in _JS_SPACE:
+        i += 1
+    while j > i and s[j - 1] in _JS_SPACE:
+        j -= 1
+    return s[i:j]
+
+
 class FakeZ2M:
     """Stands in for the MQTT client, with Zigbee2MQTT 2.14.3 answering rename requests.
 
@@ -85,7 +100,10 @@ class FakeZ2M:
     def _rename(self, msg: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(msg.get("from"), str) or not isinstance(msg.get("to"), str):
             raise ValueError("Invalid payload")
-        to = msg["to"].strip()
+        dev = self._find(msg["from"])
+        if dev is None:
+            raise ValueError(f"Device or group '{msg['from']}' does not exist")
+        to = js_trim(msg["to"])
         err = z2m_name_errors(to)
         if err:
             raise ValueError(err)
@@ -94,9 +112,6 @@ class FakeZ2M:
         )
         if in_use:
             raise ValueError(f"friendly_name '{to}' is already in use")
-        dev = self._find(msg["from"])
-        if dev is None:
-            raise ValueError(f"Device or group '{msg['from']}' does not exist")
         old = dev["friendly_name"]
         dev["friendly_name"] = to
         return {"from": old, "to": to, "homeassistant_rename": False}
@@ -169,7 +184,7 @@ def rename_audits(c: TestClient) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------- success
 def test_rename_publishes_and_answers_once_zigbee2mqtt_confirms(settings: Settings) -> None:
     with stack(settings) as (c, z2m):
-        r = rename(c, TH, "  Bench sensor﻿")
+        r = rename(c, TH, "  Bench sensor\ufeff")
         assert r.status_code == 200, r.text
         assert r.json() == {"from": "greenhouse_th", "to": "Bench sensor"}
         [(topic, body)] = z2m.sent
@@ -268,10 +283,12 @@ INVALID = [
     "a\x00b",
     "a\x1fb",
     "a\x7fb",
+    "a\x80b",
     "a\x9fb",
-    "a﷐b",
-    "a￾b",
-    "a￿b",
+    "a\ufdd0b",
+    "a\ufdefb",
+    "a\ufffeb",
+    "a\uffffb",
     "a/b/c/d",
     "bridge",
     "bridge/x",

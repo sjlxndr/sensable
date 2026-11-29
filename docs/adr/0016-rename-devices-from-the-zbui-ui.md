@@ -96,8 +96,8 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
 * The `zbui` MQTT user gains write access to `<base>/bridge/request/device/rename`. An existing
   install needs a rebuilt image, setup to rewrite the ACL and Mosquitto to restart and read it:
   `./zbui build` then `./zbui up` does all three (`./zbui up` recreates Mosquitto when the ACL
-  changes, issue #42). Until Mosquitto has read the new ACL it drops the request without
-  telling the client (MQTT 3.1.1), so the rename times out.
+  changes, PR #45). Until Mosquitto has read the new ACL it drops the request without telling
+  the client (MQTT 3.1.1), so the rename times out.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
   waits for the message on the matching `bridge/response/...` topic carrying that id. ADR-0015's
   endpoints, when built, use it too.
@@ -237,8 +237,8 @@ What must be refused, each with its own test:
 4. A device id not in the registry: 404.
 5. A response on the wrong topic or with the wrong `transaction`: ignored, so the request times
    out.
-6. A publish by the `zbui` MQTT user to any `bridge/request/` topic other than the ones granted:
-   the generated ACL does not allow it.
+6. A publish by the `zbui` MQTT user to any `bridge/request/` topic that Zigbee2MQTT acts on,
+   other than the ones granted: the generated ACL does not allow it.
 7. A name or error text rendered as markup: `web/src` uses no `{@html` and no `innerHTML`,
    asserted on source because the property is textual.
 
