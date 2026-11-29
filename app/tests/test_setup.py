@@ -14,8 +14,25 @@ from .conftest import REPO
 def _repo(tmp_path: Path, env: str) -> Path:
     (tmp_path / "config").mkdir()
     shutil.copy(REPO / "config" / "zbui.example.yaml", tmp_path / "config" / "zbui.yaml")
+    (tmp_path / "deploy" / "mosquitto").mkdir(parents=True)
+    shutil.copy(REPO / "deploy/mosquitto/mosquitto.conf", tmp_path / "deploy/mosquitto")
     (tmp_path / ".env").write_text(env)
     return tmp_path
+
+
+def _inputs_sha256(root: Path, rels: list[str]) -> str:
+    h = hashlib.sha256()
+    for rel in rels:
+        h.update(rel.encode() + b"\0" + (root / rel).read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+APP_INPUTS = ["config/zbui.yaml"]
+MOSQUITTO_INPUTS = [
+    "data/mosquitto/config/passwd",
+    "data/mosquitto/config/acl",
+    "deploy/mosquitto/mosquitto.conf",
+]
 
 
 ENV = """COMPOSE_PROFILES=dev
@@ -60,6 +77,29 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert main["policy"][0]["allow"]["or"] == [{"email": {"is": "you@example.com"}}]
     assert "IDP_CLIENT_SECRET=s3cret # not a comment" in (root / "secrets/pomerium.env").read_text()
     assert (root / "secrets").stat().st_mode & 0o077 == 0
+
+
+def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    mosq_file = root / "data/mosquitto.env"
+    assert mosq_file.stat().st_mode & 0o777 == 0o600
+    app = parse_env(root / "data/app.env")["ZBUI_INPUTS_SHA256"]
+    mosq = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    assert app == _inputs_sha256(root, APP_INPUTS)
+    assert mosq == _inputs_sha256(root, MOSQUITTO_INPUTS)
+
+    cfg = root / "config/zbui.yaml"
+    cfg.write_text(cfg.read_text().replace("name: My Garden", "name: Other Garden"))
+    assert run(root) == 0
+    app2 = parse_env(root / "data/app.env")["ZBUI_INPUTS_SHA256"]
+    assert app2 != app and app2 == _inputs_sha256(root, APP_INPUTS)
+    assert parse_env(mosq_file)["ZBUI_INPUTS_SHA256"] == mosq
+
+    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=zigbee"))
+    assert run(root) == 0
+    mosq2 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    assert mosq2 != mosq and mosq2 == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
 
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
