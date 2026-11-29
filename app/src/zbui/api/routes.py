@@ -19,6 +19,7 @@ from .. import __version__
 from .. import cycles as cyc
 from ..auth import Principal, authorize
 from ..config import CyclesPanel, Panel, Role
+from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
@@ -35,6 +36,7 @@ from .schemas import (
     CyclesPanelOut,
     DailyCyclesItemOut,
     DailyCyclesOut,
+    DeviceNameOut,
     DeviceOut,
     IntervalOut,
     LocationOut,
@@ -46,6 +48,8 @@ from .schemas import (
     PropertyOut,
     PushSubscriptionIn,
     PushSubscriptionOut,
+    RenameIn,
+    RenameOut,
     SeriesOut,
     SiteOut,
 )
@@ -198,6 +202,70 @@ async def list_devices(
 @router.get("/devices/{device_id}", response_model=DeviceOut, tags=["devices"])
 async def get_device_route(device_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]) -> DeviceOut:
     return device_out(s, get_device(s, device_id))
+
+
+@router.get(
+    "/devices/{device_id}/name",
+    response_model=DeviceNameOut,
+    tags=["devices"],
+    description="The device's friendly name and the config that refers to it by that name. "
+    "Requires the admin role.",
+)
+async def get_device_name(
+    device_id: str, _: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceNameOut:
+    d = get_device(s, device_id)
+    by_id = s.cfg.devices.get(d.id)
+    return DeviceNameOut(
+        name=d.friendly_name, name_refs=name_refs(s.cfg, d), id_label=by_id.label if by_id else None
+    )
+
+
+@router.put(
+    "/devices/{device_id}/name",
+    response_model=RenameOut,
+    tags=["devices"],
+    description="Rename the device in Zigbee2MQTT (ADR-0016). Answers once Zigbee2MQTT confirms; "
+    "409 when it refuses, 504 when it does not answer. Requires the admin role.",
+)
+async def rename_device(
+    device_id: str, body: RenameIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> RenameOut:
+    d = get_device(s, device_id)
+    if not d.in_catalog:
+        raise ApiError(409, "device is not in Zigbee2MQTT's device list")
+    try:
+        name = clean_name(body.name)
+    except ValueError as exc:
+        raise ApiError(422, str(exc)) from exc
+    if name == d.friendly_name:
+        raise ApiError(422, "name is the device's current name")
+    if name_taken(s.registry, d, name):
+        raise ApiError(409, f"another device already uses {name!r}")
+    old = d.friendly_name
+
+    async def audit(result: str) -> None:
+        await s.storage.audit(
+            p.email, "device.rename", d.id, {"from": old, "to": name, "result": result}
+        )
+
+    try:
+        resp = await s.ingest.bridge_request("device/rename", {"from": d.id, "to": name})
+    except RuntimeError as exc:
+        raise ApiError(503, str(exc)) from exc
+    except TimeoutError as exc:
+        await audit("timeout")
+        raise ApiError(
+            504,
+            f"Zigbee2MQTT did not answer within {s.ingest.bridge_timeout:g} s; the rename may "
+            "still have been applied. After upgrading zbui, run `./zbui build`, `./zbui up` and "
+            "`docker compose restart mosquitto` so the broker allows the request.",
+        ) from exc
+    if resp.get("status") != "ok":
+        await audit("error")
+        raise ApiError(409, f"Zigbee2MQTT refused the rename: {resp.get('error')}")
+    await audit("ok")
+    return RenameOut(from_=old, to=name)
 
 
 def query_window(

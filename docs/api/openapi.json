@@ -264,6 +264,168 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/name": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Get Device Name",
+        "description": "The device's friendly name and the config that refers to it by that name. Requires the admin role.",
+        "operationId": "get_device_name_api_v1_devices__device_id__name_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceNameOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Rename Device",
+        "description": "Rename the device in Zigbee2MQTT (ADR-0016). Answers once Zigbee2MQTT confirms; 409 when it refuses, 504 when it does not answer. Requires the admin role.",
+        "operationId": "rename_device_api_v1_devices__device_id__name_put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/devices/{device_id}/properties/{prop}/readings": {
       "get": {
         "tags": [
@@ -2017,6 +2179,42 @@
         ],
         "title": "DailyCyclesOut"
       },
+      "DeviceNameOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Zigbee2MQTT friendly name."
+          },
+          "name_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Name Refs",
+            "description": "Config paths naming the device by this friendly name; a rename leaves them matching nothing."
+          },
+          "id_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Label",
+            "description": "`devices.<IEEE address>.label`, which zbui shows in place of any new name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "name_refs",
+          "id_label"
+        ],
+        "title": "DeviceNameOut"
+      },
       "DeviceOut": {
         "properties": {
           "id": {
@@ -2821,6 +3019,39 @@
           "last_success_at"
         ],
         "title": "PushSubscriptionOut"
+      },
+      "RenameIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "New friendly name; leading and trailing whitespace is trimmed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RenameIn"
+      },
+      "RenameOut": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "title": "From",
+            "description": "Friendly name before the rename."
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "RenameOut"
       },
       "SeriesOut": {
         "properties": {

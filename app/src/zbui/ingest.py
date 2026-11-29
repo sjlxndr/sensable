@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -38,7 +39,6 @@ MQTT_MESSAGES = Counter("zbui_mqtt_messages_total", "MQTT messages received", ["
 _IGNORED_SUFFIXES = ("/set", "/get")
 _IGNORED_BRIDGE = (
     "request/",
-    "response/",
     "logging",
     "event",
     "extensions",
@@ -66,6 +66,8 @@ class Ingest:
         self.bus = bus
         self.connected = False
         self.client: aiomqtt.Client | None = None
+        self.bridge_timeout = 10.0
+        self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------ dispatch
     async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
@@ -92,6 +94,9 @@ class Ingest:
             MQTT_MESSAGES.labels("ignored").inc()
 
     async def _bridge(self, sub: str, raw: bytes) -> None:
+        if sub.startswith("response/"):
+            self._response(sub[len("response/") :], raw)
+            return
         if sub.startswith(_IGNORED_BRIDGE):
             return
         try:
@@ -116,6 +121,16 @@ class Ingest:
                 "channel": (payload.get("network") or {}).get("channel"),
                 "permit_join": payload.get("permit_join"),
             }
+
+    def _response(self, path: str, raw: bytes) -> None:
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return
+        txn = payload.get("transaction") if isinstance(payload, dict) else None
+        fut = self._pending.get((path, txn)) if isinstance(txn, str) else None
+        if fut is not None and not fut.done():
+            fut.set_result(payload)
 
     async def _availability(self, name: str, payload: Any, now: datetime) -> None:
         MQTT_MESSAGES.labels("availability").inc()
@@ -181,6 +196,32 @@ class Ingest:
                 )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
+
+    async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Publish ``<base>/bridge/request/<path>`` and return Zigbee2MQTT's response to it.
+
+        The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
+        ``transaction``. Raises ``RuntimeError`` when nothing could be published and
+        ``TimeoutError`` when no response arrives within ``bridge_timeout`` seconds.
+        """
+        if self.client is None:
+            raise RuntimeError("MQTT not connected")
+        txn = secrets.token_hex(8)
+        key = (path, txn)
+        self._pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            try:
+                await self.client.publish(
+                    f"{self.base}/bridge/request/{path}",
+                    json.dumps({**payload, "transaction": txn}),
+                    qos=1,
+                )
+            except aiomqtt.MqttError as exc:
+                raise RuntimeError(f"MQTT publish failed: {exc}") from exc
+            async with asyncio.timeout(self.bridge_timeout):
+                return await self._pending[key]
+        finally:
+            del self._pending[key]
 
     async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
         if self.client is None:
