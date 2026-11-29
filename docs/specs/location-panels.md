@@ -359,6 +359,23 @@ Nothing yet.
 * Dropping `device_settings.panels` without copying it is safe: only development and test
   databases can hold panels.
 * One time range per location page, as on the device page, rather than one per panel.
+* The slug rule lives in `app/src/zbui/slug.py` (`slug`), used by `new_id` and by config's
+  defaulted panel ids.
+* A config panel's `location` must match the id pattern, though load does not check it exists.
+* `GET /panels` answers a plain list, not a page.
+* The summary's `since` is null whenever `on` is null; today's figures use the same
+  calculation as the daily route; the 7-day fallback is `STATE_WINDOW` in
+  `app/src/zbui/cycles.py`.
+* The app logs one warning per unplaced panel at start, in both modes, apart from the
+  ignored-config warning, which counts only `hidden` and `stale_after` now.
+* Write checks run in the order mode (409), then 404, then 422: title, location, room in the
+  location, `settings.device`, property, above, compare. Each 422 detail starts with the field
+  path.
+* Audit details: create `{kind, id, location_id, title, settings}`; update
+  `{location_id, title, settings}`; delete none; order `{ids}`.
+* The switch takes the same two locks as the panel writes. More than 20 panels naming one
+  location gives one `panels.<id>.location` entry in `invalid` per panel there.
+* `Locations` holds the `Panels` reader; `DeviceSettingsAdmin` reaches it through `Locations`.
 
 ## Threat model
 
