@@ -107,9 +107,9 @@ Config load checks the shape of each panel (its fields, types and `kind`) and th
 unique, defaulted ones included: two panels with the same title and no `id` are refused as
 duplicates. A defaulted id is the title slugged by the rule `new_id` uses, falling back to
 `panel` when the slug is empty; the slug function moves out of `app/src/zbui/layout.py` to
-where `config.py` can import it. It does not check a panel's devices or properties, which needs the device list, nor
-its location, since the layout may come from the database; the switch and the edit routes
-check those.
+where `config.py` can import it. It does not check a panel's devices or properties, which
+needs the device list, nor its location, since the layout may come from the database; the
+switch and the edit routes check those.
 
 ### Source
 
@@ -139,9 +139,10 @@ On reads, a panel whose `settings.device` is unavailable is **unavailable**: it 
 `available: false` and, to anyone but an admin, `settings: null`, so viewers do not see a hidden
 device's address or the panel's settings on it. An admin sees `settings.device` as the device's
 IEEE address when it names a known device, hidden or outside the device list included, and as
-written when it names none, which only a config panel can. Its summary and data routes answer 404, and the
-UI says the device is unavailable. An unavailable compare is left out (`compare: null`), as
-`compare_device` does today. So a hidden device's data never leaves through a panel.
+written when it names none, which only a config panel can. Its summary and data routes answer
+404, and the UI says the device is unavailable. An unavailable compare is left out
+(`compare: null`), as `compare_device` does today. So a hidden device's data never leaves
+through a panel.
 
 On writes, every reference must be available; an unavailable one is refused (criterion 12).
 Dropping an unavailable compare applies to reads and to the switch only.
