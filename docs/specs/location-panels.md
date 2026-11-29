@@ -16,6 +16,9 @@ take from here where a panel lives, what it may read, and how it is shown.
 * A location panel is shown twice: in full on a new page for its location, and as a short
   summary in that location's group on the dashboard, linking to the full panel (owner,
   2026-11-29).
+* By default a location's panels are shown before its devices: on the location page, the panels
+  come first and the devices follow; on the dashboard, the summaries sit above the location's
+  device cards (owner, 2026-11-29).
 * Every panel lives on a location, including one that reads a single device; the device page
   shows no panels. One store, one editor and one set of routes (owner, 2026-11-29).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
