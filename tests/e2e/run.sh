@@ -41,6 +41,10 @@ dc() { docker compose "$@"; }
 if ! dc up -d --wait app pomerium mosquitto simulator mock-idp mock-idp2; then
   dc ps -a; dc logs --tail=50; exit 1
 fi
+tests/e2e/loopback-only "$COMPOSE_PROJECT_NAME" || { dc ps -a; exit 1; }
+# The loopback port Docker gave Pomerium (tests/e2e/compose.e2e.yaml), for test_e2e.py.
+ZBUI_E2E_HTTPS_PORT="$(dc port pomerium 443 | sed 's/.*://')"
+export ZBUI_E2E_HTTPS_PORT
 
 # Trust the throwaway CA for Chromium (NSS) for the duration of the run.
 NSS="$WORK/nssdb"; mkdir -p "$NSS"; certutil -d "sql:$NSS" -N --empty-password

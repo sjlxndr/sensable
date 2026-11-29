@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Usage: attest-by-hand OWNER/REPO PR
+# Runs .github/local-suite on a pull request merge-queue will not attest because it carries
+# Dependabot's commits, in a fresh clone of its head, and posts local-suite as success on that
+# head. Run it only on the owner's word for that PR: the suite runs the bundle's new upstream
+# packages with the owner's credentials. Then run merge-queue on that PR alone.
+# Spec: docs/adr/0019-local-suite-attested-before-merge.md (Threat model).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$1" pr="$2"
+
+viewer="$(gh api user --jq .login)"
+info="$(gh api "repos/$repo/pulls/$pr" \
+  --jq '"\(.head.sha) \(.base.ref) \(.head.repo.full_name // "none")"')"
+read -r head base head_repo <<<"$info"
+if [[ "$head_repo" != "$repo" ]]; then
+  echo "attest-by-hand: #$pr's head branch is in $head_repo, not $repo" >&2
+  exit 1
+fi
+authors="$(gh api "repos/$repo/pulls/$pr/commits" --paginate --jq '.[] | .author.login // "none"')"
+strangers="$(sort -u <<<"$authors" | { grep -vxF -e "$viewer" -e 'dependabot[bot]' || true; })"
+if [[ -n "$strangers" ]]; then
+  echo "attest-by-hand: #$pr has commits by $(paste -sd, <<<"$strangers"), not only $viewer and dependabot[bot]" >&2
+  exit 1
+fi
+behind="$(gh api "repos/$repo/compare/$base...$head" --jq .behind_by)"
+if [[ "$behind" != 0 ]]; then
+  echo "attest-by-hand: #$pr is $behind commits behind $base; bring it current first" >&2
+  exit 1
+fi
+
+mkdir -p "$root/.tmp"
+clone="$(mktemp -d "$root/.tmp/attest-$pr.XXXXXX")"
+trap 'rm -rf "$clone"' EXIT
+git -C "$clone" init -q
+git -C "$clone" -c credential.helper= -c credential.helper='!gh auth git-credential' \
+  fetch -q --depth 1 "https://github.com/$repo.git" "$head"
+git -C "$clone" checkout -q --detach FETCH_HEAD
+(cd "$clone" && .github/local-suite)
+gh api "repos/$repo/statuses/$head" -f state=success -f context=local-suite \
+  -f description="passed; run by hand with attest-by-hand" >/dev/null
+echo "attest-by-hand: posted local-suite success on $head (#$pr)"

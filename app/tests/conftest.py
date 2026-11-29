@@ -93,7 +93,8 @@ def _reset_postgres(url: str) -> None:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    # CI also runs the storage-heavy tests against PostgreSQL/TimescaleDB (ADR-0004).
+    # .github/local-suite also runs the storage-heavy tests against PostgreSQL/TimescaleDB
+    # (ADR-0004).
     url = os.environ.get("ZBUI_TEST_DATABASE_URL")
     if url:
         _reset_postgres(url)

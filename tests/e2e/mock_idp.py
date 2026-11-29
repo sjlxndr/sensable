@@ -2,7 +2,8 @@
 """TEST-ONLY mock OpenID Connect provider for end-to-end tests of the auth flow.
 
 It auto-approves every login as the email in MOCK_IDP_EMAIL (or ?login_hint=). Never deploy it:
-it exists so CI can exercise Pomerium + JWT verification + allowlist without real IdP accounts.
+it exists so the e2e tests can exercise Pomerium + JWT verification + allowlist without real IdP
+accounts.
 """
 
 from __future__ import annotations
