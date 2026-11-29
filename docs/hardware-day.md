@@ -237,7 +237,7 @@ show up in the UI, just without your labels.
 - [ ] Phone: open the site, **Add to Home Screen** (required for push on iOS), open it from the
       Home Screen, **Settings → Enable notifications**, then **Send test**.
 - [ ] Trigger a real alert: hold the greenhouse sensor in your hand (temperature rises), or
-      temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui restart app`.
+      temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui up`.
 - [ ] Unplug the plug for ~10 minutes. You get a "Device offline" alert, then "Resolved" after you
       plug it back in. (Z2M marks routers offline after `availability.active.timeout`, default 10 min.)
 

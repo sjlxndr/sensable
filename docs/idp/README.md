@@ -19,8 +19,8 @@ At the provider, register a **web application** with this **redirect URI**:
 https://<ZBUI_AUTH_DOMAIN>/oauth2/callback      # default auth.<ZBUI_DOMAIN>
 ```
 
-After changing any of these, run `./zbui up` (it re-runs setup), then
-`./zbui restart pomerium app` ([why](../../README.md#configuration)).
+After changing any of these, run `./zbui up` (it re-runs setup), then `./zbui restart pomerium`
+([why](../../README.md#configuration)).
 
 | Provider | `ZBUI_IDP_PROVIDER` | `ZBUI_IDP_PROVIDER_URL` | Guide |
 |---|---|---|---|
