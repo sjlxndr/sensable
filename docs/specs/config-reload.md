@@ -1,6 +1,6 @@
 # Spec: `./zbui up` applies config changes to a running stack
 
-Status: implemented (issue #42).
+Status: implemented (issue #42). Reload checks for #48 and #49 added in PR #70.
 
 **Audience:** whoever implements or reviews the fix for #42, and later whoever changes how a
 service reads its configuration. It says which files each service reads, when, and how a change
@@ -28,7 +28,7 @@ Requirement, from the issue: after changing `.env` or `config/zbui.yaml` and run
 
 | Service | Reads | When | How a change reaches it |
 |---|---|---|---|
-| `pomerium` | `data/pomerium/config.yaml` | watches it and reloads in place (see Assumptions for what was exercised) | `compose.yaml` mounts the directory `./data/pomerium` at `/pomerium` (read-only) instead of the file, so the replaced file is visible and Pomerium reloads it without a restart |
+| `pomerium` | `data/pomerium/config.yaml`; in `local` mode also `data/certs/server.crt` and `server.key` | watches them and reloads in place (see Assumptions for what was exercised) | `compose.yaml` mounts the directories `./data/pomerium` at `/pomerium` and `./data/certs` at `/certs` (both read-only) instead of the files, so a replaced file is visible and Pomerium reloads it without a restart |
 | `app` | `config/zbui.yaml` | at start | setup writes `ZBUI_INPUTS_SHA256` into `data/app.env`, the app's `env_file`, so Compose recreates the app when the file changes |
 | `mosquitto` | `data/mosquitto/config/passwd`, `data/mosquitto/config/acl`, `deploy/mosquitto/mosquitto.conf` | at start | setup writes `ZBUI_INPUTS_SHA256` into a new `data/mosquitto.env` (mode 0600, like `data/app.env`), which becomes Mosquitto's `env_file` with `required: false`, so Compose recreates Mosquitto when any of the three changes |
 
@@ -54,12 +54,13 @@ The first `./zbui up` after this change lands recreates `pomerium`, `app` and `m
 because their Compose definitions change. When Mosquitto is recreated, its clients (the app,
 Zigbee2MQTT, the simulator) reconnect.
 
-The docs that told operators to restart services after a config change say `./zbui up` is
-enough, except after a `ZBUI_TLS` or IdP change, where they keep `./zbui restart pomerium` until
-#48 shows an in-place reload works: the README's Configuration section (`./zbui restart pomerium
-app`, and `mosquitto` after a base-topic or `dev` profile change), `docs/idp/README.md` and
-`docs/local-tls.md`. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule change instead
-of `./zbui restart app`.
+The docs that told operators to restart services after a config change (the README's
+Configuration section, with `./zbui restart pomerium app`, and `mosquitto` after a base-topic or
+`dev` profile change; `docs/idp/README.md`; `docs/local-tls.md`) say `./zbui up` is enough. The
+exception is a `ZBUI_TLS` change, after which they keep `./zbui restart pomerium` until an
+in-place switch to or from `acme` is shown to work (#69). An IdP change (#48) and a renewed leaf
+certificate (#49) apply in place. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule
+change instead of `./zbui restart app`.
 
 ## Scope
 
@@ -97,9 +98,34 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
    it.
 
 7. The docs listed under Behavior no longer tell operators to restart services after a config
-   change, except Pomerium after a `ZBUI_TLS` or IdP change (#48), and the README's Requirements
+   change, except Pomerium after a `ZBUI_TLS` change (#69), and the README's Requirements
    name Compose 2.24 for every mode. `CHANGELOG.md` gets a *Fixed* line under Unreleased, and
    its *Changed* line about applying config changes is updated to match.
+
+Criteria 8 and 9 run against the real stack in `tests/e2e/run.sh` (`ZBUI_TLS=local`), after the
+Playwright tests. Each changes one thing, runs `./zbui up`, and then checks from a container on
+the `edge` network, polling for up to 30 s, that Pomerium serves the change while its container id
+stays the same. For that, `run.sh` names its Compose files in `.env` (`COMPOSE_FILE`), as
+`proxy.sh` does, since `./zbui` ignores a shell `COMPOSE_FILE` and would otherwise drop the e2e
+overlay and recreate Pomerium. `tests/e2e/compose.e2e.yaml` gains a second mock IdP (alias
+`idp2.zbui.localhost`, its own issuer, no host port) and a probe service,
+`tests/e2e/reload_check.py` in the app image, both behind profiles so `proxy.sh` starts neither.
+`idp2.zbui.localhost` is in `ZBUI_LOCAL_CERT_EXTRA_NAMES` from the start, since a mock IdP loads
+its certificate when it starts.
+
+8. Adding a name under `ZBUI_DOMAIN` to `ZBUI_LOCAL_CERT_EXTRA_NAMES` reissues
+   `data/certs/server.crt` (the file's bytes change), and Pomerium then serves that leaf for
+   `zbui.localhost` (#49).
+9. Changing `ZBUI_IDP_PROVIDER_URL` from the mock IdP to a second mock IdP, at
+   `https://idp2.zbui.localhost:9443`, makes sign-in from `https://zbui.localhost/` redirect to
+   the second IdP, where before the change it redirected to the first (#48).
+10. Each check is shown able to fail, in a run that is not committed: criterion 8 with
+    `server.crt` and `server.key` mounted on their own at `/certs`, criterion 9 with
+    `config.yaml` mounted on its own at `/pomerium`. Setup's rename-over leaves those mounts on
+    the old file, so Pomerium keeps serving the old leaf or the old IdP.
+11. `docs/specs/local-ca-names.md` no longer gives an untested Pomerium reload as a reason for
+    `./zbui restart` after the CA is replaced; the app still loads the CA only at start, so the
+    restart stays.
 
 ### Out of scope
 
@@ -107,19 +133,16 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
   `secret.yaml` change only when a secret under `secrets/` is regenerated, and Zigbee2MQTT owns
   `configuration.yaml` once setup creates it.
 - The Compose secrets under `secrets/`, which setup creates once and never replaces.
-- Certificates in `data/certs` (`ZBUI_TLS=local`), and the CA's name constraint (#44).
+- The local CA's name constraint (#44, `docs/specs/local-ca-names.md`).
 - Reloading the app's config without a restart.
 - Changes that alter a Compose definition (ports, profiles, overlays, images): Compose already
   recreates those services.
 
 ### Deferred
 
-- A TLS-mode switch (`local` to `acme`, say) or an IdP change that touches only
-  `data/pomerium/config.yaml` relies on Pomerium hot-reloading its certificate, autocert and IdP
-  settings, which the scratch test did not exercise (#48).
-- In `local` mode, setup renews the leaf certificate in `data/certs` under the same path, so
-  Pomerium's config does not change. Whether a running Pomerium picks up the new certificate is
-  untested (#49).
+- Switching `ZBUI_TLS` to or from `acme` with `ZBUI_DOMAIN` unchanged touches only
+  `data/pomerium/config.yaml`, and with `autocert` on Pomerium asks a real ACME server for a
+  certificate, which the e2e must not do (#69).
 
 ### Assumptions
 
@@ -141,3 +164,18 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
 - The new env file sits at `data/mosquitto.env`, next to `data/app.env`.
 - `render_mosquitto` rewrites `passwd` with fresh salts when a secret file is newer than it, so
   restoring `secrets/` without their modification times recreates Mosquitto once.
+- Pomerium applies a renewed leaf and an IdP URL change in place: on
+  `pomerium/pomerium:nonroot-v0.34.2`, with a scratch stack on 2026-11-29, a reissued
+  `data/certs/server.crt` was served within 1 s of `./zbui up`, and after
+  `ZBUI_IDP_PROVIDER_URL` moved to a second mock IdP, sign-in redirected there within 1 s, both
+  with the same container.
+- The provider URL stands for the IdP settings in `config.yaml` (`idp_provider`,
+  `idp_client_id`, `idp_provider_url`), which reach Pomerium the same way. The client secret is in
+  `secrets/pomerium.env`, Pomerium's `env_file`, so a change to it recreates Pomerium.
+- Adding an extra name stands for a renewal near expiry: both reissue the leaf through the same
+  writes in `render_local_ca`. Those rename `server.crt` and `server.key` one after the other, so
+  Pomerium can briefly see a new certificate with the old key; the 30 s poll covers that.
+- #48 is closed by the IdP half: its done-when asks for one of its two examples, and the
+  `ZBUI_TLS` half moves to #69.
+- A `ZBUI_DOMAIN` change recreates Pomerium whatever else changed, because `compose.yaml` uses it
+  in Pomerium's network aliases.

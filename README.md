@@ -85,11 +85,11 @@ when `features.control: true`), **admin** (also renames devices, sees raw messag
 optional Z2M route, and pairs and removes devices when `features.pairing: true`).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
-stack picks up the change: Pomerium reloads its routes and policies in place, and Compose
-recreates the app or Mosquitto when a file it reads only at start has changed. With nothing
-changed, it leaves every container running. After changing `ZBUI_TLS` or the IdP settings, also
-run `./zbui restart pomerium`: an in-place reload of those is untested
-([#48](https://github.com/sjlxndr/zbui/issues/48)).
+stack picks up the change: Pomerium reloads its routes, policies, IdP settings and certificate
+in place, and Compose recreates the app or Mosquitto when a file it reads only at start has
+changed. With nothing changed, it leaves every container running. After changing `ZBUI_TLS`, also
+run `./zbui restart pomerium`: an in-place switch to or from `acme` is untested
+([#69](https://github.com/sjlxndr/zbui/issues/69)).
 
 ## Hardware
 
