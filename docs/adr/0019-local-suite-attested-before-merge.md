@@ -124,9 +124,9 @@ anyone pushing to the branch can set, so the check holds only while the owner an
 are the only ones who can push to this repository's branches, as now.
 
 `attest-by-hand` clones the head SHA it checked, not the branch, so a push after its checks
-is not what it tests or attests. The scanner images run with no Docker socket and read-only
-mounts, pinned by digest. Both are properties of the command line, checked by reading the
-scripts.
+is not what it tests or attests; `tests/ci/` shows which SHA it fetches. The scanner images
+run with no Docker socket and read-only mounts, pinned by digest, which is a property of the
+command line, checked by reading the script.
 
 Running the suite on a bundle at all is the owner's word for that bundle; no code can check
 it, and AGENTS.md says so.
@@ -183,7 +183,8 @@ so). The missing secret scanning in CI is issue #81.
    Docker picks, and publishes no HTTP port. `run.sh` reads that port once the stack is up and
    passes it to the test as `ZBUI_E2E_HTTPS_PORT`. Before the tests it runs
    `tests/e2e/loopback-only zbui-e2e`, new, which fails naming each port a container of the
-   project publishes on an address other than 127.0.0.1.
+   project publishes on an address other than 127.0.0.1. `compose.proxy-e2e.yaml`, loaded
+   after it by `proxy.sh`, resets Pomerium's ports again, so the proxy run publishes none.
 9. `test_e2e.py` keeps its origin, `https://zbui.localhost`, and launches Chromium with host
    resolver rules mapping `zbui.localhost:443` and `auth.zbui.localhost:443` to that port.
 
@@ -216,7 +217,8 @@ Acceptance:
     no `local-suite` status, on a `local-suite` failure, on a success created by another
     login (Threat model 1), and on a failed API read.
   * `attest-by-hand` refuses, before cloning anything, a PR with a commit by another login or
-    with no linked login (2), one from a fork (3) and one behind `main` (4).
+    with no linked login (2), one from a fork (3) and one behind `main` (4), and on a PR it
+    accepts fetches exactly the head SHA it read, at depth 1.
   * `tests/e2e/loopback-only`, against a fake `docker`, passes on ports published on 127.0.0.1
     or none, and fails naming the port on one published on `0.0.0.0` or `[::]` (5).
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
@@ -258,8 +260,10 @@ Acceptance:
 * The e2e browser reaches the free port through Chromium's `--host-resolver-rules`, so the test
   keeps the 443 origin it had; making setup render a non-443 port into Pomerium's config instead
   is issue #82.
-* The refusals of item 10's SHA pin and the scanners' mounts and digests have no test of
-  their own: each is a property of the command line, and a test would parse the script.
+* The scanners' mounts and digests, and the suite's refusal of a linked `.venv` or
+  `web/node_modules`, have no test of their own: the first two are properties of the command
+  line, which a test could check only by parsing the script, and the third is a guard for the
+  operator rather than a trust-boundary refusal.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
