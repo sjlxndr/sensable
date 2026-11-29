@@ -81,8 +81,8 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
-when `features.control: true`), **admin** (also sees raw messages and the optional Z2M route, and pairs and removes devices when
-`features.pairing: true`).
+when `features.control: true`), **admin** (also sees raw messages and the optional Z2M route, and
+pairs and removes devices when `features.pairing: true`).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`, then `./zbui restart pomerium app`.
 Pomerium reads `data/pomerium/config.yaml` and the app reads `config/zbui.yaml` as single-file
