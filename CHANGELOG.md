@@ -63,6 +63,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- `./zbui` refuses a missing Docker Compose or one older than 2.24 with a message naming 2.24, and
+  the version it found when there is one, instead of every command failing on a schema error
+  ([#51](https://github.com/sjlxndr/zbui/issues/51)).
 - A rename or a Zigbee2MQTT restart no longer resolves a firing "No recent data" alert, and
   neither does a zbui restart or reconnect for a device with Zigbee2MQTT's `retain` option: zbui
   ignores state that Zigbee2MQTT only republishes, with an unchanged `last_seen` and values, and
