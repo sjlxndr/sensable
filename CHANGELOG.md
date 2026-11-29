@@ -29,6 +29,11 @@ All notable changes to this project are documented here. The format follows
   thermostat heater on a power-metering plug turns on and how long it stays on, per range and
   per day, compared with another series such as outdoor temperature (`.../cycles`,
   `.../cycles/daily`, and the device page).
+- Rename a device from its page (admins, ADR-0016): zbui asks Zigbee2MQTT to rename it, so the
+  new friendly name replaces the IEEE address everywhere, and the form lists config entries that
+  use the old name. The `zbui` MQTT user can now publish
+  `zigbee2mqtt/bridge/request/device/rename`; after upgrading, run `./zbui build` then
+  `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager

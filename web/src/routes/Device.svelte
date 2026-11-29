@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import Chart from '../components/Chart.svelte';
+  import RenameDevice from '../components/RenameDevice.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
   import { PANELS } from '../lib/panels';
@@ -200,6 +201,9 @@
         {#if device.description}<dt>Description</dt>
           <dd>{device.description}</dd>{/if}
       </dl>
+      {#if app.has('admin') && device.in_catalog}
+        <RenameDevice {device} />
+      {/if}
       {#if app.has('admin')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>
         {#if raw}<pre>{raw}</pre>{/if}

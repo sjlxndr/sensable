@@ -44,6 +44,12 @@ export interface Property {
   group?: string | null;
 }
 
+export interface DeviceName {
+  name: string;
+  name_refs: string[];
+  id_label: string | null;
+}
+
 export interface Device {
   id: string;
   friendly_name: string;

@@ -95,9 +95,9 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
   it; `PUT` on the same path renames. Both are for the `admin` role.
 * The `zbui` MQTT user gains write access to `<base>/bridge/request/device/rename`. An existing
   install needs a rebuilt image, setup to rewrite the ACL and Mosquitto to restart and read it:
-  `./zbui build` then `./zbui up` does all three once PR #45 (issue #42) has landed; before
-  then, follow them with `docker compose restart mosquitto`. Until Mosquitto has read the new
-  ACL it drops the request without telling the client (MQTT 3.1.1), so the rename times out.
+  `./zbui build` then `./zbui up` does all three (`./zbui up` recreates Mosquitto when the ACL
+  changes, issue #42). Until Mosquitto has read the new ACL it drops the request without
+  telling the client (MQTT 3.1.1), so the rename times out.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
   waits for the message on the matching `bridge/response/...` topic carrying that id. ADR-0015's
   endpoints, when built, use it too.
@@ -116,8 +116,8 @@ Acceptance criteria:
    transaction id has `status: ok`.
 2. A Zigbee2MQTT response with `status: error` answers 409, with Zigbee2MQTT's `error` text in
    the problem detail. No matching response within 10 seconds answers 504, with a detail that
-   names `./zbui build`, `./zbui up` and a Mosquitto restart as the fix after an upgrade. MQTT
-   not connected, or the publish failing, answers 503.
+   names `./zbui build` then `./zbui up` as the fix after an upgrade. MQTT not connected, or the
+   publish failing, answers 503.
 3. A response completes a request only when it arrives on the response topic for that request
    (`<base>/bridge/response/device/rename` for `<base>/bridge/request/device/rename`) and
    carries the request's `transaction`. A response on another topic, with another

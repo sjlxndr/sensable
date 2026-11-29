@@ -228,7 +228,7 @@ def test_no_response_times_out_and_is_audited(settings: Settings) -> None:
         r = rename(c, TH, "Bench")
         assert r.status_code == 504
         detail = r.json()["detail"]
-        assert "./zbui build" in detail and "./zbui up" in detail and "mosquitto" in detail
+        assert "./zbui build" in detail and "./zbui up" in detail
         [a] = rename_audits(c)
         assert a["detail"] == {"from": "greenhouse_th", "to": "Bench", "result": "timeout"}
 
