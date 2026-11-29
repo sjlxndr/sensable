@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiomqtt
@@ -74,7 +75,9 @@ class FakeZ2M:
     It refuses what the real bridge refuses (`renameEntity`, `changeFriendlyName`): a bad
     payload, an invalid name, a name or id another device or group already has, an unknown
     device. On success it answers in the real order: clear the old state topic, republish
-    `bridge/devices`, republish the device's state under the new name, then the response.
+    `bridge/devices`, republish the device's cached state under the new name, then the response.
+    Its cache holds what `report` fed, merged, without the keys Zigbee2MQTT does not cache, and
+    like `publishEntityState` it publishes nothing for an empty cache.
     """
 
     def __init__(self, devices: list[dict[str, Any]]) -> None:
@@ -83,6 +86,14 @@ class FakeZ2M:
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.mode = "z2m"  # z2m | silent | wrong_txn | wrong_topic | raise
         self.ingest: Any = None
+        self.cache: dict[str, dict[str, Any]] = {}
+
+    async def report(self, ieee: str, payload: dict[str, Any], at: datetime) -> None:
+        """A message from the device, as Zigbee2MQTT publishes and caches it."""
+        name = next(d["friendly_name"] for d in self.devices if d["ieee_address"] == ieee)
+        cached = {k: v for k, v in payload.items() if k not in _UNCACHED}
+        self.cache[ieee] = {**self.cache.get(ieee, {}), **cached}
+        await self.ingest.handle(f"zigbee2mqtt/{name}", _raw(payload), at)
 
     async def publish(self, topic: str, payload: str, qos: int = 0, **_: Any) -> None:
         if self.mode == "raise":
@@ -114,7 +125,7 @@ class FakeZ2M:
             raise ValueError(f"friendly_name '{to}' is already in use")
         old = dev["friendly_name"]
         dev["friendly_name"] = to
-        return {"from": old, "to": to, "homeassistant_rename": False}
+        return {"from": old, "to": to, "homeassistant_rename": False, "ieee": dev["ieee_address"]}
 
     async def _answer(self, msg: dict[str, Any]) -> None:
         handle = self.ingest.handle
@@ -137,8 +148,14 @@ class FakeZ2M:
             return
         await handle(f"zigbee2mqtt/{data['from']}", b"")
         await handle("zigbee2mqtt/bridge/devices", _raw(self.devices))
-        await handle(f"zigbee2mqtt/{data['to']}", _raw({"temperature": 12.5, "linkquality": 90}))
+        cached = self.cache.get(data.pop("ieee"))
+        if cached:
+            await handle(f"zigbee2mqtt/{data['to']}", _raw(cached))
         await handle(RESPONSE, _raw({"data": data, "status": "ok", "transaction": txn}))
+
+
+# A subset of CACHE_IGNORE_PROPERTIES in Zigbee2MQTT 2.14.3's dist/state.js.
+_UNCACHED = {"action", "button", "elapsed"}
 
 
 def _raw(v: Any) -> bytes:
@@ -220,6 +237,38 @@ def test_control_characters_at_the_ends_are_trimmed(settings: Settings) -> None:
     with stack(settings) as (c, z2m):
         assert rename(c, TH, "\x1cBench\x85").status_code == 200
         assert z2m.sent[0][1]["to"] == "Bench"
+
+
+def test_rename_leaves_a_stale_alert_firing(settings: Settings) -> None:
+    """docs/specs/republished-state.md: the republished state is not a report."""
+    t0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
+    with stack(settings) as (c, z2m):
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        events: list[Any] = []
+
+        async def capture(ev: Any) -> None:
+            events.append(ev)
+
+        svc.alerts.listeners = [capture]
+        report = {"temperature": 20.5, "linkquality": 120, "action": "single"}
+        report["last_seen"] = "2026-01-01T06:00:00.000Z"
+        c.portal.call(z2m.report, TH, report, t0)  # type: ignore[union-attr]
+        c.portal.call(svc.alerts.tick, t0 + timedelta(hours=3))  # type: ignore[union-attr]
+        assert [(e.rule.id, e.kind) for e in events] == [("stale", "fired")]
+        stored = c.portal.call(svc.storage.list_messages, TH, 10, None)  # type: ignore[union-attr]
+
+        assert rename(c, TH, "Bench sensor").status_code == 200
+        assert [(e.rule.id, e.kind) for e in events] == [("stale", "fired")]
+        assert c.portal.call(svc.storage.list_messages, TH, 10, None) == stored  # type: ignore[union-attr]
+        dev = svc.registry.get(TH)
+        assert dev.last_seen == t0
+        series = c.get(f"/api/v1/devices/{TH}/properties/temperature/readings").json()
+        assert [p["value"] for p in series["items"]] == [20.5]
+
+        later = {**report, "last_seen": "2026-01-01T09:30:00.000Z"}
+        del later["action"]
+        c.portal.call(z2m.report, TH, later, t0 + timedelta(hours=3, minutes=30))  # type: ignore[union-attr]
+        assert [(e.rule.id, e.kind) for e in events] == [("stale", "fired"), ("stale", "resolved")]
 
 
 # ---------------------------------------------------------------- Zigbee2MQTT says no
