@@ -31,6 +31,12 @@ All notable changes to this project are documented here. The format follows
   `.../cycles/daily`, and the device page).
 
 ### Changed
+- Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
+  rule keyed on the stick's serial number, probing the firmware without joining `dialout`, and
+  pairing through the admin-only `z2m.<domain>` route. Exposure option C has you rename the
+  proxy's own `pomerium` upstream before attaching the proxy to the shared network, and covers
+  certificates and config reloads. The README and IdP and local-TLS guides say how to apply a
+  config change to a running stack, and the README covers rebuilding after `git pull`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
   browser's zone.

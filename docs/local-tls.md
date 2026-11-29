@@ -21,8 +21,10 @@ Trust the CA once on each device you test with:
 | Android | Settings → Security → Encryption & credentials → Install a certificate → CA certificate |
 
 `*.localhost` resolves to the same machine only, so to test from a phone use a LAN-resolvable name
-in `ZBUI_DOMAIN` (e.g. `zbui.home.arpa` in your router's DNS) and re-run `./zbui setup`.
+in `ZBUI_DOMAIN` (e.g. `zbui.home.arpa` in your router's DNS), then apply it as the README's
+[Configuration](../README.md#configuration) section says.
 
 Switching to the real domain: set `ZBUI_DOMAIN`, `ZBUI_TLS=acme` (or `tunnel` or `proxy`, each
 with the extra steps in [exposure.md](exposure.md)), register the IdP redirect URI for the real
-auth hostname, then run `./zbui up`. You can remove the local CA from your devices afterwards.
+auth hostname, then run `./zbui up` and `./zbui restart pomerium app`
+([why](../README.md#configuration)). You can remove the local CA from your devices afterwards.

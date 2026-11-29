@@ -69,6 +69,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `./zbui pair [seconds]` | let new Zigbee devices join (default 120 s) |
 | `./zbui backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
 | `./zbui check` | validate config without changing anything |
+| `./zbui build` | rebuild the images; run it after `git pull`, then `./zbui up` (setup runs inside the app image, so an old image rejects settings it doesn't know) |
 
 ## Configuration
 
@@ -81,6 +82,14 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
 when `features.control: true`), **admin** (also sees raw messages and the optional Z2M route).
+
+After changing `.env` or `config/zbui.yaml`, run `./zbui up`, then `./zbui restart pomerium app`.
+Pomerium reads `data/pomerium/config.yaml` and the app reads `config/zbui.yaml` as single-file
+mounts, and a running container keeps reading the old copy once the file is replaced. Setup
+replaces the Pomerium file whenever it changes, and many editors replace a file when saving it
+([#42](https://github.com/sjlxndr/zbui/issues/42)). If you changed `ZBUI_MQTT_BASE_TOPIC` or added
+or removed the `dev` profile, restart `mosquitto` too: it reads its regenerated users and ACL only
+at start.
 
 ## Hardware
 
@@ -117,7 +126,7 @@ Details: [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md
 | Symptom | Fix |
 |---|---|
 | Browser warns about the certificate (local mode) | Trust `data/certs/ca.crt`: [docs/local-tls.md](docs/local-tls.md) |
-| "Your account is not on this site's allowlist" | Add the exact email from your IdP to `auth.users`, then `./zbui restart app` |
+| "Your account is not on this site's allowlist" | Add the exact email from your IdP to `auth.users`, then apply it as [Configuration](#configuration) says |
 | Signed in, but the page says "session expired" | Tap **Sign in**. Sessions last `ZBUI_SESSION_LIFETIME` (30 days by default) |
 | No push notifications on iPhone | Add to Home Screen first, open from there, then enable in Settings |
 | Zigbee2MQTT can't open the serial port | [docs/hardware-day.md](docs/hardware-day.md#4-start-zigbee2mqtt-and-confirm-it-talks-to-the-coordinator) |

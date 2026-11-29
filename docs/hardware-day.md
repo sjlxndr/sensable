@@ -30,13 +30,22 @@ Steps marked ⚠️ change the host or the coordinator. Read them before running
 3. Identify it:
 
    ```bash
-   lsusb                       # ZBDongle-E shows as 1a86:55d4 QinHeng Electronics (CH9102)
-   sudo dmesg | tail -n 20     # look for "cdc_acm" / "ttyACM0" (or ttyUSB0)
+   lsusb                       # ZBDongle-E: 1a86:55d4 QinHeng (CH9102), or 10c4:ea60 Silicon Labs CP210x
+   sudo dmesg | tail -n 20     # look for "cdc_acm" / "ttyACM0", or "cp210x" / "ttyUSB0"
    ls -l /dev/serial/by-id/    # the stable path you'll put in .env
    ```
 
    Expected: something like
    `/dev/serial/by-id/usb-SONOFF_SONOFF_Dongle_Plus_MG21_<serial>-if00-port0 -> ../../ttyACM0`.
+   Units with a CP210x bridge show up as
+   `usb-Itead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_V2_<serial>-if00-port0 -> ../../ttyUSB0`.
+   Neither the name nor the bridge chip tells you which radio is inside; the probe in step 2 does.
+
+4. Keep the path in a shell variable; the commands below use it:
+
+   ```bash
+   DEV=/dev/serial/by-id/usb-...   # your path from above
+   ```
 
 ### If no serial device appears: brltty or ModemManager
 
@@ -50,13 +59,18 @@ sets config` or the device disconnects right away.
   - Or remove it: `sudo apt remove brltty` (Ubuntu Server rarely needs it).
 
 **ModemManager** probes new serial ports and can send AT commands to the dongle, which upsets
-it. Check `systemctl is-active ModemManager`. If it's active and you don't use a cellular modem:
+it. Check `systemctl is-active ModemManager`. A log line like `couldn't check support for device
+'...': not supported by any plugin` means it probed the stick and let it go; it probes again on
+every replug and boot. If it's active and you don't use a cellular modem:
 
-- ⚠️ Preferred, scoped to this stick: create `/etc/udev/rules.d/99-zigbee-mm-ignore.rules`:
+- ⚠️ Preferred, scoped to this stick: find its USB serial number with
+  `udevadm info -q property -n "$DEV" | grep ID_SERIAL_SHORT`, then create
+  `/etc/udev/rules.d/99-zigbee-mm-ignore.rules`:
   ```
-  ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", ENV{ID_MM_DEVICE_IGNORE}="1"
+  ATTRS{serial}=="<ID_SERIAL_SHORT>", ENV{ID_MM_DEVICE_IGNORE}="1"
   ```
   then `sudo udevadm control --reload && sudo udevadm trigger`, and replug.
+  `udevadm info -q property -n "$DEV" | grep ID_MM` should then show `ID_MM_DEVICE_IGNORE=1`.
 - Or disable it entirely: `sudo systemctl disable --now ModemManager`.
 
 ### Permissions
@@ -64,7 +78,7 @@ it. Check `systemctl is-active ModemManager`. If it's active and you don't use a
 Containers run as your user, so your user's group must be able to open the device:
 
 ```bash
-stat -c '%G %g' "$(readlink -f /dev/serial/by-id/usb-SONOFF*)"   # usually: dialout 20
+stat -c '%G %g' "$(readlink -f "$DEV")"   # usually: dialout 20
 ```
 
 Put that group id in `.env` as `ZBUI_SERIAL_GID` (default 20). You don't need to add yourself to
@@ -79,8 +93,19 @@ with the stack stopped, **before** Zigbee2MQTT ever starts on it.
 ```bash
 ./zbui down                                   # nothing may hold the serial port
 pipx install universal-silabs-flasher         # or: python3 -m pip install --user universal-silabs-flasher
-DEV=/dev/serial/by-id/usb-SONOFF_...          # your path from step 1
-universal-silabs-flasher --device "$DEV" probe
+universal-silabs-flasher --device "$DEV" probe   # $DEV from step 1
+```
+
+The flasher opens the port as you. If you're not in the device's group (step 1 doesn't need you
+to be), it fails with `Permission denied`. Either run it as root,
+`sudo "$(command -v universal-silabs-flasher)" --device "$DEV" probe`, or probe from a throwaway
+container that gets the group, which installs nothing on the host:
+
+```bash
+docker run --rm --device "$(readlink -f "$DEV")":/dev/zigbee \
+  --group-add "$(stat -c %g "$(readlink -f "$DEV")")" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  python:3.13-slim sh -c 'pip install -q --user --disable-pip-version-check \
+    universal-silabs-flasher==1.3.0 && /tmp/.local/bin/universal-silabs-flasher --device /dev/zigbee probe'
 ```
 
 `probe` reports the running application and version, for example
@@ -98,7 +123,8 @@ universal-silabs-flasher --device "$DEV" probe
    - Community builds: `github.com/darkxst/silabs-firmware-builder` releases (`zbdonglee_zigbee_ncp_*_115200_sw.gbl`)
 
    Check the file's SHA-256 against the release page.
-2. Flash:
+2. Flash. If `probe` gave you `Permission denied`, replace `universal-silabs-flasher` in both
+   commands with `sudo "$(command -v universal-silabs-flasher)"`; the container above only probes:
    ```bash
    universal-silabs-flasher --device "$DEV" flash --firmware ./zbdonglee_zigbee_ncp_X.Y.Z_115200_sw.gbl
    universal-silabs-flasher --device "$DEV" probe   # confirm the new version
@@ -116,7 +142,7 @@ Then move the dongle back to the server.
 2. Edit `.env`:
    ```bash
    COMPOSE_PROFILES=zigbee                        # remove "dev"
-   ZBUI_ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-SONOFF_...   # from step 1
+   ZBUI_ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
    ZBUI_ZIGBEE_ADAPTER=ember
    ZBUI_ZIGBEE_BAUDRATE=115200
    ZBUI_ZIGBEE_RTSCTS=false
@@ -160,12 +186,22 @@ Common failures:
 | `Error: Failed to open serial port ... Permission denied` | `ZBUI_SERIAL_GID` doesn't match the device's group |
 | `no such file or directory` for `/dev/serial/by-id/...` | wrong path in `.env`, or brltty grabbed it (step 1) |
 | `ASH ... RSTACK timeout` / `Failed to start EZSP layer` | firmware too old or a hardware-flow-control image (step 2), or the wrong baud rate |
-| `Resource busy` | something else holds the port: `sudo lsof /dev/ttyACM0` |
+| `Resource busy` | something else holds the port: `sudo lsof "$(readlink -f "$DEV")"` |
 
 ## 5. Pair devices: router first
 
 Open the Zigbee2MQTT admin page at `http://<host-LAN-IP>:8080`. It asks for the token in
 `data/z2m/secret.yaml` (`frontend_auth_token`).
+
+To pair from a phone or anywhere off the LAN, turn on the admin-only route instead
+([ADR-0007](adr/0007-z2m-frontend-lan-only.md)): set `ZBUI_Z2M_PROXY_ROUTE=true` in `.env`, add
+DNS for `z2m.<domain>`, then apply the change as the README's
+[Configuration](../README.md#configuration) section says. With `ZBUI_TLS=local` or `acme`, the
+certificate covers the name without further steps. With `tunnel`, add `z2m.<domain>` as a public
+hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and its certificate:
+[exposure option C](exposure.md#option-c-behind-a-reverse-proxy-you-already-run-zbui_tlsproxy).
+The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
+the token after sign-in.
 
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
