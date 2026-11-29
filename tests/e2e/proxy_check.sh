@@ -1,7 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY: runs in the checker container on the proxy network (tests/e2e/proxy.sh).
-# Usage: proxy_check.sh [down]   "down" checks only that nginx answers with zbui stopped.
+# Usage: proxy_check.sh [down | z2m <status> | site <name>]
+#   down           only that nginx answers with zbui stopped
+#   z2m <status>   Pomerium answers Host z2m.zbui.localhost with <status> within 30 s
+#   site <name>    signed in, GET /api/v1/site reports site.name <name>
 # $C below is split into words on purpose (POSIX sh has no arrays).
 # shellcheck disable=SC2086
 set -eu
@@ -14,12 +17,39 @@ C="-sS --cacert /certs/ca.crt --connect-to zbui.localhost:443:proxy-nginx:443
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
-if [ "${1:-}" = down ]; then
-  code=$(curl $C -o /dev/null -w '%{http_code}' "$B/" || true)
-  [ "$code" = 502 ] || fail "nginx with zbui stopped: want 502, got $code"
-  ok "nginx serves (502) while zbui is stopped"
-  exit 0
-fi
+jar=/tmp/jar
+sign_in() {
+  curl $C -o /dev/null "https://idp.zbui.localhost:9443/_test/set-email?email=you@example.com"
+  code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "$B/")
+  [ "$code" = 200 ] || fail "sign-in flow ended with $code"
+}
+
+case "${1:-}" in
+  down)
+    code=$(curl $C -o /dev/null -w '%{http_code}' "$B/" || true)
+    [ "$code" = 502 ] || fail "nginx with zbui stopped: want 502, got $code"
+    ok "nginx serves (502) while zbui is stopped"
+    exit 0 ;;
+  z2m)
+    i=0
+    while :; do
+      code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: z2m.zbui.localhost' \
+        http://zbui-pomerium:80/ || true)
+      [ "$code" = "$2" ] && break
+      i=$((i + 1)); [ "$i" -lt 15 ] || fail "Host z2m.zbui.localhost: want $2, got $code after 30 s"
+      sleep 2
+    done
+    ok "Host z2m.zbui.localhost answers $2"
+    exit 0 ;;
+  site)
+    sign_in
+    out=$(curl $C -b "$jar" "$B/api/v1/site")
+    case "$out" in
+      *"\"name\":\"$2\""*) ok "GET /api/v1/site reports name $2" ;;
+      *) fail "GET /api/v1/site: want name $2, got $out" ;;
+    esac
+    exit 0 ;;
+esac
 
 # Refusal 4: an authenticated route without a session redirects to sign-in, over https.
 loc=$(curl $C -o /dev/null -w '%{redirect_url}' "$B/api/v1/devices")
@@ -29,10 +59,7 @@ case "$loc" in
 esac
 
 # Sign in through the mock IdP; the session cookie must be Secure.
-curl $C -o /dev/null "https://idp.zbui.localhost:9443/_test/set-email?email=you@example.com"
-jar=/tmp/jar
-code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "$B/")
-[ "$code" = 200 ] || fail "sign-in flow ended with $code"
+sign_in
 awk '$6 == "_zbui" { found = 1; if ($4 != "TRUE") bad = 1 } END { exit found ? bad : 1 }' "$jar" \
   || fail "session cookie _zbui missing or not Secure: $(cat "$jar")"
 ok "signed in; _zbui cookie is Secure"

@@ -68,6 +68,51 @@ dc up -d --wait app pomerium mosquitto simulator || fail "stack did not become h
 
 dc run --rm checker || fail "proxy checks failed"
 
+# Config changes reach the running stack through ./zbui up (docs/specs/config-reload.md). Each
+# change is checked on its own, so one stale service doesn't hide another.
+bad=0
+miss() { echo "FAIL: $*" >&2; bad=1; }
+ids() { docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | sort; }
+up_healthy() {
+  ./zbui up >/dev/null || fail "./zbui up failed"
+  local _
+  for _ in $(seq 30); do
+    [[ "$(dc ps --format '{{.Health}}' app pomerium mosquitto | grep -cx healthy)" == 3 ]] &&
+      return 0
+    sleep 2
+  done
+  fail "app, pomerium and mosquitto not healthy 60 s after ./zbui up"
+}
+sim_pub() {
+  dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u simulator \
+    -P "$(cat secrets/mqtt_simulator.txt)" -t zbsim/e2e -m 1 2>&1
+}
+
+dc run --rm checker z2m 404 || fail "z2m route served before it was turned on"
+pom="$(dc ps -q pomerium)"
+echo ZBUI_Z2M_PROXY_ROUTE=true >> .env
+up_healthy
+dc run --rm checker z2m 302 || miss "Pomerium did not load the z2m route"
+[[ "$(dc ps -q pomerium)" == "$pom" ]] || miss "Pomerium was recreated to load its config"
+
+sed 's/^  name: My Garden /  name: Reloaded Site /' config/zbui.yaml > config/zbui.yaml.new
+mv config/zbui.yaml.new config/zbui.yaml
+up_healthy
+dc run --rm checker site "Reloaded Site" || miss "the app still serves the old config/zbui.yaml"
+
+sim_pub >/dev/null || fail "the simulator could not publish before dev was removed"
+sed -i 's/^COMPOSE_PROFILES=dev$/COMPOSE_PROFILES=/' .env
+up_healthy
+out="$(sim_pub)" && miss "Mosquitto still accepts the simulator after dev was removed"
+[[ "$out" == *"not authori"* ]] || miss "Mosquitto: want a not-authorized refusal, got: $out"
+
+before="$(ids)"
+up_healthy
+[[ "$(ids)" == "$before" ]] || miss "./zbui up with nothing changed recreated a container"
+
+[[ "$bad" == 0 ]] || fail "config changes did not all reach the running stack"
+echo "ok: ./zbui up applied each config change to the running stack"
+
 dc stop app pomerium mosquitto simulator >/dev/null
 dc restart proxy-nginx >/dev/null
 dc run --rm checker down || fail "nginx did not serve with zbui stopped"

@@ -27,8 +27,8 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 
 ## Requirements
 
-- A Linux host (x86-64 or Raspberry Pi 4/5, 64-bit) with **Docker Engine + Compose v2**
-  (2.24 or later for `ZBUI_TLS=proxy`).
+- A Linux host (x86-64 or Raspberry Pi 4/5, 64-bit) with **Docker Engine + Compose v2.24** or
+  later.
 - A Zigbee coordinator supported by Zigbee2MQTT (see [Hardware](#hardware)).
 - To reach it from outside your home: a domain name, plus one of: the ability to forward ports
   80/443, a free Cloudflare account, or a reverse proxy container already serving 80/443 on the
@@ -83,13 +83,12 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
 when `features.control: true`), **admin** (also sees raw messages and the optional Z2M route).
 
-After changing `.env` or `config/zbui.yaml`, run `./zbui up`, then `./zbui restart pomerium app`.
-Pomerium reads `data/pomerium/config.yaml` and the app reads `config/zbui.yaml` as single-file
-mounts, and a running container keeps reading the old copy once the file is replaced. Setup
-replaces the Pomerium file whenever it changes, and many editors replace a file when saving it
-([#42](https://github.com/sjlxndr/zbui/issues/42)). If you changed `ZBUI_MQTT_BASE_TOPIC` or added
-or removed the `dev` profile, restart `mosquitto` too: it reads its regenerated users and ACL only
-at start.
+After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
+stack picks up the change: Pomerium reloads its routes and policies in place, and Compose
+recreates the app or Mosquitto when a file it reads only at start has changed. With nothing
+changed, it leaves every container running. After changing `ZBUI_TLS` or the IdP settings, also
+run `./zbui restart pomerium`: an in-place reload of those is untested
+([#48](https://github.com/sjlxndr/zbui/issues/48)).
 
 ## Hardware
 
