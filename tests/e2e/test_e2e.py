@@ -198,6 +198,9 @@ def test_manage_locations_last(browser: Browser) -> None:
     section.get_by_role("button", name="Add location").click()
     expect(section.get_by_text("potting-shed", exact=True)).to_be_visible()
     up = section.get_by_role("button", name="Move Potting shed up")
+    # The new row renders while the add is still reloading the site, with its buttons disabled;
+    # focus() does not wait for that, and focusing a disabled button does nothing.
+    expect(up).to_be_enabled()
     up.focus()
     page.keyboard.press("Enter")
     expect(section.get_by_role("status")).to_contain_text("Moved Potting shed up")
