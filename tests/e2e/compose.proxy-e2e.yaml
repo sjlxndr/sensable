@@ -13,6 +13,9 @@ services:
     networks:
       proxy:
         aliases: [idp.zbui.localhost]
+  # compose.e2e.yaml, loaded after compose.proxy.yaml, publishes Pomerium again for run.sh.
+  pomerium:
+    ports: !reset []
   checker:
     image: curlimages/curl:8.18.0
     profiles: [e2e-check]

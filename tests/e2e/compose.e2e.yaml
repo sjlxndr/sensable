@@ -50,5 +50,9 @@ services:
   pomerium:
     environment:
       SSL_CERT_FILE: /certs/ca.crt  # trust the local CA for the mock IdP
+    # Loopback only, on a port Docker picks: the host's 80 and 443 may belong to another stack,
+    # and the mock IdP signs anyone in. The public URL keeps port 443; test_e2e.py maps it to
+    # this port in Chromium.
+    ports: !override ["127.0.0.1::443"]
     depends_on:
       mock-idp: { condition: service_started }

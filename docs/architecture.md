@@ -180,7 +180,8 @@ Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-time
 `ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
 `timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
 The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
-dialect-aware, and CI runs the storage tests against all three.
+dialect-aware, and the local suite (`.github/local-suite`) runs the storage tests against all
+three.
 
 ## 6. Alerting
 
@@ -285,9 +286,10 @@ route as an option.
   `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
   inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
-  scan (gitleaks) and CI scan.
-- SBOM (CycloneDX via Syft) and image vulnerability scan (Trivy or Grype) in CI, plus dependency
-  audits: `npm audit` for `web/`, `pip-audit` for the Python environment CI installs.
+  scan (gitleaks) of staged changes, and a gitleaks scan of the head's files in the local suite.
+- Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
+  `web/`, `pip-audit` for the Python environment the suite installs. No SBOM is made since
+  [ADR-0019](adr/0019-local-suite-attested-before-merge.md) moved every check off CI.
 
 ## 10. Standards map
 
@@ -298,7 +300,7 @@ route as an option.
 | Push / PWA | RFC 8030, RFC 8291, RFC 8292; W3C Web App Manifest, Service Worker |
 | Messaging | MQTT 3.1.1/5, Zigbee2MQTT conventions unchanged |
 | Ops | 12-Factor, Compose Specification, OCI image labels, `/healthz` `/readyz`, JSON logs to stdout, optional Prometheus `/metrics` |
-| Security | OWASP ASVS 5.0 L2, OWASP Secure Headers, SPDX license headers, CycloneDX SBOM |
+| Security | OWASP ASVS 5.0 L2, OWASP Secure Headers, SPDX license headers |
 | UI | WCAG 2.2 AA |
 | Process | SemVer, Keep a Changelog, Conventional Commits, MADR ADRs, GitHub flow |
 

@@ -11,9 +11,9 @@ links to them rather than repeating them.
 
 ## Known tensions
 
-- `make test` runs the storage tests on SQLite only. CI also runs them on PostgreSQL and
-  TimescaleDB, so a local green `make test` does not mean the `storage-postgres` jobs will
-  pass. See [Storage tests on PostgreSQL and TimescaleDB](#storage-tests-on-postgresql-and-timescaledb).
+- `make test` runs the storage tests on SQLite only. `.github/local-suite` also runs them on
+  PostgreSQL and TimescaleDB, so a green `make test` does not mean the suite will pass. See
+  [Storage tests on PostgreSQL and TimescaleDB](#storage-tests-on-postgresql-and-timescaledb).
 - CONTRIBUTING asks for a `CHANGELOG.md` line under *Unreleased* on every change. Dependency
   bumps and CI-only changes have so far gone in without one. Add a line for anything a user
   or operator would notice.
@@ -31,6 +31,8 @@ links to them rather than repeating them.
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
+| `.github/` | `local-suite` (every check, attested before each merge), `check-attested` (run by `workflows/attested.yml`), `attest-by-hand` (Dependabot bundles); ADR-0019 |
+| `tests/ci/` | Tests of those scripts and `tests/e2e/loopback-only`, against fakes of `gh`, `git` and `docker` |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
 
@@ -60,7 +62,12 @@ are editable installs. A change to Python needs the worktree's own `.venv`, or p
 before installing anything in the worktree: `npm ci`, `pip install` and `make dev-setup` write
 through a link, and `npm ci` empties the primary checkout's `node_modules`.
 
-Python is 3.12+ (CI uses 3.13); CI builds the frontend on Node 22.
+Python is 3.12+. The images build on Python 3.13 and Node 22 (`app/Dockerfile`); the local
+suite runs the tests on the host's `python3` and Node.
+
+Never run `.github/local-suite` in a checkout whose `.venv` or `web/node_modules` is a link: it
+installs into both, and would write through the link into the primary checkout. It refuses to
+start there. Run it through `merge-queue --attest-only`, which uses a fresh clone.
 
 Agent worktrees go under `.claude/worktrees/<name>`, and scratch files under `.tmp/`. Both
 are ignored by `.gitignore` and `.dockerignore`, as are `node_modules` and `.venv`, linked or
@@ -68,23 +75,32 @@ not.
 
 ## Which checks prove a change
 
+There is no pull request CI ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)).
+`.github/local-suite` runs every check below, and `merge-queue` runs it in a fresh clone of a
+PR's head before it promotes the PR. `.github/workflows/attested.yml`, on every push to `main`,
+fails a merge unless its head carries a `local-suite` success the repository's owner posted and
+has the merge's tree. A session attests its own PR ahead of the owner's merge with
+`merge-queue -R sjlxndr/zbui --attest-only <PR>` after its last push. The table lists the
+narrower checks to run while working.
+
 | You changed | Run | Notes |
 |---|---|---|
 | Python in `app/` or `simulator/` | `make lint` and `make test` | ruff, ruff format, mypy, pytest |
-| Storage, ingest or alerts | the above, plus the Postgres and TimescaleDB runs below | CI's `storage-postgres` matrix |
+| Storage, ingest or alerts | the above, plus the Postgres and TimescaleDB runs below | The local suite runs both |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest, for logic in `src/lib/` |
-| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker, `certutil` (`libnss3-tools`) and Playwright Chromium in `.venv` |
+| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker, `certutil` (`libnss3-tools`) and Playwright Chromium in `.venv`; publishes Pomerium on 127.0.0.1 only, so it runs where 80 and 443 are taken |
 | `compose.proxy.yaml`, `ZBUI_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
-| `.github/workflows/` | push and read the PR's CI run | The only real test of a workflow change |
+| `.github/` scripts, `tests/e2e/loopback-only` | `.venv/bin/pytest -q tests/ci` | `check-attested` and `attest-by-hand` against a fake `gh`, `loopback-only` against a fake `docker` |
+| `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |
 
 ### Storage tests on PostgreSQL and TimescaleDB
 
-CI runs `tests/test_ingest.py`, `tests/test_alerts.py`, `tests/test_cycles.py`,
-`tests/test_locations.py`, `tests/test_device_settings.py` and `tests/test_panels.py` against both
-images in its matrix.
-To do the same locally, from `app/`:
+`.github/local-suite` runs `tests/test_ingest.py`, `tests/test_alerts.py`, `tests/test_cycles.py`,
+`tests/test_locations.py`, `tests/test_device_settings.py` and `tests/test_panels.py` against
+both images. A new storage test file joins that list there and here. To run them on their own,
+from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
@@ -105,8 +121,8 @@ never point it at a database you care about.
   `_timescaledb_functions.stop_background_workers()` before `DROP SCHEMA public CASCADE`.
   Without it, a compression-policy job from the previous test deadlocks with the drop in most
   runs (issue #9). The call needs a database owner or superuser.
-- **A failure that reproduces on only one CI leg** is worth reproducing locally against the
-  same image before calling it flaky. The TimescaleDB deadlock looked flaky in CI and failed
+- **A failure that reproduces on only one storage leg** is worth reproducing against the same
+  image before calling it flaky. The TimescaleDB deadlock looked flaky in CI and failed
   8 runs in 10 locally.
 - **Test doubles stay in tests.** `HeaderVerifier` in `app/tests/conftest.py` and
   `tests/e2e/mock_idp.py` accept identities with no real verification. Nothing outside `tests/`
@@ -121,7 +137,7 @@ never point it at a database you care about.
   `docs/` or `chore/`.
 - Never commit `.env`, `config/zbui.yaml`, `secrets/` or `data/`. No secrets, personal hostnames
   or email addresses in code, config or tests (an item on the PR template's checklist; gitleaks
-  runs in pre-commit and CI).
+  runs in pre-commit and the local suite).
 - Significant design choices get an ADR in `docs/adr/` (MADR format).
 - UI changes meet WCAG 2.2 AA (see CONTRIBUTING).
 
@@ -130,10 +146,17 @@ never point it at a database you care about.
 - Dependabot opens weekly PRs for pip, npm, Docker, Compose and GitHub Actions
   (`.github/dependabot.yml`). Bundle the open ones into a single `chore/dependabot-<date>`
   branch by merging each PR's branch, so GitHub marks them merged when the bundle lands.
-- CI's `python` job runs `pip-audit --skip-editable` and fails on any known vulnerability in what
-  it installs. `.venv/bin/pip-audit --skip-editable` checks locally, but `make dev-setup` also
-  installs `pre-commit`, `playwright` and `pillow`, which CI's `python` job does not, so a local
-  run can flag a package CI never sees.
+- A bundle carries Dependabot's commits, so `merge-queue` will not run the local suite on it.
+  Only on the owner's word for that bundle, since the suite then runs its new upstream packages
+  with the owner's credentials: run `.github/attest-by-hand sjlxndr/zbui <PR>` from the primary
+  checkout, as the owner's `gh` login, then `merge-queue` on that PR alone, before anything
+  else merges. It refuses another login, a PR with commits by anyone but you and
+  `dependabot[bot]`, one from a fork, and one behind `main`; if `main` moves first, bring the
+  bundle current and attest it again.
+- The local suite runs `pip-audit --skip-editable` on the app and the simulator before it
+  installs Playwright, and fails on any known vulnerability. `make dev-setup` also installs
+  `pre-commit`, `playwright` and `pillow`, so `.venv/bin/pip-audit --skip-editable` in a dev
+  checkout can flag a package the suite never sees.
 - `web/package.json` pins exact versions; keep it that way (`npm install --save-exact`).
 - TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
   (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.

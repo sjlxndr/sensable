@@ -319,7 +319,7 @@ that holds rows.
     `docs/adr/0018-manage-site-config-from-the-zbui-ui.md`, `docs/architecture.md` and
     `CHANGELOG.md` say where panels live now; `docs/api/openapi.json` and
     `config/zbui.schema.json` are regenerated; the new `app/tests/test_panels.py` joins the
-    storage tests in CI's `storage-postgres` job and in AGENTS.md.
+    storage tests in `.github/local-suite` and in AGENTS.md.
 
 ### Out of scope
 

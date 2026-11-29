@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# The only workflow: no test runs here. Every check runs in .github/local-suite on the owner's
+# computer, and this fails a merge whose head that suite did not pass on
+# (docs/adr/0019-local-suite-attested-before-merge.md).
+name: Attested
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  attested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: .github }
+      - run: .github/check-attested "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+        env: { GH_TOKEN: "${{ github.token }}" }

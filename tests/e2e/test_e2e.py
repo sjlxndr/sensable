@@ -33,7 +33,17 @@ def sim(*args: str) -> None:
 @pytest.fixture(scope="session")
 def browser() -> Browser:
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        # compose.e2e.yaml publishes Pomerium on a loopback port Docker picks, which run.sh
+        # passes here; the browser still sees port 443, the public port setup renders into
+        # Pomerium's routes and sign-in redirect.
+        pomerium = f"127.0.0.1:{os.environ['ZBUI_E2E_HTTPS_PORT']}"
+        rules = ", ".join(
+            f"MAP {h}:443 {pomerium}" for h in ("zbui.localhost", "auth.zbui.localhost")
+        )
+        b = p.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM") or None,
+            args=[f"--host-resolver-rules={rules}"],
+        )
         yield b
         b.close()
 
