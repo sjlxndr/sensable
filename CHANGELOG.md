@@ -35,8 +35,13 @@ All notable changes to this project are documented here. The format follows
   rule keyed on the stick's serial number, probing the firmware without joining `dialout`, and
   pairing through the admin-only `z2m.<domain>` route. Exposure option C has you rename the
   proxy's own `pomerium` upstream before attaching the proxy to the shared network, and covers
-  certificates and config reloads. The README and IdP and local-TLS guides say how to apply a
-  config change to a running stack, and the README covers rebuilding after `git pull`.
+  certificates and config reloads. The README covers rebuilding after `git pull`.
+- Docker Compose 2.24 or later is required in every mode, not only `ZBUI_TLS=proxy`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
   browser's zone.
+
+### Fixed
+- `./zbui up` applies a changed `.env` or `config/zbui.yaml` to a running stack: Pomerium reloads
+  its config in place, and the app and Mosquitto are recreated when a file they read at start
+  changes. A restart is no longer needed ([#42](https://github.com/sjlxndr/zbui/issues/42)).

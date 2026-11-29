@@ -26,5 +26,4 @@ in `ZBUI_DOMAIN` (e.g. `zbui.home.arpa` in your router's DNS), then apply it as 
 
 Switching to the real domain: set `ZBUI_DOMAIN`, `ZBUI_TLS=acme` (or `tunnel` or `proxy`, each
 with the extra steps in [exposure.md](exposure.md)), register the IdP redirect URI for the real
-auth hostname, then run `./zbui up` and `./zbui restart pomerium app`
-([why](../README.md#configuration)). You can remove the local CA from your devices afterwards.
+auth hostname, then run `./zbui up`. You can remove the local CA from your devices afterwards.
