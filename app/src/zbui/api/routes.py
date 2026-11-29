@@ -19,6 +19,7 @@ from .. import __version__
 from .. import cycles as cyc
 from ..auth import Principal, authorize
 from ..config import CyclesPanel, Panel, Role
+from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs
 from ..registry import Device
@@ -36,10 +37,15 @@ from .schemas import (
     CyclesPanelOut,
     DailyCyclesItemOut,
     DailyCyclesOut,
+    DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
     IntervalOut,
+    LocationImportOut,
+    LocationIn,
+    LocationOrderIn,
     LocationOut,
+    LocationPatchIn,
     MeOut,
     MessageOut,
     Page,
@@ -107,7 +113,7 @@ def dec_cursor(c: str | None) -> dict[str, Any]:
 # ---------------------------------------------------------------- serializers
 def device_out(s: Any, d: Device) -> DeviceOut:
     ov = d.override(s.cfg)
-    loc = next((x for x in s.cfg.locations if x.id == ov.location), None)
+    loc = s.layout.find(s.layout.location_of(d))
     info = d.info
     return DeviceOut(
         id=d.id,
@@ -181,7 +187,8 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
             "pairing": s.cfg.features.pairing,
             "push": s.notifier.enabled,
         },
-        locations=[LocationOut(**x.model_dump()) for x in s.cfg.locations],
+        locations=[LocationOut(**x.model_dump()) for x in s.layout.locations],
+        locations_source=s.layout.source,
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
         version=__version__,
     )
@@ -198,7 +205,7 @@ async def list_devices(
 ) -> Page[DeviceOut]:
     devs = s.registry.visible()
     if location:
-        devs = [d for d in devs if d.override(s.cfg).location == location]
+        devs = [d for d in devs if s.layout.location_of(d) == location]
     start = int(dec_cursor(cursor).get("offset", 0))
     chunk = devs[start : start + limit]
     nxt = enc_cursor({"offset": start + limit}) if start + limit < len(devs) else None
@@ -273,6 +280,126 @@ async def rename_device(
         raise ApiError(409, f"Zigbee2MQTT refused the rename: {resp.get('error')}")
     await audit("ok")
     return RenameOut(from_=old, to=name)
+
+
+# ---------------------------------------------------------------- locations (ADR-0017)
+def location_error(exc: LocationError) -> ApiError:
+    return ApiError(exc.status, exc.detail)
+
+
+@router.get(
+    "/locations/import",
+    response_model=LocationImportOut,
+    tags=["locations"],
+    description="What `POST /locations/import` would copy; writes nothing. Requires the admin role.",
+)
+async def preview_location_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> LocationImportOut:
+    try:
+        return LocationImportOut(**s.locations.plan_import()[2])
+    except LocationError as exc:
+        raise location_error(exc) from None
+
+
+@router.post(
+    "/locations/import",
+    response_model=LocationImportOut,
+    tags=["locations"],
+    description="Copy the config's locations and device locations into the database, which "
+    "sets them from then on. One-way. Requires the admin role.",
+)
+async def import_locations(p: Admin, s: Annotated[Any, Depends(svc)]) -> LocationImportOut:
+    try:
+        return LocationImportOut(**await s.locations.import_(p.email))
+    except LocationError as exc:
+        raise location_error(exc) from None
+
+
+@router.post(
+    "/locations",
+    response_model=LocationOut,
+    status_code=201,
+    tags=["locations"],
+    description="Add a location at the end of the order; its id derives from the name. "
+    "Requires the admin role and locations managed in zbui.",
+)
+async def create_location(
+    body: LocationIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> LocationOut:
+    try:
+        loc = await s.locations.create(p.email, body.name, body.parent)
+    except LocationError as exc:
+        raise location_error(exc) from None
+    return LocationOut(**loc.model_dump())
+
+
+@router.patch(
+    "/locations/{location_id}",
+    response_model=LocationOut,
+    tags=["locations"],
+    description="Rename or re-parent a location; an omitted field is left as is. Requires the "
+    "admin role and locations managed in zbui.",
+)
+async def update_location(
+    location_id: str, body: LocationPatchIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> LocationOut:
+    fields = body.model_dump(include=body.model_fields_set)
+    if "name" in fields and fields["name"] is None:
+        raise ApiError(422, "name must not be null")
+    try:
+        loc = await s.locations.update(p.email, location_id, fields)
+    except LocationError as exc:
+        raise location_error(exc) from None
+    return LocationOut(**loc.model_dump())
+
+
+@router.put(
+    "/locations/order",
+    status_code=204,
+    tags=["locations"],
+    description="Set the order of every location. Requires the admin role and locations "
+    "managed in zbui.",
+)
+async def order_locations(
+    body: LocationOrderIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> Response:
+    try:
+        await s.locations.reorder(p.email, body.ids)
+    except LocationError as exc:
+        raise location_error(exc) from None
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/locations/{location_id}",
+    status_code=204,
+    tags=["locations"],
+    description="Delete a location and unassign its devices; 409 while it has child locations "
+    "or a config alert rule matches it. Requires the admin role and locations managed in zbui.",
+)
+async def delete_location(location_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    try:
+        await s.locations.delete(p.email, location_id)
+    except LocationError as exc:
+        raise location_error(exc) from None
+    return Response(status_code=204)
+
+
+@router.put(
+    "/devices/{device_id}/location",
+    response_model=DeviceOut,
+    tags=["devices"],
+    description="Set or clear the device's location. Requires the admin role and locations "
+    "managed in zbui.",
+)
+async def set_device_location(
+    device_id: str, body: DeviceLocationIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceOut:
+    d = get_device(s, device_id)
+    try:
+        await s.locations.move(p.email, d, body.location)
+    except LocationError as exc:
+        raise location_error(exc) from None
+    return device_out(s, d)
 
 
 def query_window(
@@ -704,7 +831,8 @@ async def test_sub(
     tags=["live"],
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
-    "`bridge`, `pairing`. Clients refetch on reconnect.",
+    "`bridge`, `pairing`, and `site` when locations change (refetch `/site` and `/devices`). "
+    "Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
     async def stream() -> AsyncIterator[bytes]:

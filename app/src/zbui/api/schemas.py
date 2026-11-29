@@ -34,12 +34,44 @@ class BridgeOut(BaseModel):
     mqtt_connected: bool
 
 
+class LocationIn(BaseModel):
+    name: str = Field(description="Leading and trailing whitespace is trimmed; 1 to 60 characters.")
+    parent: str | None = Field(None, description="Parent location id; omit for top level.")
+
+
+class LocationPatchIn(BaseModel):
+    name: str | None = Field(None, description="New name; omit to leave it as is.")
+    parent: str | None = Field(
+        None, description="New parent id, or null for top level; omit to leave it as is."
+    )
+
+
+class LocationOrderIn(BaseModel):
+    ids: list[str] = Field(description="Every location id exactly once, in the new order.")
+
+
+class LocationImportOut(BaseModel):
+    locations: int = Field(description="Locations copied from the config.")
+    devices: int = Field(description="Device locations copied, one per catalog device.")
+    unresolved: list[str] = Field(
+        description="`devices` keys with a location that match no device in the catalog."
+    )
+
+
+class DeviceLocationIn(BaseModel):
+    location: str | None = Field(description="Location id, or null for none.")
+
+
 class SiteOut(BaseModel):
     name: str
     timezone: str
     units: dict[str, str]
     features: dict[str, bool]
     locations: list[LocationOut]
+    locations_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml sets locations; `database` once an admin "
+        "has moved them into zbui (ADR-0017)."
+    )
     bridge: BridgeOut
     version: str
 

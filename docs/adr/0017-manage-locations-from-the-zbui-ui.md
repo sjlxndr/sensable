@@ -165,8 +165,8 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
    removed device) answers 409, as a rename does (ADR-0016), since a placeholder's id is
    replaced when the catalog arrives.
 9. **Refused in config mode.** Criteria 4 to 8 are refused in config mode.
-10. **Validation.** Names are trimmed as device names are (`_trim` in `app/src/zbui/naming.py`),
-    must be 1 to 60 characters, and must not contain a character `_CONTROL` in that file
+10. **Validation.** Names are trimmed as device names are (`trim` in `app/src/zbui/naming.py`),
+    must be 1 to 60 characters, and must not contain a character `CONTROL` in that file
     matches; there may be at most 200 locations (the cap on `muted_locations`). Any breach
     answers 422.
 11. **Startup references.** `SiteConfig._refs` is unchanged, so `./zbui check`, setup and app

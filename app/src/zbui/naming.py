@@ -17,12 +17,12 @@ from .registry import Device, Registry
 MAX_LENGTH = 255
 MAX_SLASHES = 2
 
-_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\ufdd0-\ufdef\ufffe\uffff]")
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\ufdd0-\ufdef\ufffe\uffff]")
 _SLASH_DIGITS = re.compile(r"/[0-9]*$")
 _INGEST_SUFFIXES = ("/set", "/get", "/availability")
 
 
-def _trim(s: str) -> str:
+def trim(s: str) -> str:
     """Strip what Python's ``str.strip()`` strips plus U+FEFF, a superset of JS ``trim()``."""
     i, j = 0, len(s)
     while i < j and (s[i].isspace() or s[i] == "\ufeff"):
@@ -34,7 +34,7 @@ def _trim(s: str) -> str:
 
 def clean_name(raw: str) -> str:
     """The trimmed name, or ``ValueError`` saying why it can't be a friendly name."""
-    name = _trim(raw)
+    name = trim(raw)
     if not name:
         raise ValueError("name must not be empty")
     if len(name) > MAX_LENGTH:
@@ -45,7 +45,7 @@ def clean_name(raw: str) -> str:
         raise ValueError("name must not end with '/' followed by digits")
     if "+" in name or "#" in name:
         raise ValueError("name must not contain '+' or '#'")
-    if _CONTROL.search(name):
+    if CONTROL.search(name):
         raise ValueError("name must not contain control characters")
     if name.count("/") > MAX_SLASHES:
         raise ValueError(f"name may contain at most {MAX_SLASHES} '/'")

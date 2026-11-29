@@ -240,7 +240,7 @@ def test_create_derives_ids_and_appends(settings: Settings) -> None:
         assert create(c, "potting  shed").json()["id"] == "potting-shed-2"
         assert create(c, "温室").json()["id"] == "location"
         assert create(c, "温室 two").json()["id"] == "two"
-        long = create(c, "a" * 58 + " b" + "c" * 10).json()["id"]
+        long = create(c, "a" * 58 + " b").json()["id"]  # 60 characters; the cut leaves "-"
         assert long == "a" * 58 and len(long) <= 63
         assert create(c, "Bench", parent="greenhouse").json()["parent"] == "greenhouse"
         assert loc_ids(c) == [

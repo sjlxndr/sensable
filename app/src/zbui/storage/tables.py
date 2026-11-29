@@ -163,6 +163,24 @@ push_subscriptions = Table(
     Column("last_success_at", UTCDateTime()),
 )
 
+# Locations once an admin has moved them from the config to the database (ADR-0017). No foreign
+# keys: Storage keeps the two tables consistent inside its transactions.
+locations = Table(
+    "locations",
+    metadata,
+    Column("id", String(63), primary_key=True),
+    Column("name", String(255), nullable=False),
+    Column("parent", String(63)),
+    Column("position", Integer, nullable=False),
+)
+
+device_locations = Table(
+    "device_locations",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("location_id", String(63), nullable=False),
+)
+
 audit_log = Table(
     "audit_log",
     metadata,

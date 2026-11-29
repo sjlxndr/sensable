@@ -21,8 +21,10 @@ from .tables import (
     alert_events,
     alert_state,
     audit_log,
+    device_locations,
     devices,
     kv,
+    locations,
     messages,
     push_subscriptions,
     readings,
@@ -33,6 +35,7 @@ from .tables import (
 log = logging.getLogger(__name__)
 
 ROLLUP_KEY = "rollup_watermark"
+LOCATIONS_SOURCE_KEY = "locations.source"
 
 
 def utcnow() -> datetime:
@@ -443,6 +446,44 @@ class Storage:
     async def _set_kv(self, conn: AsyncConnection, key: str, value: Any) -> None:
         await conn.execute(delete(kv).where(kv.c.key == key))
         await conn.execute(insert(kv).values(key=key, value=value))
+
+    # ---------------------------------------------------------------- locations (ADR-0017)
+    async def locations_in_database(self) -> bool:
+        return await self._get_kv(LOCATIONS_SOURCE_KEY) == "database"
+
+    async def load_locations(self) -> tuple[list[dict[str, Any]], dict[str, str]]:
+        """Locations in order, and device id -> location id."""
+        async with self.engine.connect() as conn:
+            locs = (await conn.execute(select(locations).order_by(locations.c.position))).mappings()
+            rows = [{"id": r["id"], "name": r["name"], "parent": r["parent"]} for r in locs]
+            assign = {
+                r["device_id"]: r["location_id"]
+                for r in (await conn.execute(select(device_locations))).mappings()
+            }
+        return rows, assign
+
+    async def save_locations(
+        self, locs: Sequence[dict[str, Any]], assign: dict[str, str], *, switch: bool = False
+    ) -> None:
+        """Replace both tables in one transaction; ``switch`` also records the database as source."""
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(device_locations))
+            await conn.execute(delete(locations))
+            if locs:
+                await conn.execute(
+                    insert(locations),
+                    [
+                        {"id": x["id"], "name": x["name"], "parent": x["parent"], "position": i}
+                        for i, x in enumerate(locs)
+                    ],
+                )
+            if assign:
+                await conn.execute(
+                    insert(device_locations),
+                    [{"device_id": d, "location_id": loc} for d, loc in assign.items()],
+                )
+            if switch:
+                await self._set_kv(conn, LOCATIONS_SOURCE_KEY, "database")
 
     # ---------------------------------------------------------------- alerts
     async def load_alert_states(self) -> list[dict[str, Any]]:
