@@ -16,7 +16,7 @@ ADR-0015 land here for the third `bridge/request/` topic the `zbui` MQTT user ma
 
 A device that joins keeps its IEEE address as its Zigbee2MQTT friendly name, so zbui shows it as
 `0x4ce175535aad0000` until someone renames it. Today that takes the Zigbee2MQTT frontend, which
-ADR-0007 keeps LAN-only, or a `devices.<id>.label` line in `config/zbui.yaml` followed by an app
+ADR-0007 keeps LAN-only, or a `devices.<key>.label` line in `config/zbui.yaml` followed by an app
 restart. The requirement as stated by the owner: rename a device from the zbui UI.
 
 The name is stored in Zigbee2MQTT, not in zbui, so there is one name everywhere: zbui, the
@@ -56,13 +56,15 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
 * **Rename breaks references by name.** `config/zbui.yaml` may name the device by its friendly
   name (`devices.<name>`, `alerts.rules[].match.device`, `panels[].compare.device`). Those stop
   matching after a rename, and zbui cannot edit the file (it is mounted read-only). A
-  `devices.<name>` entry going stale also drops its label, location and panels. References by
-  IEEE address keep working. The form lists the affected references before the rename; it does
-  not refuse.
+  `devices.<name>` entry going stale drops all its settings (label, location, hidden,
+  stale_after, panels), and a `devices.<IEEE>` entry, if there is one, takes over, since
+  `Device.override` prefers the name key. References by IEEE address keep working. The form
+  lists the affected references before the rename; it does not refuse.
 * **Other MQTT consumers.** Anything else subscribed to `<base>/<old name>` stops receiving
   state. zbui cannot see those consumers, which is one reason this is an admin action.
-* **A label keyed by IEEE address hides the new name.** `devices.<IEEE>.label` keeps winning over
-  the friendly name in zbui, so a rename can look like it did nothing. The form says so.
+* **A label keyed by IEEE address hides the new name.** `devices.<IEEE>.label` wins over the
+  friendly name in zbui once no name-keyed entry does, so a rename can look like it did nothing.
+  The form says so.
 * **Two validators.** zbui checks the name before sending, so the common mistakes come back as a
   field error rather than a round trip, and Zigbee2MQTT checks it again. zbui's rules are a
   superset of Zigbee2MQTT's syntax rules (criterion 4) plus a pre-check for names other catalog
@@ -70,9 +72,10 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
   from Zigbee2MQTT.
 * **A rename looks like a state report.** Zigbee2MQTT republishes the device's cached state under
   the new name (`publishEntityState`), and zbui's ingest takes it as a fresh report: one reading
-  with the cached values, `last_seen` set to the rename time, and a stale alert cleared until
-  `stale_after` passes again. Availability is republished as it is, so an offline device stays
-  offline. This is accepted (see Assumptions).
+  with the cached values and `last_seen` set to the rename time. A firing stale alert resolves,
+  with a "resolved" event and push, and fires again after `stale_after`. Availability is
+  republished as it is, so an offline device stays offline. This is accepted for now (see
+  Assumptions and Deferred).
 
 ## Considered Options
 
@@ -91,9 +94,10 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
 * `GET /api/v1/devices/{device_id}/name` returns the current name and the config references to
   it; `PUT` on the same path renames. Both are for the `admin` role.
 * The `zbui` MQTT user gains write access to `<base>/bridge/request/device/rename`. An existing
-  install picks it up when Mosquitto restarts: `./zbui up` does that once PR #45 (issue #42) has
-  landed, and `docker compose restart mosquitto` does it before then. Until then the broker drops
-  the request without telling the client (MQTT 3.1.1), so the rename times out.
+  install needs setup to rewrite the ACL and Mosquitto to restart and read it: `./zbui up` does
+  both once PR #45 (issue #42) has landed; before then, `./zbui up` followed by
+  `docker compose restart mosquitto`. Until Mosquitto has read the new ACL it drops the request
+  without telling the client (MQTT 3.1.1), so the rename times out.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
   waits for the message on the matching `bridge/response/...` topic carrying that id. ADR-0015's
   endpoints, when built, use it too.
@@ -112,47 +116,57 @@ Acceptance criteria:
    transaction id has `status: ok`.
 2. A Zigbee2MQTT response with `status: error` answers 409, with Zigbee2MQTT's `error` text in
    the problem detail. No matching response within 10 seconds answers 504, with a detail that
-   names a Mosquitto restart as the fix after an upgrade. MQTT not connected answers 503.
-3. A response completes a request only when it arrives on `<base>/bridge/response/<request
-   topic>` and carries the request's `transaction`. A response on another topic, with another
+   names `./zbui up` and a Mosquitto restart as the fix after an upgrade. MQTT not connected, or
+   the publish failing, answers 503.
+3. A response completes a request only when it arrives on the response topic for that request
+   (`<base>/bridge/response/device/rename` for `<base>/bridge/request/device/rename`) and
+   carries the request's `transaction`. A response on another topic, with another
    id, or with none, does not complete it.
 4. The name is trimmed of the whitespace Python's `str.strip()` removes plus U+FEFF, a superset
-   of what JavaScript's `trim()` removes, so Zigbee2MQTT's own trim leaves it unchanged. The
-   trimmed name is refused with 422, before anything is published, when it:
+   of what JavaScript's `trim()` removes, so Zigbee2MQTT's own trim leaves it unchanged. (This
+   also trims U+001C to U+001F and U+0085 at the ends, which the control-character rule would
+   otherwise refuse.) The trimmed name is refused with 422, before anything is published, when it:
    * is empty, or longer than 255 characters (the `devices.friendly_name` column);
-   * starts or ends with `/`, ends with `/` and optional digits, or contains `+` or `#`;
+   * starts or ends with `/`, ends with `/` and optional ASCII digits (`/[0-9]*$`), or contains
+     `+` or `#`;
    * contains a code point in U+0000 to U+001F, U+007F to U+009F or U+FDD0 to U+FDEF, or
      U+FFFE or U+FFFF (Zigbee2MQTT's `containsControlCharacter`);
    * contains more than two `/`;
    * is `bridge` or starts with `bridge/`, ends with `/set`, `/get` or `/availability`, or
      contains `/set/` (topics `Ingest.handle` routes elsewhere or ignores);
    * equals the device's current friendly name.
-5. A name equal (exact, case-sensitive) to another catalog device's friendly name, or to any
-   catalog device's IEEE address including this device's own, is refused with 409 before
-   anything is published.
+5. A name equal (exact, case-sensitive) to the friendly name of another device in Zigbee2MQTT's
+   device list (`in_catalog`, hidden ones included), or to the IEEE address of any such device
+   including this one, is refused with 409 before anything is published. Removed devices and
+   placeholders do not count.
 6. A device that is not in Zigbee2MQTT's device list (a placeholder `unknown-...` id, or one
    removed from Zigbee2MQTT) is refused with 409.
 7. Every published rename request is audited as `device.rename` with the principal's email and
    `{"from", "to", "result"}`, where `result` is `ok`, `error` or `timeout`. A timeout is
-   audited because Zigbee2MQTT saves the name before it answers, so it may have applied.
+   audited because Zigbee2MQTT saves the name before it answers, so it may have applied. A
+   request refused before publishing, or whose publish fails (503), is not audited.
 8. After a rename the device keeps its id, history and page URL, and the UI shows the new name
    without a reload (the existing `catalog` SSE event reloads the device list).
-9. `GET /devices/{device_id}/name` answers `{"name": <friendly name>, "name_refs": [...]}`.
+9. `GET /devices/{device_id}/name` answers `{"name": <friendly name>, "name_refs": [...],
+   "id_label": <label or null>}`.
    `name_refs` holds the config paths that name the device by its current friendly name rather
    than its IEEE address: `devices.<name>`, `alerts.rules.<rule id>.match.device` and
    `devices.<key>.panels.<panel id>.compare.device`, where `<key>` is the entry holding the
    panel. A device whose friendly name is still its IEEE address has none, since those
    references keep matching by IEEE address. The rename form lists them with a warning that
    they stop matching.
-10. When the device's label comes from `devices.<IEEE>.label`, the rename form says that label
-    keeps showing in zbui.
+10. `id_label` is `devices.<IEEE>.label`, or null. When it is set, the rename form says that
+    label is what zbui shows after the rename.
 11. The rename control is shown only to admins and only for devices in Zigbee2MQTT's device list.
     It meets WCAG 2.2 AA: the input has a visible label, errors are announced, and focus moves
     to the input when the form opens and back to the button when it closes.
 12. The generated Mosquitto ACL grants the `zbui` user write to
-    `<base>/bridge/request/device/rename`, and the security baseline in `docs/architecture.md`
-    lists the `zbui` user's write grants as generated.
+    `<base>/bridge/request/device/rename`. The security baseline in `docs/architecture.md` lists
+    the `zbui` user as read `zigbee2mqtt/#`, write `zigbee2mqtt/+/set`, `zigbee2mqtt/+/+/set`,
+    `zigbee2mqtt/+/+/+/set` and `zigbee2mqtt/bridge/request/device/rename`.
 13. Names and Zigbee2MQTT's error text are rendered as text, never as markup.
+14. Both routes answer 403 to a viewer or operator, the `PUT` answers 403 without the CSRF
+    header, and both answer 404 for a device id not in the registry or hidden.
 
 ### Out of scope
 
@@ -168,14 +182,20 @@ Acceptance criteria:
 
 ### Deferred
 
-(none)
+* Keep the state Zigbee2MQTT republishes on a rename from resolving a firing stale alert. Becomes
+  an issue at PR open.
+* An availability message under a new name can arrive before `bridge/devices` (Zigbee2MQTT does
+  not await its availability listener), so `Registry.resolve_topic_name` briefly creates an
+  `unknown-...` placeholder that can raise an offline alert. This happens today for renames made
+  in the Zigbee2MQTT frontend too. Becomes an issue at PR open.
 
 ### Assumptions
 
 * `admin`, not `operator`: a rename changes MQTT topics that other consumers may subscribe to,
   which is a change to the network's interface rather than a command to one device.
-* No feature flag, unlike ADR-0010 and ADR-0015: a bad rename is undone by renaming back, and
-  needs no physical access to the device.
+* No feature flag, unlike ADR-0010 and ADR-0015: a bad rename is fixed by renaming again (to
+  the old name, or after a first rename to any other name, since the IEEE address is refused),
+  and needs no physical access to the device.
 * `from` is the IEEE address, which is unambiguous where a friendly name could match a group.
 * 10-second timeout: a rename is a settings write and a few publishes, with no radio traffic.
 * Every Zigbee2MQTT error maps to 409. zbui's pre-checks catch malformed input, so an error that
@@ -189,10 +209,11 @@ Acceptance criteria:
   `<base>/+/+/+/set` grants, so a renamed device can still be commanded.
 * References by name are warned about, not refused: a rename that breaks a config reference is a
   choice the admin can make, and fixing the config is theirs.
-* The republished state counting as a report is accepted: it is one reading of values the device
-  really had, and it only delays a stale alert by one `stale_after` window.
+* The republished state counting as a report is accepted for now: it is one reading of values
+  the device really had. The false "resolved" on a stale device is the cost, and is Deferred.
 * A 200 means the registry already has the new name. Zigbee2MQTT publishes `bridge/devices`
-  before the response, Mosquitto keeps one publisher's order for a subscriber, and
+  before the response, both at its default QoS 0, Mosquitto keeps one publisher's order for a
+  subscriber, and
   `Ingest.run` handles messages one at a time, resolving the waiting request from inside that
   loop.
 * `name_refs` is on an admin-only route rather than `DeviceOut`, so config paths and rule ids
@@ -218,8 +239,8 @@ What must be refused, each with its own test:
    out.
 6. A publish by the `zbui` MQTT user to any `bridge/request/` topic other than the ones granted:
    the generated ACL does not allow it.
-7. A name or error text rendered as markup: `web/src` uses no `{@html}`, asserted on source
-   because the property is textual.
+7. A name or error text rendered as markup: `web/src` uses no `{@html` and no `innerHTML`,
+   asserted on source because the property is textual.
 
 CI already runs secret scanning (gitleaks) and an npm audit. The missing Python dependency audit
 is tracked in issue #38.
