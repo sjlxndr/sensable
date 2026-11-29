@@ -266,7 +266,8 @@ route as an option.
   'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Content-Type-Options`.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
   scan (gitleaks) and CI scan.
-- SBOM (CycloneDX via Syft) and image vulnerability scan (Trivy or Grype) in CI.
+- SBOM (CycloneDX via Syft) and image vulnerability scan (Trivy or Grype) in CI, plus dependency
+  audits: `npm audit` for `web/`, `pip-audit` for the Python environment CI installs.
 
 ## 10. Standards map
 

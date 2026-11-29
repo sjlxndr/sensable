@@ -15,6 +15,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: app/pyproject.toml }
       - run: pip install -e 'app[dev]' -e simulator
+      # Everything this job installs: the app, the simulator and the dev tools; the image scan in
+      # `images` sees only what the app image ships. pip-audit has no severity cutoff, so any
+      # advisory fails the job. Accept one with `--ignore-vuln <ID>` and a comment saying why.
+      - run: pip-audit --skip-editable
       - run: ruff check . && ruff format --check .
       - run: mypy src
         working-directory: app
