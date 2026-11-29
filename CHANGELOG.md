@@ -11,9 +11,9 @@ All notable changes to this project are documented here. The format follows
   permit join from **Settings → Pair devices** (up to 254 s, optionally through one router), see
   devices join and finish their interview, and remove a device from its page, with a force
   remove for one that does not answer. The `zbui` MQTT user may now write
-  `bridge/request/permit_join` and `bridge/request/device/remove`: after upgrading, run
-  `./zbui up`, then `./zbui restart mosquitto app`. The simulator answers both requests, and
-  `./zbui sim join NAME MODEL` fakes a device joining.
+  `bridge/request/permit_join` and `bridge/request/device/remove`; after upgrading, `./zbui build`
+  then `./zbui up` regenerates the ACL and recreates Mosquitto with it. The simulator answers both
+  requests, and `./zbui sim join NAME MODEL` fakes a device joining.
 - `ZBUI_TLS=proxy`: run behind a reverse proxy container that already serves 80/443 on the host,
   over a shared Docker network, with the `compose.proxy.yaml` overlay. `./zbui` now ignores a
   `COMPOSE_FILE` set in the shell; `.env` decides.
@@ -42,8 +42,16 @@ All notable changes to this project are documented here. The format follows
   rule keyed on the stick's serial number, probing the firmware without joining `dialout`, and
   pairing through the admin-only `z2m.<domain>` route. Exposure option C has you rename the
   proxy's own `pomerium` upstream before attaching the proxy to the shared network, and covers
-  certificates and config reloads. The README and IdP and local-TLS guides say how to apply a
-  config change to a running stack, and the README covers rebuilding after `git pull`.
+  certificates and config reloads. The README covers rebuilding after `git pull`.
+- Docker Compose 2.24 or later is required in every mode, not only `ZBUI_TLS=proxy`.
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
   browser's zone.
+
+### Fixed
+- `./zbui up` applies a changed `.env` or `config/zbui.yaml` to a running stack: Pomerium reloads
+  its routes and policies in place, and the app and Mosquitto are recreated when a file they read
+  at start changes ([#42](https://github.com/sjlxndr/zbui/issues/42)). A `ZBUI_TLS` or IdP change
+  still takes `./zbui restart pomerium` ([#48](https://github.com/sjlxndr/zbui/issues/48)). After
+  upgrading, run `./zbui build` before `./zbui up`, since setup runs inside the app image; that
+  first `up` recreates `pomerium`, `app` and `mosquitto` once.

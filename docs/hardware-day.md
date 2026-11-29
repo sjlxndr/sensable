@@ -203,10 +203,9 @@ hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and 
 The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
 the token after sign-in.
 
-With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up` and
-`./zbui restart app`), admins can pair from zbui itself instead: **Settings → Pair devices**
-opens joining with a countdown and lists devices as they join and finish their interview, and
-**Remove device** on a device's page unpairs it
+With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up`), admins can pair from
+zbui itself instead: **Settings → Pair devices** opens joining with a countdown and lists devices
+as they join and finish their interview, and **Remove device** on a device's page unpairs it
 ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Renaming still happens in the Z2M frontend.
 
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
@@ -244,7 +243,7 @@ show up in the UI, just without your labels.
 - [ ] Phone: open the site, **Add to Home Screen** (required for push on iOS), open it from the
       Home Screen, **Settings → Enable notifications**, then **Send test**.
 - [ ] Trigger a real alert: hold the greenhouse sensor in your hand (temperature rises), or
-      temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui restart app`.
+      temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui up`.
 - [ ] Unplug the plug for ~10 minutes. You get a "Device offline" alert, then "Resolved" after you
       plug it back in. (Z2M marks routers offline after `availability.active.timeout`, default 10 min.)
 
