@@ -119,8 +119,11 @@ def _acl_users(acl: str) -> dict[str, list[str]]:
     return users
 
 
-def test_app_acl_allows_only_commands_and_two_bridge_requests(tmp_path: Path) -> None:
-    """ADR-0015: the app may write device `/set` topics and exactly two bridge requests."""
+def test_app_acl_allows_only_commands_and_three_bridge_requests(tmp_path: Path) -> None:
+    """ADR-0015 and ADR-0016: the app may write device `/set` topics and three bridge requests.
+
+    Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
+    """
     root = _repo(tmp_path, ENV)
     run(root)
     zbui = _acl_users((root / "data/mosquitto/config/acl").read_text())["zbui"]
@@ -131,6 +134,7 @@ def test_app_acl_allows_only_commands_and_two_bridge_requests(tmp_path: Path) ->
         "topic write zigbee2mqtt/+/+/+/set",
         "topic write zigbee2mqtt/bridge/request/permit_join",
         "topic write zigbee2mqtt/bridge/request/device/remove",
+        "topic write zigbee2mqtt/bridge/request/device/rename",
     ]
 
 

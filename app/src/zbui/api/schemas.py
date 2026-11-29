@@ -203,6 +203,27 @@ class AlertEventOut(BaseModel):
     value: float | None
 
 
+class DeviceNameOut(BaseModel):
+    name: str = Field(description="Zigbee2MQTT friendly name.")
+    name_refs: list[str] = Field(
+        description="Config paths naming the device by this friendly name; a rename leaves them "
+        "matching nothing."
+    )
+    id_label: str | None = Field(
+        description="`devices.<IEEE address>.label`, which zbui shows for the device after a "
+        "rename."
+    )
+
+
+class RenameIn(BaseModel):
+    name: str = Field(description="New friendly name; leading and trailing whitespace is trimmed.")
+
+
+class RenameOut(BaseModel):
+    from_: str = Field(serialization_alias="from", description="Friendly name before the rename.")
+    to: str
+
+
 class CommandIn(BaseModel):
     property: str = Field(description="A writable property from the device's exposes.")
     value: Any

@@ -41,6 +41,8 @@ MQTT_MESSAGES = Counter("zbui_mqtt_messages_total", "MQTT messages received", ["
 # Seconds to wait for Zigbee2MQTT to answer a bridge request. A remove waits on the device's
 # leave response, which Zigbee2MQTT itself gives up on after about 10 s.
 REQUEST_TIMEOUT = 30.0
+# A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
+RENAME_TIMEOUT = 10.0
 _PAIRING_EVENTS = ("device_joined", "device_interview", "device_leave")
 
 _IGNORED_SUFFIXES = ("/set", "/get")
@@ -73,7 +75,8 @@ class Ingest:
         self.connected = False
         self.client: aiomqtt.Client | None = None
         self.request_timeout = REQUEST_TIMEOUT
-        self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
+        self.rename_timeout = RENAME_TIMEOUT
+        self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------ dispatch
     async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
@@ -108,7 +111,7 @@ class Ingest:
             # Very old Z2M published bridge/state as plain "online"/"offline".
             payload = {"state": raw.decode(errors="replace")}
         if sub.startswith("response/"):
-            self._response(payload)
+            self._response(sub[len("response/") :], payload)
         elif sub == "event":
             self._event(payload)
         elif sub == "devices" and isinstance(payload, list):
@@ -135,11 +138,9 @@ class Ingest:
         b = self.registry.bridge
         self.bus.publish("bridge", {"state": b["state"], **(b["info"] or {})})
 
-    def _response(self, payload: Any) -> None:
-        if not isinstance(payload, dict):
-            return
-        tx = payload.get("transaction")
-        fut = self._pending.get(tx) if isinstance(tx, str) else None
+    def _response(self, path: str, payload: Any) -> None:
+        txn = payload.get("transaction") if isinstance(payload, dict) else None
+        fut = self._pending.get((path, txn)) if isinstance(txn, str) else None
         if fut is not None and not fut.done():
             fut.set_result(payload)
 
@@ -234,29 +235,31 @@ class Ingest:
             raise RuntimeError("MQTT not connected")
         await self.client.publish(f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1)
 
-    async def bridge_request(self, name: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Send ``<base>/bridge/request/<name>`` and return Zigbee2MQTT's response.
+    async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Publish ``<base>/bridge/request/<path>`` and return Zigbee2MQTT's response to it.
 
-        Raises RuntimeError when MQTT is down or the publish fails, TimeoutError when no response
-        arrives.
+        The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
+        ``transaction``. Raises ``RuntimeError`` when MQTT is down or the publish fails. It waits
+        until cancelled, so callers bound it with ``asyncio.timeout`` (``request_timeout``,
+        ``rename_timeout``).
         """
         if self.client is None:
             raise RuntimeError("MQTT not connected")
-        tx = uuid.uuid4().hex
-        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
-        self._pending[tx] = fut
+        txn = uuid.uuid4().hex
+        key = (path, txn)
+        self._pending[key] = asyncio.get_running_loop().create_future()
         try:
             try:
                 await self.client.publish(
-                    f"{self.base}/bridge/request/{name}",
-                    json.dumps({**payload, "transaction": tx}),
+                    f"{self.base}/bridge/request/{path}",
+                    json.dumps({**payload, "transaction": txn}),
                     qos=1,
                 )
             except aiomqtt.MqttError as exc:
                 raise RuntimeError(f"MQTT publish failed: {exc}") from exc
-            return await asyncio.wait_for(fut, self.request_timeout)
+            return await self._pending[key]
         finally:
-            del self._pending[tx]
+            del self._pending[key]
 
 
 def _epoch_ms(v: Any) -> str | None:
