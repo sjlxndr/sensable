@@ -203,11 +203,18 @@ hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and 
 The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
 the token after sign-in.
 
+With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up` and
+`./zbui restart app`), admins can pair from zbui itself instead: **Settings → Pair devices**
+opens joining with a countdown and lists devices as they join and finish their interview, and
+**Remove device** on a device's page unpairs it
+([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Renaming still happens in the Z2M frontend.
+
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
 
 1. **Plug** (`greenhouse_plug`): plug it in under the porch near the greenhouse.
-   - Permit join: `./zbui pair 180`, or "Permit join (All)" in the Z2M frontend.
+   - Permit join: `./zbui pair 180`, **Settings → Pair devices** in zbui, or "Permit join (All)"
+     in the Z2M frontend.
    - Factory-reset the plug into pairing mode (THIRDREALITY: hold the button until the LED blinks;
      check the leaflet for the exact time).
    - When it shows up in the Z2M frontend, **rename** it to `greenhouse_plug`.

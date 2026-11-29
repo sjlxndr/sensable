@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Pairing from the UI (ADR-0015), off by default: with `features.pairing: true`, admins open
+  permit join from **Settings → Pair devices** (up to 254 s, optionally through one router), see
+  devices join and finish their interview, and remove a device from its page, with a force
+  remove for one that does not answer. The `zbui` MQTT user may now write
+  `bridge/request/permit_join` and `bridge/request/device/remove`: after upgrading, run
+  `./zbui up`, then `./zbui restart mosquitto app`. The simulator answers both requests, and
+  `./zbui sim join NAME MODEL` fakes a device joining.
 - `ZBUI_TLS=proxy`: run behind a reverse proxy container that already serves 80/443 on the host,
   over a shared Docker network, with the `compose.proxy.yaml` overlay. `./zbui` now ignores a
   `COMPOSE_FILE` set in the shell; `.env` decides.
