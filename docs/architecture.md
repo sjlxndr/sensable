@@ -162,7 +162,7 @@ devices from Settings, and the file's values for those three keys are ignored; `
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
 - Dew point and absolute humidity are stored in `readings` like reported properties, one row
   each per message from a device with temperature and humidity
-  ([ADR-0019](adr/0019-derived-properties-computed-at-ingest.md))
+  ([ADR-0020](adr/0020-derived-properties-computed-at-ingest.md))
 - On/off cycles (`kind: cycles` panels, from `devices.<name>.panels` or `device_settings`) have
   no table: they are derived per request from `readings` with `LAG()`, so they reach back as far
   as `retention.readings` ([spec](specs/heater-cycles.md))
@@ -179,7 +179,8 @@ Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-time
 `ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
 `timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
 The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
-dialect-aware, and CI runs the storage tests against all three.
+dialect-aware, and the local suite (`.github/local-suite`) runs the storage tests against all
+three.
 
 ## 6. Alerting
 
@@ -284,9 +285,10 @@ route as an option.
   `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
   inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
-  scan (gitleaks) and CI scan.
-- SBOM (CycloneDX via Syft) and image vulnerability scan (Trivy or Grype) in CI, plus dependency
-  audits: `npm audit` for `web/`, `pip-audit` for the Python environment CI installs.
+  scan (gitleaks) of staged changes, and a gitleaks scan of the head's files in the local suite.
+- Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
+  `web/`, `pip-audit` for the Python environment the suite installs. No SBOM is made since
+  [ADR-0019](adr/0019-local-suite-attested-before-merge.md) moved every check off CI.
 
 ## 10. Standards map
 
@@ -297,7 +299,7 @@ route as an option.
 | Push / PWA | RFC 8030, RFC 8291, RFC 8292; W3C Web App Manifest, Service Worker |
 | Messaging | MQTT 3.1.1/5, Zigbee2MQTT conventions unchanged |
 | Ops | 12-Factor, Compose Specification, OCI image labels, `/healthz` `/readyz`, JSON logs to stdout, optional Prometheus `/metrics` |
-| Security | OWASP ASVS 5.0 L2, OWASP Secure Headers, SPDX license headers, CycloneDX SBOM |
+| Security | OWASP ASVS 5.0 L2, OWASP Secure Headers, SPDX license headers |
 | UI | WCAG 2.2 AA |
 | Process | SemVer, Keep a Changelog, Conventional Commits, MADR ADRs, GitHub flow |
 
@@ -333,6 +335,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D14 | Renaming in the UI | Admins rename through Zigbee2MQTT's bridge API | [0016](adr/0016-rename-devices-from-the-zbui-ui.md) |
 | D15 | Locations in the UI | Config seeds them; a one-way admin switch moves them to the database | [0017](adr/0017-manage-locations-from-the-zbui-ui.md) |
 | D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
-| D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0019](adr/0019-derived-properties-computed-at-ingest.md) |
+| D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

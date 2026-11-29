@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Usage: loopback-only COMPOSE_PROJECT
+# Fails, naming them, when the project's containers publish any port beyond 127.0.0.1. The e2e
+# stack signs anyone in through the mock IdP, so nothing else on the network may reach it.
+set -euo pipefail
+
+ports="$(docker ps --filter "label=com.docker.compose.project=$1" --format '{{.Ports}}')"
+exposed="$(tr ',' '\n' <<<"$ports" | sed 's/^ *//' | grep -- '->' | grep -v '^127\.0\.0\.1:' || true)"
+if [[ -n "$exposed" ]]; then
+  echo "FAIL: compose project $1 publishes a port beyond 127.0.0.1:" >&2
+  echo "$exposed" >&2
+  exit 1
+fi

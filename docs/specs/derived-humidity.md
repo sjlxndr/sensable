@@ -1,7 +1,7 @@
 # Spec: dew point and absolute humidity from temperature and humidity
 
 Status: implemented, in review (PR #77). Feature branch `feature/derived-humidity`. Decision
-record: [ADR-0019](../adr/0019-derived-properties-computed-at-ingest.md).
+record: [ADR-0020](../adr/0020-derived-properties-computed-at-ingest.md).
 
 ## Audience
 
@@ -18,7 +18,7 @@ Where the stated constraints pull against each other:
   derived values only from messages that carry both.
 - "A third chart" against devices with more measurements: the derived chart is an extra chart,
   third only on a device with exactly temperature and humidity.
-- ADR-0019's statement that charts, rollups, retention and alerts work on derived values
+- ADR-0020's statement that charts, rollups, retention and alerts work on derived values
   unchanged against dashboard cards, which exclude derived properties by an explicit filter.
 
 ## Problem
@@ -31,7 +31,7 @@ Requirements as stated by the owner (2026-11-29):
 
 - Every device that can report temperature and humidity gets a third chart by default.
 - The chart shows dew point by default and can be toggled to absolute humidity.
-- Both are computed at ingest and stored (ADR-0019).
+- Both are computed at ingest and stored (ADR-0020).
 
 ## Behavior
 
@@ -217,7 +217,7 @@ Acceptance criteria:
     itself; and its downgrade removes the derived readings, rollup rows and `last_state` keys
     it selects. On TimescaleDB the test compresses the chunk holding the pairs before upgrading
     and again before downgrading. The tests live in `app/tests/test_derived_backfill.py`, which
-    joins the file list of CI's `storage-postgres` job and both places AGENTS.md lists those
+    joins the storage-test list in `.github/local-suite` and both places AGENTS.md lists those
     files.
 12. The device page shows one derived chart after humidity and no separate chart for either
     derived property, opening on dew point; the toggle switches it to absolute humidity and
@@ -226,7 +226,7 @@ Acceptance criteria:
 13. Dew point charts and values convert with the °F setting; absolute humidity does not.
 14. Dashboard cards show no derived property.
 15. `docs/api/openapi.json` is regenerated; `CHANGELOG.md` has a line under Unreleased;
-    `docs/architecture.md` lists ADR-0019 in its decision table and derived readings under
+    `docs/architecture.md` lists ADR-0020 in its decision table and derived readings under
     Storage.
 
 ### Out of scope
@@ -266,14 +266,14 @@ None yet.
 - Panel and compare pickers offer derived properties.
 - The backfill is an Alembic migration with its own copies of the formula, the device rule and
   the tables, run in one transaction with startup waiting on it, in batches of 10,000 pairs.
-- TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks; CI pins
-  2.32.1.
-- PR #75 adds migration `0005_panels`, edits the same file lists in `.github/workflows/ci.yml`
-  and AGENTS.md, and also touches CHANGELOG.md, `docs/architecture.md` and
-  `docs/specs/heater-cycles.md`; whichever merges second renumbers its migration, chains onto
-  the other and resolves those files.
-- PR #80 adds `docs/adr/0019-local-suite-attested-before-merge.md`; whichever merges second
-  renumbers its ADR file and every ADR-0019 reference and link on its branch.
+- TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks;
+  `.github/local-suite` pins 2.32.1.
+- PR #75 adds migration `0005_panels`, edits the same storage-test lists in AGENTS.md, and
+  also touches CHANGELOG.md, `docs/architecture.md` and `docs/specs/heater-cycles.md`;
+  whichever merges second renumbers its migration, chains onto the other and resolves those
+  files.
+- PR #80 merged first with `docs/adr/0019-local-suite-attested-before-merge.md`, so this
+  change's decision record is ADR-0020.
 
 ## Threat model
 
@@ -289,5 +289,6 @@ Refusals, each an acceptance criterion:
 - A boolean or an out-of-range input yields no derived value (criteria 5 and 7).
 - A payload cannot set a derived property's reading or state (criterion 8).
 
-Derivation adds no endpoint or permission. CI already runs dependency scanning (`pip-audit`,
-`npm audit`) and secret scanning (gitleaks); this change adds no dependency.
+Derivation adds no endpoint or permission. `.github/local-suite` already runs dependency
+scanning (`pip-audit`, `npm audit`) and secret scanning (gitleaks); this change adds no
+dependency.

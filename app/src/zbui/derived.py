@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Dew point and absolute humidity derived from temperature and humidity (ADR-0019).
+"""Dew point and absolute humidity derived from temperature and humidity (ADR-0020).
 
 The rules are in docs/specs/derived-humidity.md. The backfill migration keeps its own copy of
 the formula, so a change here applies to new readings only.

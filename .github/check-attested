@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Usage: check-attested OWNER/REPO COMMIT
+# Passes when COMMIT is a pull request's merge whose second parent, the PR's head, has COMMIT's
+# tree and whose newest local-suite status is a success the repository's owner created, so the
+# merge is a head the local suite passed on, merged unchanged. attested.yml runs it on every
+# push to main; it needs only gh with read access to the repository's contents and statuses.
+# Spec: docs/adr/0019-local-suite-attested-before-merge.md.
+set -euo pipefail
+
+repo="$1" commit="$2"
+owner="${repo%%/*}"
+
+info="$(gh api "repos/$repo/commits/$commit" \
+  --jq '"\(.commit.tree.sha) \(.parents | length) \(.parents[1].sha // "none")"')"
+read -r tree count head <<<"$info"
+if [[ "$count" != 2 ]]; then
+  echo "$commit has $count parents, not 2: it is not a pull request's merge" >&2
+  exit 1
+fi
+
+failed=0
+head_tree="$(gh api "repos/$repo/commits/$head" --jq .commit.tree.sha)"
+if [[ "$head_tree" != "$tree" ]]; then
+  echo "$commit's tree is not its head $head's: the merge brought in changes the suite did not test" >&2
+  failed=1
+fi
+# Newest first; the first local-suite entry is the head's current state for that context.
+status="$(gh api "repos/$repo/commits/$head/statuses?per_page=100" \
+  --jq '[.[] | select(.context == "local-suite")] | first // {} | "\(.state // "none") \(.creator.login // "none")"')"
+read -r state creator <<<"$status"
+if [[ "$state" != success ]]; then
+  echo "$head carries local-suite $state, not success" >&2
+  failed=1
+elif [[ "$creator" != "$owner" ]]; then
+  echo "$head's local-suite success was posted by $creator, not the repository's owner $owner" >&2
+  failed=1
+fi
+if ((failed)); then
+  exit 1
+fi
+echo "$commit merges $head unchanged, which local-suite passed for $owner"
