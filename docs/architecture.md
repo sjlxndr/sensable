@@ -69,7 +69,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
    - `<base>/<friendly_name>/availability` → `{"state":"online"|"offline"}` (requires
      availability enabled in Z2M; enabled in our template).
    - `<base>/bridge/response/<request>` → the answer to a bridge request zbui sent, matched by
-     topic and `transaction` (step 7, ADR-0016).
+     topic and `transaction` (ADR-0015, ADR-0016).
 2. **Normalize.** For each state message: store the raw JSON once; for each key whose
    `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
    Unknown keys stay in raw JSON and are still shown in the UI. **This is why new device types
