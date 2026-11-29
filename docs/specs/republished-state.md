@@ -19,7 +19,8 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does on a rename, read from its shipp
 3. Without waiting for the listener, it publishes `bridge/devices` with the new name.
 4. It republishes the device's cached state under the new name. `publishEntityState` adds
    `last_seen`, formatted from `entity.zh.lastSeen`, the time Zigbee2MQTT last heard from the
-   device (setup renders `advanced.last_seen: ISO_8601`), and `linkquality` from that same frame.
+   device (setup renders `advanced.last_seen: ISO_8601`), and `linkquality` from the latest data
+   frame.
 5. It answers on `bridge/response/device/rename`.
 
 The availability listener publishes the device's availability under the new name only after the
@@ -34,10 +35,12 @@ ADR-0016 accepted it for now and deferred it as #54.
 Two other messages are the same kind:
 
 - **Zigbee2MQTT starting.** With `cache_state` and `cache_state_send_on_startup` (both on by
-  default), `publishCached` in `dist/controller.js` sends each device's cached state through
-  `publishEntityState`. A Zigbee2MQTT restart resolves every firing stale alert.
-- **zbui starting.** For a device with Zigbee2MQTT's `retain` option, the broker delivers its
-  last state message again when zbui subscribes.
+  default), its start routine in `dist/controller.js` sends each device's cached state through
+  `publishEntityState`, with the reason `"publishCached"`. A Zigbee2MQTT restart resolves every
+  firing stale alert.
+- **zbui subscribing.** For a device with Zigbee2MQTT's `retain` option, the broker delivers its
+  last state message again each time `Ingest.run` subscribes: when zbui starts, and after every
+  reconnect to the broker.
 
 ## Behavior
 
@@ -48,19 +51,22 @@ Two other messages are the same kind:
   the same value (`Device.state`, which merges every earlier payload and survives restarts as
   `last_state`).
 
-Values are compared as JSON values: the same type and the same value, all the way down. `true`
-is not `1`, `1` is not `1.0`, and a key absent from the stored state differs from every value,
-`null` included. The stored state may hold keys the payload lacks: Zigbee2MQTT does not cache
-some keys, such as `action`, so its republish omits them.
+Values are compared by the JSON text Python's `json` module writes for them, with keys sorted,
+so the type counts all the way down: `true` is not `1`, a float `1.0` is not an integer `1`, and
+a key absent from the stored state differs from every value, `null` included. A device's first
+message is therefore always a report: its stored state has no `last_seen`. The stored state
+may hold keys the payload lacks: Zigbee2MQTT does not cache some keys, such as `action`, so its
+republish omits them.
 
 The three messages above meet both conditions when zbui has seen the device's last report: they
 carry the cached values and the same `last_seen`. A new report from the device carries a new
 `last_seen`, so it is never a republish. If zbui missed a report, for example while it was down,
 the republish differs from the stored state and counts as a report, as today.
 
-A republish changes nothing: no message or reading is stored, `last_seen` and `Device.state` stay
-as they were, nothing is published on the bus, and the alert engine is not called. It is counted
-in `zbui_mqtt_messages_total` with the kind `republished` instead of `state`.
+A republish changes nothing: no message or reading is stored, `Device.last_seen` (zbui's receive
+time, which the stale check reads) and `Device.state` stay as they were, nothing is published
+on the bus, and the alert engine is not called. It is counted in `zbui_mqtt_messages_total`
+with the kind `republished` instead of `state`.
 
 A payload without a string `last_seen` is a report, as today. That covers the simulator, which
 sends none, and a Zigbee2MQTT whose `advanced.last_seen` is `disable` or `epoch` (a number).
@@ -84,28 +90,30 @@ sends none, and a Zigbee2MQTT whose `advanced.last_seen` is `disable` or `epoch`
 
 ### In scope (acceptance criteria)
 
-The classification tests go in `app/tests/test_ingest.py`, which CI's `storage-postgres` matrix
-runs on PostgreSQL and TimescaleDB as well as SQLite. The rename test goes in
-`app/tests/test_rename.py`, with the test double `FakeZ2M` republishing what Zigbee2MQTT's cache
-would hold: the payloads the test has fed for the device, merged, without `action`, with the last
-`last_seen`.
+The classification and restart tests go in `app/tests/test_ingest.py`, which CI's
+`storage-postgres` matrix runs on PostgreSQL and TimescaleDB as well as SQLite. The rename test
+goes in `app/tests/test_rename.py`, with the test double `FakeZ2M` republishing what Zigbee2MQTT's
+cache would hold: the payloads the test has fed for the device, merged, without the uncached keys
+it lists (a subset of `CACHE_IGNORE_PROPERTIES` in `dist/state.js`), with the last `last_seen`.
 
 1. With a stale alert firing for a device, a rename leaves the alert firing. It adds no
-   "resolved" event, no message and no reading, and leaves `last_seen` as it was.
-2. A republish, fed directly, stores no message, leaves `Device.state` and `last_seen` as they
-   were, publishes nothing on the bus and counts as `republished` in `zbui_mqtt_messages_total`.
+   "resolved" event, no message and no reading, and leaves `Device.last_seen` as it was.
+2. A republish, fed directly, stores no message, leaves `Device.state` and `Device.last_seen` as
+   they were, publishes nothing on the bus and counts as `republished` in
+   `zbui_mqtt_messages_total`.
    It is still a republish when the stored state holds `action` and the republish does not.
 3. A report with a newer `last_seen` and the same values resolves a firing stale alert.
 4. With the stored `last_seen`, each of these is a report: a changed value, a changed nested
-   object, a changed list, a key the stored state lacks with the value `null`, and `true` where
-   the stored value is `1`.
+   object, a changed list, a key the stored state lacks with the value `null`, `true` where the
+   stored value is `1`, and `1.0` where it is `1`. A device's first message with a `last_seen` is
+   a report.
 5. A payload whose `last_seen` is a number, or is absent, is a report.
 6. After the app restarts on the same database, a republish of the state stored before the
    restart is still a republish.
 7. `docs/adr/0016-rename-devices-from-the-zbui-ui.md` no longer describes the republished state
    as accepted or deferred, points here, and no longer says availability under the new name can
-   arrive before `bridge/devices`. `docs/architecture.md` describes stale as no new report within
-   `stale_after`, not no message. `CHANGELOG.md` gets a *Fixed* line.
+   arrive before `bridge/devices`. `docs/architecture.md` describes stale as no report from the
+   device within `stale_after`, not no message. `CHANGELOG.md` gets a *Fixed* line.
 
 ### Out of scope
 
@@ -136,8 +144,12 @@ None.
   one. Both say the same thing, so nothing is lost.
 - A value the database does not return exactly as stored (PostgreSQL's JSONB normalizes some
   numbers) makes the next republish a report, as today. That only costs the fix in that one case.
-- `linkquality` in a republish is the one from the frame that set `last_seen`, so it matches the
-  stored value. If it ever differs, the republish is a report, as today.
+- `linkquality` changes only with a data frame, which also sets `last_seen` and is published, so
+  a republish carries the stored pair. If it ever differs, the republish is a report, as today.
+- The stale setting's own description ("Alert when a device sends nothing for this long", in
+  `AlertDefaults` and `config/zbui.example.yaml`) already describes the new behavior, so it stays.
+- `FakeZ2M` drops only the uncached keys it lists. The subset rule treats every uncached key the
+  same way, so testing `action` covers the rest.
 - A Zigbee2MQTT or zbui restart no longer resolves stale alerts or refreshes `last_seen`. A
   restart is not news from the devices either, so this is the same fix, not a side effect.
 - Setup renders `last_seen: ISO_8601`, but Zigbee2MQTT owns `configuration.yaml` once setup
