@@ -68,6 +68,8 @@ docker run --rm --network none -v "$root:/repo:ro" "$GITLEAKS_IMAGE" \
   dir /repo --no-banner --redact
 
 python3 -m venv .venv
+# The pip a new venv bundles is the host Python's, often behind its own advisories.
+.venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -e 'app[dev]' -e simulator
 # Before Playwright is installed, so it audits what the app and its tools need.
 .venv/bin/pip-audit --skip-editable
