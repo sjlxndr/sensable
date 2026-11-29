@@ -9,7 +9,7 @@ date: 2026-11-28
 
 Whoever implements this feature, who uses it as the spec, and admins arranging the dashboard.
 Operators editing `config/zbui.yaml` land here to learn why its `locations` and device locations
-stop taking effect after the switch.
+stop setting the dashboard after the switch, and what the `locations` ids are still for.
 
 ## Context and Problem Statement
 
@@ -61,15 +61,17 @@ Where locations are read today:
   runs both load the file without the database, and moving the check to app start would turn a
   typo refused at setup into a container restarting in a loop. So after the switch the YAML's
   `locations` still declares the ids its rules may name, and is otherwise not read: to write a
-  rule for a location created in the UI, the operator also lists that id in the YAML. At app
-  start in database mode, a rule naming an id the database lacks stops the app.
+  rule for a location created in the UI, the operator also lists that id in the YAML, as the
+  Locations section shows it. At app start in database mode, a rule naming an id the database
+  lacks is logged as an error and matches no device until a location with that id exists;
+  stopping the app instead would bring back the restart loop.
 * **A UI delete can break a config rule.** Deleting a location that a config rule matches would
   make the next start fail. The delete is refused while a rule names it.
 * **Moving a device can strand an alert.** `rules_for` decides which rules are evaluated for a
-  device, but a firing or pending `alert_state` row for a rule that no longer covers the device
-  is never touched again: it keeps sending reminders and never resolves. A config edit had the
-  same flaw at restart; a move in the UI makes it routine, so a change that takes a device out of
-  a rule's scope resolves that alert.
+  device, but `tick` keeps acting on an `alert_state` row for a rule that no longer covers the
+  device: a firing one keeps sending reminders and never resolves, and a pending one still fires
+  once its hold time passes. A config edit had the same flaw at restart; a move in the UI makes it
+  routine, so a change that takes a device out of a rule's scope resolves that alert.
 * **Renaming a location breaks push muting by name.** `Notifier` maps the event's location name
   back to an id, which a rename made while the app runs would break. Alert events carry the
   location id as well, and muting uses the id.
@@ -134,9 +136,9 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
    `devices` counts the `device_locations` rows written (devices with a location) and
    `unresolved` lists the `devices.<key>` entries with a `location` that matched no such
    device. `GET /locations/import` answers the same body for what a switch would copy now,
-   writing nothing. In database mode both answer 409. A config whose locations break
-   criterion 10 (a name over 60 characters or with a control character, or more than 200
-   locations) is refused by both with 422 naming the offending ids, and nothing is written.
+   writing nothing. In database mode both answer 409. Names are trimmed as criterion 10 says
+   before they are copied, and a config whose locations then breach criterion 10 in any way is
+   refused by both with 422 naming the offending ids, and nothing is written.
    Audited as `location.import` with the three values.
 3. **Ignored config.** In database mode, at start, when the YAML holds any `locations` or any
    `devices.<key>.location`, the app logs one warning giving the count of each and saying they
@@ -168,25 +170,26 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
     matches; there may be at most 200 locations (the cap on `muted_locations`). Any breach
     answers 422.
 11. **Startup references.** `SiteConfig._refs` is unchanged, so `./zbui check`, setup and app
-    start refuse a YAML that is inconsistent with itself, in either mode. In database mode, app
-    start also refuses a rule whose `match.location` names an id the `locations` table lacks,
-    with a message naming the rule and saying locations are managed in zbui.
+    start refuse a YAML that is inconsistent with itself, in either mode. In database mode, a
+    rule whose `match.location` names an id the `locations` table lacks is logged at start as an
+    error naming the rule and saying locations are managed in zbui, and matches no device until
+    a location with that id is created.
 12. **Live effect.** After each change in criteria 2 and 4 to 8, without a restart: `GET /site`
     and `GET /devices` reflect it, alert rules match by the new tree, and a `site` SSE event is
     published. A firing or pending threshold alert whose rule no longer covers its device after
     the change returns to ok, and a firing one records a `resolved` event, as if its value had
-    cleared. The web app reloads the site and device list on that event, and the
-    `GET /events` route description lists it.
+    cleared. This runs inside the write lock, after the `Layout` is replaced. The web app reloads
+    the site and device list on the `site` event, and the `GET /events` route description lists it.
 13. **Push muting by id.** Alert events carry `location_id` beside `location`, and
     `muted_locations` is checked against the id, so a renamed location stays muted.
 14. **Audit.** Criteria 4 to 8 are audited as `location.create`, `location.update`,
     `location.order`, `location.delete` and `device.location`, with the principal's email and
     the values written.
-15. **UI: switch.** Settings shows admins a Locations section. In config mode it lists the
-    locations read-only and offers "Manage locations in zbui", which explains that the switch
-    is one-way and that `config/zbui.yaml` stops setting locations, shows what
-    criterion 2's preview would copy and any unresolved keys, asks for confirmation, then
-    switches.
+15. **UI: switch.** Settings shows admins a Locations section, which lists each location's name
+    and id. In config mode the list is read-only, and the section offers "Manage locations in
+    zbui", which explains that the switch is one-way and that `config/zbui.yaml` stops setting
+    locations, shows what criterion 2's preview would copy and any unresolved keys, asks for
+    confirmation, then switches.
 16. **UI: manage.** In database mode the section adds, renames, re-parents, reorders (with move
     up and move down buttons) and deletes locations, shows refusals from the API as errors, and
     says the YAML no longer sets locations. In database mode the device page also gives
@@ -194,7 +197,9 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
     accessible name, errors and results are announced, reordering needs no dragging, and focus
     stays on the moved row's button after a move. A Playwright test in `tests/e2e/test_e2e.py`
     switches, creates a location, moves it with the keyboard and checks focus and the announced
-    status, and moves a device from its page.
+    status, and moves a device from its page. Since the switch is one-way and changes the
+    shared stack, it is the last test in the file and moves the device back to its original
+    location before it ends.
 17. **Storage.** Alembic migration `0003` adds `locations` (`id` primary key, `name`, `parent`,
     `position`) and `device_locations` (`device_id` primary key, `location_id`), with no foreign
     keys: the app keeps them consistent inside its transactions. The storage tests for them run
@@ -217,6 +222,8 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
 * Renaming the "Other devices" heading. It is the group for devices with no location; once
   every device has one, it is not shown.
 * Moving several devices at once, and drag and drop.
+* Stranded alerts from a config edit applied at restart, as today; only the changes in
+  criteria 2 and 4 to 8 resolve them.
 * A muting UI: `muted_locations` stays API-only, as today.
 
 ### Deferred
@@ -245,7 +252,8 @@ None yet.
   address returns to its location.
 * Location names need not be unique, as in the config today.
 * A stranded alert returns to ok with a `resolved` event rather than being deleted, so the
-  alert history and push followers see it end.
+  alert history and push followers see it end. Its push is labeled and muted by the device's
+  new location, so a user who muted only one of the two locations gets one of the pair.
 
 ## Threat model
 
