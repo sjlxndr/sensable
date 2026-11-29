@@ -42,8 +42,8 @@ Neither setup nor the docs say the CA has to be replaced.
    note), which names the names the old CA did not cover and says to trust the new
    `data/certs/ca.crt` again on each device and then run `./zbui restart`. The restart is needed
    because the app loads the CA only at start (`JwtHeaderVerifier` builds its SSL context in its
-   constructor) and its input hash covers only `config/zbui.yaml`, and whether a running Pomerium
-   picks up a new certificate is untested (#49). The existing replacement of a CA without a
+   constructor) and its input hash covers only `config/zbui.yaml`; Pomerium picks up the new
+   certificate in place (#49). The existing replacement of a CA without a
    `SubjectKeyIdentifier` prints one note the same way.
 3. **The leaf.** A replaced CA means a new leaf: the existing check, which reissues the leaf when
    its issuer key differs from the CA's, already does this.
