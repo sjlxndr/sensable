@@ -20,7 +20,7 @@ ADR-0007 keeps LAN-only, or a `devices.<id>.label` line in `config/zbui.yaml` fo
 restart. The requirement as stated by the owner: rename a device from the zbui UI.
 
 The name is stored in Zigbee2MQTT, not in zbui, so there is one name everywhere: zbui, the
-Zigbee2MQTT frontend, MQTT topics and `./zbui pair` output. zbui already follows a rename made
+Zigbee2MQTT frontend and MQTT topics. zbui already follows a rename made
 elsewhere: it keys devices by IEEE address (ADR-0001) and `Registry.apply_catalog` moves the
 device to its new name when `bridge/devices` arrives.
 
@@ -31,9 +31,10 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
 * The payload is `{"from": <name or IEEE>, "to": <new name>, "transaction": <id>}`. `to` is
   trimmed.
 * It refuses a name that is empty, starts or ends with `/`, contains a control character, ends
-  with `/` and optional digits, or contains `+` or `#`; and a name another device or group
-  already has (`friendly_name '<x>' is already in use`), which includes the device's own
-  current name.
+  with `/` and optional digits, or contains `+` or `#`. It also refuses a name that matches any
+  device or group by name or id (`friendly_name '<x>' is already in use`): another device's
+  friendly name, the device's own current name, any device's IEEE address (its own included)
+  and a group's numeric id.
 * On success it saves the name, publishes an empty retained message to the old state topic
   (and to the old availability topic when availability is enabled), republishes
   `bridge/devices` and the device's state, then answers on `bridge/response/device/rename` with
@@ -58,8 +59,9 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
   not refuse.
 * **Other MQTT consumers.** Anything else subscribed to `<base>/<old name>` stops receiving
   state. zbui cannot see those consumers, which is one reason this is an admin action.
-* **A config label hides the new name.** `devices.<id>.label` wins over the friendly name in
-  zbui, so a rename can look like it did nothing. The UI says so.
+* **A config label hides the new name.** `devices.<key>.label` (keyed by friendly name or IEEE
+  address) wins over the friendly name in zbui, so a rename can look like it did nothing. The UI
+  says so.
 * **Two validators.** zbui checks the name before sending, so most errors come back as a field
   error rather than a round trip, and Zigbee2MQTT checks it again. zbui adds one rule of its own
   (at most two `/`, so device commands stay inside the `/set` ACL). If the two ever disagree,
@@ -82,7 +84,8 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
 * `PUT /api/v1/devices/{device_id}/name` with `{"name": "<new name>"}`, for the `admin` role.
 * The `zbui` MQTT user gains write access to `<base>/bridge/request/device/rename`.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
-  waits for the `bridge/response/...` message carrying that id. ADR-0015's endpoints use it too.
+  waits for the `bridge/response/...` message carrying that id. ADR-0015's endpoints, when
+  built, use it too.
 * Every successful rename is written to the audit log.
 
 ## Scope

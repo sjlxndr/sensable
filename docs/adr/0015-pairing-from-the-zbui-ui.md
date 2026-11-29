@@ -104,7 +104,7 @@ Acceptance criteria:
    (The existing `/set` wildcards also match a name like `bridge/request/set`, which is not a
    Zigbee2MQTT request topic.)
 7. The security baseline in `docs/architecture.md` lists the two request topics in the `zbui`
-   user's ACL.
+   user's ACL, beside ADR-0016's `device/rename`.
 
 ### Out of scope
 
