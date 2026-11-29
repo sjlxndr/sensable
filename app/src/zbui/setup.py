@@ -452,6 +452,11 @@ def render_pomerium(p: Plan, sec: Path) -> None:
     (out / "autocert").mkdir(parents=True, exist_ok=True)
 
 
+def _under(name: str, subtree: str) -> bool:
+    """RFC 5280 dNSName constraint: the subtree itself and every name below it."""
+    return name == subtree or name.endswith("." + subtree)
+
+
 def render_local_ca(p: Plan) -> list[str]:
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -462,15 +467,26 @@ def render_local_ca(p: Plan) -> list[str]:
     ca_key_f, ca_crt_f = p.root / "secrets" / "local-ca.key", d / "ca.crt"
     now = dt.datetime.now(dt.UTC)
     notes: list[str] = []
+    names = sorted({n.lower() for n in (p.domain, p.auth_domain, p.z2m_domain, *p.extra_names)})
+    # A new CA may sign for exactly the leaf's names and whatever lies under them.
+    subtrees = [n for n in names if not any(m != n and _under(n, m) for m in names)]
     ca_key: Any = None
     ca_crt: Any = None
+    replaced = ""
     if ca_key_f.exists() and ca_crt_f.exists():
         ca_key = serialization.load_pem_private_key(ca_key_f.read_bytes(), None)
         ca_crt = x509.load_pem_x509_certificate(ca_crt_f.read_bytes())
         try:  # CAs from early versions lack key identifiers, which strict verifiers reject
             ca_crt.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
         except x509.ExtensionNotFound:
-            notes.append("replaced outdated local CA: trust the new data/certs/ca.crt again")
+            replaced = "replaced outdated local CA"
+        else:
+            nc = ca_crt.extensions.get_extension_for_class(x509.NameConstraints).value
+            permitted = [s.value for s in nc.permitted_subtrees or []]
+            uncovered = [n for n in names if not any(_under(n, s) for s in permitted)]
+            if uncovered:
+                replaced = f"replaced local CA, which did not cover {', '.join(uncovered)}"
+        if replaced:
             ca_key = ca_crt = None
     if ca_key is None:
         ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -502,8 +518,8 @@ def render_local_ca(p: Plan) -> list[str]:
                 x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False
             )
             .add_extension(
-                x509.NameConstraints(  # can't be abused for real sites
-                    permitted_subtrees=[x509.DNSName(p.domain)], excluded_subtrees=None
+                x509.NameConstraints(  # limits what a leaked key could impersonate
+                    permitted_subtrees=[x509.DNSName(n) for n in subtrees], excluded_subtrees=None
                 ),
                 critical=True,
             )
@@ -520,10 +536,12 @@ def render_local_ca(p: Plan) -> list[str]:
         )
         _write(ca_crt_f, ca_crt.public_bytes(serialization.Encoding.PEM))
         notes.append(
-            "created local CA data/certs/ca.crt: trust it once in your browser/phone "
+            f"{replaced}: trust the new data/certs/ca.crt again on each device, then run "
+            "./zbui restart (see docs/local-tls.md)"
+            if replaced
+            else "created local CA data/certs/ca.crt: trust it once in your browser/phone "
             "(see docs/local-tls.md)"
         )
-    names = sorted({p.domain, p.auth_domain, p.z2m_domain, *p.extra_names})
     leaf_key = ec.generate_private_key(ec.SECP256R1())
     leaf = (
         x509.CertificateBuilder()
