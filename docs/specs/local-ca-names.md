@@ -1,6 +1,6 @@
 # Spec: the local CA covers every name its certificate carries
 
-Status: proposed (issue #44).
+Status: implemented (PR #68).
 
 **Audience:** whoever implements or reviews the fix for #44, and later whoever changes
 `render_local_ca` in `app/src/zbui/setup.py`. It says which names the local CA may sign for, and

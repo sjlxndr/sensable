@@ -7,8 +7,13 @@ for `ZBUI_DOMAIN` (default `zbui.localhost`), `auth.<domain>`, `z2m.<domain>` an
 
 - The CA certificate is `data/certs/ca.crt` (`./zbui ca` prints the path).
 - Its key is `secrets/local-ca.key`. It never leaves this machine.
-- The CA is **name-constrained** to your zbui domain, so even if its key leaked it couldn't
-  impersonate other sites.
+- The CA is **name-constrained** to the names it was created for (`ZBUI_DOMAIN` and any
+  certificate name outside it) and everything under them, so even if its key leaked it couldn't
+  impersonate other sites. A broad name in `ZBUI_LOCAL_CERT_EXTRA_NAMES`, such as `home.arpa`,
+  widens that to everything under it.
+- Changing `ZBUI_DOMAIN`, or adding a name the CA does not cover, makes setup replace the CA and
+  say so. Trust the new `data/certs/ca.crt` on each device, then run `./zbui restart`. Removing a
+  name keeps the CA.
 
 Trust the CA once on each device you test with:
 

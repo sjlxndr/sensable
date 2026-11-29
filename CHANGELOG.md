@@ -63,6 +63,10 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- In `ZBUI_TLS=local` mode, setup replaces the local CA when it does not cover the certificate's
+  names, such as after a `ZBUI_DOMAIN` change, and says to trust the new one; a new CA also covers
+  auth, Zigbee2MQTT and extra names outside `ZBUI_DOMAIN`. Before, the certificate failed
+  verification against the CA's name constraints ([#44](https://github.com/sjlxndr/zbui/issues/44)).
 - The interactive API docs at `/api/v1/docs` are off unless `ZBUI_API_DOCS_ENABLED=true`, which
   is for development only. They showed a blank page in every deployment, because the CSP
   blocked Swagger UI's scripts. The **Settings → About** link now opens
