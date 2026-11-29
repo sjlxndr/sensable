@@ -53,6 +53,8 @@ All notable changes to this project are documented here. The format follows
 - `site.timezone` must be an IANA zone name; an unknown zone now fails config validation.
 - History chart time axes show `site.timezone`, like the rest of the app, rather than the
   browser's zone.
+- Dashboard device cards keep the "Seen, Battery, Link" line at the bottom of the card, so it
+  lines up across cards in a row however many readings each card shows.
 
 ### Fixed
 - `./zbui up` applies a changed `.env` or `config/zbui.yaml` to a running stack: Pomerium reloads
