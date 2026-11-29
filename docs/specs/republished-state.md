@@ -13,12 +13,13 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does on a rename, read from its shipp
 `onEntityRenamed` listener in `dist/extension/availability.js`):
 
 1. It saves the new name and publishes an empty retained message to the old state topic.
-2. It emits the rename event. The availability listener starts publishing an empty retained
-   message to the old availability topic, at QoS 1, and waits for the broker's acknowledgement.
+2. It emits the rename event. When availability is enabled for the device, as setup configures,
+   the availability listener starts publishing an empty retained message to the old availability
+   topic, at QoS 1, and waits for the broker's acknowledgement.
 3. Without waiting for the listener, it publishes `bridge/devices` with the new name.
 4. It republishes the device's cached state under the new name. `publishEntityState` adds
    `last_seen`, formatted from `entity.zh.lastSeen`, the time Zigbee2MQTT last heard from the
-   device (setup renders `advanced.last_seen: ISO_8601`).
+   device (setup renders `advanced.last_seen: ISO_8601`), and `linkquality` from that same frame.
 5. It answers on `bridge/response/device/rename`.
 
 The availability listener publishes the device's availability under the new name only after the
@@ -30,24 +31,32 @@ alert. Subscribers get a "resolved" push although the device sent nothing, and t
 again `stale_after` later. This happens for renames made in the Zigbee2MQTT frontend too.
 ADR-0016 accepted it for now and deferred it as #54.
 
-Zigbee2MQTT sends the same kind of message on every start: with `cache_state_send_on_startup`
-(default on) it publishes each device's cached state through `publishEntityState`, so a
-Zigbee2MQTT restart resolves every firing stale alert in the same way.
+Two other messages are the same kind:
+
+- **Zigbee2MQTT starting.** With `cache_state` and `cache_state_send_on_startup` (both on by
+  default), `publishCached` in `dist/controller.js` sends each device's cached state through
+  `publishEntityState`. A Zigbee2MQTT restart resolves every firing stale alert.
+- **zbui starting.** For a device with Zigbee2MQTT's `retain` option, the broker delivers its
+  last state message again when zbui subscribes.
 
 ## Behavior
 
 `Ingest._state` treats a state message as a **republish** when both hold:
 
 - the payload has a `last_seen` that is a string, and
-- every key in the payload, `last_seen` included, already has the same value in the device's
-  stored state (`Device.state`, which merges every earlier payload and survives restarts as
+- every key in the payload, `last_seen` included, is present in the device's stored state with
+  the same value (`Device.state`, which merges every earlier payload and survives restarts as
   `last_state`).
 
-A rename's step 4 and a Zigbee2MQTT restart's cached publish meet both when zbui has seen the
-device's last report: they carry the cached values and the same `last_seen`. A new report from
-the device carries a new `last_seen`, so it is never a republish. If zbui missed a report, for
-example while it was down, the republish differs from the stored state and counts as a report,
-as today.
+Values are compared as JSON values: the same type and the same value, all the way down. `true`
+is not `1`, `1` is not `1.0`, and a key absent from the stored state differs from every value,
+`null` included. The stored state may hold keys the payload lacks: Zigbee2MQTT does not cache
+some keys, such as `action`, so its republish omits them.
+
+The three messages above meet both conditions when zbui has seen the device's last report: they
+carry the cached values and the same `last_seen`. A new report from the device carries a new
+`last_seen`, so it is never a republish. If zbui missed a report, for example while it was down,
+the republish differs from the stored state and counts as a report, as today.
 
 A republish changes nothing: no message or reading is stored, `last_seen` and `Device.state` stay
 as they were, nothing is published on the bus, and the alert engine is not called. It is counted
@@ -62,9 +71,12 @@ sends none, and a Zigbee2MQTT whose `advanced.last_seen` is `disable` or `epoch`
   topic names and `last_seen`. Payload values come from devices, which nobody here controls.
 - **Who can publish there:** the broker's ACL allows writes under `<base>/` to `zigbee2mqtt`, and
   to `simulator` when the `dev` profile is on (`render_mosquitto` in `app/src/zbui/setup.py`).
-- **What must be refused:** a `last_seen` that is missing, not a string, or a string other than
-  the stored one must not make a message a republish, and neither must any value that differs
-  from the stored state. Bad input never drops a report.
+- **What must be refused:** none of these may make a message a republish, so bad input never
+  drops a report:
+  - a `last_seen` that is missing, not a string, or a string other than the stored one;
+  - a value that differs from the stored one, including a nested object or a list that differs;
+  - a key the stored state does not have, even with the value `null`;
+  - a value of another JSON type that Python compares as equal (`true` against `1`).
 - CI already runs `gitleaks` for secrets and `npm audit` for the frontend's dependencies. Python
   dependency scanning is issue #38, already open, so this spec files nothing new.
 
@@ -72,17 +84,28 @@ sends none, and a Zigbee2MQTT whose `advanced.last_seen` is `disable` or `epoch`
 
 ### In scope (acceptance criteria)
 
-Tests in `app/tests/`, with the rename test double (`FakeZ2M` in `app/tests/test_rename.py`)
-republishing the device's last payload with its `last_seen`, as Zigbee2MQTT does:
+The classification tests go in `app/tests/test_ingest.py`, which CI's `storage-postgres` matrix
+runs on PostgreSQL and TimescaleDB as well as SQLite. The rename test goes in
+`app/tests/test_rename.py`, with the test double `FakeZ2M` republishing what Zigbee2MQTT's cache
+would hold: the payloads the test has fed for the device, merged, without `action`, with the last
+`last_seen`.
 
 1. With a stale alert firing for a device, a rename leaves the alert firing. It adds no
    "resolved" event, no message and no reading, and leaves `last_seen` as it was.
-2. A report after the rename, with a newer `last_seen`, resolves that alert.
-3. A payload with the stored `last_seen` but a changed value is a report.
-4. A payload whose `last_seen` is a number, or is absent, is a report.
-5. `docs/adr/0016-rename-devices-from-the-zbui-ui.md` no longer describes the republished state
+2. A republish, fed directly, stores no message, leaves `Device.state` and `last_seen` as they
+   were, publishes nothing on the bus and counts as `republished` in `zbui_mqtt_messages_total`.
+   It is still a republish when the stored state holds `action` and the republish does not.
+3. A report with a newer `last_seen` and the same values resolves a firing stale alert.
+4. With the stored `last_seen`, each of these is a report: a changed value, a changed nested
+   object, a changed list, a key the stored state lacks with the value `null`, and `true` where
+   the stored value is `1`.
+5. A payload whose `last_seen` is a number, or is absent, is a report.
+6. After the app restarts on the same database, a republish of the state stored before the
+   restart is still a republish.
+7. `docs/adr/0016-rename-devices-from-the-zbui-ui.md` no longer describes the republished state
    as accepted or deferred, points here, and no longer says availability under the new name can
-   arrive before `bridge/devices`. `CHANGELOG.md` gets a *Fixed* line.
+   arrive before `bridge/devices`. `docs/architecture.md` describes stale as no new report within
+   `stale_after`, not no message. `CHANGELOG.md` gets a *Fixed* line.
 
 ### Out of scope
 
@@ -90,8 +113,13 @@ republishing the device's last payload with its `last_seen`, as Zigbee2MQTT does
   it after, as above, and Mosquitto 2.1.4 delivers retained `bridge/` topics to a new subscriber
   before any device's. #55 is closed with that evidence.
 - The simulator answering renames (#56).
+- Messages Zigbee2MQTT publishes for a device without hearing from it, other than the three
+  above: the state it assumes after a command, and OTA update status. If one changes a value it
+  is a report, as today; if it changes nothing, it is a republish and nothing is lost.
 - `last_seen` messages that Zigbee2MQTT publishes when it hears from a device without new
   values: they carry a new `last_seen`, so they stay reports, as today.
+- Group state: it has no `last_seen`, so it stays a report, as today. ADR-0016 already leaves
+  group renames out.
 
 ### Deferred
 
@@ -106,8 +134,12 @@ None.
   Zigbee2MQTT host would make "not later than" drop real reports, and equality cannot.
 - Two reports with the same `last_seen` (millisecond resolution) and the same values count as
   one. Both say the same thing, so nothing is lost.
-- A Zigbee2MQTT restart no longer resolves stale alerts or refreshes `last_seen`. A restart is
-  not news from the devices either, so this is the same fix, not a side effect to avoid.
+- A value the database does not return exactly as stored (PostgreSQL's JSONB normalizes some
+  numbers) makes the next republish a report, as today. That only costs the fix in that one case.
+- `linkquality` in a republish is the one from the frame that set `last_seen`, so it matches the
+  stored value. If it ever differs, the republish is a report, as today.
+- A Zigbee2MQTT or zbui restart no longer resolves stale alerts or refreshes `last_seen`. A
+  restart is not news from the devices either, so this is the same fix, not a side effect.
 - Setup renders `last_seen: ISO_8601`, but Zigbee2MQTT owns `configuration.yaml` once setup
-  creates it. An operator who changes `last_seen` to `disable` or `epoch` keeps today's
-  behavior.
+  creates it. `ISO_8601_local` is a string too and works the same. An operator who changes
+  `last_seen` to `disable` or `epoch` keeps today's behavior.
