@@ -7,6 +7,9 @@ date: 2026-11-28
 
 Amends [ADR-0007](0007-z2m-frontend-lan-only.md).
 
+Amended by [ADR-0016](0016-rename-devices-from-the-zbui-ui.md): renaming devices is also available
+in the zbui UI, with a third `bridge/request/` grant.
+
 ## Audience
 
 Whoever implements this feature, who uses it as the spec, and operators deciding whether to turn
@@ -70,11 +73,11 @@ through that frontend.
 * New flag `features.pairing`, default `false`. With it off, the endpoints answer 403 and the UI
   shows nothing for them.
 * Both actions need the `admin` role, the role ADR-0007 already gives the Z2M route.
-* The `zbui` MQTT user gains write access to exactly two topics, `<base>/bridge/request/permit_join`
-  and `<base>/bridge/request/device/remove`, not `<base>/bridge/request/#`. (ADR-0016 adds a
-  third, `<base>/bridge/request/device/rename`.) Its existing read on
-  `<base>/#` already covers `bridge/response/...` and `bridge/event`. The grant does not depend on
-  the flag, matching how `<base>/+/set` is granted whatever `features.control` says.
+* The `zbui` MQTT user gains write access to two topics, `<base>/bridge/request/permit_join` and
+  `<base>/bridge/request/device/remove`, beside ADR-0016's `<base>/bridge/request/device/rename`,
+  and not `<base>/bridge/request/#`. Its existing read on `<base>/#` already covers
+  `bridge/response/...` and `bridge/event`. The grant does not depend on the flag, matching how
+  `<base>/+/set` is granted whatever `features.control` says.
 * Requests carry a `transaction` id, and the API answers with Zigbee2MQTT's matching
   `bridge/response/...` (`ok` or its `error`), or a timeout error if none arrives.
 * Permit join state comes from `bridge/info` (`permit_join`, `permit_join_end`), which
@@ -144,8 +147,9 @@ What must be refused, each with its own test:
 4. A permit join time outside 1 to 254 seconds: 422.
 5. A permit join `device` that is not a router in the catalog: 422.
 6. A remove for a device id not in the catalog: 404.
-7. A publish by the `zbui` MQTT user to any other `bridge/request/` topic, such as
-   `bridge/request/options`: the generated ACL does not allow it.
+7. A publish by the `zbui` MQTT user to any other `bridge/request/` topic than these two and
+   ADR-0016's `device/rename`, such as `bridge/request/options`: the generated ACL does not
+   allow it.
 8. Device-supplied strings from `bridge/event` rendered as markup: they are shown as text only.
 
 CI already runs secret scanning (gitleaks) and an npm audit. The missing Python dependency audit
