@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
+  settings → Manage device settings in zbui**, a one-way switch that copies each device's
+  `panels`, `hidden` and `stale_after` from `config/zbui.yaml` into the database. From then on
+  admins add, edit, reorder and remove cycles panels, hide a device and set its stale-after from
+  the device page, and unhide devices from Settings; the file no longer sets those three keys.
+  Hiding a device now also returns its active offline, stale and battery alerts to ok, though a
+  battery alert can fire again on the hidden device's next reading (#73).
 - Locations managed from the UI (ADR-0017): admins open **Settings → Locations → Manage
   locations in zbui**, a one-way switch that copies `locations` and each device's `location`
   from `config/zbui.yaml` into the database. From then on admins add, rename, re-parent,

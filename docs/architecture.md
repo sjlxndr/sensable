@@ -148,18 +148,26 @@ Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies 
 database, which sets them from then on; the file's `locations` ids still say which ids alert
 rules may name.
 
+Each device's `panels`, `hidden` and `stale_after` follow the same pattern with a switch of
+their own, **Settings → Device settings → Manage device settings in zbui** (phase 1 of ADR-0018,
+[spec](specs/device-settings.md)). After it, admins set them from each device's page and unhide
+devices from Settings, and the file's values for those three keys are ignored; `label` and
+`location` are unaffected by it.
+
 ## 5. Storage
 
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
-- On/off cycles (`kind: cycles` panels under `devices.<name>.panels`) have no table: they are
-  derived per request from `readings` with `LAG()`, so they reach back as far as
-  `retention.readings` ([spec](specs/heater-cycles.md))
+- On/off cycles (`kind: cycles` panels, from `devices.<name>.panels` or `device_settings`) have
+  no table: they are derived per request from `readings` with `LAG()`, so they reach back as far
+  as `retention.readings` ([spec](specs/heater-cycles.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
+- `device_settings` (device, hidden, stale_after_seconds, panels JSON): empty until an admin
+  moves device settings into zbui ([spec](specs/device-settings.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

@@ -1023,6 +1023,633 @@
         }
       }
     },
+    "/api/v1/device-settings/import": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Preview Device Settings Import",
+        "description": "What `POST /device-settings/import` would copy, and what it would refuse; writes nothing. Requires the admin role.",
+        "operationId": "preview_device_settings_import_api_v1_device_settings_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSettingsImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Import Device Settings",
+        "description": "Copy the config's per-device panels, hidden and stale_after into the database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while `invalid` lists anything. Requires the admin role.",
+        "operationId": "import_device_settings_api_v1_device_settings_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSettingsImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/device-settings/hidden": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "List Hidden Devices",
+        "description": "Hidden devices in Zigbee2MQTT's device list. Requires the admin role.",
+        "operationId": "list_hidden_devices_api_v1_device_settings_hidden_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HiddenDeviceOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Hidden Devices Api V1 Device Settings Hidden Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/settings": {
+      "patch": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Update Device Settings",
+        "description": "Hide or unhide the device, or set or clear its stale-after; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
+        "operationId": "update_device_settings_api_v1_devices__device_id__settings_patch",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceSettingsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/panels": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Create Panel",
+        "description": "Add a panel at the end; its id derives from the title. Requires the admin role and device settings managed in zbui.",
+        "operationId": "create_panel_api_v1_devices__device_id__panels_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CyclesPanelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CyclesPanelOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/panels/{panel_id}": {
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Update Panel",
+        "description": "Replace a panel's settings, keeping its id; an omitted `compare` removes it. Requires the admin role and device settings managed in zbui.",
+        "operationId": "update_panel_api_v1_devices__device_id__panels__panel_id__put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CyclesPanelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CyclesPanelOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Delete Panel",
+        "description": "Remove a panel. Requires the admin role and device settings managed in zbui.",
+        "operationId": "delete_panel_api_v1_devices__device_id__panels__panel_id__delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/panel-order": {
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Order Panels",
+        "description": "Set the order of every panel of the device. Requires the admin role and device settings managed in zbui.",
+        "operationId": "order_panels_api_v1_devices__device_id__panel_order_put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelOrderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/devices/{device_id}/properties/{prop}/readings": {
       "get": {
         "tags": [
@@ -2280,7 +2907,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, and `site` when locations change (refetch `/site` and `/devices`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, and `site` when locations or device settings change (refetch `/site` and `/devices`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -2616,6 +3243,27 @@
         ],
         "title": "CommandOut"
       },
+      "CompareIn": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id",
+            "description": "IEEE address of a visible device in the device list."
+          },
+          "property": {
+            "type": "string",
+            "title": "Property",
+            "description": "A numeric property of that device."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device_id",
+          "property"
+        ],
+        "title": "CompareIn"
+      },
       "CompareOut": {
         "properties": {
           "device_id": {
@@ -2749,6 +3397,50 @@
           "on_seconds"
         ],
         "title": "CyclesOut"
+      },
+      "CyclesPanelIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cycles",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Trimmed; 1 to 60 characters with no control characters."
+          },
+          "property": {
+            "type": "string",
+            "title": "Property",
+            "description": "A numeric or binary property of the device."
+          },
+          "above": {
+            "type": "number",
+            "title": "Above",
+            "description": "A reading strictly above this counts as on.",
+            "default": 0.0
+          },
+          "compare": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompareIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit for no compare series."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "property"
+        ],
+        "title": "CyclesPanelIn"
       },
       "CyclesPanelOut": {
         "properties": {
@@ -3107,13 +3799,25 @@
             "title": "State",
             "description": "Latest merged payload as published by Z2M."
           },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After",
+            "description": "The device's own stale-after; null when it uses the site default."
+          },
           "panels": {
             "items": {
               "$ref": "#/components/schemas/CyclesPanelOut"
             },
             "type": "array",
             "title": "Panels",
-            "description": "Views for the device page, in config order."
+            "description": "Views for the device page, in order."
           }
         },
         "type": "object",
@@ -3133,9 +3837,138 @@
           "last_seen",
           "properties",
           "state",
+          "stale_after",
           "panels"
         ],
         "title": "DeviceOut"
+      },
+      "DeviceSettingsImportOut": {
+        "properties": {
+          "devices": {
+            "type": "integer",
+            "title": "Devices",
+            "description": "Devices with at least one setting copied."
+          },
+          "panels": {
+            "type": "integer",
+            "title": "Panels",
+            "description": "Panels copied."
+          },
+          "unresolved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved",
+            "description": "`devices` entries holding a setting that are not copied: the key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins."
+          },
+          "unresolved_compare": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Compare",
+            "description": "Panels whose compare device matches no device in the list or is hidden; they are copied without the compare series."
+          },
+          "invalid": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Invalid",
+            "description": "Config paths zbui would refuse, each with the reason. The switch answers 422 with this body, writing nothing, while any are listed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "devices",
+          "panels",
+          "unresolved",
+          "unresolved_compare",
+          "invalid"
+        ],
+        "title": "DeviceSettingsImportOut"
+      },
+      "DeviceSettingsIn": {
+        "properties": {
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden",
+            "description": "Omit to leave it as is."
+          },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After",
+            "description": "`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 minute to 365 days. Null clears it, so the site default applies; omit to leave it as is."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeviceSettingsIn"
+      },
+      "DeviceSettingsOut": {
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden"
+          },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After",
+            "description": "Null when the site default applies."
+          }
+        },
+        "type": "object",
+        "required": [
+          "hidden",
+          "stale_after"
+        ],
+        "title": "DeviceSettingsOut"
+      },
+      "HiddenDeviceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "HiddenDeviceOut"
       },
       "IntervalOut": {
         "properties": {
@@ -3448,6 +4281,24 @@
           "items"
         ],
         "title": "Page[MessageOut]"
+      },
+      "PanelOrderIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ids",
+            "description": "Every panel id of the device exactly once, in order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PanelOrderIn"
       },
       "PermitJoinIn": {
         "properties": {
@@ -4072,6 +4923,27 @@
             "title": "Locations Source",
             "description": "`config` while config/zbui.yaml sets locations; `database` once an admin has moved them into zbui (ADR-0017)."
           },
+          "device_settings_source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Device Settings Source",
+            "description": "`config` while config/zbui.yaml sets panels, hidden and stale_after; `database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
+          },
+          "stale_after_default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After Default",
+            "description": "`alerts.defaults.stale_after`; null when the site has no default, so only devices with their own stale-after raise stale alerts."
+          },
           "bridge": {
             "$ref": "#/components/schemas/BridgeOut"
           },
@@ -4088,6 +4960,8 @@
           "features",
           "locations",
           "locations_source",
+          "device_settings_source",
+          "stale_after_default",
           "bridge",
           "version"
         ],

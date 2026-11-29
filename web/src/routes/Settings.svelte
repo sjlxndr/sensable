@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import DeviceSettingsSwitch from '../components/DeviceSettingsSwitch.svelte';
   import Locations from '../components/Locations.svelte';
   import Pairing from '../components/Pairing.svelte';
   import { ApiError, get, send } from '../lib/api';
@@ -212,6 +213,7 @@
 
   {#if app.site?.features.pairing && app.has('admin')}<Pairing />{/if}
   {#if app.has('admin')}<Locations />{/if}
+  {#if app.has('admin')}<DeviceSettingsSwitch />{/if}
 
   <section class="card">
     <h2>About</h2>

@@ -181,6 +181,17 @@ device_locations = Table(
     Column("location_id", String(63), nullable=False),
 )
 
+# Per-device settings once an admin has moved them from the config to the database
+# (docs/specs/device-settings.md), keyed by IEEE address.
+device_settings = Table(
+    "device_settings",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("hidden", Boolean, nullable=False),
+    Column("stale_after_seconds", Integer),
+    Column("panels", JSONType, nullable=False),
+)
+
 audit_log = Table(
     "audit_log",
     metadata,

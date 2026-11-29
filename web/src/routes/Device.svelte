@@ -2,6 +2,7 @@
 <script lang="ts">
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
+  import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime, extraState, formatValue, label, linkQuality } from '../lib/format';
@@ -233,6 +234,9 @@
       {/if}
       {#if app.has('admin') && device.in_catalog}
         <RenameDevice {device} />
+      {/if}
+      {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
+        <DeviceSettings {device} />
       {/if}
       {#if app.has('admin')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>

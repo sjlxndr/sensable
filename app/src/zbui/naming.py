@@ -10,9 +10,14 @@ catalog, and ``name_refs`` lists the config entries that refer to a device by it
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 from .config import SiteConfig
 from .registry import Device, Registry
+
+if TYPE_CHECKING:
+    from .device_settings import DeviceSettings
+    from .layout import Layout
 
 MAX_LENGTH = 255
 MAX_SLASHES = 2
@@ -64,19 +69,28 @@ def name_taken(registry: Registry, dev: Device, name: str) -> bool:
     )
 
 
-def name_refs(cfg: SiteConfig, dev: Device) -> list[str]:
-    """Config paths naming the device by friendly name, which a rename leaves pointing nowhere."""
+def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: Layout) -> list[str]:
+    """Config paths naming the device by friendly name, which a rename leaves pointing nowhere.
+
+    Only what the file still sets counts: once device settings come from the database, an entry
+    counts for its ``label``, or its ``location`` while locations still come from the file.
+    """
     name = dev.friendly_name
     if name == dev.id:
         return []
-    refs = [f"devices.{name}"] if name in cfg.devices else []
+    ov = cfg.devices.get(name)
+    in_effect = ov is not None and (
+        not settings.database or bool(ov.label) or (bool(ov.location) and not layout.database)
+    )
+    refs = [f"devices.{name}"] if in_effect else []
     refs += [
         f"alerts.rules.{r.id}.match.device" for r in cfg.alerts.rules if r.match.device == name
     ]
-    refs += [
-        f"devices.{key}.panels.{p.id}.compare.device"
-        for key, ov in cfg.devices.items()
-        for p in ov.panels
-        if p.compare is not None and p.compare.device == name
-    ]
+    if not settings.database:
+        refs += [
+            f"devices.{key}.panels.{p.id}.compare.device"
+            for key, ov in cfg.devices.items()
+            for p in ov.panels
+            if p.compare is not None and p.compare.device == name
+        ]
     return refs

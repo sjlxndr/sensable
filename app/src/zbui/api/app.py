@@ -22,6 +22,7 @@ from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
 from ..bus import Bus
 from ..config import Settings, SiteConfig, load_site_config
+from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..ingest import Ingest
 from ..layout import Layout, Locations
 from ..push import Notifier
@@ -49,6 +50,8 @@ class Services:
     verifier: IdentityVerifier
     layout: Layout
     locations: Locations
+    device_settings: DeviceSettings
+    device_settings_admin: DeviceSettingsAdmin
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -56,13 +59,18 @@ async def build_services(
     settings: Settings, cfg: SiteConfig, verifier: IdentityVerifier | None = None
 ) -> Services:
     storage = await Storage.open(settings.database_url)
-    registry = Registry(cfg)
+    device_settings = DeviceSettings(cfg)
+    registry = Registry(cfg, device_settings)
     registry.load_rows(await storage.list_devices())
     bus = Bus()
     layout = Layout(cfg)
-    alerts = AlertEngine(cfg, registry, storage, bus, layout)
+    alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings)
     locations = Locations(cfg, layout, storage, registry, alerts, bus)
     await locations.start()
+    device_settings_admin = DeviceSettingsAdmin(
+        cfg, device_settings, storage, registry, alerts, bus
+    )
+    await device_settings_admin.start()
     await alerts.load()
     notifier = Notifier(settings, cfg, storage)
     alerts.listeners.append(notifier.on_alert)
@@ -79,6 +87,8 @@ async def build_services(
         verifier or build_verifier(settings),
         layout,
         locations,
+        device_settings,
+        device_settings_admin,
     )
 
 

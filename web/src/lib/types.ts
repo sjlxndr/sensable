@@ -14,6 +14,21 @@ export interface LocationImport {
   unresolved: string[];
 }
 
+/** What switching device settings to the database copies (GET /device-settings/import). */
+export interface DeviceSettingsImport {
+  devices: number;
+  panels: number;
+  unresolved: string[];
+  unresolved_compare: string[];
+  /** Config paths zbui would refuse, each with the reason; the switch is refused while any. */
+  invalid: string[];
+}
+
+export interface HiddenDevice {
+  id: string;
+  label: string;
+}
+
 export interface Site {
   name: string;
   timezone: string;
@@ -22,6 +37,10 @@ export interface Site {
   locations: Location[];
   /** `config` while config/zbui.yaml sets locations; `database` once an admin moved them. */
   locations_source: 'config' | 'database';
+  /** `database` once an admin moved panels, hidden and stale-after out of config/zbui.yaml. */
+  device_settings_source: 'config' | 'database';
+  /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
+  stale_after_default: string | null;
   bridge: {
     state: string | null;
     version: string | null;
@@ -77,6 +96,8 @@ export interface Device {
   last_seen: string | null;
   properties: Property[];
   state: Record<string, unknown>;
+  /** The device's own stale-after (`30m`); null when it uses the site default. */
+  stale_after: string | null;
   panels: Panel[];
 }
 

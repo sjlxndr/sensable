@@ -21,6 +21,8 @@ class AppState {
   lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
   /** Devices seen joining since the page loaded, newest first. */
   joins = $state<JoinEntry[]>([]);
+  /** A result to announce on the page navigated to (`path`) after the page that produced it. */
+  notice = $state<{ path: string; text: string } | null>(null);
 
   get tempUnit(): TempUnit {
     return this.me?.prefs.units ?? this.site?.units.temperature ?? 'celsius';
