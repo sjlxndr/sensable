@@ -62,6 +62,22 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert (root / "secrets").stat().st_mode & 0o077 == 0
 
 
+def test_zbui_mqtt_user_writes_commands_and_the_rename_request_only(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    acl = (root / "data/mosquitto/config/acl").read_text().split("\n\n")
+    [block] = [b for b in acl if b.startswith("user zbui\n")]
+    lines = block.splitlines()[1:]
+    assert [ln for ln in lines if ln.startswith("topic read")] == ["topic read zigbee2mqtt/#"]
+    assert [ln for ln in lines if ln.startswith("topic write")] == [
+        "topic write zigbee2mqtt/+/set",
+        "topic write zigbee2mqtt/+/+/set",
+        "topic write zigbee2mqtt/+/+/+/set",
+        "topic write zigbee2mqtt/bridge/request/device/rename",
+    ]
+    assert [ln for ln in lines if not ln.startswith(("topic ", "#"))] == []
+
+
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     run(root)
