@@ -42,7 +42,7 @@
     editing: string | null;
     title: string;
     property: string;
-    above: string;
+    above: number | null;
     compareDevice: string;
     compareProperty: string;
   } | null>(null);
@@ -101,7 +101,7 @@
           editing: p.id,
           title: p.title,
           property: p.property,
-          above: String(p.above),
+          above: p.above,
           compareDevice: p.compare?.device_id ?? '',
           compareProperty: p.compare?.property ?? '',
         }
@@ -109,7 +109,7 @@
           editing: null,
           title: '',
           property: choices[0]?.property ?? '',
-          above: '0',
+          above: 0,
           compareDevice: '',
           compareProperty: '',
         };
@@ -139,7 +139,7 @@
       kind: 'cycles',
       title: f.title,
       property: f.property,
-      above: f.above.trim() === '' ? 0 : Number(f.above),
+      ...(f.above === null ? {} : { above: f.above }),
       ...(f.compareDevice
         ? { compare: { device_id: f.compareDevice, property: f.compareProperty } }
         : {}),
