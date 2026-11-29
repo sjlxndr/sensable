@@ -254,6 +254,9 @@ None yet.
 * A stranded alert returns to ok with a `resolved` event rather than being deleted, so the
   alert history and push followers see it end. Its push is labeled and muted by the device's
   new location, so a user who muted only one of the two locations gets one of the pair.
+* Every location change re-checks all pending and firing config-rule alerts, not only those of
+  the devices it moved. A device hidden in the YAML after its alert fired has no rules, so the
+  next location change resolves that alert too.
 
 ## Threat model
 
@@ -273,5 +276,5 @@ What must be refused, each with its own test:
 5. A location name rendered as markup: `web/src` uses no `{@html` and no `innerHTML`, asserted on
    source because the property is textual (criterion 18).
 
-CI already runs secret scanning (gitleaks) and an npm audit. The missing Python dependency audit
-is tracked in issue #38.
+CI already runs secret scanning (gitleaks), an npm audit and a Python dependency audit
+(`pip-audit`).
