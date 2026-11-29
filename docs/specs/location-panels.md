@@ -1,6 +1,6 @@
 # Spec: panels on locations
 
-Status: draft, decisions being collected. Feature branch `feature/location-panels`. Follows
+Status: draft, decisions settled; behavior and criteria to follow. Feature branch `feature/location-panels`. Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown".
 
 ## Audience
@@ -24,11 +24,11 @@ take from here where a panel lives, what it may read, and how it is shown.
 * Panels are stored as their own list, each naming its location: a top-level `panels:` list in
   `config/zbui.yaml`, and a `panels` table that replaces the `device_settings.panels` column.
   Phase 1's switch (docs/specs/device-settings.md) governs them, as it governs hidden and
-  stale-after; `devices.<key>.panels` is removed. No stored or configured panels exist to move:
-  the owner's config holds none, and the owner's database predates phase 1 (owner, 2026-11-29).
+  stale-after; `devices.<key>.panels` is removed (owner, 2026-11-29). No stored or configured
+  panels exist to move: the owner's config holds none, and the owner's running image was built
+  before phase 1, so its database has no `device_settings` table.
+* A cycles panel's dashboard summary says whether it is on now and since when, and today's
+  times on and total time on, for example "Heater: on now, since 14:02 · 4 times today,
+  2 h 10 m" (owner, 2026-11-29).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
   the plug's `power`, compared with `outdoor_th`'s temperature.
-
-## Open decisions
-
-* What the dashboard summary shows.
