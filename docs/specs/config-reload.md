@@ -105,7 +105,13 @@ Criteria 5 and 6 are unit tests in `app/tests/test_setup.py`:
 Criteria 8 and 9 run against the real stack in `tests/e2e/run.sh` (`ZBUI_TLS=local`), after the
 Playwright tests. Each changes one thing, runs `./zbui up`, and then checks from a container on
 the `edge` network, polling for up to 30 s, that Pomerium serves the change while its container id
-stays the same:
+stays the same. For that, `run.sh` names its Compose files in `.env` (`COMPOSE_FILE`), as
+`proxy.sh` does, since `./zbui` ignores a shell `COMPOSE_FILE` and would otherwise drop the e2e
+overlay and recreate Pomerium. `tests/e2e/compose.e2e.yaml` gains a second mock IdP (alias
+`idp2.zbui.localhost`, its own issuer, no host port) and a probe service,
+`tests/e2e/reload_check.py` in the app image, both behind profiles so `proxy.sh` starts neither.
+`idp2.zbui.localhost` is in `ZBUI_LOCAL_CERT_EXTRA_NAMES` from the start, since a mock IdP loads
+its certificate when it starts.
 
 8. Adding a name under `ZBUI_DOMAIN` to `ZBUI_LOCAL_CERT_EXTRA_NAMES` reissues
    `data/certs/server.crt` (the file's bytes change), and Pomerium then serves that leaf for
@@ -113,14 +119,13 @@ stays the same:
 9. Changing `ZBUI_IDP_PROVIDER_URL` from the mock IdP to a second mock IdP, at
    `https://idp2.zbui.localhost:9443`, makes sign-in from `https://zbui.localhost/` redirect to
    the second IdP, where before the change it redirected to the first (#48).
-
-Each check is shown able to fail by mounting the file Pomerium reads on its own instead of its
-directory, which leaves the running container reading the old file.
-
-10. The README's Configuration section and `docs/idp/README.md` no longer say to restart Pomerium
-    after an IdP change; `CHANGELOG.md`'s *Changed* line about applying config changes says the
-    same. `docs/specs/local-ca-names.md` no longer gives an untested Pomerium reload as a reason
-    for `./zbui restart` after the CA is replaced; the app still loads the CA only at start.
+10. Each check is shown able to fail, in a run that is not committed: criterion 8 with
+    `server.crt` and `server.key` mounted on their own at `/certs`, criterion 9 with
+    `config.yaml` mounted on its own at `/pomerium`. Setup's rename-over leaves those mounts on
+    the old file, so Pomerium keeps serving the old leaf or the old IdP.
+11. `docs/specs/local-ca-names.md` no longer gives an untested Pomerium reload as a reason for
+    `./zbui restart` after the CA is replaced; the app still loads the CA only at start, so the
+    restart stays.
 
 ### Out of scope
 
@@ -128,7 +133,7 @@ directory, which leaves the running container reading the old file.
   `secret.yaml` change only when a secret under `secrets/` is regenerated, and Zigbee2MQTT owns
   `configuration.yaml` once setup creates it.
 - The Compose secrets under `secrets/`, which setup creates once and never replaces.
-- Certificates in `data/certs` (`ZBUI_TLS=local`), and the CA's name constraint (#44).
+- The local CA's name constraint (#44, `docs/specs/local-ca-names.md`).
 - Reloading the app's config without a restart.
 - Changes that alter a Compose definition (ports, profiles, overlays, images): Compose already
   recreates those services.
@@ -168,6 +173,9 @@ directory, which leaves the running container reading the old file.
   `idp_client_id`, `idp_provider_url`), which reach Pomerium the same way. The client secret is in
   `secrets/pomerium.env`, Pomerium's `env_file`, so a change to it recreates Pomerium.
 - Adding an extra name stands for a renewal near expiry: both reissue the leaf through the same
-  write in `render_local_ca`.
+  writes in `render_local_ca`. Those rename `server.crt` and `server.key` one after the other, so
+  Pomerium can briefly see a new certificate with the old key; the 30 s poll covers that.
+- #48 is closed by the IdP half: its done-when asks for one of its two examples, and the
+  `ZBUI_TLS` half moves to #69.
 - A `ZBUI_DOMAIN` change recreates Pomerium whatever else changed, because `compose.yaml` uses it
   in Pomerium's network aliases.
