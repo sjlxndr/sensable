@@ -262,6 +262,86 @@
             "description": "Unprocessable Content"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Remove Device",
+        "description": "Remove a device from the Zigbee network. A forced remove only deletes it from Zigbee2MQTT's database: the device keeps the network key until it is factory reset. Requires `features.pairing` and the admin role.",
+        "operationId": "remove_device_api_v1_devices__device_id__delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Use when a normal remove fails.",
+              "default": false,
+              "title": "Force"
+            },
+            "description": "Use when a normal remove fails."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
       }
     },
     "/api/v1/devices/{device_id}/properties/{prop}/readings": {
@@ -836,6 +916,139 @@
         }
       }
     },
+    "/api/v1/bridge/permit-join": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Open Permit Join",
+        "description": "Let new devices join, network-wide or through one router. Requires `features.pairing` and the admin role.",
+        "operationId": "open_permit_join_api_v1_bridge_permit_join_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermitJoinIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermitJoinOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Close Permit Join",
+        "description": "Close permit join now. Requires `features.pairing` and the admin role.",
+        "operationId": "close_permit_join_api_v1_bridge_permit_join_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -1388,7 +1601,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`. Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`. Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -1655,6 +1868,19 @@
               }
             ],
             "title": "Permit Join"
+          },
+          "permit_join_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permit Join End",
+            "description": "When Zigbee2MQTT closes permit join; null while it is closed."
           },
           "mqtt_connected": {
             "type": "boolean",
@@ -2384,6 +2610,60 @@
           "items"
         ],
         "title": "Page[MessageOut]"
+      },
+      "PermitJoinIn": {
+        "properties": {
+          "time": {
+            "type": "integer",
+            "maximum": 254.0,
+            "minimum": 1.0,
+            "title": "Time",
+            "description": "Seconds to keep joining open."
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "Id or friendly name of a router to join through; default: any."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time"
+        ],
+        "title": "PermitJoinIn"
+      },
+      "PermitJoinOut": {
+        "properties": {
+          "time": {
+            "type": "integer",
+            "title": "Time"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "Id of the router joining is open through."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "device"
+        ],
+        "title": "PermitJoinOut"
       },
       "PointOut": {
         "properties": {

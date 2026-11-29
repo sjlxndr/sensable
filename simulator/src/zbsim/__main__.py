@@ -15,7 +15,16 @@ from typing import Any
 
 import aiomqtt
 
-from .sim import Environment, SimDevice, bridge_devices, bridge_info, parse_devices, step
+from .sim import (
+    MODELS,
+    Environment,
+    SimDevice,
+    bridge_devices,
+    bridge_info,
+    make_device,
+    parse_devices,
+    step,
+)
 
 log = logging.getLogger("zbsim")
 CONTROL_TOPIC = "zbsim/control"
@@ -49,6 +58,10 @@ class Simulator:
         self.channel = channel
         self.env = Environment()
         self.start = time.time()
+        self.permit_join_end: int | None = None  # epoch ms
+        self._permit_timer: asyncio.TimerHandle | None = None
+        self._joined = 0
+        self.interview_s = 2.0
 
     def sim_time(self, now: float) -> float:
         return self.start + (now - self.start) * self.speed
@@ -58,10 +71,8 @@ class Simulator:
 
     async def announce(self, c: aiomqtt.Client) -> None:
         await self.pub(c, "bridge/state", {"state": "online"}, retain=True)
-        await self.pub(c, "bridge/info", bridge_info(self.channel, self.base), retain=True)
-        await self.pub(
-            c, "bridge/devices", bridge_devices(list(self.devices.values())), retain=True
-        )
+        await self.pub_info(c)
+        await self.pub_devices(c)
         for d in self.devices.values():
             await self.pub(
                 c,
@@ -70,8 +81,110 @@ class Simulator:
                 retain=True,
             )
 
+    async def pub_info(self, c: aiomqtt.Client) -> None:
+        info = bridge_info(self.channel, self.base, self.permit_join_end)
+        await self.pub(c, "bridge/info", info, retain=True)
+
+    async def pub_devices(self, c: aiomqtt.Client) -> None:
+        await self.pub(
+            c, "bridge/devices", bridge_devices(list(self.devices.values())), retain=True
+        )
+
+    def resolve(self, key: str) -> SimDevice | None:
+        return self.devices.get(key) or next(
+            (d for d in self.devices.values() if d.ieee == key), None
+        )
+
+    async def on_request(self, c: aiomqtt.Client, req: str, body: dict[str, Any]) -> None:
+        """Emulate Zigbee2MQTT's permit_join and device/remove bridge requests."""
+        try:
+            data = await self.handle_request(c, req, body)
+            resp: dict[str, Any] = {"data": data, "status": "ok"}
+        except ValueError as exc:
+            resp = {"data": {}, "status": "error", "error": str(exc)}
+        if "transaction" in body:
+            resp["transaction"] = body["transaction"]
+        await self.pub(c, f"bridge/response/{req}", resp)
+
+    async def handle_request(
+        self, c: aiomqtt.Client, req: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        if req == "permit_join":
+            if "time" not in body:
+                raise ValueError("Invalid payload")
+            secs = int(body["time"])
+            if secs > 254:
+                raise ValueError("Cannot permit join for more than 254 seconds.")
+            data: dict[str, Any] = {"time": secs}
+            if body.get("device"):
+                d = self.resolve(body["device"])
+                if d is None:
+                    raise ValueError(f"Device '{body['device']}' does not exist")
+                data["device"] = d.name
+            if self._permit_timer:
+                self._permit_timer.cancel()
+                self._permit_timer = None
+            if secs > 0:
+                self.permit_join_end = int((time.time() + secs) * 1000)
+                loop = asyncio.get_running_loop()
+                self._permit_timer = loop.call_later(
+                    secs, lambda: asyncio.ensure_future(self.close_join(c))
+                )
+            else:
+                self.permit_join_end = None
+            await self.pub_info(c)
+            return data
+        if req == "device/remove":
+            key, force = body.get("id"), bool(body.get("force"))
+            data = {"id": key, "block": False, "force": force}
+            d = self.resolve(key) if isinstance(key, str) else None
+            if d is None:
+                raise ValueError(f"Device '{key}' does not exist")
+            if not d.online and not force:
+                raise ValueError(f"Failed to remove {key} (Error: AREQ - ZDO - mgmtLeaveRsp)")
+            del self.devices[d.name]
+            if not force:
+                leave = {"ieee_address": d.ieee, "friendly_name": d.name}
+                await self.pub(c, "bridge/event", {"type": "device_leave", "data": leave})
+            await self.pub_devices(c)
+            return data
+        raise ValueError(f"Unknown request '{req}'")
+
+    async def close_join(self, c: aiomqtt.Client) -> None:
+        self.permit_join_end = None
+        self._permit_timer = None
+        await self.pub_info(c)
+
+    async def join(self, c: aiomqtt.Client, name: str, model: str) -> None:
+        """A new device joins and is interviewed, if permit join is open."""
+        if self.permit_join_end is None or name in self.devices or model not in MODELS:
+            log.warning(
+                "join %s %s refused (permit join closed, name taken or bad model)", name, model
+            )
+            return
+        self._joined += 1
+        d = make_device(name, model, "indoor", 0x100 + self._joined)
+        ident = {"friendly_name": d.ieee, "ieee_address": d.ieee}
+        await self.pub(c, "bridge/event", {"type": "device_joined", "data": ident})
+        started = {**ident, "status": "started"}
+        await self.pub(c, "bridge/event", {"type": "device_interview", "data": started})
+        await asyncio.sleep(self.interview_s)
+        done = {
+            **ident,
+            "status": "successful",
+            "supported": True,
+            "definition": {k: d.spec["definition"][k] for k in ("model", "vendor", "description")},
+        }
+        await self.pub(c, "bridge/event", {"type": "device_interview", "data": done})
+        self.devices[d.name] = d
+        await self.pub_devices(c)
+        await self.pub(c, f"{d.name}/availability", {"state": "online"}, retain=True)
+
     async def control(self, c: aiomqtt.Client, msg: dict[str, Any]) -> None:
         action, name = msg.get("action"), msg.get("device")
+        if action == "join":
+            await self.join(c, name or "", msg.get("property") or "")
+            return
         d = self.devices.get(name or "")
         if d is None:
             log.warning("unknown device %s", name)
@@ -114,7 +227,8 @@ class Simulator:
         while True:
             now = time.time()
             dt, last = now - last, now
-            for d in self.devices.values():
+            # A copy: join and remove change the dict while a publish is awaited.
+            for d in list(self.devices.values()):
                 if not d.reporting:
                     continue
                 payload = step(d, self.env, self.sim_time(now), now, dt)
@@ -129,6 +243,7 @@ class Simulator:
                 async with _client("zbsim") as c:
                     await c.subscribe(CONTROL_TOPIC, qos=1)
                     await c.subscribe(f"{self.base}/+/set", qos=1)
+                    await c.subscribe(f"{self.base}/bridge/request/#", qos=1)
                     await self.announce(c)
                     log.info("simulating %s", ", ".join(self.devices))
                     backoff = 1.0
@@ -140,8 +255,11 @@ class Simulator:
                             except (json.JSONDecodeError, UnicodeDecodeError):
                                 continue
                             topic = str(m.topic)
+                            req_prefix = f"{self.base}/bridge/request/"
                             if topic == CONTROL_TOPIC:
                                 await self.control(c, body)
+                            elif topic.startswith(req_prefix) and isinstance(body, dict):
+                                await self.on_request(c, topic[len(req_prefix) :], body)
                             elif topic.endswith("/set"):
                                 name = topic[len(self.base) + 1 : -len("/set")]
                                 await self.on_set(c, name, body)
@@ -167,14 +285,22 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("run", help="publish simulated traffic (default)")
     ctl = sub.add_parser("ctl", help="inject a condition into a running simulator")
-    ctl.add_argument("action", choices=["offline", "online", "stale", "resume", "set", "clear"])
-    ctl.add_argument("device")
-    ctl.add_argument("property", nargs="?", help="for 'set': e.g. temperature, humidity, battery")
+    ctl.add_argument(
+        "action", choices=["offline", "online", "stale", "resume", "set", "clear", "join"]
+    )
+    ctl.add_argument("device", help="for 'join': the new device's name")
+    ctl.add_argument(
+        "property",
+        nargs="?",
+        help="for 'set': e.g. temperature, humidity, battery; for 'join': a model, e.g. SNZB-02WD",
+    )
     ctl.add_argument("value", nargs="?", type=float)
     a = p.parse_args(argv)
     if a.cmd == "ctl":
         if a.action == "set" and (a.property is None or a.value is None):
             p.error("set needs PROPERTY VALUE, e.g. `set greenhouse_th temperature 2`")
+        if a.action == "join" and a.property not in MODELS:
+            p.error(f"join needs a MODEL, one of {', '.join(MODELS)}")
         asyncio.run(
             send_control(
                 {"action": a.action, "device": a.device, "property": a.property, "value": a.value}

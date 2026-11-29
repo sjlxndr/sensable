@@ -232,6 +232,12 @@
           "description": "Allow operators to send commands to writable devices (ADR-0010).",
           "title": "Control",
           "type": "boolean"
+        },
+        "pairing": {
+          "default": false,
+          "description": "Allow admins to open permit join and remove devices from the UI (ADR-0015).",
+          "title": "Pairing",
+          "type": "boolean"
         }
       },
       "title": "Features",

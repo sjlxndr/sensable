@@ -125,6 +125,18 @@ Acceptance criteria:
   so a second user adds a connection without adding separation.
 * Admin rather than operator: opening the network to new devices changes what the network is,
   which is more than commanding a device on it.
+* Endpoints: `POST /api/v1/bridge/permit-join` (`time`, optional `device` as an id or friendly
+  name), `DELETE /api/v1/bridge/permit-join`, `DELETE /api/v1/devices/{id}` with `?force=true`.
+  A Zigbee2MQTT `error` answers 502 with its text, no answer within 30 s answers 504, and MQTT
+  being down answers 503 without an audit entry, since nothing was sent.
+* A remove names the device by IEEE address; a permit join through a router names it by friendly
+  name, the form Zigbee2MQTT's docs give for that field.
+* `permit_join_end` is epoch milliseconds in zigbee-herdsman's code (`Date.now() + time * 1000`),
+  although Zigbee2MQTT's docs show a seconds-sized example. The API turns it into RFC 3339.
+* The `bridge` live event carries the bridge state and every `bridge/info` field zbui keeps, so
+  permit join changes reach the UI through the event that already carried the bridge state.
+* The simulator answers both requests and can fake a join, so the feature can be exercised on
+  the dev stack without a coordinator.
 
 ## Threat model
 

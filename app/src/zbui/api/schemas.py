@@ -28,6 +28,9 @@ class BridgeOut(BaseModel):
     coordinator: str | None = None
     channel: int | None = None
     permit_join: bool | None = None
+    permit_join_end: datetime | None = Field(
+        None, description="When Zigbee2MQTT closes permit join; null while it is closed."
+    )
     mqtt_connected: bool
 
 
@@ -209,6 +212,18 @@ class CommandOut(BaseModel):
     status: Literal["sent"]
     topic: str
     payload: dict[str, Any]
+
+
+class PermitJoinIn(BaseModel):
+    time: int = Field(ge=1, le=254, description="Seconds to keep joining open.")
+    device: str | None = Field(
+        None, description="Id or friendly name of a router to join through; default: any."
+    )
+
+
+class PermitJoinOut(BaseModel):
+    time: int
+    device: str | None = Field(description="Id of the router joining is open through.")
 
 
 class PushPrefs(BaseModel):

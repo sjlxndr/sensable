@@ -108,6 +108,32 @@ def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     assert mosq3 != mosq2 and mosq3 == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
 
+def _acl_users(acl: str) -> dict[str, list[str]]:
+    users: dict[str, list[str]] = {}
+    current: list[str] = []
+    for line in acl.splitlines():
+        if line.startswith("user "):
+            current = users.setdefault(line.split(" ", 1)[1], [])
+        elif line.startswith("topic "):
+            current.append(line)
+    return users
+
+
+def test_app_acl_allows_only_commands_and_two_bridge_requests(tmp_path: Path) -> None:
+    """ADR-0015: the app may write device `/set` topics and exactly two bridge requests."""
+    root = _repo(tmp_path, ENV)
+    run(root)
+    zbui = _acl_users((root / "data/mosquitto/config/acl").read_text())["zbui"]
+    assert zbui == [
+        "topic read zigbee2mqtt/#",
+        "topic write zigbee2mqtt/+/set",
+        "topic write zigbee2mqtt/+/+/set",
+        "topic write zigbee2mqtt/+/+/+/set",
+        "topic write zigbee2mqtt/bridge/request/permit_join",
+        "topic write zigbee2mqtt/bridge/request/device/remove",
+    ]
+
+
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     run(root)
