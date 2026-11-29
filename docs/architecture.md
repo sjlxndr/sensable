@@ -44,7 +44,7 @@ flowchart LR
   Z -- "zigbee2mqtt/#" --> M
   S -. "same topics, dev only" .-> M
   M -- subscribe --> A
-  A -- "…/set (operator role only),<br/>bridge/request/permit_join and device/remove (admin only)" --> M
+  A -- "…/set (operator role only),<br/>bridge/request/permit_join, device/remove and device/rename (admin only)" --> M
   A --- DB
   U -- HTTPS 443 --> P
   P -- "OIDC" --> IdP
@@ -64,13 +64,12 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
      power source, and the `exposes` definitions (property name, type, unit, value range, access).
    - `<base>/bridge/state`, `<base>/bridge/info` → coordinator health, channel, version, and
      whether permit join is open and until when.
-   - `<base>/bridge/event` → joins, interviews and leaves; `<base>/bridge/response/<request>` →
-     the answer to a request zbui sent, matched by its `transaction` (step 7).
+   - `<base>/bridge/event` → joins, interviews and leaves (step 7).
    - `<base>/<friendly_name>` → state payload (JSON object).
    - `<base>/<friendly_name>/availability` → `{"state":"online"|"offline"}` (requires
      availability enabled in Z2M; enabled in our template).
    - `<base>/bridge/response/<request>` → the answer to a bridge request zbui sent, matched by
-     topic and `transaction` (ADR-0016).
+     topic and `transaction` (step 7, ADR-0016).
 2. **Normalize.** For each state message: store the raw JSON once; for each key whose
    `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
    Unknown keys stay in raw JSON and are still shown in the UI. **This is why new device types

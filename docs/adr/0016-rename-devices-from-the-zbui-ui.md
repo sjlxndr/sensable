@@ -48,8 +48,8 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
 * One name per device, held where Zigbee2MQTT already keeps it.
 * ADR-0012 gives each MQTT client "a separate user and ACL", and ADR-0015 keeps the `zbui` user's
   grants as narrow as each feature allows.
-* ADR-0015 designs a request/reply path to Zigbee2MQTT's bridge API (transaction ids, matched
-  responses, a timeout) that is not built yet. Rename needs the same path.
+* Rename needs a request/reply path to Zigbee2MQTT's bridge API (transaction ids, matched
+  responses, a timeout), the same path ADR-0015's pairing and removal use.
 
 ### Where these conflict
 
