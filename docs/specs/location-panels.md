@@ -16,12 +16,13 @@ take from here where a panel lives, what it may read, and how it is shown.
 * A location panel is shown twice: in full on a new page for its location, and as a short
   summary in that location's group on the dashboard, linking to the full panel (owner,
   2026-11-29).
+* Every panel lives on a location, including one that reads a single device; the device page
+  shows no panels. One store, one editor and one set of routes (owner, 2026-11-29).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
   the plug's `power`, compared with `outdoor_th`'s temperature.
 
 ## Open decisions
 
-* Whether a single-device panel, with no compare, stays on the device page.
 * What the dashboard summary shows.
 * How panels move from per-device storage (`device_settings.panels`, `/devices/{id}/panels`, the
   device-page editor) to locations.
