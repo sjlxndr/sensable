@@ -36,9 +36,9 @@ What Zigbee2MQTT 2.14.3 (the pinned image) does with `bridge/request/device/rena
   current name.
 * On success it saves the name, publishes an empty retained message to the old state topic
   (and to the old availability topic when availability is enabled), republishes
-  `bridge/devices` and the device's state, then answers on `bridge/response/device/rename` with `{"data": {"from", "to", "homeassistant_rename"},
-  "status": "ok", "transaction"}`. On failure it answers `{"data": {}, "status": "error",
-  "error": <message>, "transaction"}`.
+  `bridge/devices` and the device's state, then answers on `bridge/response/device/rename` with
+  `{"data": {"from", "to", "homeassistant_rename"}, "status": "ok", "transaction"}`. On failure
+  it answers `{"data": {}, "status": "error", "error": <message>, "transaction"}`.
 * zbui's ingest ignores empty payloads, so the cleared old topics do not create a placeholder
   device.
 
