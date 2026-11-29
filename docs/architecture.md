@@ -321,5 +321,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D13 | Pairing in the UI | Permit join and remove for admins, off by default; Z2M frontend kept | [0015](adr/0015-pairing-from-the-zbui-ui.md) |
 | D14 | Renaming in the UI | Admins rename through Zigbee2MQTT's bridge API | [0016](adr/0016-rename-devices-from-the-zbui-ui.md) |
 | D15 | Locations in the UI | Config seeds them; a one-way admin switch moves them to the database | [0017](adr/0017-manage-locations-from-the-zbui-ui.md) |
+| D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |
