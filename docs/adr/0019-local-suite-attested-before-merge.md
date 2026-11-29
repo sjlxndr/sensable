@@ -9,21 +9,20 @@ date: 2026-11-29
 
 The owner, who pays for the GitHub Actions minutes, merges with `merge-queue`, and needs to
 know what now tests a change and what a red mark on `main` means. Whoever next changes
-`.github/`, who needs to know why there is no pull request CI and what the one workflow
-checks. A session bundling Dependabot's PRs, who needs the by-hand procedure.
+`.github/` or `tests/`, who needs to know why there is no pull request CI and what the one
+workflow checks. A session bundling Dependabot's PRs, who needs the by-hand procedure.
 
 ## Context and Problem Statement
 
 zbui is a private repository on GitHub's free plan, so every Actions minute counts against the
-account's allowance and GitHub bills each job rounded up to a whole minute. Measured
-2026-11-29 from the Actions API:
+account's allowance and GitHub bills each job rounded up to a whole minute. Read from the
+Actions API on 2026-11-29:
 
-* A full run of `ci.yml` bills about 20 to 23 minutes: `images` 6 to 7 (254 s of it the amd64
-  and arm64 build), `e2e` 5 to 6, `storage-postgres` 2 and 3 to 4, `python` 2, `web` 1,
+* A full run of `ci.yml` bills about 20 to 23 minutes: `images` 6 to 7 (about 250 s of it the
+  amd64 and arm64 build), `e2e` 5 to 6, `storage-postgres` 2 and 3 to 4, `python` 2, `web` 1,
   `secrets` 1.
-* From 2026-11-26 to 2026-11-29, `ci.yml` ran 187 times for 38 pull requests merged into
-  `main`: 153 runs on pull requests and 34 on pushes to `main`. Most of the pull request runs
-  were on draft pushes superseded minutes later.
+* From 2026-11-26 to that reading, `ci.yml` ran about 190 times, four fifths of them on
+  pull requests, for about 40 pull requests merged into `main`.
 
 The requirement as stated by the owner on 2026-11-29: CI triggers on merge only, and fails if
 there is no attestation; all tests run locally and are attested.
@@ -35,8 +34,13 @@ there is no attestation; all tests run locally and are attested.
   a workflow on the merge can only mark `main` red after the fact. What stops an untested
   merge is `merge-queue`: it runs `.github/local-suite` in a fresh clone of the PR's head
   before it promotes, and stops if it fails (claude-config's `docs/merge-queue.md`, Local
-  attestations). Settled: the workflow is the record that every merge went through that
-  path, and a red mark on `main` means one did not.
+  attestations). Settled: the workflow is the record of that, and red on `main` means the
+  merged commit is not an attested head merged unchanged. Its log says which part failed:
+  not a two-parent merge (a direct push, a squash or rebase merge), a tree that differs from
+  the head's (`main` moved between `merge-queue`'s currency check and the merge), or no
+  `local-suite` success from the owner on the head (a PR merged outside `merge-queue`, or one
+  `merge-queue` did not attest). The owner reads the log and runs the suite on `main` by hand
+  where the cause leaves `main` untested.
 * **All tests local against `merge-queue`'s author gate.** `merge-queue` runs the local suite
   only on a head whose every commit the operator authored, outside a fork, because a run on
   the owner's computer exposes the owner's credentials to whoever wrote the code (claude-config
@@ -44,28 +48,77 @@ there is no attestation; all tests run locally and are attested.
   is never attested that way: `merge-queue` skips the run, promotes it and merges it untested,
   since nothing is required, and `attested.yml` then marks `main` red. Settled by the owner on
   2026-11-29: a session runs the suite on a bundle's head by hand, on the owner's word for
-  that bundle, and posts the `local-suite` status itself before `merge-queue` is run on it
-  (Dependabot bundles, below). The owner accepts that the bundle's new upstream packages run
-  on their computer.
-* **The owner's computer is not CI's runner.** The suite runs on the host's `python3` and Node
-  (3.14 and 25 on 2026-11-29), where CI used 3.13 and 22, and nothing checks the versions CI
-  pinned any more. Accepted: `app/pyproject.toml` still declares 3.12 and up.
-* **The arm64 build and the image scan need host setup.** The arm64 half of the image build
-  runs under QEMU, which needs an `aarch64` handler registered with the kernel's
-  `binfmt_misc`, and the scan needs `syft` and `grype`. None of these were on the owner's
-  host on 2026-11-29. Settled: the suite checks for all of them before it starts and names
-  what is missing. The `binfmt_misc` registration does not survive a reboot, so the check
-  names the command that restores it.
+  that bundle, and posts the `local-suite` status itself before `merge-queue` is run on it.
+  The owner accepts that the bundle's new upstream packages run on their computer. The Threat
+  model below limits what that run accepts.
+* **The e2e run against a host whose ports 80 and 443 are taken.** `tests/e2e/run.sh`
+  published Pomerium on `0.0.0.0:443` and `:80`, and `tests/e2e/test_e2e.py` reached it at
+  `https://zbui.localhost`. On the owner's host another stack holds both ports, and the
+  published ports also exposed a stack signing in through the TEST-ONLY mock IdP on every
+  interface. Settled by the owner on 2026-11-29: `run.sh` binds Pomerium to 127.0.0.1 on
+  ports free at the start of the run, and `test_e2e.py` reads the origin from the
+  environment. `app/src/zbui/setup.py` already renders a non-443 public URL with its port.
+  Accepted: e2e no longer covers the default 443 origin, which setup's unit tests cover.
+* **The owner's computer is not CI's runner.** The suite runs the app's tests on the host's
+  `python3` and Node (3.14 and 25 on 2026-11-29), where CI used 3.13 and 22; the images still
+  build on the versions `app/Dockerfile` pins. Accepted: `app/pyproject.toml` declares 3.12
+  and up. CI's e2e job installed Chromium's system libraries with `playwright install
+  --with-deps`, which needs root; the suite installs the browser only, so a host missing those
+  libraries fails at the e2e step.
+* **The arm64 build needs host setup.** The arm64 half of the image build runs under QEMU,
+  which needs an `aarch64` handler registered with the kernel's `binfmt_misc`. It was not
+  registered on the owner's host on 2026-11-29, and the registration does not survive a
+  reboot. Settled: the suite checks for it before it starts and names the command that
+  registers it.
+* **Scanners on the host against scanners CI pinned.** The host's `gitleaks` is 8.16, the
+  pre-commit hook pins v8.24.0, and the host has no `grype`. Settled: the suite runs both from
+  their published images at pinned versions, gitleaks at the pre-commit hook's version, with
+  the clone or the image archive mounted read-only and no Docker socket. grype scans the
+  image, as CI's `anchore/scan-action` did, from an archive `docker save` writes.
 * **A shallow clone against a history scan.** CI's gitleaks action scanned every commit of a
   pull request. `merge-queue` clones the head at depth 1, so the suite scans the files of the
   head only, and a secret added and removed again within a branch is not found. Accepted:
   the secret was exposed when it was pushed, whatever scans it later.
-* **A local run against the operator's own stack.** `./zbui setup` builds the app image only
-  when `zbui:local` is missing, so an e2e run on an existing image tests stale code, and a
-  rebuild would replace the image the operator's dev stack uses. Settled: the suite builds the
-  app image under a tag of its own, `zbui:suite-<sha>`, and removes it at exit. The
-  simulator's tag, `zbsim:local`, is fixed in `compose.yaml`, so the suite rebuilds that one
-  from the head; it is a dev-only image.
+* **A local run against the operator's own stack and other runs.** `./zbui setup` builds the
+  app image only when `zbui:local` is missing, so an e2e run on an existing image tests stale
+  code, and a rebuild would replace the image the operator's dev stack uses. The e2e compose
+  projects (`zbui-e2e`, `zbui-e2e-proxy`) have fixed names, and `merge-queue`'s lock does not
+  cover a by-hand run. Settled: the suite builds the app image under a tag of its own,
+  `zbui:suite-<sha>`, and removes it at exit; it holds a lock of its own for the whole run, so
+  two runs on one host wait for each other. The simulator's tag, `zbsim:local`, is fixed in
+  `compose.yaml`, so the suite rebuilds that one from the head; it is a dev-only image. The
+  buildx builder `zbui-suite` and grype's database volume `zbui-suite-grype` stay between
+  runs, as caches.
+
+## Threat model
+
+What crosses the boundary on each run, on the owner's computer, with the owner's Docker and
+credentials: Python and npm packages from their registries, Playwright's Chromium, the
+Docker images the stack, the tests and the scanners pull, and on a Dependabot bundle,
+Dependabot's commits. On GitHub: a `local-suite` commit status, which anyone with write access
+to the repository can post.
+
+What must be refused, each with its own test:
+
+1. `.github/check-attested` refuses a `local-suite` success that a login other than the
+   repository's owner created.
+2. `.github/attest-by-hand` refuses a PR with a commit whose author login is neither the
+   operator's nor `dependabot[bot]`, or a commit with no linked login.
+3. It refuses a PR whose head branch is in a fork.
+4. It refuses a PR whose head is behind `main`, since `merge-queue` would bring it current
+   into a new head nobody attested.
+5. `tests/e2e/run.sh` refuses to run its tests when the stack publishes a port on any address
+   but 127.0.0.1.
+
+The scanner images run with no Docker socket and read-only mounts, at pinned versions; this
+is checked by reading `.github/local-suite`, since it is a property of the command line.
+Running the suite on a bundle at all is the owner's word for that bundle; no code can check
+it, and AGENTS.md says so.
+
+Scanning in CI: after this change the repository's CI runs no scanner. GitHub's Dependabot
+alerts are on (the vulnerability-alerts API answers 204), which covers dependency scanning;
+GitHub's secret scanning is not available on this plan. The missing secret scanning in CI is
+filed as an issue in this repository.
 
 ## Decision Outcome
 
@@ -73,82 +126,111 @@ there is no attestation; all tests run locally and are attested.
 
 `.github/workflows/ci.yml` is removed. `.github/workflows/attested.yml`, new:
 
-1. It runs on a push to `main` and on nothing else, as one job.
+1. It runs on a push to `main` and on nothing else, as one job, with `contents: read` and
+   `statuses: read` only.
 2. It passes only when the pushed commit has exactly two parents, its second parent (the PR's
-   head) carries a `local-suite` commit status whose newest state is `success`, and the
-   pushed commit's tree is that parent's tree, so nothing untested entered in the merge. The
-   check is `.github/check-attested OWNER/REPO COMMIT`, which reads all three from the GitHub
-   API with `gh`, so it runs the same by hand; the workflow checks out `.github/` only, to run
+   head) has the pushed commit's tree, and the newest `local-suite` status on that head is
+   `success` and was created by the repository's owner. The check is `.github/check-attested
+   OWNER/REPO COMMIT`, which reads all of it from the GitHub API with `gh`, so it runs the same
+   by hand; the workflow checks out `.github/` only, to run it.
+3. Otherwise it fails, and its log names each part that did not hold. A failed API read fails
    it.
-3. Otherwise it fails, and its log names which of the three did not hold.
 
 `.github/local-suite`, new, the command whose success the `local-suite` status records:
 
-4. Before anything else it checks that `docker info` answers, that every tool it runs (`git`,
-   `make`, `python3`, `npm`, `certutil`, `gitleaks`, `syft`, `grype`) is on `PATH`, and that
-   `/proc/sys/fs/binfmt_misc/qemu-aarch64` exists. It exits 1 naming everything missing, with
-   the command that provides each.
-5. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
+4. Before anything else it checks that `docker info`, `docker buildx version` and `docker
+   compose version` answer, that every other tool it runs (`git`, `make`, `python3`, `npm`,
+   `certutil`, `flock`) is on `PATH`, and that `/proc/sys/fs/binfmt_misc/qemu-aarch64` exists.
+   It exits 1 naming everything missing, with what provides each.
+5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
+6. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
    that fails:
-   * `gitleaks detect --no-git` on the clone, before anything is installed into it;
+   * gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`) on the clone's files, before anything is
+     installed into it;
    * a `.venv` with the app and the simulator, then `pip-audit --skip-editable`, then
      Playwright and its Chromium;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
-   * `make lint` and `make test`;
+   * `make lint` and `make test`, and the tests in `tests/ci/`;
    * the storage tests on `postgres:17` and on `timescale/timescaledb:2.32.1-pg17`;
-   * the app image for amd64 and arm64 on a buildx builder of its own, without loading it;
+   * the app image for amd64 and arm64 on the buildx builder `zbui-suite`, without loading it;
    * the app image for amd64 as `zbui:suite-<sha>`, and the simulator image;
-   * a CycloneDX SBOM of that image with `syft`, and `grype` on the SBOM, failing on a fixed
-     vulnerability of high severity or above;
+   * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
+     severity or above;
    * `tests/e2e/run.sh` and `tests/e2e/proxy.sh` on those images.
-6. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
-   run's own, and are removed at exit with the `zbui:suite-<sha>` image.
+7. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
+   run's own. At exit it removes them, the `zbui:suite-<sha>` image and the image archive.
 
-Dependabot bundles:
+`tests/e2e/`:
 
-7. AGENTS.md gives the procedure: on the owner's word for that bundle, clone its head at
-   depth 1 into a new directory under `.tmp/`, run `.github/local-suite` there, and on success
-   post `local-suite` as `success` on that commit with `gh api`. `merge-queue` then finds the
-   head attested and promotes it without running anything.
+8. `run.sh` binds Pomerium's HTTPS and HTTP ports to 127.0.0.1, on ports free when the run
+   starts, writes them to the throwaway copy's `.env`, and passes the HTTPS one to the test.
+   Before the tests it fails if any container of its project publishes a port on an address
+   other than 127.0.0.1.
+9. `test_e2e.py` reads its origin, `https://zbui.localhost:<port>`, from the environment
+   `run.sh` sets.
+
+Dependabot bundles, `.github/attest-by-hand PR`, new:
+
+10. It reads the PR, refuses it on Threat model items 2 to 4, clones its head at depth 1 into a
+    new directory under the checkout's `.tmp/`, runs `.github/local-suite` there, and on
+    success posts `local-suite` as `success` on that head. It removes the clone at exit.
+11. AGENTS.md gives the procedure: on the owner's word for that bundle, run it, then run
+    `merge-queue` on that PR alone, before anything else merges. If `main` moves first, the
+    bundle is brought current and attested again.
 
 Docs:
 
-8. AGENTS.md, CONTRIBUTING.md and `docs/architecture.md` say that the local suite is what
-   tests a change, that `merge-queue` runs it before every merge, and what `attested.yml`
-   checks. Comments in code that name CI as what runs a test name the local suite instead.
+12. These say that the local suite is what tests a change, that `merge-queue` runs it before
+    every merge, and what `attested.yml` checks: AGENTS.md (Known tensions, Setting up a
+    checkout, Which checks prove a change, Storage tests, Traps, Dependencies),
+    CONTRIBUTING.md, `docs/architecture.md`, `docs/exposure.md`. Comments in
+    `app/tests/conftest.py` and `tests/e2e/mock_idp.py` that name CI as what runs a test name
+    the local suite instead.
 
 Acceptance:
 
-* `.github/local-suite` passes in a fresh clone of this branch's head.
-* It exits non-zero in a fresh clone of a commit that breaks one unit test.
-* With one prerequisite missing (`PATH` without `grype`), it exits 1 before installing
-  anything and names `grype`.
-* `.github/check-attested`, run by hand, fails for one of today's merges, whose heads carry
-  no `local-suite` status, naming the status; fails for a commit with one parent, naming the
-  parent count; and fails for a merge whose tree differs from its head's, naming the tree.
-* After this PR merges, its own push to `main` runs `attested.yml` and passes, its head
-  having been attested by `merge-queue`'s run of the suite.
+* `tests/ci/`, run by pytest against a fake `gh` that answers the endpoints the scripts read
+  and fails any other call:
+  * `check-attested` passes on a two-parent merge whose head has its tree and an owner's
+    `local-suite` success; fails, naming the cause, on one parent, on a tree that differs, on
+    no `local-suite` status, on a `local-suite` failure, on a success created by another
+    login (Threat model 1), and on a failed API read.
+  * `attest-by-hand` refuses, before cloning anything, a PR with a commit by another login or
+    with no linked login (2), one from a fork (3) and one behind `main` (4).
+* `tests/e2e/run.sh` fails before its tests on a stack that publishes a port on 0.0.0.0 (5),
+  shown by running it once with the bind overridden.
+* `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
+  with the other stack holding 80 and 443. Afterwards no container named `zbui-suite-*` and no
+  `zbui:suite-*` image remain, and `zbui:local` has the image ID it had before.
+* It exits non-zero in a fresh clone of a commit that breaks one unit test, and in one that
+  adds a file holding a fake AWS key, at the gitleaks step.
+* With one prerequisite missing (`PATH` without `certutil`), it exits 1 before installing
+  anything and names `certutil`.
+* After this PR merges, its own push to `main` runs `attested.yml` and passes, its head having
+  been attested by `merge-queue`'s run of the suite.
 
 ### Out of scope
 
-* Testing on CI's pinned Python and Node versions.
-* Publishing the SBOM. CI uploaded it as a run artifact; the suite makes it for the scan and
-  removes it with the clone.
+* Testing the app on CI's pinned Python and Node versions.
+* An SBOM. CI uploaded one as a run artifact, which no tooling here reads;
+  `docs/architecture.md` listed it among CI's checks and is updated to say it is no longer made.
 * A `.github/local-lint`: run beside the suite it would install the same dependencies a second
   time in its own clone, and the suite already runs `make lint`.
 * Changing `merge-queue`'s author gate.
+* The mock IdP's fixed host port, 127.0.0.1:9443.
 
 ### Deferred
 
-None.
+* Secret scanning in CI, filed as an issue (Threat model).
 
 ### Assumptions
 
-* The workflow has `statuses: read` and `contents: read` only.
 * `merge-queue` merges with its default method, `merge`, which keeps the head as the second
-  parent. A squash or rebase merge fails the check.
-* This change crosses no trust boundary of its own beyond the one the owner settled above: the
-  workflow reads GitHub's API about the repository's own commits.
+  parent. Squash and rebase merges are enabled on the repository and fail the check.
+* A Dependabot PR merged on its own, outside a bundle, fails the check like any unattested
+  merge.
+* Each scanner's and audit's failure stops the suite through `set -e`; the acceptance shows
+  that for gitleaks and a unit test, not for every step.
 * The storage test files are listed in AGENTS.md and the local suite. A pytest marker would
   make that one list; left as it is here.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
