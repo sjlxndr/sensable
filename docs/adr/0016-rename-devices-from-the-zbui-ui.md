@@ -94,10 +94,10 @@ IEEE address in Zigbee2MQTT and in topics, and add a second label store beside t
 * `GET /api/v1/devices/{device_id}/name` returns the current name and the config references to
   it; `PUT` on the same path renames. Both are for the `admin` role.
 * The `zbui` MQTT user gains write access to `<base>/bridge/request/device/rename`. An existing
-  install needs setup to rewrite the ACL and Mosquitto to restart and read it: `./zbui up` does
-  both once PR #45 (issue #42) has landed; before then, `./zbui up` followed by
-  `docker compose restart mosquitto`. Until Mosquitto has read the new ACL it drops the request
-  without telling the client (MQTT 3.1.1), so the rename times out.
+  install needs a rebuilt image, setup to rewrite the ACL and Mosquitto to restart and read it:
+  `./zbui build` then `./zbui up` does all three once PR #45 (issue #42) has landed; before
+  then, follow them with `docker compose restart mosquitto`. Until Mosquitto has read the new
+  ACL it drops the request without telling the client (MQTT 3.1.1), so the rename times out.
 * A request/reply helper in ingest publishes a bridge request with a fresh `transaction` id and
   waits for the message on the matching `bridge/response/...` topic carrying that id. ADR-0015's
   endpoints, when built, use it too.
@@ -116,8 +116,8 @@ Acceptance criteria:
    transaction id has `status: ok`.
 2. A Zigbee2MQTT response with `status: error` answers 409, with Zigbee2MQTT's `error` text in
    the problem detail. No matching response within 10 seconds answers 504, with a detail that
-   names `./zbui up` and a Mosquitto restart as the fix after an upgrade. MQTT not connected, or
-   the publish failing, answers 503.
+   names `./zbui build`, `./zbui up` and a Mosquitto restart as the fix after an upgrade. MQTT
+   not connected, or the publish failing, answers 503.
 3. A response completes a request only when it arrives on the response topic for that request
    (`<base>/bridge/response/device/rename` for `<base>/bridge/request/device/rename`) and
    carries the request's `transaction`. A response on another topic, with another
@@ -132,13 +132,15 @@ Acceptance criteria:
    * contains a code point in U+0000 to U+001F, U+007F to U+009F or U+FDD0 to U+FDEF, or
      U+FFFE or U+FFFF (Zigbee2MQTT's `containsControlCharacter`);
    * contains more than two `/`;
-   * is `bridge` or starts with `bridge/`, ends with `/set`, `/get` or `/availability`, or
-     contains `/set/` (topics `Ingest.handle` routes elsewhere or ignores);
+   * is `bridge` or starts with `bridge/` (Zigbee2MQTT's own namespace, which `Ingest.handle`
+     routes to the bridge handler), ends with `/set`, `/get` or `/availability`, or contains
+     `/set/` (topics `Ingest.handle` ignores or reads as availability);
    * equals the device's current friendly name.
 5. A name equal (exact, case-sensitive) to the friendly name of another device in Zigbee2MQTT's
    device list (`in_catalog`, hidden ones included), or to the IEEE address of any such device
    including this one, is refused with 409 before anything is published. Removed devices and
-   placeholders do not count.
+   placeholders do not count. Criterion 4 is checked first, so a name that fails both answers
+   422.
 6. A device that is not in Zigbee2MQTT's device list (a placeholder `unknown-...` id, or one
    removed from Zigbee2MQTT) is refused with 409.
 7. Every published rename request is audited as `device.rename` with the principal's email and
@@ -193,9 +195,9 @@ Acceptance criteria:
 
 * `admin`, not `operator`: a rename changes MQTT topics that other consumers may subscribe to,
   which is a change to the network's interface rather than a command to one device.
-* No feature flag, unlike ADR-0010 and ADR-0015: a bad rename is fixed by renaming again (to
-  the old name, or after a first rename to any other name, since the IEEE address is refused),
-  and needs no physical access to the device.
+* No feature flag, unlike ADR-0010 and ADR-0015: a bad rename is fixed by renaming again, with
+  no physical access to the device. Undoing a device's first rename takes a new name rather
+  than the old one, since the old one is the IEEE address, which is refused.
 * `from` is the IEEE address, which is unambiguous where a friendly name could match a group.
 * 10-second timeout: a rename is a settings write and a few publishes, with no radio traffic.
 * Every Zigbee2MQTT error maps to 409. zbui's pre-checks catch malformed input, so an error that
