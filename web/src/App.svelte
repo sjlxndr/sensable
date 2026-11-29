@@ -40,6 +40,7 @@
 </header>
 
 <main id="content" tabindex="-1">
+  <p class="small" role="status">{app.notice?.path === router.path ? app.notice.text : ''}</p>
   {#if app.sessionExpired}
     <div class="banner warn" role="alert">
       <strong>Your session has expired.</strong>

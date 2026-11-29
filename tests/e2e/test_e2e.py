@@ -175,6 +175,79 @@ def test_api_rejects_forged_identity_header(browser: Browser) -> None:
     assert status == 401
 
 
+def test_manage_device_settings(browser: Browser) -> None:
+    """docs/specs/device-settings.md criterion 23.
+
+    The switch is one-way, so this runs after every test that reads device settings from the
+    config, and before test_manage_locations_last. Leaves greenhouse_plug visible with only its
+    Heater panel.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/settings")
+    section = page.get_by_role("region", name="Device settings")
+    section.get_by_role("button", name="Manage device settings in zbui").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("one-way")
+    expect(dialog).to_contain_text("1 panel,")
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_contain_text("managed in zbui")
+    expect(section.get_by_text("No hidden devices.")).to_be_visible()
+
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    page.goto(f"{BASE}/devices/{plug['id']}")
+    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
+
+    page.get_by_role("button", name="Add panel").click()
+    title = page.get_by_label("Title")
+    expect(title).to_be_focused()
+    title.fill("   ")
+    page.get_by_role("button", name="Save panel").click()
+    expect(page.get_by_role("alert")).to_contain_text("title")
+    expect(title).to_be_focused()
+    title.fill("Plug power")
+    page.get_by_label("Property", exact=True).select_option("power")
+    page.get_by_label("On above").fill("5")
+    page.get_by_role("button", name="Save panel").click()
+    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Edit Plug power")).to_be_focused()
+
+    up = page.get_by_role("button", name="Move Plug power up")
+    expect(up).to_be_enabled()
+    up.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="Moved Plug power up")).to_be_visible()
+    # At the top its up button is disabled, so focus stays on the panel's down button.
+    expect(page.get_by_role("button", name="Move Plug power down")).to_be_focused()
+    panels = page.get_by_role("list").filter(has_text="Plug power").get_by_role("listitem")
+    expect(panels.nth(0)).to_contain_text("Plug power")
+
+    page.get_by_role("button", name="Remove Plug power").click()
+    page.get_by_role("dialog").get_by_role("button", name="Remove").click()
+    expect(page.get_by_role("heading", name="Panels", exact=True)).to_be_focused()
+    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_have_count(0)
+
+    page.get_by_role("button", name="Hide device").click()
+    page.get_by_role("dialog").get_by_role("button", name="Hide").click()
+    expect(page).to_have_url(f"{BASE}/")
+    hidden = f"{plug['label']} is hidden"
+    expect(page.get_by_role("status").filter(has_text=hidden)).to_be_visible()
+    card = page.locator(f'a[href="/devices/{plug["id"]}"]')
+    expect(card).to_have_count(0)
+
+    page.goto(f"{BASE}/settings")
+    section.get_by_role("button", name=f"Unhide {plug['label']}").click()
+    expect(section.get_by_role("status")).to_contain_text("shown again")
+    page.goto(f"{BASE}/")
+    expect(card).to_have_count(1)
+    page.goto(f"{BASE}/devices/{plug['id']}")
+    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible()
+
+
 def test_manage_locations_last(browser: Browser) -> None:
     """ADR-0017 criteria 15 and 16. The switch is one-way, so this runs last in the file.
 
