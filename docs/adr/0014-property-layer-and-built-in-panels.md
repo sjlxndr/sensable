@@ -40,8 +40,10 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
   the site config to the zbui UI; its phase 1 spec says where they are stored and validated.
 * **Where a panel is shown** (owner, 2026-11-29): a panel that combines data from more than one
   device, such as a cycles panel with a compare device, is shown on its location, not on a
-  device page. This supersedes `docs/specs/panels.md`, which put panels on locations out of
-  scope; the spec that moves them is not yet written.
+  device page. The panel lives in one location and may use data from devices in that location
+  and in any location below it, so a panel spanning sibling locations lives in their parent.
+  This supersedes `docs/specs/panels.md`, which put panels on locations out of scope; the spec
+  that moves them is not yet written.
 
 Rules every panel kind follows:
 
