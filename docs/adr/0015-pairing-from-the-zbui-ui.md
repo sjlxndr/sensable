@@ -71,7 +71,8 @@ through that frontend.
   shows nothing for them.
 * Both actions need the `admin` role, the role ADR-0007 already gives the Z2M route.
 * The `zbui` MQTT user gains write access to exactly two topics, `<base>/bridge/request/permit_join`
-  and `<base>/bridge/request/device/remove`, not `<base>/bridge/request/#`. Its existing read on
+  and `<base>/bridge/request/device/remove`, not `<base>/bridge/request/#`. (ADR-0016 adds a
+  third, `<base>/bridge/request/device/rename`.) Its existing read on
   `<base>/#` already covers `bridge/response/...` and `bridge/event`. The grant does not depend on
   the flag, matching how `<base>/+/set` is granted whatever `features.control` says.
 * Requests carry a `transaction` id, and the API answers with Zigbee2MQTT's matching
@@ -99,15 +100,15 @@ Acceptance criteria:
    says the device keeps the network key until it is factory reset.
 5. Each action is audited (`bridge.permit_join`, `device.remove`) with the principal's email.
 6. The generated Mosquitto ACL grants the `zbui` user write to those two request topics and to no
-   other `bridge/request/` topic that Zigbee2MQTT acts on. (The existing `/set` wildcards also
-   match a name like `bridge/request/set`, which is not a Zigbee2MQTT request topic.)
+   other `bridge/request/` topic that Zigbee2MQTT acts on, besides `device/rename` (ADR-0016).
+   (The existing `/set` wildcards also match a name like `bridge/request/set`, which is not a
+   Zigbee2MQTT request topic.)
 7. The security baseline in `docs/architecture.md` lists the two request topics in the `zbui`
    user's ACL.
 
 ### Out of scope
 
-* Renaming devices. zbui keys devices by IEEE address, so a rename made in the Z2M frontend
-  already carries through.
+* Renaming devices, decided separately in [ADR-0016](0016-rename-devices-from-the-zbui-ui.md).
 * `block`, `keep_config` and `clear_cache` on remove; OTA, bindings, groups, reconfigure and
   re-interview. These stay in the Z2M frontend.
 * Changes to the Z2M frontend's exposure (ADR-0007).
