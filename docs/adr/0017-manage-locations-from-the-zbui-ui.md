@@ -30,9 +30,10 @@ Where locations are read today:
 * `device_out` and `get_site` in `app/src/zbui/api/routes.py` (`DeviceOut.location`,
   `SiteOut.locations`), and the `location` filter on `GET /devices`.
 * `AlertEngine` in `app/src/zbui/alerts.py`: `_loc_parent` and `_ancestors` for rule matching,
-  `_label` for the location name carried on each alert event.
-* `Notifier` in `app/src/zbui/push.py`: `_loc_ids` maps the event's location *name* back to an id
-  to check `muted_locations`.
+  `_label` for the location name carried on each alert event and on each active alert
+  (`AlertOut.location`). `_loc_parent` is built once, in `__init__`.
+* `Notifier` in `app/src/zbui/push.py`: `_loc_ids`, built once in `__init__`, maps the event's
+  location *name* back to an id to check `muted_locations`.
 * `SiteConfig._refs` in `app/src/zbui/config.py` refuses, at load, a location `parent`, a
   `devices.<key>.location` or an `alerts.rules[].match.location` that names an unknown id.
 * `web/src/routes/Dashboard.svelte` groups by location in `SiteOut.locations` order.
@@ -66,8 +67,10 @@ Where locations are read today:
   location id as well, and muting uses the id.
 * **Config keys name devices by friendly name or IEEE address; the database keys by device id.**
   The switch resolves each device's effective location the way `Device.override` does today,
-  for every device the registry knows. A `devices.<key>.location` whose key matches no known
-  device cannot be resolved to an id and is not copied; the switch's response lists it.
+  for every device in Zigbee2MQTT's device list. A `devices.<key>.location` whose key matches
+  no such device (not paired yet, removed, or known only as a placeholder) cannot be resolved
+  to a lasting id and is not copied. Since the switch is one-way, the admin sees what would
+  not be copied before confirming.
 
 ## Considered Options
 
@@ -89,6 +92,7 @@ and drops the config as a way to seed a new install.
 * A `Layout` in `app/src/zbui/layout.py` holds the locations and device assignments in effect,
   built from the config or the database at start and updated in place on each change. Every
   reader listed under Context reads it instead of `cfg.locations` and `override().location`.
+  The other `override()` fields (`label`, `hidden`, `stale_after`, `panels`) are read as today.
 * Every change is written to the audit log and announced to signed-in clients as a `site` SSE
   event, so the dashboard regroups without a reload.
 * Device assignments are keyed by IEEE address, so a rename (ADR-0016) no longer drops a
@@ -104,12 +108,15 @@ header; "refused in config mode" means 409 with a detail naming the switch.
 1. **Source.** `GET /site` gains `locations_source`: `"config"` or `"database"`. With no
    `locations.source` row, every reader behaves as today.
 2. **Switch.** `POST /locations/import` copies the config's `locations` (id, name, parent, list
-   order) into `locations`, and each registry device's effective location, as `Device.override`
-   resolves it, into `device_locations` keyed by device id, then writes
-   `locations.source = database`, all in one transaction. It answers 200 with
+   order) into `locations`, and the effective location (as `Device.override` resolves it) of
+   each device in Zigbee2MQTT's device list (`in_catalog`, hidden ones included) into
+   `device_locations` keyed by device id, then writes `locations.source = database`, all in
+   one transaction. It answers 200 with
    `{"locations": <count>, "devices": <count>, "unresolved": [<config keys>]}`, where
-   `unresolved` lists the `devices.<key>` entries with a `location` that matched no registry
-   device. A second call answers 409. Audited as `locations.import` with the three values.
+   `unresolved` lists the `devices.<key>` entries with a `location` that matched no such
+   device. `GET /locations/import` answers the same body for what a switch would copy now,
+   writing nothing. In database mode both answer 409. Audited as `location.import` with the
+   three values.
 3. **Ignored config.** In database mode, at start, when the YAML holds any `locations` or any
    `devices.<key>.location`, the app logs one warning naming the count of each as ignored.
 4. **Create.** `POST /locations` with `{"name", "parent"?}` creates a location at the end of
@@ -125,9 +132,11 @@ header; "refused in config mode" means 409 with a detail naming the switch.
    no location. It answers 409 while the location has children, or while a config rule's
    `match.location` names it, with the rule ids in the detail.
 8. **Move a device.** `PUT /devices/{device_id}/location` with `{"location": <id or null>}`
-   sets or clears the device's location and answers with the updated `DeviceOut`. An unknown
+   sets or clears the device's location and answers with the updated `DeviceOut`. A device id
+   not in the registry, or hidden, answers 404, as every device route does. An unknown
    location id answers 422. A device not in Zigbee2MQTT's device list (a placeholder or a
-   removed device) answers 409, since a placeholder's id is replaced when the catalog arrives.
+   removed device) answers 409, as a rename does (ADR-0016), since a placeholder's id is
+   replaced when the catalog arrives.
 9. **Refused in config mode.** Criteria 4 to 8 are refused in config mode.
 10. **Validation.** Names are trimmed and must be 1 to 60 characters; there may be at most 200
     locations (the cap on `muted_locations`). Either breach answers 422.
@@ -138,7 +147,8 @@ header; "refused in config mode" means 409 with a detail naming the switch.
     checks.
 12. **Live effect.** After each change in criteria 2 and 4 to 8, without a restart: `GET /site`
     and `GET /devices` reflect it, alert rules match by the new tree, and a `site` SSE event is
-    published. The web app reloads the site and device list on that event.
+    published. The web app reloads the site and device list on that event, and the
+    `GET /events` route description lists it.
 13. **Push muting by id.** Alert events carry `location_id` beside `location`, and
     `muted_locations` is checked against the id, so a renamed location stays muted.
 14. **Audit.** Criteria 4 to 8 are audited as `location.create`, `location.update`,
@@ -146,8 +156,9 @@ header; "refused in config mode" means 409 with a detail naming the switch.
     the values written.
 15. **UI: switch.** Settings shows admins a Locations section. In config mode it lists the
     locations read-only and offers "Manage locations in zbui", which explains that the switch
-    is one-way and that `config/zbui.yaml` stops being read for locations, asks for
-    confirmation, then calls criterion 2 and lists any unresolved keys.
+    is one-way and that `config/zbui.yaml` stops being read for locations, shows what
+    criterion 2's preview would copy and any unresolved keys, asks for confirmation, then
+    switches.
 16. **UI: manage.** In database mode the section adds, renames, re-parents, reorders (with move
     up and move down buttons) and deletes locations, shows refusals from the API as errors, and
     says the YAML is no longer read for locations. In database mode the device page also gives
@@ -180,8 +191,8 @@ None yet.
 ### Assumptions
 
 * The switch is an admin action in the UI rather than a config key, so the YAML that seeded the
-  database never has to change, and the switch happens only once the devices it resolves are
-  in the registry.
+  database never has to change, and the admin chooses when: after the devices the config names
+  have joined, which the preview shows.
 * Admin, not operator: locations change what every user sees and which alerts fire.
 * Ids are derived from the name and never change, so config rules and user preferences that name
   them keep working through a rename.
