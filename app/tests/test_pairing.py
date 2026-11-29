@@ -73,7 +73,11 @@ class FakeZ2M:
             data = {"id": body["id"], "block": False, "force": bool(body.get("force"))}
             ieee = self._resolve(body["id"])
             if ieee is None:
-                return {"data": data, "status": "error", "error": f"Device '{body['id']}' does not exist"}
+                return {
+                    "data": data,
+                    "status": "error",
+                    "error": f"Device '{body['id']}' does not exist",
+                }
             if ieee in self.unresponsive and not body.get("force"):
                 return {
                     "data": data,
@@ -102,7 +106,10 @@ class FakeZ2M:
 @pytest.fixture
 def paired(settings: Settings) -> Iterator[tuple[TestClient, FakeZ2M]]:
     app = create_app(
-        settings, site_config(features={"pairing": True}), verifier=HeaderVerifier(), background=False
+        settings,
+        site_config(features={"pairing": True}),
+        verifier=HeaderVerifier(),
+        background=False,
     )
     with TestClient(app, base_url="https://zbui.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
@@ -176,7 +183,9 @@ def test_permit_join_device_must_be_a_router(
 def test_remove_unknown_device(paired: tuple[TestClient, FakeZ2M], device_id: str) -> None:
     c, fake = paired
     feed(c, f"{T}/x", {"temperature": 1})  # placeholder device, not in the catalog
-    placeholder = next(d["id"] for d in c.get("/api/v1/devices").json()["items"] if not d["in_catalog"])
+    placeholder = next(
+        d["id"] for d in c.get("/api/v1/devices").json()["items"] if not d["in_catalog"]
+    )
     target = placeholder if device_id == "unknown-x" else device_id
     assert c.delete(f"/api/v1/devices/{target}").status_code == 404
     assert fake.sent == []
@@ -322,8 +331,14 @@ def test_join_events_are_relayed(client: TestClient) -> None:
     msgs = collect(
         client,
         [
-            (f"{T}/bridge/event", {"type": "device_joined", "data": {"friendly_name": ieee, "ieee_address": ieee}}),
-            (f"{T}/bridge/event", {"type": "device_announce", "data": {"friendly_name": ieee, "ieee_address": ieee}}),
+            (
+                f"{T}/bridge/event",
+                {"type": "device_joined", "data": {"friendly_name": ieee, "ieee_address": ieee}},
+            ),
+            (
+                f"{T}/bridge/event",
+                {"type": "device_announce", "data": {"friendly_name": ieee, "ieee_address": ieee}},
+            ),
             (
                 f"{T}/bridge/event",
                 {
@@ -333,11 +348,18 @@ def test_join_events_are_relayed(client: TestClient) -> None:
                         "status": "successful",
                         "ieee_address": ieee,
                         "supported": True,
-                        "definition": {"model": "LED1624G9", "vendor": "IKEA", "description": "<b>bulb</b>"},
+                        "definition": {
+                            "model": "LED1624G9",
+                            "vendor": "IKEA",
+                            "description": "<b>bulb</b>",
+                        },
                     },
                 },
             ),
-            (f"{T}/bridge/event", {"type": "device_leave", "data": {"ieee_address": ieee, "friendly_name": 5}}),
+            (
+                f"{T}/bridge/event",
+                {"type": "device_leave", "data": {"ieee_address": ieee, "friendly_name": 5}},
+            ),
             (f"{T}/bridge/event", {"type": "device_interview", "data": "nonsense"}),
             (f"{T}/bridge/event", b"not json"),
         ],

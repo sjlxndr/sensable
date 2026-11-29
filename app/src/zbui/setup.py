@@ -265,6 +265,9 @@ def render_mosquitto(p: Plan, sec: Path) -> None:
         f"topic write {b}/+/set",
         f"topic write {b}/+/+/set",
         f"topic write {b}/+/+/+/set",
+        # ADR-0015: these two bridge requests and no others.
+        f"topic write {b}/bridge/request/permit_join",
+        f"topic write {b}/bridge/request/device/remove",
         "",
         "user healthcheck",
         "topic read $SYS/broker/uptime",

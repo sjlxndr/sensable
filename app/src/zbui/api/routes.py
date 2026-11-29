@@ -41,6 +41,8 @@ from .schemas import (
     MeOut,
     MessageOut,
     Page,
+    PermitJoinIn,
+    PermitJoinOut,
     PointOut,
     PrefsIn,
     PropertyOut,
@@ -170,7 +172,11 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         name=s.cfg.site.name,
         timezone=s.cfg.site.timezone,
         units={"temperature": s.cfg.units.temperature},
-        features={"control": s.cfg.features.control, "push": s.notifier.enabled},
+        features={
+            "control": s.cfg.features.control,
+            "pairing": s.cfg.features.pairing,
+            "push": s.notifier.enabled,
+        },
         locations=[LocationOut(**x.model_dump()) for x in s.cfg.locations],
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
         version=__version__,
@@ -418,6 +424,98 @@ async def command(
     )
 
 
+# ---------------------------------------------------------------- pairing (ADR-0015)
+def require_pairing(s: Any) -> None:
+    if not s.cfg.features.pairing:
+        raise ApiError(403, "pairing is disabled (features.pairing)")
+
+
+async def bridge_call(
+    s: Any,
+    p: Principal,
+    action: str,
+    target: str | None,
+    request: str,
+    payload: dict[str, Any],
+    detail: dict[str, Any],
+) -> dict[str, Any]:
+    """Send a bridge request, audit its outcome and return the response's ``data``."""
+    try:
+        resp = await s.ingest.bridge_request(request, payload)
+    except RuntimeError as exc:
+        raise ApiError(503, str(exc)) from exc
+    except TimeoutError as exc:
+        await s.storage.audit(p.email, action, target, {**detail, "result": "timeout"})
+        raise ApiError(504, "Zigbee2MQTT did not answer in time") from exc
+    ok = resp.get("status") == "ok"
+    await s.storage.audit(p.email, action, target, {**detail, "result": "ok" if ok else "error"})
+    if not ok:
+        raise ApiError(502, f"Zigbee2MQTT: {resp.get('error') or 'request failed'}")
+    data = resp.get("data")
+    return data if isinstance(data, dict) else {}
+
+
+@router.post(
+    "/bridge/permit-join",
+    response_model=PermitJoinOut,
+    tags=["pairing"],
+    description="Let new devices join, network-wide or through one router. Requires "
+    "`features.pairing` and the admin role.",
+)
+async def open_permit_join(
+    body: PermitJoinIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> PermitJoinOut:
+    require_pairing(s)
+    payload: dict[str, Any] = {"time": body.time}
+    router_id = None
+    if body.device is not None:
+        d = s.registry.get(body.device)
+        if d is None or not d.in_catalog or d.info is None or d.info.type != "Router":
+            raise ApiError(422, f"{body.device!r} is not a router in the device list")
+        payload["device"] = d.friendly_name
+        router_id = d.id
+    await bridge_call(
+        s, p, "bridge.permit_join", router_id, "permit_join", payload, {"time": body.time}
+    )
+    return PermitJoinOut(time=body.time, device=router_id)
+
+
+@router.delete(
+    "/bridge/permit-join",
+    status_code=204,
+    tags=["pairing"],
+    description="Close permit join now. Requires `features.pairing` and the admin role.",
+)
+async def close_permit_join(p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    require_pairing(s)
+    await bridge_call(s, p, "bridge.permit_join", None, "permit_join", {"time": 0}, {"time": 0})
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/devices/{device_id}",
+    status_code=204,
+    tags=["pairing"],
+    description="Remove a device from the Zigbee network. A forced remove only deletes it "
+    "from Zigbee2MQTT's database: the device keeps the network key until it is factory reset. "
+    "Requires `features.pairing` and the admin role.",
+)
+async def remove_device(
+    device_id: str,
+    p: Admin,
+    s: Annotated[Any, Depends(svc)],
+    force: Annotated[bool, Query(description="Use when a normal remove fails.")] = False,
+) -> Response:
+    require_pairing(s)
+    d = get_device(s, device_id)
+    if not d.in_catalog:
+        raise ApiError(404, "device not found")
+    await bridge_call(
+        s, p, "device.remove", d.id, "device/remove", {"id": d.id, "force": force}, {"force": force}
+    )
+    return Response(status_code=204)
+
+
 # ---------------------------------------------------------------- alerts
 @router.get(
     "/alerts",
@@ -538,7 +636,7 @@ async def test_sub(
     tags=["live"],
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
-    "`bridge`. Clients refetch on reconnect.",
+    "`bridge`, `pairing`. Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
     async def stream() -> AsyncIterator[bytes]:

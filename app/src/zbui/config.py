@@ -247,6 +247,10 @@ class Features(_Strict):
     control: bool = Field(
         False, description="Allow operators to send commands to writable devices (ADR-0010)."
     )
+    pairing: bool = Field(
+        False,
+        description="Allow admins to open permit join and remove devices from the UI (ADR-0015).",
+    )
 
 
 class Retention(_Strict):

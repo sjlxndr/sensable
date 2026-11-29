@@ -45,19 +45,23 @@ class SimDevice:
         return self.spec["type"] == "Router"
 
 
+def make_device(name: str, model: str, profile: str, i: int) -> SimDevice:
+    if model not in MODELS:
+        raise ValueError(f"bad model {model!r}; models: {', '.join(MODELS)}")
+    d = SimDevice(name=name, model=model, profile=profile)
+    # Deterministic fake IEEE addresses so restarts keep the same device identity.
+    d.ieee = f"0x00158d00{(0xA000 + i):04x}{sum(map(ord, d.name)) & 0xFFFF:04x}"
+    d.nwk = 0x1000 + i
+    return d
+
+
 def parse_devices(spec: str) -> list[SimDevice]:
     out = []
     for i, item in enumerate(x.strip() for x in spec.split(",") if x.strip()):
         parts = item.split(":")
         if len(parts) < 2 or parts[1] not in MODELS:
             raise ValueError(f"bad device {item!r}; models: {', '.join(MODELS)}")
-        d = SimDevice(
-            name=parts[0], model=parts[1], profile=parts[2] if len(parts) > 2 else "indoor"
-        )
-        # Deterministic fake IEEE addresses so restarts keep the same device identity.
-        d.ieee = f"0x00158d00{(0xA000 + i):04x}{sum(map(ord, d.name)) & 0xFFFF:04x}"
-        d.nwk = 0x1000 + i
-        out.append(d)
+        out.append(make_device(parts[0], parts[1], parts[2] if len(parts) > 2 else "indoor", i))
     return out
 
 
@@ -103,7 +107,10 @@ def bridge_devices(devs: list[SimDevice]) -> list[dict[str, Any]]:
     return out
 
 
-def bridge_info(channel: int, base_topic: str) -> dict[str, Any]:
+def bridge_info(
+    channel: int, base_topic: str, permit_join_end: int | None = None
+) -> dict[str, Any]:
+    """``permit_join_end`` is epoch milliseconds, as zigbee-herdsman reports it."""
     return {
         "version": "2.14.3-sim",
         "commit": "simulator",
@@ -114,8 +121,8 @@ def bridge_info(channel: int, base_topic: str) -> dict[str, Any]:
         },
         "network": {"channel": channel, "pan_id": 6754, "extended_pan_id": "0xdddddddddddddddd"},
         "log_level": "info",
-        "permit_join": False,
-        "permit_join_end": None,
+        "permit_join": permit_join_end is not None,
+        "permit_join_end": permit_join_end,
         "restart_required": False,
         "config": {"mqtt": {"base_topic": base_topic}, "advanced": {"channel": channel}},
     }

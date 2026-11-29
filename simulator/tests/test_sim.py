@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
+import asyncio
+import json
 import time
+from typing import Any
 
+from zbsim.__main__ import Simulator
 from zbsim.sim import Environment, bridge_devices, parse_devices, step
 
 
@@ -34,3 +38,78 @@ def test_plug_off_reports_zero_power() -> None:
     d.state["state"] = "OFF"
     p = step(d, env, now, now + 10, 10)
     assert p is not None and p["power"] == 0.0 and p["state"] == "OFF"
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.out: list[tuple[str, dict[str, Any]]] = []
+
+    async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        self.out.append((topic, json.loads(payload)))
+
+
+DEVICES = "th:SNZB-02WD,plug:3RSP02028BZ"
+
+
+def _sim() -> Simulator:
+    return Simulator(parse_devices(DEVICES), "z2m", 1, 5, 25)
+
+
+def test_permit_join_request_updates_info_and_answers() -> None:
+    async def go() -> list[tuple[str, dict[str, Any]]]:
+        sim, c = _sim(), FakeClient()
+        await sim.on_request(c, "permit_join", {"time": 60, "device": "plug", "transaction": "t1"})
+        await sim.on_request(c, "permit_join", {"time": 255, "transaction": "t2"})
+        await sim.on_request(c, "permit_join", {"time": 0, "transaction": "t3"})
+        return c.out
+
+    out = asyncio.run(go())
+    info = [p for t, p in out if t == "z2m/bridge/info"]
+    assert info[0]["permit_join"] is True and info[0]["permit_join_end"] > 1e12  # epoch ms
+    assert info[-1]["permit_join"] is False and info[-1]["permit_join_end"] is None
+    resp = [p for t, p in out if t == "z2m/bridge/response/permit_join"]
+    assert [(r["status"], r["transaction"]) for r in resp] == [
+        ("ok", "t1"),
+        ("error", "t2"),
+        ("ok", "t3"),
+    ]
+    assert resp[0]["data"] == {"time": 60, "device": "plug"}
+
+
+def test_remove_request() -> None:
+    async def go() -> tuple[Simulator, list[tuple[str, dict[str, Any]]]]:
+        sim, c = _sim(), FakeClient()
+        sim.devices["th"].online = False
+        await sim.on_request(c, "device/remove", {"id": sim.devices["th"].ieee, "transaction": "a"})
+        await sim.on_request(c, "device/remove", {"id": "th", "force": True, "transaction": "b"})
+        await sim.on_request(c, "device/remove", {"id": "plug", "transaction": "c"})
+        await sim.on_request(c, "device/remove", {"id": "gone", "transaction": "d"})
+        return sim, c.out
+
+    sim, out = asyncio.run(go())
+    resp = [p["status"] for t, p in out if t == "z2m/bridge/response/device/remove"]
+    assert resp == ["error", "ok", "ok", "error"]
+    assert sim.devices == {}
+    leaves = [p["data"]["friendly_name"] for t, p in out if t == "z2m/bridge/event"]
+    assert leaves == ["plug"]  # a forced remove has no leave
+    last_catalog = [p for t, p in out if t == "z2m/bridge/devices"][-1]
+    assert [d["type"] for d in last_catalog] == ["Coordinator"]
+
+
+def test_join_only_while_permitted() -> None:
+    async def go() -> tuple[Simulator, list[tuple[str, dict[str, Any]]]]:
+        sim, c = _sim(), FakeClient()
+        await sim.join(c, "new", "SNZB-02WD")  # closed: refused
+        assert "new" not in sim.devices
+        await sim.on_request(c, "permit_join", {"time": 30})
+        await sim.join(c, "new", "SNZB-02WD")
+        return sim, c.out
+
+    sim, out = asyncio.run(go())
+    events = [(p["type"], p["data"].get("status")) for t, p in out if t == "z2m/bridge/event"]
+    assert events == [
+        ("device_joined", None),
+        ("device_interview", "started"),
+        ("device_interview", "successful"),
+    ]
+    assert "new" in sim.devices
