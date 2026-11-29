@@ -56,6 +56,12 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
+  on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
+  grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
+  `Attested`, on each push to `main`, which fails unless the merged head carries the owner's
+  `local-suite` success. The e2e stack now publishes Pomerium on 127.0.0.1 only, at a port
+  Docker picks, so `make e2e` no longer needs ports 80 and 443 free.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only

@@ -12,3 +12,5 @@ known-first-party = ["zbui", "zbsim"]
 [lint.per-file-ignores]
 # Test harness: runs docker compose and binds a mock server inside its container.
 "tests/e2e/**" = ["S603", "S607", "S104"]
+# Runs the repository's own scripts with bash, against fakes on PATH.
+"tests/ci/**" = ["S603", "S607"]

@@ -151,8 +151,8 @@ server {
 ```
 
 Add `z2m.<domain>` to both `server_name` lines (and the certificate) if you turn on
-`ZBUI_Z2M_PROXY_ROUTE`. The same `location` block, with test certificates, runs in CI as
-`tests/e2e/proxy.sh`.
+`ZBUI_Z2M_PROXY_ROUTE`. The same `location` block, with test certificates, runs in the local
+suite as `tests/e2e/proxy.sh`.
 
 Anything else on the shared network can reach Pomerium without TLS, so attach only the proxy.
 Pomerium still requires sign-in for every route except the public PWA files and its own signing

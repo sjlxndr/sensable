@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# The command a local-suite commit status records: every check zbui has, run from this
+# repository's root. merge-queue runs it in a fresh clone of the commit it then attests, before
+# it promotes the pull request, and attested.yml fails a merge whose head it did not pass on.
+# Spec: docs/adr/0019-local-suite-attested-before-merge.md.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+# gitleaks at the version .pre-commit-config.yaml pins.
+GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks:v8.24.0@sha256:2bcceac45179b3a91bff11a824d0fb952585b429e54fc928728b1d4d5c3e5176
+GRYPE_IMAGE=anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+
+missing=()
+docker info >/dev/null || missing+=("Docker does not answer (docker info failed): start it")
+docker compose version >/dev/null || missing+=("docker compose: install the Docker Compose plugin")
+declare -A provides=(
+  [git]="sudo apt install git"
+  [make]="sudo apt install make"
+  [python3]="sudo apt install python3 python3-venv"
+  [npm]="install Node 22 or later"
+  [certutil]="sudo apt install libnss3-tools"
+  [flock]="sudo apt install util-linux"
+  [jq]="sudo apt install jq"
+)
+for tool in git make python3 npm certutil flock jq; do
+  command -v "$tool" >/dev/null || missing+=("$tool: ${provides[$tool]}")
+done
+if ((${#missing[@]})); then
+  printf 'local-suite: missing prerequisites:\n' >&2
+  printf '  %s\n' "${missing[@]}" >&2
+  exit 1
+fi
+
+# It installs into both; through a link, that would rewrite another checkout's tree.
+for dep in .venv web/node_modules; do
+  if [[ -L "$dep" ]]; then
+    echo "local-suite: $dep is a link; run it in a fresh clone (merge-queue --attest-only)" >&2
+    exit 1
+  fi
+done
+
+# One run per host: the e2e compose projects and the zbsim:local tag are shared.
+exec 9>"$XDG_RUNTIME_DIR/zbui-local-suite.lock"
+flock 9
+
+sha="$(git rev-parse --short=12 HEAD)"
+# The e2e stack runs this tag, so the operator's zbui:local is neither used nor replaced.
+export ZBUI_IMAGE=zbui ZBUI_VERSION="suite-$sha"
+db="zbui-suite-$sha-$$"
+mkdir -p "$root/.tmp"
+archive="$(mktemp "$root/.tmp/zbui-suite-$sha.XXXXXX.tar")"
+cleanup() {
+  docker rm -f "$db" >/dev/null 2>&1 || true
+  docker image rm "$ZBUI_IMAGE:$ZBUI_VERSION" >/dev/null 2>&1 || true
+  rm -f "$archive"
+}
+trap cleanup EXIT
+
+# Before anything is installed into the checkout, so only its own files are scanned.
+docker run --rm --network none -v "$root:/repo:ro" "$GITLEAKS_IMAGE" \
+  dir /repo --no-banner --redact
+
+python3 -m venv .venv
+# The pip a new venv bundles is the host Python's, often behind its own advisories.
+.venv/bin/pip install -q --upgrade pip
+.venv/bin/pip install -q -e 'app[dev]' -e simulator
+# Before Playwright is installed, so it audits what the app and its tools need.
+.venv/bin/pip-audit --skip-editable
+.venv/bin/pip install -q playwright
+.venv/bin/playwright install chromium
+# All of npm's packages, not --omit=dev: svelte is a devDependency whose runtime ships in the
+# bundle, and the image scan cannot see npm packages once bundled.
+(cd web && npm ci && npm audit --audit-level=high)
+
+make lint test
+.venv/bin/pytest -q -p no:cacheprovider tests/ci
+
+# The storage tests on PostgreSQL and TimescaleDB, on the image compose.yaml ships.
+for image in postgres:17 timescale/timescaledb:2.32.1-pg17; do
+  docker run -d --rm --name "$db" -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
+    -e POSTGRES_DB=zbui -p 127.0.0.1::5432 "$image" >/dev/null
+  # Over TCP: while it initializes, the server listens on its socket only, then restarts.
+  for _ in $(seq 60); do
+    docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui && break
+    sleep 1
+  done
+  docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui
+  port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
+  (cd app && ZBUI_TEST_DATABASE_URL="postgresql+asyncpg://zbui:zbui@127.0.0.1:$port/zbui" \
+    ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_cycles.py \
+    tests/test_locations.py tests/test_device_settings.py)
+  docker rm -f "$db" >/dev/null
+done
+
+# The host's architecture only, the one production runs (ADR-0019, Out of scope).
+docker compose build app simulator
+docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
+docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
+  "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high --only-fixed
+
+tests/e2e/run.sh
+tests/e2e/proxy.sh
+echo "local-suite: passed on $sha"
