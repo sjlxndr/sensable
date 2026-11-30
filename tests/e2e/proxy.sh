@@ -40,6 +40,8 @@ dc() { docker compose "$@"; }
 fail() { echo "FAIL: $*" >&2; dc ps -a; dc logs --tail=80; exit 1; }
 
 docker network create "$NET" >/dev/null
+# Every run builds its images from this copy, as run.sh does.
+dc build -q app simulator
 ./zbui setup
 # Proxy mode renders no certificates; the test nginx and mock IdP use the local CA's.
 docker run --rm --user "$ZBUI_UID:$ZBUI_GID" -v "$PWD:/work" --entrypoint python \

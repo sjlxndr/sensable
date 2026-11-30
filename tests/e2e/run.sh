@@ -41,10 +41,12 @@ cp config/zbui.example.yaml config/zbui.yaml
 uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
 if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi
 export ZBUI_UID="$uid" ZBUI_GID="$gid"
-./zbui setup
 dc() { docker compose "$@"; }
-# Its tag names only the Playwright version, so build it every run to pick up its own changes.
-dc build -q browser
+# Every run builds its images from this copy: `./zbui setup` and `dc up` build only a missing tag,
+# so an earlier run's image would otherwise be tested in place of the working tree. The browser's
+# tag names only the Playwright version.
+dc build -q app simulator browser
+./zbui setup
 if ! dc up -d --wait app pomerium mosquitto simulator mock-idp mock-idp2 browser; then
   dc ps -a; dc logs --tail=50; exit 1
 fi
