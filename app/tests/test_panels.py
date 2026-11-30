@@ -418,6 +418,7 @@ def columns(conn: sa.Connection, table: str) -> set[str]:
     return {c["name"] for c in sa.inspect(conn).get_columns(table)}
 
 
+@pytest.mark.empty_schema
 def test_migration_0007_keeps_settings_and_drops_the_other_kind(settings: Settings) -> None:
     ds = sa.table(
         "device_settings",

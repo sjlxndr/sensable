@@ -5,7 +5,7 @@ import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from fastapi import Request
@@ -67,7 +67,7 @@ class HeaderVerifier:
         return Identity(email=email, subject=email)
 
 
-def _reset_postgres(url: str) -> None:
+def _postgres(url: str, reset: Literal["drop", "truncate"]) -> None:
     import asyncio
 
     from sqlalchemy import text
@@ -76,28 +76,54 @@ def _reset_postgres(url: str) -> None:
     async def go() -> None:
         eng = create_async_engine(url)
         async with eng.begin() as conn:
-            # A running TimescaleDB policy job (e.g. compression) and the DROP
-            # each wait on a lock the other holds. Stopping this database's
-            # scheduler ends its jobs; the next CREATE EXTENSION restarts it.
+            # A running TimescaleDB policy job (e.g. compression) and the reset each wait on a
+            # lock the other holds (issue #9). Stopping this database's scheduler ends its jobs;
+            # the next CREATE EXTENSION restarts it.
             timescale = await conn.scalar(
                 text("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'")
             )
             if timescale:
                 await conn.execute(text("SELECT _timescaledb_functions.stop_background_workers()"))
-            await conn.execute(text("DROP SCHEMA public CASCADE"))
-            await conn.execute(text("CREATE SCHEMA public"))
+            if reset == "drop":
+                await conn.execute(text("DROP SCHEMA public CASCADE"))
+                await conn.execute(text("CREATE SCHEMA public"))
+            else:
+                names = (
+                    await conn.scalars(
+                        text(
+                            "SELECT quote_ident(tablename) FROM pg_tables"
+                            " WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+                        )
+                    )
+                ).all()
+                if names:
+                    await conn.execute(text(f"TRUNCATE {', '.join(names)} RESTART IDENTITY"))
         await eng.dispose()
 
     asyncio.run(go())
 
 
+def _reset_postgres(url: str) -> None:
+    """Drop and recreate `public`, for a test that migrates for itself."""
+    _postgres(url, "drop")
+
+
+def _truncate_postgres(url: str) -> None:
+    """Empty every table but `alembic_version`, leaving the schema at its revision."""
+    _postgres(url, "truncate")
+
+
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    # .github/local-suite also runs the storage-heavy tests against PostgreSQL/TimescaleDB
-    # (ADR-0004).
+def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
+    # .github/local-suite also runs the storage tests against TimescaleDB (ADR-0004), where a
+    # test marked empty_schema starts with no tables and every other test with the schema
+    # standing and empty (docs/specs/storage-test-reset.md).
     url = os.environ.get("ZBUI_TEST_DATABASE_URL")
     if url:
-        _reset_postgres(url)
+        if request.node.get_closest_marker("empty_schema"):
+            _reset_postgres(url)
+        else:
+            _truncate_postgres(url)
     else:
         url = f"sqlite+aiosqlite:///{tmp_path}/t.db"
     return Settings(

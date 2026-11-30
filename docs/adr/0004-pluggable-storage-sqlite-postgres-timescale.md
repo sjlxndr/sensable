@@ -23,7 +23,9 @@ Chosen option: "Storage interface with SQLite (default) and Postgres backends; T
 ### Consequences
 
 * Dialect-aware migrations (Alembic).
-* CI runs the storage test suite against SQLite, Postgres and TimescaleDB.
+* The local suite runs the storage tests against SQLite and TimescaleDB. Plain PostgreSQL
+  stopped being tested in [storage-test-reset.md](../specs/storage-test-reset.md), which says
+  what that gives up; it remains a supported backend.
 
 ### Implementation note (2026-11-26)
 

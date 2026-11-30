@@ -1,6 +1,6 @@
 # Spec: storage tests on TimescaleDB only, reset by truncation
 
-Status: draft. Amends [ADR-0004](../adr/0004-pluggable-storage-sqlite-postgres-timescale.md)
+Status: implemented (PR #101). Amends [ADR-0004](../adr/0004-pluggable-storage-sqlite-postgres-timescale.md)
 (Consequences) and [ADR-0019](../adr/0019-local-suite-attested-before-merge.md) (In scope
 items 6 and 7).
 
