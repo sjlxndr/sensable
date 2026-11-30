@@ -1,0 +1,118 @@
+# Spec: storage tests on TimescaleDB only, reset by truncation
+
+Status: draft. Amends [ADR-0004](../adr/0004-pluggable-storage-sqlite-postgres-timescale.md)
+(Consequences) and [ADR-0019](../adr/0019-local-suite-attested-before-merge.md) (In scope
+item 6).
+
+## Audience
+
+The owner, who checks the behavior against what was asked and decides whether what plain
+PostgreSQL loses is acceptable, and whoever writes the tests and code, who takes the acceptance
+criteria from here. Contributors land here from AGENTS.md to learn which storage tests need an
+empty schema and how to mark them.
+
+Where the stated constraints pull against each other:
+
+- **ADR-0004 says the storage tests run on SQLite, PostgreSQL and TimescaleDB; the owner asked
+  for TimescaleDB only.** The owner's word supersedes ADR-0004's consequence. What plain
+  PostgreSQL loses is listed under Consequences, so the trade is made in the open.
+- **A test is independent of the ones before it vs. not rebuilding the schema for each test.**
+  A truncated database differs from a fresh one only in what truncation leaves standing: the
+  schema, `alembic_version`, TimescaleDB's hypertable and compression settings. All of those
+  are what a fresh migration to the latest revision would build, so a test at the latest
+  revision cannot tell them apart. A test that migrates for itself can, so it keeps today's
+  reset.
+
+## Context
+
+`.github/local-suite` runs seven storage test files twice, on `postgres:17` and on
+`timescale/timescaledb:2.32.1-pg17`. Measured on the owner's host on 2026-11-29: about 129s for
+the PostgreSQL run and 316s for the TimescaleDB run (284 tests).
+
+With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` calls
+`_reset_postgres`, which drops and recreates the `public` schema before every test, and the
+app's startup then runs every migration again. On TimescaleDB, a drop takes about 0.43s and the
+migrations from empty about 0.52s. Truncating every table takes about 0.24s, and the startup
+migration then finds the schema already at the latest revision and takes about 0.08s. That is
+about 0.64s saved for each of the roughly 270 tests that start the app.
+
+Four tests run migrations themselves from an empty schema:
+`test_migration_0007_keeps_settings_and_drops_the_other_kind` in `app/tests/test_panels.py`, and
+`test_backfill_and_downgrade`, `test_backfill_without_watermark_inserts_no_rollups` and
+`test_backfill_crosses_batches` in `app/tests/test_derived_backfill.py`.
+
+## In scope
+
+1. `.github/local-suite` runs the storage tests on `timescale/timescaledb:2.32.1-pg17` only,
+   the image `compose.yaml` ships. The loop over two images goes.
+2. With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture resets the database before each
+   test by truncation: it stops this database's TimescaleDB background workers when the
+   extension is installed, as today, then truncates every table in `public` except
+   `alembic_version`, restarting identities, in one `TRUNCATE ... RESTART IDENTITY CASCADE`.
+   When `public` holds no such table, it truncates nothing.
+3. A test marked `@pytest.mark.empty_schema` gets today's reset instead: `public` dropped and
+   recreated. The four tests listed under Context carry the marker. The marker is registered
+   in `app/pyproject.toml`'s `[tool.pytest.ini_options]`. Without `ZBUI_TEST_DATABASE_URL` the
+   marker changes nothing, since every SQLite test already gets a new file.
+4. Docs follow:
+   - ADR-0004's Consequences say the storage tests run on SQLite and TimescaleDB, with a note
+     that this spec superseded the PostgreSQL run.
+   - ADR-0019 In scope item 6 names one image.
+   - AGENTS.md: Known tensions, the "Storage, ingest or alerts" row, and the "Storage tests on
+     PostgreSQL and TimescaleDB" section (its heading, its text and the `postgres:17` swap-in
+     line). Traps gains the marker: a test that migrates for itself needs `empty_schema`.
+   - The docstring of `app/tests/test_derived_backfill.py` and the comment on the `settings`
+     fixture.
+   - A CHANGELOG line under Unreleased.
+
+### Acceptance
+
+- A test in `app/tests/test_storage_reset.py`, run with `ZBUI_TEST_DATABASE_URL` set (skipped
+  on SQLite, since the reset it tests is PostgreSQL's), migrates to the latest revision, writes
+  rows to `devices`, `readings` (on TimescaleDB, in a compressed chunk too) and `messages`,
+  and resets the database. Every table in `public` but `alembic_version` is then empty,
+  `alembic_version` still names the latest revision, and a new `messages` row's `id` is 1.
+- The same file shows a test marked `empty_schema` starting with no tables in `public`, and an
+  unmarked test, after a marked one has left `public` empty, starting without error.
+- Every storage test passes on `timescale/timescaledb:2.32.1-pg17` with the new reset, and the
+  run's time is measured against the 316s above and recorded in the PR.
+- `.github/local-suite` passes in a fresh clone of this branch's head on the owner's host,
+  through `merge-queue --attest-only`.
+
+## Out of scope
+
+- Other slow tests: `test_backfill_crosses_batches` (about 20s) and
+  `test_id_suffix_fits_at_the_cap` (about 7s on TimescaleDB).
+- `make lint test` running `npm run check` twice.
+- Making `make e2e` reuse an existing image (#94).
+- The SQLite reset, which already creates a new file per test.
+- Removing plain-PostgreSQL support from the app: only the test run goes.
+
+## Deferred
+
+None.
+
+## Assumptions
+
+- Truncation leaves TimescaleDB's hypertable, its compression settings and its compression
+  policy in place, as a fresh migration would build them. Compressed chunks go with the rows.
+- The background workers, once stopped, stay stopped for the rest of the run, since nothing
+  recreates the extension. No storage test relies on a policy job running; the backfill tests
+  compress chunks themselves.
+- A test that migrates for itself but lacks the marker starts at the latest revision, where
+  Alembic treats an upgrade to an older revision as a no-op (checked on SQLite with
+  `command.upgrade(cfg, "0004")` after `head`). The migration it tests never runs, so it fails
+  on the TimescaleDB run, though not with a message naming the marker. AGENTS.md's Traps says
+  so; no guard is added.
+- The marker is named `empty_schema`.
+
+## Consequences
+
+- The local suite gives up testing on PostgreSQL without the TimescaleDB extension: the branch
+  of migration `0002` that skips TimescaleDB, and `readings` as a plain table rather than a
+  hypertable. SQLite still covers a backend without TimescaleDB, though not PostgreSQL's
+  dialect. A hypertable is the stricter of the two (a unique index must include `ts`), so a
+  query that works on TimescaleDB is expected to work on plain PostgreSQL; an operator running
+  plain PostgreSQL is the first to find out if it does not.
+- A full local-suite run is expected to lose about 129s from the PostgreSQL run and about 150s
+  from the TimescaleDB run.
