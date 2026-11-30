@@ -118,7 +118,7 @@ None.
   hypertable. SQLite still covers a backend without TimescaleDB, though not PostgreSQL's
   dialect. `readings` has no unique index or primary key, and outside the migrations
   `app/src` calls no TimescaleDB function, so a query that works on the hypertable is expected
-  to work on the plain table;
-  an operator running plain PostgreSQL is the first to find out if it does not.
+  to work on the plain table; an operator running plain PostgreSQL is the first to find out if
+  it does not.
 - A full local-suite run is expected to lose about 129s from the PostgreSQL run and up to
   about 170s from the TimescaleDB run.
