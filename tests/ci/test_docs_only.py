@@ -167,11 +167,17 @@ def test_docs_only_refuses_a_base_ahead_in_a_non_markdown_path(repo):
     assert r.returncode == 1, r.stderr
 
 
-@pytest.mark.parametrize("untracked", [False, True], ids=["modified", "untracked"])
+@pytest.mark.parametrize(
+    "untracked",
+    [False, True, "hidden"],
+    ids=["modified", "untracked", "untracked-hidden-by-config"],
+)
 def test_docs_only_refuses_a_dirty_working_tree(repo, untracked):
     path, env, _, docs_only = repo
     edit_readme(path)
     commit_all(path, env)
+    if untracked == "hidden":
+        git(path, "config", "status.showUntrackedFiles", "no", env=env)
     if untracked:
         write(path / "stray.py", "z = 1\n")
     else:

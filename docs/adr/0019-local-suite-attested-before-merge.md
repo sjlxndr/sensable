@@ -385,6 +385,8 @@ Acceptance:
   a local path, where no credential helper runs. Nor do the `gh` prerequisite and the fetch
   running after the prerequisite check and the link refusal: the tests run with every tool on
   `PATH` and no linked dependency directory. That the fetch runs before the lock is tested.
+  So is a full clone staying full; the depth-1 fetch into a shallow clone is not, because a
+  local fetch of a one-commit `main` behaves the same at any depth.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 

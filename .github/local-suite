@@ -50,10 +50,13 @@ depth=()
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   depth=(--depth 1)
 fi
-if ! err="$(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+# No terminal prompt: merge-queue runs the suite unattended.
+if ! err="$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
+  -c 'credential.helper=!gh auth git-credential' \
   fetch -q "${depth[@]}" https://github.com/sjlxndr/zbui.git main 2>&1)"; then
   echo "local-suite: could not fetch main: $err" >&2
-  echo "local-suite: gh's active account for github.com must be able to read sjlxndr/zbui" >&2
+  echo "local-suite: GitHub must be reachable, and gh's active account for github.com must be" \
+    "able to read sjlxndr/zbui" >&2
   exit 1
 fi
 base="$(git rev-parse FETCH_HEAD)"
