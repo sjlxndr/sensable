@@ -7,8 +7,9 @@ date: 2026-11-29
 
 Superseded in part by [ADR-0021](0021-attestation-check-from-the-local-ci-template.md): the
 check accepts the `ATTESTED_BY` login's status rather than the repository owner's, and
-`merge-queue --admit` replaces `attest-by-hand`. Each item it replaces says so, and what
-the rest of this record says of `attest-by-hand` no longer applies.
+`merge-queue --admit` replaces `attest-by-hand`. Each item it replaces says so. Wherever else
+this record names the repository's owner as the login whose status counts, or names
+`attest-by-hand`, ADR-0021 applies instead.
 
 ## Audience
 

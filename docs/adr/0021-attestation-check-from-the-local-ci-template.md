@@ -63,12 +63,25 @@ and 3, and item 6's refusal of a commit list that does not end at the head, are
 `merge-queue`'s author gate under `--admit`, tested in claude-config's `tests/merge-queue.sh`.
 Item 4, a head behind `main`, no longer arises: `merge-queue` brings the branch current
 before it runs the suite, and the merge commit it makes is authored by the operator. Item 6,
-a run as another login, is item 1 above with the login named in `ATTESTED_BY` rather than
-read from the repository's name.
+a run as another login, becomes item 1 above, with the login named in `ATTESTED_BY` rather
+than read from the repository's name, and it moves from before the run to after the merge:
+`attest-by-hand` refused to start, where `merge-queue` runs the suite, posts the status as
+the login it runs as and merges, and `attested.yml` then marks `main` red. claude-config's
+`docs/local-ci.md` leaves `merge-queue` reading `ATTESTED_BY` out of its scope.
 
 Running a bundle's packages on the owner's computer is the owner's word for that run, given by
 typing the line that names `--admit`; no code can tell the owner's invocation from a
 session's, so a session never runs `merge-queue` with it (claude-config's `docs/local-ci.md`).
+
+Three things the check relies on, none of which code here enforces:
+
+* `merge-queue`'s author gate reads the login GitHub links to each commit's author email, a
+  header anyone who can push to a branch can set, so it holds only while the owner and
+  Dependabot are the only ones who can push to this repository's branches, as now.
+* The workflow runs the merged commit's own `.github/check-attested`, so a pull request could
+  weaken its own check. Accepted for the same reason.
+* `ATTESTED_BY` is a repository variable, which a pull request cannot change; only an account
+  with admin rights on the repository can.
 
 ## Decision Outcome
 
@@ -78,20 +91,25 @@ session's, so a session never runs `merge-queue` with it (claude-config's `docs/
    `templates/local-ci/.github/check-attested` and `workflows/attested.yml` as of claude-config
    commit `2a484e0`, with the SPDX line added as above. `check-attested OWNER/REPO COMMIT
    LOGIN` and the workflow behave as that template's spec says (claude-config's
-   `docs/local-ci.md`, In scope items 1 to 4). This supersedes ADR-0019, In scope items 1 to 3.
+   `docs/local-ci.md`, In scope items 1 to 4). `check-attested` stays executable (mode
+   100755): the workflow runs it directly. This supersedes ADR-0019, In scope items 1 to 3.
 2. The repository variable `ATTESTED_BY` holds `sjlxndr`, the login `gh api user --jq .login`
    prints for the account `merge-queue` attests as, set before this change merges.
-3. `.github/attest-by-hand` and its tests are removed. A Dependabot bundle is merged by the
-   owner running `merge-queue -R sjlxndr/zbui --admit 'dependabot[bot]' <PR>`. A session
-   ends on that line, does not attest the bundle ahead, and never runs `merge-queue` with
-   `--admit`. This supersedes ADR-0019, In scope items 10 and 11.
+3. `.github/attest-by-hand` is removed, with its tests in `tests/ci/test_attestation_scripts.py`
+   and that file's docstring's mention of it; the file keeps its `check-attested` tests, which
+   pass the login as the third argument, and its `loopback-only` test. A Dependabot bundle is
+   merged by the owner running `merge-queue -R sjlxndr/zbui --admit 'dependabot[bot]' <PR>`.
+   A session ends on that line, does not attest the bundle ahead, and never runs
+   `merge-queue` with `--admit`. This supersedes ADR-0019, In scope items 10 and 11.
 4. ADR-0019 is marked superseded in part, naming this record at each item it replaces: In
    scope items 1 to 3, 10 and 11; Threat model items 1, 2, 3, 4 and 6; and its conflicts-list
    bullets "All tests local against `merge-queue`'s author gate" and "The owner and the
    operator are one account".
-5. AGENTS.md says which login's status the check accepts (the `ATTESTED_BY` login), links
-   claude-config's `docs/local-ci.md`, drops `attest-by-hand` from the Layout row and the
-   `tests/ci` row, and gives the Dependabot procedure in item 3. The comment in
+5. AGENTS.md, in the paragraph above "Which checks prove a change"'s table, says the check
+   accepts the `ATTESTED_BY` login's status rather than the owner's, and links claude-config's
+   `docs/local-ci.md`; drops `attest-by-hand` from the Layout row for `.github/` and from that
+   table's row for `.github/` scripts; and gives the Dependabot procedure in item 3 in place
+   of the Dependencies bullet naming `attest-by-hand`. The comment in
    `.github/local-suite` naming `attest-by-hand`'s clone no longer names it.
 
 Acceptance:
@@ -104,9 +122,15 @@ Acceptance:
     a newest `failure` over an older `success`, a success created by another login (Threat
     model 1), and a failed read;
   * with an empty login it exits 1 naming `ATTESTED_BY`, and calls `gh` not at all (Threat
-    model 2).
+    model 2): the fake records each call it receives, and that record is empty.
+* `git ls-files -s .github/check-attested` shows mode `100755`.
+* Before the merge, read-only against the real API: `gh variable get ATTESTED_BY -R
+  sjlxndr/zbui` prints `sjlxndr`, and the new `.github/check-attested sjlxndr/zbui 4c52bd0
+  sjlxndr`, run by hand from this branch, passes on that merge of an attested head, and fails
+  with another login in place of `sjlxndr`.
 * No file in the repository names `attest-by-hand` except the ADRs.
-* After this change merges, its own push to `main` runs `attested.yml` and passes.
+* After this change merges, its own push to `main` runs `attested.yml` and passes. This is read
+  after the merge, so it confirms rather than gates; the by-hand run above is the gate.
 
 ### Out of scope
 
@@ -139,4 +163,6 @@ None.
 * A status posted by any login but `ATTESTED_BY`'s, the repository's owner included if the
   variable ever names another account, fails the check.
 * An unset or emptied `ATTESTED_BY` turns every merge red until it is set.
+* A suite run as a login other than `ATTESTED_BY`'s is no longer refused before it starts:
+  `merge-queue` merges it and `main` goes red afterwards.
 * A change to claude-config's template reaches zbui only when someone copies it again.
