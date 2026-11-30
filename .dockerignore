@@ -5,3 +5,8 @@
 # overwrite them
 **/node_modules
 **/.venv
+# What a checkout's tests and builds leave behind. The e2e runners build from tracked files only,
+# so a build context holding these would differ from theirs and miss the cache.
+**/__pycache__
+**/*.py[cod]
+web/dist

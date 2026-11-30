@@ -9,6 +9,8 @@ WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 NET="zbui-e2e-proxy-$$"
 export COMPOSE_PROJECT_NAME=zbui-e2e-proxy
+# A tag of its own unless one is given, as in run.sh.
+export ZBUI_VERSION="${ZBUI_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./zbui requires
 cleanup() {
   (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-check docker compose down -v >/dev/null) || true
@@ -40,6 +42,8 @@ dc() { docker compose "$@"; }
 fail() { echo "FAIL: $*" >&2; dc ps -a; dc logs --tail=80; exit 1; }
 
 docker network create "$NET" >/dev/null
+# Every run builds its images from this copy, as run.sh does.
+dc build -q app simulator
 ./zbui setup
 # Proxy mode renders no certificates; the test nginx and mock IdP use the local CA's.
 docker run --rm --user "$ZBUI_UID:$ZBUI_GID" -v "$PWD:/work" --entrypoint python \
