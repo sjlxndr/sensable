@@ -1,6 +1,6 @@
 # Spec: panel registry, with on/off cycles as its first kind
 
-Status: implemented, in review (PR #15). Feature branch `feature/panels`. Decision record:
+Status: implemented (PR #15). Decision record:
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md).
 
 Superseded in part by [location-panels.md](location-panels.md): panels now live on locations,
