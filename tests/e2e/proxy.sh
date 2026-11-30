@@ -9,6 +9,8 @@ WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 NET="zbui-e2e-proxy-$$"
 export COMPOSE_PROJECT_NAME=zbui-e2e-proxy
+# A tag of its own unless one is given, as in run.sh.
+export ZBUI_VERSION="${ZBUI_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./zbui requires
 cleanup() {
   (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-check docker compose down -v >/dev/null) || true

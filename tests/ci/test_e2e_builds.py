@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The e2e runners build the app and simulator images every run (issue #94).
+"""The e2e runners build their images every run, under a tag of their own (issue #94).
 
 Each runner runs against a fake `docker` that reports every image as present, which is the case
 where only a forced build picks up the working tree, and that stops the run at the first
-container it would start.
+container it would start. run.sh first reads the Playwright version from `.venv`, so these need
+the `playwright` package there, as the local suite and `make dev-setup` install it.
 """
 
 import os
@@ -22,9 +23,12 @@ exit 0
 """
 
 
-@pytest.mark.parametrize("runner", ["run.sh", "proxy.sh"])
-def test_runner_builds_app_and_simulator_before_starting_a_container(
-    tmp_path: Path, runner: str
+@pytest.mark.parametrize(
+    ("runner", "images"),
+    [("run.sh", {"app", "simulator", "browser"}), ("proxy.sh", {"app", "simulator"})],
+)
+def test_runner_builds_its_images_before_starting_a_container(
+    tmp_path: Path, runner: str, images: set[str]
 ) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -34,7 +38,7 @@ def test_runner_builds_app_and_simulator_before_starting_a_container(
     r = subprocess.run(
         ["bash", str(ROOT / "tests" / "e2e" / runner)],
         env={
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k not in ("ZBUI_IMAGE", "ZBUI_VERSION")},
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "FAKE_DOCKER_LOG": str(log),
         },
@@ -46,4 +50,6 @@ def test_runner_builds_app_and_simulator_before_starting_a_container(
     first_run = next((i for i, c in enumerate(calls) if c.startswith("run ")), None)
     assert first_run is not None, (r.stdout, r.stderr, calls)
     builds = [c.split() for c in calls[:first_run] if c.startswith("compose build")]
-    assert any({"app", "simulator"} <= set(b) for b in builds), calls
+    assert any(images <= set(b) for b in builds), calls
+    # A by-hand run neither runs nor replaces the operator's zbui:local.
+    assert not [c for c in calls if "zbui:local" in c], calls

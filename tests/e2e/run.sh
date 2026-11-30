@@ -9,6 +9,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 export COMPOSE_PROJECT_NAME=zbui-e2e
+# A tag of its own unless one is given (the local suite gives `suite-<sha>`), so a run neither
+# tests nor replaces the operator's `zbui:local`.
+export ZBUI_VERSION="${ZBUI_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./zbui requires
 cleanup() {
   (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-reload,e2e-check,e2e-browser docker compose down -v \
