@@ -10,10 +10,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
-from zbui.api.deps import Viewer
-from zbui.panels.kind import Copied, PanelContext, PanelKind, context, this_panel
 
+from zbui.api.deps import Viewer
 from zbui.config import _Strict
+from zbui.panels.kind import Copied, PanelContext, PanelKind, context, this_panel
 from zbui.registry import Device
 
 

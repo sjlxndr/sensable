@@ -44,6 +44,8 @@ zbui = "zbui.__main__:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/zbui"]
+# A kind's tests sit in its folder (docs/specs/kind-add-ons.md); no build ships them.
+exclude = ["src/zbui/**/tests"]
 
 [tool.ruff]
 line-length = 100
@@ -59,8 +61,12 @@ ignore = [
   "UP046",  # keep typing.Generic for pydantic generic models
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["zbui", "tests"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
+"src/zbui/**/tests/**" = ["S105", "S106"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -68,8 +74,11 @@ strict = false
 warn_unused_ignores = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
+# Kinds' tests import tests.conftest, which mypy does not check either.
+exclude = ["src/zbui/.*/tests/"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+testpaths = ["tests", "src/zbui/panels/kinds", "src/zbui/designations/types"]
+pythonpath = ["."]

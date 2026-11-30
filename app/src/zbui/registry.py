@@ -15,6 +15,8 @@ from .derived import with_derived
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
 
+NUMERIC = ("numeric",)
+
 
 class Device:
     def __init__(self, id: str, friendly_name: str) -> None:
@@ -47,6 +49,14 @@ class Device:
             if spec is not None:
                 self.properties[prop] = spec  # remember inferred numeric keys
         return spec
+
+
+def check_property(dev: Device, prop: str, types: tuple[str, ...], field: str) -> None:
+    """``ValueError`` at ``field`` unless the device reports ``prop`` as one of ``types``."""
+    spec = dev.properties.get(prop)
+    if spec is None or spec.type not in types:
+        kinds = " or ".join(types)
+        raise ValueError(f"{field}: {prop!r} is not a {kinds} property of the device")
 
 
 class Registry:

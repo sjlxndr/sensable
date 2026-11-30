@@ -19,6 +19,7 @@ from .text import CONTROL, trim
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
     from .layout import Layout
+    from .panels.kind import PanelKind
 
 MAX_LENGTH = 255
 MAX_SLASHES = 2
@@ -59,7 +60,13 @@ def name_taken(registry: Registry, dev: Device, name: str) -> bool:
     )
 
 
-def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: Layout) -> list[str]:
+def name_refs(
+    cfg: SiteConfig,
+    dev: Device,
+    settings: DeviceSettings,
+    layout: Layout,
+    kinds: dict[str, PanelKind],
+) -> list[str]:
     """Config paths naming the device by friendly name, which a rename leaves pointing nowhere.
 
     Only what the file still sets counts: once device settings come from the database, an entry
@@ -80,13 +87,8 @@ def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: La
     if not settings.database:
         for p in cfg.panels:
             refs += [
-                f"panels.{p.id}.settings.lines.{n}.device"
-                for n, ln in enumerate(p.settings.lines)
-                if ln.device == name
-            ]
-            refs += [
-                f"panels.{p.id}.settings.shade.{n}"
-                for n, ref in enumerate(p.settings.shade)
+                f"panels.{p.id}.settings.{at}"
+                for at, ref in kinds[p.kind].refs(p.settings)
                 if ref == name
             ]
     return refs

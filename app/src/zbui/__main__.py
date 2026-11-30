@@ -23,9 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "schema":
         import json
 
-        from .config import SiteConfig
+        from .config import site_config_schema
+        from .designations.kind import installed as installed_types
+        from .panels.kind import installed as installed_kinds
 
-        print(json.dumps(SiteConfig.model_json_schema(by_alias=True), indent=2))
+        schema = site_config_schema(installed_kinds(), installed_types())
+        print(json.dumps(schema, indent=2))
         return 0
     if args.cmd == "check-config":
         from .config import Settings, load_site_config

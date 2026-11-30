@@ -11,10 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from zbui.config import Settings
-
 from tests.conftest import REPO, HeaderVerifier, bridge_devices, site_config
-from zbui.config import load_site_config
+from zbui.config import Settings, load_site_config
 
 from .conftest import needs_chart
 

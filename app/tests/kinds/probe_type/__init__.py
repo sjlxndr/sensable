@@ -7,10 +7,10 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
-from zbui.designations.kind import DesignationType
-from zbui.panels.kind import PanelContext
 
 from zbui.config import _Strict
+from zbui.designations.kind import DesignationType
+from zbui.panels.kind import PanelContext
 from zbui.registry import Device
 
 

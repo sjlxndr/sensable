@@ -14,17 +14,14 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
-from alembic import command
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from tests.conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
 from zbui.api.app import create_app
 from zbui.config import Settings, SiteConfig, load_site_config
-from zbui.storage.migrate import alembic_config
-from zbui.storage.tables import JSONType, audit_log
-
-from tests.conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
+from zbui.storage.tables import audit_log
 
 from .conftest import needs_appliance
 
