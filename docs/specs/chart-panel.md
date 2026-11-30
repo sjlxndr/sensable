@@ -49,12 +49,20 @@ The owner, 2026-11-29:
   the dashboard; decision 6 removes it.
 - The cycles view's text names the plug ("On means Greenhouse outlet power above 50 W."), which
   decision 3 says is the wrong subject.
+- ADR-0014 says core code never names a kind. Until #76 lands, the chart kind and the
+  powered-appliance type sit in the core and are named there (decision 9); decision 5's
+  modularity is met by #76, not by this change.
 - Issue #76 moves the cycles kind into its own folders; with cycles removed, the chart kind and
-  the powered-appliance type are what it moves. Issue #78 concerns the cycles kind's compare
-  setting and closes with it. Issue #18 asks what a second panel kind needs; the chart kind
+  the powered-appliance type are what it moves. Its body names panel kinds only; a comment on
+  it adds designation types. Issue #78 concerns the cycles kind's compare setting and closes
+  with it; "API" keeps unchanged unavailable entries so the chart kind does not repeat it.
+  Issue #18 asks what a second panel kind needs; the chart kind
   replaces the first rather than joining it, so #18 stays open for the next one.
 - A database switched under phase 1 can already hold cycles panels. They cannot become chart
   panels without a designation nobody made, so the migration removes them (see "Storage").
+- A config that still lists a `kind: cycles` panel stops loading, including on a site whose
+  database holds the panels and ignores `panels:`; the operator deletes the entry (see
+  "Storage").
 
 ## Problem
 
@@ -68,17 +76,23 @@ of each panel. What changes:
   `app/src/zbui/device_settings.py` (`Entry`, `holds_setting`, `plan_import`,
   `update_settings`, the panel writes), `app/src/zbui/naming.py` (`name_refs`),
   `app/src/zbui/storage/tables.py` and `repo.py`, `app/src/zbui/api/routes.py` and
-  `schemas.py`, and a new migration `0007_designations.py`.
+  `schemas.py`, and a new migration `0007_designations.py`. `app/src/zbui/cycles.py` keeps
+  only the running-period code ("Running periods").
 - **Web:** `web/src/components/Cycles.svelte`, `DailyChart.svelte` and `PanelSummary.svelte`
   go; `Chart.svelte`'s single-series chart stays for the device page; a new
   `ChartPanel.svelte` draws a chart panel; `PanelEditor.svelte`, `DeviceSettings.svelte`,
   `UnplacedPanels.svelte`, `web/src/lib/panels.ts`, `locationPanels.ts`, `deviceSettings.ts`,
   `types.ts`, `web/src/routes/Dashboard.svelte` and `Location.svelte` change.
-- **Tests:** `app/tests/test_panels.py`, `test_cycles.py`, `test_device_settings.py`,
-  `test_rename.py`, `web/src/lib/*.test.ts`, and `tests/e2e/test_e2e.py`.
-- **Docs:** `config/zbui.example.yaml`, `docs/specs/heater-cycles.md`, `docs/specs/panels.md`,
+- **Tests:** `app/tests/test_panels.py` (chart, designation and migration storage tests, run on
+  all three databases), `test_cycles.py` (running periods only), `test_device_settings.py`,
+  `test_rename.py`, `web/src/lib/*.test.ts`, and `tests/e2e/test_e2e.py`
+  (`test_manage_device_settings` and `test_pages_load_each_series_once`). `test_cycles.py` stays
+  in the storage lists in `.github/local-suite` and `AGENTS.md`; no storage test file is added.
+- **Docs:** `config/zbui.example.yaml` (also the e2e config: its Heater cycles panel becomes a
+  designation on `greenhouse_plug` and a chart panel on `greenhouse_th` and `outdoor_th`),
+  `docs/specs/heater-cycles.md`, `docs/specs/panels.md`,
   `docs/specs/location-panels.md`, `docs/specs/device-settings.md`,
-  `docs/specs/derived-humidity.md`, ADR-0014, ADR-0018,
+  `docs/specs/derived-humidity.md`, ADR-0014, ADR-0016 (its `name_refs` paths), ADR-0018,
   `docs/architecture.md`, `CHANGELOG.md`, `docs/api/openapi.json`, `config/zbui.schema.json`.
 
 ## Behavior
@@ -107,9 +121,26 @@ devices:
 - `above`: a finite number in the property's stored unit (watts for `power`). The appliance is
   **running** while the device's latest reading of `property` is strictly above it.
 
-Running periods are derived on the server from `readings`, as cycles were (`cycles.load`):
-nothing new is stored. A designation stays on a device that is hidden; a hidden device's
-designation is never read for a viewer (see "What a panel may read").
+A designation stays on a device that is hidden; a hidden device's designation is never read
+for a viewer (see "What a panel may read"). The rules that need no device (name, `above`,
+unknown fields) are checked at config load; the property's type is checked on writes and the
+switch, where the device is known.
+
+#### Running periods
+
+Running periods are derived on the server from `readings`, as cycles were: nothing new is
+stored. For a window `[from, to)`:
+
+- A period starts at a reading above `above` that follows one at or below it (or no reading),
+  and ends at the next reading at or below it. A period already running at `from` starts at
+  `from`; one running at `to` ends at its first reading at or below `above` after `to`
+  (`cycles.load` does all of this today).
+- Each period is clipped to `[from, min(to, now))`, and one clipped to nothing is left out, as
+  `cycles.summarize` clips its `intervals`.
+- A period with no ending reading is `ongoing`, with `end` the clip's end, unless the device's
+  last reading is older than its stale-after in effect (its own, else
+  `alerts.defaults.stale_after`, else 7 days); it then ends at that last reading and is not
+  ongoing, so an offline plug's last state is not shaded up to now.
 
 ### A chart panel
 
@@ -129,9 +160,15 @@ panels:
 - `lines`: 1 to 16 lines, each a `device` (friendly name or IEEE address in the file, IEEE
   address through the API), a numeric `property` it reports, and an optional `label` (same
   rules as a title). Two lines may not name the same device and property.
-- The lines' properties have at most two distinct stored units. The first unit, in line order,
-  is drawn on the left axis and the second on the right.
+- The lines' properties have at most two distinct stored units; a property with no unit counts
+  as one unit of its own. The first unit, in line order over every line the panel holds, is
+  drawn on the left axis and the second on the right, so hiding a device does not move the
+  other lines between axes.
+- Temperatures are drawn and labeled in the viewer's temperature unit, as the device page's
+  charts are (`convert` and `displayUnit` in `web/src/lib/format.ts`); units are compared as
+  stored.
 - `shade`: 0 to 8 devices, each one that carries a designation. No device appears twice.
+- `lines.<n>` and `shade.<n>` in field paths count from 0.
 - The chart draws each line over the location page's time range, and shades each `shade`
   device's running periods behind the lines, named by the designation's `name`.
 
@@ -151,6 +188,12 @@ when at least one line is.
 - A non-admin reads `settings: null` for an unavailable panel, as for any kind
   (location-panels.md).
 - No route, listing or chart response carries data from a hidden device.
+- In config mode the rules that need a device are applied when the panel is read, not at load:
+  a line is also unavailable when its device does not report the property as numeric, when its
+  unit is a third distinct one (counted in line order), or when it repeats an earlier line once
+  both resolve to the same device; a shade entry is also unavailable when it repeats an earlier
+  one once resolved. An admin reads config references as written, as location-panels.md has
+  it; in database mode they are IEEE addresses.
 
 ### API
 
@@ -158,6 +201,11 @@ Kept from location-panels.md: `GET /panels`, `GET /panels/{id}`, `POST /panels`,
 `PUT /panels/{id}`, `DELETE /panels/{id}`, `PUT /locations/{id}/panel-order`, with the same
 auth, CSRF, mode (409), 404 and 422 order. Their `kind` is now `chart` and their `settings`
 are the chart's.
+
+A write refuses a line or shade entry that is not available, with one exception: `PUT` keeps
+an entry equal to one the panel already holds (same device and property, or same device), even
+while it is unavailable. So an admin can retitle a panel whose sensor is hidden without losing
+the line, and the editor sends unavailable entries back as they were.
 
 New: `GET /api/v1/panels/{id}/chart?from=&to=` (viewer). `from` and `to` as for readings
 (`query_window`); the window may span up to 366 days. 404 for an unknown or unavailable panel.
@@ -167,11 +215,10 @@ It answers:
 {
   "panel_id": "greenhouse-temps",
   "from": "...", "to": "...",
-  "resolution": "raw",
   "lines": [
     {"device_id": "0x...", "property": "temperature", "label": "Greenhouse sensor",
-     "unit": "°C", "axis": "left", "items": [{"ts": "...", "value": 4.2, "min": null,
-     "max": null, "count": null}]}
+     "unit": "°C", "axis": "left", "resolution": "raw",
+     "items": [{"ts": "...", "value": 4.2, "min": null, "max": null, "count": null}]}
   ],
   "shade": [
     {"device_id": "0x...", "name": "Heater",
@@ -180,20 +227,21 @@ It answers:
 }
 ```
 
-- `resolution` is `raw` for a window up to 2 days and `hour` beyond it, for every line, as the
-  readings route picks it. Each line holds every point in the window up to 9,000 (a 366-day
-  window is 8,784 hours); a raw window past that keeps its first 9,000, as the readings route's
-  `limit` does.
+- Each line's `resolution` is `raw` for a window up to 2 days and `hour` beyond it, as the
+  readings route picks it, except that a line with more than 9,000 raw readings in a window up
+  to 2 days is answered `hour`. So no line is cut short: a 366-day window is 8,784 hours.
 - Only available lines and shade entries appear. `axis` is `left` or `right` as "A chart
-  panel" says, counted over the available lines.
+  panel" says.
+- 422 for `from` or `to` without a UTC offset, `from` not before `to`, or a window over 366
+  days.
 
 Removed, with no compatibility path: `GET /panels/{id}/summary`, `GET /panels/{id}/cycles`,
 `GET /panels/{id}/cycles/daily`, and the `cycles` kind.
 
 Designations: `PATCH /devices/{id}/settings` gains `designation`, an object as in "A
 designation" (with `property` and `above`), `null` to remove it, or omitted to leave it.
-`DeviceSettingsOut` and `DeviceOut` gain `designation`, null when there is none. 409 in config
-mode, as for `hidden` and `stale_after`.
+`DeviceSettingsOut` and `DeviceOut` gain `designation`, null when there is none. The route's
+auth (admin), CSRF and 409 in config mode hold for it as for `hidden` and `stale_after`.
 
 ### Switch
 
@@ -203,12 +251,16 @@ addresses:
 
 - A designation is checked as a write would be; a failure goes in `invalid` as
   `devices.<key>.designation.<field>`.
-- A chart line whose device the device list does not hold, or holds hidden, is dropped and
-  listed in `unresolved_optional` as `panels.<id>.settings.lines.<n>.device`; likewise a shade
-  entry as `panels.<id>.settings.shade.<n>`, and a shade entry whose device carries no
-  designation. A panel left with no line is not copied and is listed in `unresolved`.
-- A line or shade entry the device list holds but that breaks a rule (a non-numeric property,
-  more than two units, too many lines, a duplicate) goes in `invalid`, and nothing is copied.
+- A line or shade entry whose device the device list holds is copied, hidden or not, as
+  location-panels.md copies a panel whose device the config hides: it is unavailable until the
+  device is unhidden. A shade entry whose device carries no designation is copied too, and is
+  unavailable until it gets one.
+- A chart line whose device the device list does not hold is dropped and listed in
+  `unresolved_optional` as `panels.<id>.settings.lines.<n>.device`; likewise a shade entry as
+  `panels.<id>.settings.shade.<n>`. A panel left with no line is not copied and is listed in
+  `unresolved`.
+- A copied line or shade entry that breaks a rule (a non-numeric property, more than two units,
+  a duplicate once resolved, a bad label) goes in `invalid`, and nothing is copied.
 
 `holds_setting` counts a designation, and the ignored-config warning after the switch counts
 `designation` entries with `hidden` and `stale_after`.
@@ -222,20 +274,25 @@ designation lives under `devices.<key>`, which `name_refs` already lists in conf
 ### Storage
 
 Migration `0007_designations` adds a nullable JSON column `device_settings.designation`, and
-deletes every `panels` row whose `kind` is `cycles`. Its downgrade drops the column; the deleted
-panels do not come back. A config whose `panels:` holds a `kind: cycles` entry, or whose
+deletes every `panels` row whose `kind` is `cycles`. Its downgrade drops the column and deletes
+every `panels` row whose `kind` is `chart`, which the older code cannot read; the deleted panels
+of either kind do not come back. A config whose `panels:` holds a `kind: cycles` entry, or whose
 `devices.<key>` holds a key this spec does not define, fails to load, as any unknown key does.
+That holds after the switch too, when `panels:` is otherwise ignored.
 
 ### Pages
 
 - **Location page:** each chart panel is a section headed by its title, holding the chart. The
   chart is a figure whose caption lists each line's name and unit and each shaded appliance's
   name ("Shaded: Heater running"). An unavailable line or shade entry is not drawn. The page's
-  time range applies to every chart on it, as now.
+  time range applies to every chart on it, as now. A chart reloads on a state event from any
+  of its devices at most every 30 seconds, when the panel list is reloaded (which a `site`
+  event does), and on reconnect, as `PanelSummary.svelte` does today.
 - **Panel editor** (admins, database mode): a chart panel has a title, a list of lines (device,
   property, optional label; add and remove), and a set of appliances to shade, offered from
   visible devices that carry a designation. The kind field offers `chart` only. An unavailable
-  line or shade entry shows "(unavailable)" and can be removed.
+  line or shade entry shows "(unavailable)", is sent back unchanged on save, and can be
+  removed.
 - **Device page** (admins, database mode): the Device settings section gains "Designation":
   a kind (Powered appliance), a name, a property from those the device reports, and "Running
   above". Save and Remove. In config mode it shows the designation read-only.
@@ -250,35 +307,42 @@ panels do not come back. A config whose `panels:` holds a `kind: cycles` entry, 
 Acceptance criteria:
 
 1. **Designation config.** `devices.<key>.designation` loads as in "A designation"; an unknown
-   kind, an empty or over-long name, a non-finite `above`, or an unknown field fails to load.
+   kind, an empty, over-long or control-character name, a non-finite `above`, or an unknown
+   field fails to load.
 2. **Designation writes.** `PATCH /devices/{id}/settings` sets, replaces and removes a
-   designation; 422 for a property the device does not report or that is not numeric or
-   binary, a bad name, or a non-finite `above`; 409 in config mode. The change is audited and
+   designation; 422 for an unknown kind, an unknown field, a property the device does not
+   report or that is not numeric or binary, a bad name, or a non-finite `above`; 403 for a
+   non-admin, 403 without the CSRF header, 409 in config mode. The change is audited and
    published as `site`, as `hidden` is.
-3. **Running periods.** For a powered appliance, the chart's intervals for a window equal the
-   periods its property was strictly above `above`, as `cycles.load` computes them today,
-   including a period already running at the window's start and one still running at its end.
+3. **Running periods** as in "Running periods": a period running at the window's start, one
+   running at its end, one clipped by now, an ongoing one, and one ended at a stale device's
+   last reading.
 4. **Chart config.** A `kind: chart` panel loads as in "A chart panel"; zero lines, more than
-   16, a duplicate line, more than two units across lines, more than 8 shade entries, a
-   duplicate shade entry, or an unknown field fails to load. The units check runs where the
-   device is known (writes and the switch), not at config load.
+   16, a duplicate line (as written), more than 8 shade entries, a duplicate shade entry (as
+   written), a bad label, or an unknown field fails to load. Units are not checked at load.
 5. **Chart route.** `GET /panels/{id}/chart` answers as in "API" for raw and hourly windows,
-   with left and right axes, labels defaulted as in "A chart panel", and shading per shade
-   entry.
+   a raw window falling back to hourly past 9,000 readings, left and right axes, labels
+   defaulted as in "A chart panel", and shading per shade entry; 422 for each refusal "API"
+   lists for `from` and `to`.
 6. **Availability.** With one line's device hidden, the chart leaves it out and a non-admin's
-   settings omit it; an admin sees it with `available: false`. With every line's device hidden
-   the panel is unavailable and the chart route answers 404. A shade entry whose device is
-   hidden or has lost its designation is left out. No response carries a hidden device's data.
+   settings omit it; an admin sees it with `available: false`, and the other lines keep their
+   axes. With every line's device hidden the panel is unavailable and the chart route answers
+   404. A shade entry whose device is hidden or has lost its designation is left out. In
+   config mode, a line with a missing or non-numeric property, a third unit, or a resolved
+   duplicate is left out. No response carries a hidden device's data.
 7. **Panel writes.** `POST` and `PUT /panels` accept chart settings and refuse, with 422 and
-   the field path, everything criterion 4 refuses plus: a line's device that is unknown,
+   the field path, everything criterion 4 refuses plus: a line or shade device that is unknown,
    hidden or not in the device list; a property the device does not report or that is not
-   numeric; a shade device without a designation. Existing panel refusals (auth, CSRF, 409, 404,
+   numeric; more than two units; a shade device without a designation. `PUT` keeps an
+   unchanged unavailable entry as "API" says. Existing panel refusals (auth, CSRF, 409, 404,
    the 20-per-location cap) hold.
-8. **Switch.** As in "Switch": designations and chart panels copied, unresolved lines and shade
-   entries dropped and listed, invalid entries refused, in one transaction.
+8. **Switch.** As in "Switch": designations and chart panels copied, entries on hidden or
+   undesignated devices copied as unavailable, unresolved lines and shade entries dropped and
+   listed, invalid entries refused, in one transaction.
 9. **Rename.** `name_refs` lists the chart paths in "Rename".
 10. **Storage.** `0007_designations` upgrades and downgrades on SQLite, PostgreSQL and
-    TimescaleDB, keeping `device_settings` rows and deleting cycles panels; a test shows both.
+    TimescaleDB: the upgrade keeps `device_settings` rows and deletes cycles panels, the
+    downgrade keeps them and deletes chart panels; a test shows each.
 11. **Removed.** The cycles kind, its three routes, `CyclesSummaryOut` and the dashboard
     summaries are gone; a `kind: cycles` config panel fails to load; each removed route
     answers 404.
@@ -290,12 +354,15 @@ Acceptance criteria:
     its color and dash and each shaded appliance with its fill.
 15. **e2e.** `test_manage_device_settings` becomes: switch; designate the plug a powered
     appliance named Heater on its device page; on the greenhouse page add a chart panel with
-    `greenhouse_th` and `outdoor_th` temperatures shading Heater; see a chart whose caption
+    `greenhouse_th` and `outdoor_th` temperatures shading Heater (the example config's panel is
+    a chart now, so the switch dialog's panel count stays 1); see a chart whose caption
     names both lines and "Heater running"; hide the plug and see the caption without "Heater
-    running"; unhide it; remove the panel.
+    running"; unhide it; remove the panel. `test_pages_load_each_series_once` asserts the
+    greenhouse page loads each chart panel's `/chart` once instead of `/cycles`.
 16. **Docs.** The files in "Problem" under Docs say what replaced cycles; `CHANGELOG.md` tells
-    operators to replace a `kind: cycles` panel with a designation and a chart panel before
-    upgrading, and that a switched database loses its cycles panels.
+    operators to delete every `kind: cycles` entry from `panels:` before upgrading (replacing it
+    with a designation and a chart panel if the site has not switched), and that a switched
+    database loses its cycles panels.
 
 ### Out of scope
 
@@ -325,14 +392,23 @@ Nothing yet.
 - Removing a designation leaves the panels that shade that device; their shade entry becomes
   unavailable, as a hidden device's does.
 - A chart panel is available when at least one line is.
-- The chart reloads on a state event from any of its devices at most every 30 seconds, as the
-  dashboard summary did, rather than appending each live reading.
-- A chart line holds up to 9,000 points rather than the readings route's default 5,000, so a
-  1-year window is not cut short; the device page's chart has that defect today (issue #88).
-- Cycles panels in a switched database are deleted rather than converted: only a database
-  switched since #75 merged can hold one, and converting would invent a designation's name.
-- The cycles calculation (`cycles.build`, `cycles.load`) stays as the running-period code;
-  `summarize`, `local_days`, `day_stats` and `state_now` go with the routes that used them.
+- The chart reloads rather than appending each live reading, as the dashboard summary did.
+- A line past 9,000 raw readings in a short window falls back to hourly rather than being cut
+  short or growing without bound; the device page's chart is cut short today (issue #88).
+- The chart route allows 366 days with shading, where the cycles route allowed 31 days with
+  intervals. Shading scans every reading of each shade property in the window, as
+  `/cycles/daily?days=365` already did for one device. Falsified by a 366-day chart with 8
+  shade entries on the real plug's data taking more than about a second on SQLite or
+  compressed TimescaleDB chunks, or answering more intervals than the page draws smoothly.
+- Cycles panels in a switched database are deleted rather than converted: converting would
+  invent a designation's name.
+- The cycles calculation (`cycles.build`, `cycles.load`, and `summarize`'s clipping) stays as
+  the running-period code; the counts, `local_days`, `day_stats` and `state_now` go with the
+  routes that used them.
+- A database only gained cycles panels by a switch after #75 merged (2026-11-30 UTC), and
+  `0006_panels` copied none from an older column. Falsified by
+  `SELECT count(*) FROM panels WHERE kind = 'cycles'` on a site holding panels the owner wants
+  kept; the CHANGELOG line is their warning.
 
 ## Threat model
 
@@ -340,11 +416,15 @@ Nothing yet.
 names, device references, property names, numbers), and path and query parameters from
 signed-in viewers. The boundary is the one location-panels.md covers, on new fields.
 
-**What must be refused**, each an acceptance criterion with its test (criteria 1, 2, 4, 6 and
-7): a request with no identity assertion; a non-admin write; a write without the CSRF header;
-a write in config mode; an unknown panel or designation kind; a line or shade device that is
-hidden, unknown or not in the device list; a property of the wrong type; a shade device without
-a designation; more than 16 lines, more than 8 shade entries, more than two units, or a
-duplicate; a bad name, label or `above`; an unknown field at any level. A hidden device's data
-must not leave through the chart route, a listing or a panel's settings (criterion 6). Names,
-labels and titles are stored and shown verbatim, never as markup.
+**What must be refused**, each an acceptance criterion with its test (criteria 1, 2, 4, 5, 6
+and 7): a request with no identity assertion; a non-admin write; a write without the CSRF
+header; a write in config mode; an unknown panel or designation kind; a new line or shade
+device that is hidden, unknown or not in the device list; a property of the wrong type; a new
+shade device without a designation; more than 16 lines, more than 8 shade entries, more than
+two units, or a duplicate; a bad name, label or `above`; an unknown field at any level; a chart
+window without a UTC offset, reversed, or over 366 days. A hidden device's data must not leave
+through the chart route, a listing or a panel's settings (criterion 6). Names, labels and titles
+are stored and shown verbatim, never as markup.
+
+**Scanning:** `.github/local-suite` runs `pip-audit`, `npm audit --audit-level=high` and
+gitleaks, and this change adds no dependency.
