@@ -113,3 +113,23 @@ def day_stats(
         total += p.value * p.count
         n += p.count
     return lo, (total / n if n else None), hi
+
+
+STATE_WINDOW = timedelta(days=7)
+
+
+async def state_now(
+    storage: Storage, device_id: str, prop: str, above: float, now: datetime, stale: timedelta
+) -> tuple[bool | None, datetime | None]:
+    """``(on, since)``: whether the latest reading counts as on, None when none is within
+    ``stale``; and when that state began, None when it has not changed in the last 7 days."""
+    last = await storage.last_reading(device_id, prop, now)
+    if last is None or now - last[0] > stale:
+        return None, None
+    start = now - STATE_WINDOW
+    state = await storage.on_before(device_id, prop, above, start)
+    since = None
+    for ts, on in await storage.on_changes(device_id, prop, above, start, now):
+        if on != state:
+            state, since = on, ts
+    return last[1] > above, since

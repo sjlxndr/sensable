@@ -3,6 +3,11 @@
 Status: implemented, in review (PR #15). Feature branch `feature/panels`. Decision record:
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md).
 
+Superseded in part by [location-panels.md](location-panels.md): panels now live on locations,
+in a top-level `panels:` list or the `panels` table, with each kind's settings under
+`settings` (including the device it reads), and their routes are `/api/v1/panels/{id}/...`.
+The device page shows no panels.
+
 ## Problem
 
 On/off cycle tracking is wired into the app as a one-off: a `cycles` block on a device override,

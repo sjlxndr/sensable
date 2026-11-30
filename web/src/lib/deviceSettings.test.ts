@@ -4,6 +4,7 @@ import { ApiError } from './api';
 import {
   compareDevices,
   compareProperties,
+  panelDevices,
   panelProperties,
   propertyText,
   refusal,
@@ -38,7 +39,6 @@ const dev = (id: string, label: string, properties: Property[], in_catalog = tru
   properties,
   state: {},
   stale_after: null,
-  panels: [],
 });
 
 const plug = dev('plug', 'Plug', [
@@ -56,6 +56,15 @@ describe('panelProperties', () => {
 describe('compareProperties', () => {
   test('keeps numeric properties only', () => {
     expect(compareProperties(plug).map((p) => p.property)).toEqual(['power']);
+  });
+});
+
+describe('panelDevices', () => {
+  test('lists listed devices with a numeric or binary property, by label', () => {
+    const sw = dev('sw', 'Switch', [prop('state', 'binary')]);
+    const gone = dev('gone', 'Gone', [prop('power', 'numeric')], false);
+    const text = dev('text', 'Text', [prop('action', 'enum')]);
+    expect(panelDevices([sw, plug, gone, text]).map((d) => d.id)).toEqual(['plug', 'sw']);
   });
 });
 

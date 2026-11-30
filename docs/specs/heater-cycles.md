@@ -2,6 +2,12 @@
 
 Status: implemented (PR #13). Configured as a panel since PR #15, per [panels.md](panels.md).
 
+Superseded in part by [location-panels.md](location-panels.md): panels now live on locations,
+in a top-level `panels:` list or the `panels` table, with each kind's settings under
+`settings` (including the device it reads), and their routes are `/api/v1/panels/{id}/...`.
+The device page shows no panels. The cycles calculation, its response fields
+and the compare series are unchanged; the summary line on the dashboard is new.
+
 ## Problem
 
 A greenhouse heater with its own thermostat sits on a smart plug. People want to know how often

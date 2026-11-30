@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from .. import __version__
 from .. import cycles as cyc
 from ..auth import Principal, authorize
-from ..config import CyclesPanel, Panel, Role, fmt_duration
+from ..config import Panel, Role, fmt_duration
 from ..device_settings import DeviceSettingsError
 from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
@@ -32,11 +32,11 @@ from .schemas import (
     BridgeOut,
     CommandIn,
     CommandOut,
-    CompareOut,
     CompareSeriesOut,
+    CyclesCompareOut,
     CyclesOut,
-    CyclesPanelIn,
-    CyclesPanelOut,
+    CyclesSettingsOut,
+    CyclesSummaryOut,
     DailyCyclesItemOut,
     DailyCyclesOut,
     DeviceLocationIn,
@@ -55,7 +55,10 @@ from .schemas import (
     MeOut,
     MessageOut,
     Page,
+    PanelIn,
     PanelOrderIn,
+    PanelOut,
+    PanelPutIn,
     PermitJoinIn,
     PermitJoinOut,
     PointOut,
@@ -140,39 +143,51 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
         state=d.state,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
-        panels=[panel_out(s, p) for p in e.panels],
     )
 
 
-def compare_device(s: Any, cfg: CyclesPanel) -> Device | None:
-    """The compare series' device, unless it is unknown or hidden."""
-    if cfg.compare is None:
-        return None
-    dev = s.registry.get(cfg.compare.device)
-    if dev is None or s.device_settings.hidden(dev):
-        return None
-    return dev
-
-
-def panel_out(s: Any, cfg: Panel) -> CyclesPanelOut:
-    dev = compare_device(s, cfg)
-    return CyclesPanelOut(
-        kind=cfg.kind,
-        id=cfg.id,
-        title=cfg.title,
-        property=cfg.property,
-        above=cfg.above,
-        compare=CompareOut(device_id=dev.id, property=cfg.compare.property)
-        if dev and cfg.compare
-        else None,
+def panel_out(s: Any, p: Panel, *, admin: bool) -> PanelOut:
+    """``settings`` is withheld from all but admins while the device is unavailable."""
+    st = p.settings
+    dev = s.panels.available(st.device)
+    settings = None
+    if dev is not None or admin:
+        known = s.registry.get(st.device)
+        other = s.panels.available(st.compare.device) if st.compare else None
+        settings = CyclesSettingsOut(
+            device=known.id if known else st.device,
+            property=st.property,
+            above=st.above,
+            compare=CyclesCompareOut(device=other.id, property=st.compare.property)
+            if other and st.compare
+            else None,
+        )
+    return PanelOut(
+        kind=p.kind,
+        id=p.id,
+        location_id=p.location,
+        title=p.title,
+        available=dev is not None,
+        placed=s.panels.placed(p),
+        settings=settings,
     )
 
 
-def panel_of(s: Any, d: Device, panel_id: str) -> Panel:
-    p = next((p for p in s.device_settings.of(d).panels if p.id == panel_id), None)
+def get_panel(s: Any, panel_id: str) -> Panel:
+    p = s.panels.get(panel_id)
     if p is None:
         raise ApiError(404, "panel not found")
     return p
+
+
+def panel_device(s: Any, p: Panel, kind: str) -> Device:
+    """The device a panel of ``kind`` reads; 404 for another kind or an unavailable device."""
+    if p.kind != kind:
+        raise ApiError(404, f"not a {kind} panel")
+    dev = s.panels.available(p.settings.device)
+    if dev is None:
+        raise ApiError(404, "panel's device is unavailable")
+    return dev
 
 
 def get_device(s: Any, device_id: str, *, hidden: bool = False) -> Device:
@@ -437,7 +452,7 @@ async def preview_device_settings_import(
     _: Admin, s: Annotated[Any, Depends(svc)]
 ) -> DeviceSettingsImportOut:
     try:
-        return DeviceSettingsImportOut(**s.device_settings_admin.plan_import()[1])
+        return DeviceSettingsImportOut(**s.device_settings_admin.plan_import()[2])
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
 
@@ -446,8 +461,8 @@ async def preview_device_settings_import(
     "/device-settings/import",
     response_model=DeviceSettingsImportOut,
     tags=["devices"],
-    description="Copy the config's per-device panels, hidden and stale_after into the database, "
-    "which sets them from then on. One-way; 422 with the preview's body, writing nothing, while "
+    description="Copy the config's per-device hidden and stale_after, and its panels, into the "
+    "database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while "
     "`invalid` lists anything. Requires the admin role.",
 )
 async def import_device_settings(
@@ -489,82 +504,6 @@ async def update_device_settings(
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return settings_out(e)
-
-
-@router.post(
-    "/devices/{device_id}/panels",
-    response_model=CyclesPanelOut,
-    status_code=201,
-    tags=["devices"],
-    description="Add a panel at the end; its id derives from the title. Requires the admin role "
-    "and device settings managed in zbui.",
-)
-async def create_panel(
-    device_id: str, body: CyclesPanelIn, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> CyclesPanelOut:
-    d = get_device(s, device_id)
-    try:
-        panel = await s.device_settings_admin.add_panel(p.email, d, body.model_dump())
-    except DeviceSettingsError as exc:
-        raise settings_error(exc) from None
-    return panel_out(s, panel)
-
-
-@router.put(
-    "/devices/{device_id}/panels/{panel_id}",
-    response_model=CyclesPanelOut,
-    tags=["devices"],
-    description="Replace a panel's settings, keeping its id; an omitted `compare` removes it. "
-    "Requires the admin role and device settings managed in zbui.",
-)
-async def update_panel(
-    device_id: str,
-    panel_id: str,
-    body: CyclesPanelIn,
-    p: Admin,
-    s: Annotated[Any, Depends(svc)],
-) -> CyclesPanelOut:
-    d = get_device(s, device_id)
-    try:
-        panel = await s.device_settings_admin.update_panel(p.email, d, panel_id, body.model_dump())
-    except DeviceSettingsError as exc:
-        raise settings_error(exc) from None
-    return panel_out(s, panel)
-
-
-@router.delete(
-    "/devices/{device_id}/panels/{panel_id}",
-    status_code=204,
-    tags=["devices"],
-    description="Remove a panel. Requires the admin role and device settings managed in zbui.",
-)
-async def delete_panel(
-    device_id: str, panel_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> Response:
-    d = get_device(s, device_id)
-    try:
-        await s.device_settings_admin.delete_panel(p.email, d, panel_id)
-    except DeviceSettingsError as exc:
-        raise settings_error(exc) from None
-    return Response(status_code=204)
-
-
-@router.put(
-    "/devices/{device_id}/panel-order",
-    status_code=204,
-    tags=["devices"],
-    description="Set the order of every panel of the device. Requires the admin role and device "
-    "settings managed in zbui.",
-)
-async def order_panels(
-    device_id: str, body: PanelOrderIn, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> Response:
-    d = get_device(s, device_id)
-    try:
-        await s.device_settings_admin.order_panels(p.email, d, body.ids)
-    except DeviceSettingsError as exc:
-        raise settings_error(exc) from None
-    return Response(status_code=204)
 
 
 def query_window(
@@ -617,14 +556,71 @@ async def readings(
     )
 
 
+# ---------------------------------------------------------------- panels
 @router.get(
-    "/devices/{device_id}/panels/{panel_id}/cycles",
-    response_model=CyclesOut,
-    tags=["devices"],
-    response_model_exclude_unset=True,
+    "/panels",
+    response_model=list[PanelOut],
+    tags=["panels"],
+    description="Panels in order: location by location as the layout orders them, then those "
+    "whose location does not exist, by id. `location` limits it to one location's.",
 )
-async def device_cycles(
-    device_id: str,
+async def list_panels(
+    p: Viewer,
+    s: Annotated[Any, Depends(svc)],
+    location: Annotated[str | None, Query(description="A location id.")] = None,
+) -> list[PanelOut]:
+    if location is None:
+        found = s.panels.all()
+    elif s.layout.find(location) is None:
+        raise ApiError(404, "location not found")
+    else:
+        found = s.panels.of(location)
+    admin = p.has(Role.admin)
+    return [panel_out(s, x, admin=admin) for x in found]
+
+
+@router.get("/panels/{panel_id}", response_model=PanelOut, tags=["panels"])
+async def read_panel(panel_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]) -> PanelOut:
+    return panel_out(s, get_panel(s, panel_id), admin=p.has(Role.admin))
+
+
+@router.get(
+    "/panels/{panel_id}/summary",
+    response_model=CyclesSummaryOut,
+    tags=["panels"],
+    description="The panel's headline figures, by kind. 404 for an unavailable panel.",
+)
+async def panel_summary(
+    panel_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]
+) -> CyclesSummaryOut:
+    cfg = get_panel(s, panel_id)
+    d = panel_device(s, cfg, "cycles")
+    st = cfg.settings
+    now = utcnow()
+    stale = (
+        s.device_settings.of(d).stale_after or s.cfg.alerts.defaults.stale_after or cyc.STATE_WINDOW
+    )
+    on, since = await cyc.state_now(s.storage, d.id, st.property, st.above, now, stale)
+    _today, start, end = cyc.local_days(ZoneInfo(s.cfg.site.timezone), now, 1)[0]
+    found = await cyc.load(s.storage, d.id, st.property, st.above, start, now)
+    sm = cyc.summarize(found, start, end, now)
+    return CyclesSummaryOut(
+        kind="cycles",
+        on=on,
+        since=since,
+        today_starts=sm.starts,
+        today_on_seconds=sm.on_seconds,
+    )
+
+
+@router.get(
+    "/panels/{panel_id}/cycles",
+    response_model=CyclesOut,
+    tags=["panels"],
+    response_model_exclude_unset=True,
+    description="Cycles of a cycles panel's device in a window. 404 for an unavailable panel.",
+)
+async def panel_cycles(
     panel_id: str,
     _: Viewer,
     s: Annotated[Any, Depends(svc)],
@@ -634,20 +630,21 @@ async def device_cycles(
         bool, Query(description="Include the on-periods; the window may then span 31 days.")
     ] = False,
 ) -> CyclesOut:
-    d = get_device(s, device_id)
-    cfg = panel_of(s, d, panel_id)
+    cfg = get_panel(s, panel_id)
+    d = panel_device(s, cfg, "cycles")
+    st = cfg.settings
     now = utcnow()
     start, end = query_window(from_, to, now)
     cap = timedelta(days=31 if intervals else 366)
     if end - start > cap:
         raise ApiError(422, f"window is longer than {cap.days} days")
-    found = await cyc.load(s.storage, d.id, cfg.property, cfg.above, start, min(end, now))
+    found = await cyc.load(s.storage, d.id, st.property, st.above, start, min(end, now))
     sm = cyc.summarize(found, start, end, now)
     out = CyclesOut(
         device_id=d.id,
         panel_id=cfg.id,
-        property=cfg.property,
-        above=cfg.above,
+        property=st.property,
+        above=st.above,
         from_=start,
         to=end,
         starts=sm.starts,
@@ -661,29 +658,31 @@ async def device_cycles(
 
 
 @router.get(
-    "/devices/{device_id}/panels/{panel_id}/cycles/daily",
+    "/panels/{panel_id}/cycles/daily",
     response_model=DailyCyclesOut,
-    tags=["devices"],
+    tags=["panels"],
+    description="Cycles of a cycles panel's device per local day, with the compare series' "
+    "daily range. 404 for an unavailable panel.",
 )
-async def device_cycles_daily(
-    device_id: str,
+async def panel_cycles_daily(
     panel_id: str,
     _: Viewer,
     s: Annotated[Any, Depends(svc)],
     days: Annotated[int, Query(ge=1, le=366, description="Local days ending today.")] = 30,
 ) -> DailyCyclesOut:
-    d = get_device(s, device_id)
-    cfg = panel_of(s, d, panel_id)
+    cfg = get_panel(s, panel_id)
+    d = panel_device(s, cfg, "cycles")
+    st = cfg.settings
     now = utcnow()
     tz = s.cfg.site.timezone
     spans = cyc.local_days(ZoneInfo(tz), now, days)
     first = spans[0][1]
-    found = await cyc.load(s.storage, d.id, cfg.property, cfg.above, first, now)
-    cdev = compare_device(s, cfg)
+    found = await cyc.load(s.storage, d.id, st.property, st.above, first, now)
+    cdev = s.panels.available(st.compare.device) if st.compare else None
     hours = []
     compare = None
-    if cdev and cfg.compare:
-        prop = cfg.compare.property
+    if cdev and st.compare:
+        prop = st.compare.property
         hours = await s.storage.readings_hourly(cdev.id, prop, first, now)
         spec = cdev.properties.get(prop)
         compare = CompareSeriesOut(
@@ -708,11 +707,76 @@ async def device_cycles_daily(
     return DailyCyclesOut(
         device_id=d.id,
         panel_id=cfg.id,
-        property=cfg.property,
+        property=st.property,
         timezone=tz,
         compare=compare,
         items=items,
     )
+
+
+@router.post(
+    "/panels",
+    response_model=PanelOut,
+    status_code=201,
+    tags=["panels"],
+    description="Add a panel at the end of its location; its id derives from the title and is "
+    "unique across the site. Requires the admin role and device settings managed in zbui.",
+)
+async def create_panel(body: PanelIn, p: Admin, s: Annotated[Any, Depends(svc)]) -> PanelOut:
+    try:
+        panel = await s.device_settings_admin.add_panel(p.email, body.model_dump())
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return panel_out(s, panel, admin=True)
+
+
+@router.put(
+    "/panels/{panel_id}",
+    response_model=PanelOut,
+    tags=["panels"],
+    description="Replace a panel's location, title and settings, keeping its id and kind; an "
+    "omitted `settings.compare` removes it, and a new `location_id` moves it to the end of that "
+    "location. Requires the admin role and device settings managed in zbui.",
+)
+async def update_panel(
+    panel_id: str, body: PanelPutIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> PanelOut:
+    try:
+        panel = await s.device_settings_admin.update_panel(p.email, panel_id, body.model_dump())
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return panel_out(s, panel, admin=True)
+
+
+@router.delete(
+    "/panels/{panel_id}",
+    status_code=204,
+    tags=["panels"],
+    description="Remove a panel. Requires the admin role and device settings managed in zbui.",
+)
+async def delete_panel(panel_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    try:
+        await s.device_settings_admin.delete_panel(p.email, panel_id)
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return Response(status_code=204)
+
+
+@router.put(
+    "/locations/{location_id}/panel-order",
+    status_code=204,
+    tags=["panels"],
+    description="Set the order of every panel of the location. Requires the admin role and "
+    "device settings managed in zbui.",
+)
+async def order_panels(
+    location_id: str, body: PanelOrderIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> Response:
+    try:
+        await s.device_settings_admin.order_panels(p.email, location_id, body.ids)
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return Response(status_code=204)
 
 
 @router.get(
@@ -996,8 +1060,8 @@ async def test_sub(
     tags=["live"],
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
-    "`bridge`, `pairing`, and `site` when locations or device settings change (refetch `/site` "
-    "and `/devices`). "
+    "`bridge`, `pairing`, and `site` when locations, device settings or panels change (refetch "
+    "`/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:

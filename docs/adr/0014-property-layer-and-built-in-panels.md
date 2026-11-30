@@ -37,16 +37,25 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
   component that draws the result. Kinds are compiled into the app; there is no runtime
   loading. On/off cycles is the first kind.
   [ADR-0018](0018-manage-site-config-from-the-zbui-ui.md) (proposed) moves panel settings from
-  the site config to the zbui UI; its phase 1 spec says where they are stored and validated.
+  the site config to the zbui UI; its phase 1 spec, and then
+  [docs/specs/location-panels.md](../specs/location-panels.md), say where they are stored and
+  validated.
 * **Where a panel is shown** (owner, 2026-11-29): a panel that combines data from more than one
   device, such as a cycles panel with a compare device, is shown on its location, not on a
   device page. An admin places a panel in any location, and it may read data from any visible
-  device, wherever that device is; there is no location tree rule to satisfy. This supersedes
-  `docs/specs/panels.md`, which put panels on locations out of scope; the spec that moves them
-  is not yet written.
+  device, wherever that device is; there is no location tree rule to satisfy. Every panel lives
+  on a location, including one that reads a single device, and the device page shows none.
+  This supersedes `docs/specs/panels.md`, which put panels on locations out of scope;
+  [docs/specs/location-panels.md](../specs/location-panels.md) moves them.
 
 Rules every panel kind follows:
 
+* **A kind is an add-on; panel support is core** (owner, 2026-11-29). The core owns storage,
+  placement, order, the editor shell, the switch and the routes every panel shares. A kind is
+  one backend folder and one web folder, found by the core without a registry file to edit:
+  the registry is the set of kind folders found. Adding a kind is adding the folders, and
+  removing it is deleting them. Core code never names a kind. The cycles kind moves to this
+  shape in #76.
 * **Calculation stays on the server.** Anything derived from stored data (counts, durations,
   aggregates, comparisons) comes from the panel's endpoints. A component may do display
   arithmetic, such as a percentage of the shown range, and pick its own request window. Times
@@ -73,8 +82,8 @@ controls first; then further panel kinds as the owner's own use cases need them.
 
 ### Confirmation
 
-Each panel kind has a spec under `docs/specs/`; the registry itself is specified in
-`docs/specs/panels.md`.
+Each panel kind has a spec under `docs/specs/`. The core is specified in `docs/specs/panels.md`
+and `docs/specs/location-panels.md`; how it finds and loads kinds is specified by #76.
 
 ## Pros and Cons of the Options
 

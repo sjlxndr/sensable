@@ -16,11 +16,12 @@ All notable changes to this project are documented here. The format follows
   until it ends.
 - Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
-  `panels`, `hidden` and `stale_after` from `config/zbui.yaml` into the database. From then on
-  admins add, edit, reorder and remove cycles panels, hide a device and set its stale-after from
-  the device page, and unhide devices from Settings; the file no longer sets those three keys.
-  Hiding a device now also returns its active offline, stale and battery alerts to ok, though a
-  battery alert can fire again on the hidden device's next reading (#73).
+  `hidden` and `stale_after`, and the top-level `panels`, from `config/zbui.yaml` into the
+  database. From then on admins hide a device and set its stale-after from the device page,
+  add, edit, reorder and remove panels on each location's page, and unhide devices from
+  Settings; the file no longer sets those three keys. Hiding a device now also returns its
+  active offline, stale and battery alerts to ok, though a battery alert can fire again on the
+  hidden device's next reading (#73).
 - Locations managed from the UI (ADR-0017): admins open **Settings → Locations → Manage
   locations in zbui**, a one-way switch that copies `locations` and each device's `location`
   from `config/zbui.yaml` into the database. From then on admins add, rename, re-parent,
@@ -50,12 +51,12 @@ All notable changes to this project are documented here. The format follows
 - `./zbui` CLI and idempotent `setup` that generates secrets and renders the Mosquitto,
   Zigbee2MQTT and Pomerium configuration.
 - Docs: hardware-day runbook, IdP guides, exposure options, local TLS.
-- Device panels (`devices.<name>.panels`, ADR-0014): configured views on a device page, each
-  with its own endpoints under `/devices/{id}/panels/{panel_id}/`.
+- Panels (ADR-0014): configured views shown on a location, each with its own endpoints under
+  `/api/v1/panels/{panel_id}/`.
 - On/off cycle tracking, the first panel kind (`kind: cycles`): how often a device such as a
   thermostat heater on a power-metering plug turns on and how long it stays on, per range and
   per day, compared with another series such as outdoor temperature (`.../cycles`,
-  `.../cycles/daily`, and the device page).
+  `.../cycles/daily`, `.../summary`, the location page and the dashboard).
 - Rename a device from its page (admins, ADR-0016): zbui asks Zigbee2MQTT to rename it, so the
   new friendly name replaces the IEEE address in Zigbee2MQTT, its MQTT topics and zbui (unless
   `devices.<IEEE>.label` is set). The form lists config entries that use the old name. The
@@ -63,6 +64,15 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
+  list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
+  `settings`, including the device it reads. Each location has a page showing its panels before
+  its devices, and the dashboard shows a one-line summary of each panel above the location's
+  device cards, such as "Heater: on now, since 14:02 · 4 times today, 2 h 10 m". The device
+  page shows no panels. `devices.<name>.panels` and the `/devices/{id}/panels...` routes are
+  removed, with no compatibility path; panel routes are under `/api/v1/panels`. A
+  `config/zbui.yaml` that still has `devices.<name>.panels` fails to load, even after the device
+  settings switch: move each entry to `panels:` before upgrading.
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
   on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
