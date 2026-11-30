@@ -268,11 +268,11 @@ head's commits as well as its files (In scope, item 6; Threat model 8).
 
    BASE is `main` as GitHub has it, which the suite fetches from
    `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials. When the clone is
-   shallow, as `merge-queue`'s is, the same fetch also names HEAD's commit, after `main` so
-   that `FETCH_HEAD`'s first line stays `main`'s, and passes `--unshallow`, so the clone then
-   holds the whole history of both and `BASE..HEAD` is exactly the commits the head adds; in a
-   full clone it fetches `main` alone, in full. A head that is not current with `main` differs
-   from it in `main`'s newer paths too, so it is docs-only only if those are as well.
+   shallow, as `merge-queue`'s is, the fetch passes `--unshallow`, which deepens every shallow
+   commit the clone holds, HEAD's included, so the clone then holds the whole history of both
+   and `BASE..HEAD` is exactly the commits the head adds; in a full clone it fetches `main` in
+   full. A head that is not current with `main` differs from it in `main`'s newer paths too,
+   so it is docs-only only if those are as well.
    `docs/architecture.md`'s security bullet names both gitleaks scans, `CHANGELOG.md` has a
    line for it under Unreleased, and the comments in `.github/local-suite` on the fetch's
    depth, on the files scan and in its header say what the suite now does.
@@ -353,13 +353,15 @@ Acceptance:
     head that changes a non-Markdown file, and on one with `main`'s tree, it runs gitleaks and
     goes on to `python3`. With `main` unreachable it exits 1 before gitleaks, naming the fetch
     (7). With `main` behind a server that asks for credentials, and an askpass program in
-    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program. Before each run
-    the fixture publishes the clone's head to its scratch `main` repository, as
-    `merge-queue`'s head is on GitHub. In a shallow clone whose head adds commits to `main`,
-    the fetch leaves the clone not shallow and holding those commits, and the history scan
-    runs with `--log-opts=<main's SHA>..HEAD`; in a full clone, the same range. When the fake
-    `docker` fails the history scan, the suite exits non-zero before `.github/docs-only` runs
-    (8). The fake runs no scanner, so what gitleaks finds is shown by the real runs below.
+    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program. In a clone made
+    as `merge-queue` makes one, a depth-1 fetch by SHA of a head that adds commits to `main`
+    from a scratch repository holding both, the fetch leaves the clone not shallow and holding
+    those commits, and the history scan runs with `--log-opts=<main's SHA>..HEAD`; in a full
+    clone, and in a shallow clone of `main` with the head's commits made on top, the same
+    range. On a head that changes a non-Markdown file the history scan runs before `python3`
+    does. When the fake `docker` fails the history scan, the suite exits non-zero before
+    `.github/docs-only` runs (8). The fake runs no scanner, so what gitleaks finds is shown by
+    the real runs below.
 * `.github/local-suite` fails at the gitleaks step in a fresh clone of a docs-only head that
   adds a Markdown file holding a fake AWS key.
 * It fails at the history scan, after the files scan passes, on a docs-only head whose first
@@ -444,9 +446,11 @@ None.
   running after the prerequisite check and the link refusal: the tests run with every tool on
   `PATH` and no linked dependency directory. That the fetch runs before the lock is tested.
   So are a full clone staying full and a shallow one becoming full.
-* GitHub serves a commit named by its SHA to a fetch (read 2026-11-30, fetching a merged
-  PR's head by SHA into a depth-1 clone with `--unshallow`). A shallow clone whose HEAD is not
-  on GitHub, which only a run by hand could make, fails the fetch.
+* `git fetch --unshallow` deepens every shallow commit the clone holds, not only those the
+  refs it names reach, so `--unshallow main` also brings in the head's history. Read
+  2026-11-30 against GitHub: a depth-1 clone of this PR's head, fetched by SHA as
+  `merge-queue` fetches it, ended full with `main..HEAD` at the PR's 3 commits. The server
+  must hold the head, as GitHub holds `merge-queue`'s.
 * A full fetch of `main` and a head from GitHub into a new clone packs about 1.8 MiB
   (2026-11-30), so fetching the whole history costs the suite a second or two.
 * `gitleaks git` in the pinned image reads the clone on its read-only mount with no git
