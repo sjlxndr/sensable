@@ -35,7 +35,9 @@ Chosen option: "Two layers: automatic property views, plus panels from a built-i
   properties, possibly across devices. Each panel kind is a settings model with a `kind`
   discriminator in the site config, server endpoints that do its calculation, and one Svelte
   component that draws the result. Kinds are compiled into the app; there is no runtime
-  loading. On/off cycles is the first kind.
+  loading. On/off cycles was the first kind; since
+  [docs/specs/chart-panel.md](../specs/chart-panel.md) the one kind is `chart`, which shades
+  the running periods of designated appliances behind lines from any devices.
   [ADR-0018](0018-manage-site-config-from-the-zbui-ui.md) (proposed) moves panel settings from
   the site config to the zbui UI; its phase 1 spec, and then
   [docs/specs/location-panels.md](../specs/location-panels.md), say where they are stored and
@@ -54,8 +56,8 @@ Rules every panel kind follows:
   placement, order, the editor shell, the switch and the routes every panel shares. A kind is
   one backend folder and one web folder, found by the core without a registry file to edit:
   the registry is the set of kind folders found. Adding a kind is adding the folders, and
-  removing it is deleting them. Core code never names a kind. The cycles kind moves to this
-  shape in #76.
+  removing it is deleting them. Core code never names a kind. The chart kind, and the
+  `powered_appliance` designation type, move to this shape in #76.
 * **Calculation stays on the server.** Anything derived from stored data (counts, durations,
   aggregates, comparisons) comes from the panel's endpoints. A component may do display
   arithmetic, such as a percentage of the shown range, and pick its own request window. Times

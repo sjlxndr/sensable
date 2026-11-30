@@ -8,6 +8,9 @@ in a top-level `panels:` list or the `panels` table, with each kind's settings u
 `settings` (including the device it reads), and their routes are `/api/v1/panels/{id}/...`.
 The device page shows no panels.
 
+Superseded in part by [chart-panel.md](chart-panel.md): the one kind is now `chart` (lines
+from any devices, with designated appliances' running periods shaded), and `cycles` is removed.
+
 ## Problem
 
 On/off cycle tracking is wired into the app as a one-off: a `cycles` block on a device override,

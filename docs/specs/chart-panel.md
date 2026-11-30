@@ -443,6 +443,10 @@ Nothing yet.
 - The panel editor shows the kind field only while adding, since `PUT` keeps the kind.
 - With the dashboard's panel links gone, the location page no longer moves focus to a
   `#panel-<id>` target, and the router drops its `hash` state.
+- The device page's designation fields reset only when the stored designation, or the first
+  property they offer, changes; not on every reload of the device list, so a `site` event or
+  reconnect leaves an edit in progress. The Stale after field still resets on every reload
+  (#93).
 
 ## Threat model
 

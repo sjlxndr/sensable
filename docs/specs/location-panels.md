@@ -4,6 +4,13 @@ Status: implemented (PR #75). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown", and
 prepares the shape its rule "A kind is an add-on; panel support is core" needs (#76).
 
+Superseded in part by [chart-panel.md](chart-panel.md): the `cycles` kind is replaced by
+`chart`, whose settings are `lines` and `shade` rather than one `device`; a chart panel is
+available when at least one of its lines is. The dashboard shows no panel summaries, and
+`GET /panels/{id}/summary`, `/cycles` and `/cycles/daily` are removed in favor of
+`GET /panels/{id}/chart`. Storage, placement, order, the editor shell and the switch are as
+here.
+
 ## Audience
 
 The owner, who settles the open decisions, and whoever implements and reviews the change. They
