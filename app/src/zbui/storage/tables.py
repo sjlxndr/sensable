@@ -189,6 +189,7 @@ device_settings = Table(
     Column("device_id", String(64), primary_key=True),
     Column("hidden", Boolean, nullable=False),
     Column("stale_after_seconds", Integer),
+    Column("designation", JSONType),
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign

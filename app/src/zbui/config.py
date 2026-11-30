@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -30,6 +31,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .slug import slug
+from .text import clean_text
 
 _DURATION_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(s|m|h|d)\s*$")
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -83,8 +85,7 @@ class Site(_Strict):
     name: str = Field("zbui", description="Shown in the UI title and notifications.")
     timezone: str = Field(
         "UTC",
-        description="IANA zone for display and for the daily cycle summary's day boundaries. "
-        "Storage and API are UTC.",
+        description="IANA zone for display. Storage and API are UTC.",
     )
 
     @field_validator("timezone")
@@ -142,24 +143,59 @@ class Location(_Strict):
     parent: str | None = Field(None, description="Optional parent location id.")
 
 
-class CompareRef(_Strict):
+def _text(what: str) -> Any:
+    """A validator for a name, label or title: trimmed, 1 to 60 characters, no control
+    characters."""
+
+    def check(v: str) -> str:
+        return clean_text(v, what)
+
+    return check
+
+
+MAX_LINES = 16
+MAX_SHADE = 8
+
+
+class ChartLine(_Strict):
     device: str = Field(description="Friendly name or IEEE address.")
-    property: str
-
-
-class CyclesSettings(_Strict):
-    """On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md)."""
-
-    device: str = Field(description="Friendly name or IEEE address of the device tracked.")
-    property: str = Field(description="Numeric or binary property, e.g. power.")
-    above: float = Field(
-        0.0,
-        description="A reading strictly above this counts as on, in the property's stored unit "
-        "(watts for power; binary properties are stored as 1/0).",
+    property: str = Field(description="A numeric property the device reports.")
+    label: Annotated[str, AfterValidator(_text("label"))] | None = Field(
+        None, description="Default: the device's label. Trimmed; 1 to 60 characters."
     )
-    compare: CompareRef | None = Field(
-        None, description="Series to compare against, e.g. outdoor temperature."
+
+
+class ChartSettings(_Strict):
+    """Lines and shading on one time axis (docs/specs/chart-panel.md)."""
+
+    lines: list[ChartLine] = Field(
+        min_length=1,
+        max_length=MAX_LINES,
+        description="Drawn in this order; at most two distinct units across them.",
     )
+    shade: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_SHADE,
+        description="Devices whose designation's running periods are shaded: friendly names or "
+        "IEEE addresses.",
+    )
+
+    @field_validator("lines")
+    @classmethod
+    def _unique_lines(cls, v: list[ChartLine]) -> list[ChartLine]:
+        seen = [(x.device, x.property) for x in v]
+        for i, key in enumerate(seen):
+            if key in seen[:i]:
+                raise ValueError(f"lines.{i} repeats an earlier line")
+        return v
+
+    @field_validator("shade")
+    @classmethod
+    def _unique_shade(cls, v: list[str]) -> list[str]:
+        for i, ref in enumerate(v):
+            if ref in v[:i]:
+                raise ValueError(f"shade.{i} repeats an earlier entry")
+        return v
 
 
 def _no_schema_default(schema: dict[str, Any]) -> None:
@@ -167,8 +203,8 @@ def _no_schema_default(schema: dict[str, Any]) -> None:
     schema.pop("default", None)
 
 
-class CyclesPanel(_Strict):
-    kind: Literal["cycles"]
+class ChartPanel(_Strict):
+    kind: Literal["chart"]
     id: str = Field(
         "panel",
         pattern=_ID_RE,
@@ -177,7 +213,7 @@ class CyclesPanel(_Strict):
     )
     location: str = Field(pattern=_ID_RE, description="Id of the location it is shown on.")
     title: str = Field(min_length=1, max_length=60, description="Heading.")
-    settings: CyclesSettings
+    settings: ChartSettings
 
     @model_validator(mode="before")
     @classmethod
@@ -188,7 +224,27 @@ class CyclesPanel(_Strict):
 
 
 # A union of every panel kind once there is more than one (docs/specs/panels.md).
-Panel = CyclesPanel
+Panel = ChartPanel
+
+
+class PoweredAppliance(_Strict):
+    """An appliance a device supplies, running while a property reads above a threshold
+    (docs/specs/chart-panel.md)."""
+
+    kind: Literal["powered_appliance"]
+    name: Annotated[str, AfterValidator(_text("name"))] = Field(
+        description="What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters."
+    )
+    property: str = Field(description="A numeric or binary property the device reports.")
+    above: float = Field(
+        allow_inf_nan=False,
+        description="Running while the latest reading is strictly above this, in the property's "
+        "stored unit (watts for power; binary properties are stored as 1/0).",
+    )
+
+
+# A union of every designation kind once there is more than one.
+Designation = PoweredAppliance
 
 
 class DeviceOverride(_Strict):
@@ -196,6 +252,9 @@ class DeviceOverride(_Strict):
     label: str | None = None
     hidden: bool = False
     stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
+    designation: Designation | None = Field(
+        None, description="What the device supplies or measures; at most one."
+    )
 
 
 class Match(_Strict):

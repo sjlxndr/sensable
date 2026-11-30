@@ -13,8 +13,8 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from .config import Location, SiteConfig
-from .naming import CONTROL, trim
 from .slug import slug
+from .text import CONTROL, trim
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine

@@ -90,7 +90,7 @@
       "title": "Auth",
       "type": "object"
     },
-    "CompareRef": {
+    "ChartLine": {
       "additionalProperties": false,
       "properties": {
         "device": {
@@ -99,22 +99,36 @@
           "type": "string"
         },
         "property": {
+          "description": "A numeric property the device reports.",
           "title": "Property",
           "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
+          "title": "Label"
         }
       },
       "required": [
         "device",
         "property"
       ],
-      "title": "CompareRef",
+      "title": "ChartLine",
       "type": "object"
     },
-    "CyclesPanel": {
+    "ChartPanel": {
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "const": "cycles",
+          "const": "chart",
           "title": "Kind",
           "type": "string"
         },
@@ -138,7 +152,7 @@
           "type": "string"
         },
         "settings": {
-          "$ref": "#/$defs/CyclesSettings"
+          "$ref": "#/$defs/ChartSettings"
         }
       },
       "required": [
@@ -147,47 +161,37 @@
         "title",
         "settings"
       ],
-      "title": "CyclesPanel",
+      "title": "ChartPanel",
       "type": "object"
     },
-    "CyclesSettings": {
+    "ChartSettings": {
       "additionalProperties": false,
-      "description": "On/off cycle tracking for one property of a device (docs/specs/heater-cycles.md).",
+      "description": "Lines and shading on one time axis (docs/specs/chart-panel.md).",
       "properties": {
-        "device": {
-          "description": "Friendly name or IEEE address of the device tracked.",
-          "title": "Device",
-          "type": "string"
+        "lines": {
+          "description": "Drawn in this order; at most two distinct units across them.",
+          "items": {
+            "$ref": "#/$defs/ChartLine"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
         },
-        "property": {
-          "description": "Numeric or binary property, e.g. power.",
-          "title": "Property",
-          "type": "string"
-        },
-        "above": {
-          "default": 0.0,
-          "description": "A reading strictly above this counts as on, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
-          "title": "Above",
-          "type": "number"
-        },
-        "compare": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CompareRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Series to compare against, e.g. outdoor temperature."
+        "shade": {
+          "description": "Devices whose designation's running periods are shaded: friendly names or IEEE addresses.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Shade",
+          "type": "array"
         }
       },
       "required": [
-        "device",
-        "property"
+        "lines"
       ],
-      "title": "CyclesSettings",
+      "title": "ChartSettings",
       "type": "object"
     },
     "DeviceOverride": {
@@ -236,6 +240,18 @@
           "default": null,
           "description": "Overrides alerts.defaults.stale_after.",
           "title": "Stale After"
+        },
+        "designation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PoweredAppliance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the device supplies or measures; at most one."
         }
       },
       "title": "DeviceOverride",
@@ -326,6 +342,40 @@
       "title": "Match",
       "type": "object"
     },
+    "PoweredAppliance": {
+      "additionalProperties": false,
+      "description": "An appliance a device supplies, running while a property reads above a threshold\n(docs/specs/chart-panel.md).",
+      "properties": {
+        "kind": {
+          "const": "powered_appliance",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters.",
+          "title": "Name",
+          "type": "string"
+        },
+        "property": {
+          "description": "A numeric or binary property the device reports.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "description": "Running while the latest reading is strictly above this, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
+          "title": "Above",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "property",
+        "above"
+      ],
+      "title": "PoweredAppliance",
+      "type": "object"
+    },
     "Retention": {
       "additionalProperties": false,
       "properties": {
@@ -369,7 +419,7 @@
         },
         "timezone": {
           "default": "UTC",
-          "description": "IANA zone for display and for the daily cycle summary's day boundaries. Storage and API are UTC.",
+          "description": "IANA zone for display. Storage and API are UTC.",
           "title": "Timezone",
           "type": "string"
         }
@@ -554,7 +604,7 @@
     "panels": {
       "description": "Views shown on locations, in this order within each location (docs/specs/location-panels.md).",
       "items": {
-        "$ref": "#/$defs/CyclesPanel"
+        "$ref": "#/$defs/ChartPanel"
       },
       "title": "Panels",
       "type": "array"

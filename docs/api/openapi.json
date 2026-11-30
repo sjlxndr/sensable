@@ -1093,7 +1093,7 @@
           "devices"
         ],
         "summary": "Import Device Settings",
-        "description": "Copy the config's per-device hidden and stale_after, and its panels, into the database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while `invalid` lists anything. Requires the admin role.",
+        "description": "Copy the config's per-device hidden, stale_after and designation, and its panels, into the database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while `invalid` lists anything. Requires the admin role.",
         "operationId": "import_device_settings_api_v1_device_settings_import_post",
         "responses": {
           "200": {
@@ -1229,7 +1229,7 @@
           "devices"
         ],
         "summary": "Update Device Settings",
-        "description": "Hide or unhide the device, or set or clear its stale-after; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
+        "description": "Hide or unhide the device, set or clear its stale-after, or set or remove its designation; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
         "operationId": "update_device_settings_api_v1_devices__device_id__settings_patch",
         "parameters": [
           {
@@ -1700,7 +1700,7 @@
           "panels"
         ],
         "summary": "Update Panel",
-        "description": "Replace a panel's location, title and settings, keeping its id and kind; an omitted `settings.compare` removes it, and a new `location_id` moves it to the end of that location. Requires the admin role and device settings managed in zbui.",
+        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui.",
         "operationId": "update_panel_api_v1_panels__panel_id__put",
         "parameters": [
           {
@@ -1849,91 +1849,14 @@
         }
       }
     },
-    "/api/v1/panels/{panel_id}/summary": {
+    "/api/v1/panels/{panel_id}/chart": {
       "get": {
         "tags": [
           "panels"
         ],
-        "summary": "Panel Summary",
-        "description": "The panel's headline figures, by kind. 404 for an unavailable panel.",
-        "operationId": "panel_summary_api_v1_panels__panel_id__summary_get",
-        "parameters": [
-          {
-            "name": "panel_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Panel Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CyclesSummaryOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/panels/{panel_id}/cycles": {
-      "get": {
-        "tags": [
-          "panels"
-        ],
-        "summary": "Panel Cycles",
-        "description": "Cycles of a cycles panel's device in a window. 404 for an unavailable panel.",
-        "operationId": "panel_cycles_api_v1_panels__panel_id__cycles_get",
+        "summary": "Panel Chart",
+        "description": "A chart panel's lines and shading in a window of up to 366 days: each line raw up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and shade entries appear. 404 for an unavailable panel.",
+        "operationId": "panel_chart_api_v1_panels__panel_id__chart_get",
         "parameters": [
           {
             "name": "panel_id",
@@ -1981,18 +1904,6 @@
               "title": "To"
             },
             "description": "RFC 3339; default now."
-          },
-          {
-            "name": "intervals",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Include the on-periods; the window may then span 31 days.",
-              "default": false,
-              "title": "Intervals"
-            },
-            "description": "Include the on-periods; the window may then span 31 days."
           }
         ],
         "responses": {
@@ -2001,98 +1912,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CyclesOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/panels/{panel_id}/cycles/daily": {
-      "get": {
-        "tags": [
-          "panels"
-        ],
-        "summary": "Panel Cycles Daily",
-        "description": "Cycles of a cycles panel's device per local day, with the compare series' daily range. 404 for an unavailable panel.",
-        "operationId": "panel_cycles_daily_api_v1_panels__panel_id__cycles_daily_get",
-        "parameters": [
-          {
-            "name": "panel_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Panel Id"
-            }
-          },
-          {
-            "name": "days",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 366,
-              "minimum": 1,
-              "description": "Local days ending today.",
-              "default": 30,
-              "title": "Days"
-            },
-            "description": "Local days ending today."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DailyCyclesOut"
+                  "$ref": "#/components/schemas/ChartOut"
                 }
               }
             }
@@ -3394,6 +3214,295 @@
         ],
         "title": "BridgeOut"
       },
+      "ChartLineIn": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "description": "IEEE address of a visible device in the device list."
+          },
+          "property": {
+            "type": "string",
+            "title": "Property",
+            "description": "A numeric property of the device."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Trimmed; 1 to 60 characters. Omit for the device's label."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device",
+          "property"
+        ],
+        "title": "ChartLineIn"
+      },
+      "ChartLineOut": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
+          },
+          "property": {
+            "type": "string",
+            "title": "Property"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "Only admins read an unavailable line."
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "property",
+          "label",
+          "available"
+        ],
+        "title": "ChartLineOut"
+      },
+      "ChartOut": {
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "title": "Panel Id"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Available lines, in the panel's order."
+          },
+          "shade": {
+            "items": {
+              "$ref": "#/components/schemas/ChartShadingOut"
+            },
+            "type": "array",
+            "title": "Shade",
+            "description": "Available shade entries, in order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "panel_id",
+          "from",
+          "to",
+          "lines",
+          "shade"
+        ],
+        "title": "ChartOut"
+      },
+      "ChartSeriesOut": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "property": {
+            "type": "string",
+            "title": "Property"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "axis": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "title": "Axis"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "hour"
+            ],
+            "title": "Resolution"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PointOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "property",
+          "label",
+          "unit",
+          "axis",
+          "resolution",
+          "items"
+        ],
+        "title": "ChartSeriesOut"
+      },
+      "ChartSettingsIn": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChartLineIn"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Lines",
+            "description": "Each a different device and property, with at most two units among them."
+          },
+          "shade": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Shade",
+            "description": "IEEE addresses of visible devices carrying a designation, each once."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines",
+          "shade"
+        ],
+        "title": "ChartSettingsIn"
+      },
+      "ChartSettingsOut": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChartLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "shade": {
+            "items": {
+              "$ref": "#/components/schemas/ChartShadeOut"
+            },
+            "type": "array",
+            "title": "Shade"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "shade"
+        ],
+        "title": "ChartSettingsOut"
+      },
+      "ChartShadeOut": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The designation's name; null when it has none."
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "Only admins read an unavailable entry."
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "name",
+          "available"
+        ],
+        "title": "ChartShadeOut"
+      },
+      "ChartShadingOut": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The designation's name, e.g. Heater."
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/IntervalOut"
+            },
+            "type": "array",
+            "title": "Intervals",
+            "description": "Running periods clipped to the window."
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "name",
+          "intervals"
+        ],
+        "title": "ChartShadingOut"
+      },
       "CommandIn": {
         "properties": {
           "property": {
@@ -3437,167 +3546,17 @@
         ],
         "title": "CommandOut"
       },
-      "CompareSeriesOut": {
+      "DesignationIn": {
         "properties": {
-          "device_id": {
+          "kind": {
             "type": "string",
-            "title": "Device Id"
+            "const": "powered_appliance",
+            "title": "Kind"
           },
-          "property": {
+          "name": {
             "type": "string",
-            "title": "Property"
-          },
-          "unit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "device_id",
-          "property",
-          "unit"
-        ],
-        "title": "CompareSeriesOut"
-      },
-      "CyclesCompareIn": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device",
-            "description": "IEEE address of a visible device in the device list."
-          },
-          "property": {
-            "type": "string",
-            "title": "Property",
-            "description": "A numeric property of that device."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "device",
-          "property"
-        ],
-        "title": "CyclesCompareIn"
-      },
-      "CyclesCompareOut": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device"
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          }
-        },
-        "type": "object",
-        "required": [
-          "device",
-          "property"
-        ],
-        "title": "CyclesCompareOut"
-      },
-      "CyclesOut": {
-        "properties": {
-          "device_id": {
-            "type": "string",
-            "title": "Device Id"
-          },
-          "panel_id": {
-            "type": "string",
-            "title": "Panel Id"
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          },
-          "above": {
-            "type": "number",
-            "title": "Above"
-          },
-          "from": {
-            "type": "string",
-            "format": "date-time",
-            "title": "From"
-          },
-          "to": {
-            "type": "string",
-            "format": "date-time",
-            "title": "To"
-          },
-          "starts": {
-            "type": "integer",
-            "title": "Starts",
-            "description": "Cycles that started in the window."
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed",
-            "description": "Of those, the ones that have ended."
-          },
-          "avg_on_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avg On Seconds",
-            "description": "Mean full length of the completed cycles; null when there are none."
-          },
-          "on_seconds": {
-            "type": "number",
-            "title": "On Seconds",
-            "description": "Time on inside the window, clipped to now."
-          },
-          "intervals": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/IntervalOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Intervals",
-            "description": "On-periods clipped to the window; present only with `intervals=true`."
-          }
-        },
-        "type": "object",
-        "required": [
-          "device_id",
-          "panel_id",
-          "property",
-          "above",
-          "from",
-          "to",
-          "starts",
-          "completed",
-          "avg_on_seconds",
-          "on_seconds"
-        ],
-        "title": "CyclesOut"
-      },
-      "CyclesSettingsIn": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device",
-            "description": "IEEE address of a visible device in the device list."
+            "title": "Name",
+            "description": "Trimmed; 1 to 60 characters with no control characters."
           },
           "property": {
             "type": "string",
@@ -3607,35 +3566,29 @@
           "above": {
             "type": "number",
             "title": "Above",
-            "description": "A reading strictly above this counts as on.",
-            "default": 0.0
-          },
-          "compare": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CyclesCompareIn"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Omit for no compare series."
+            "description": "Running while the latest reading is strictly above this, in the property's stored unit."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "device",
-          "property"
+          "kind",
+          "name",
+          "property",
+          "above"
         ],
-        "title": "CyclesSettingsIn"
+        "title": "DesignationIn"
       },
-      "CyclesSettingsOut": {
+      "DesignationOut": {
         "properties": {
-          "device": {
+          "kind": {
             "type": "string",
-            "title": "Device",
-            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
+            "const": "powered_appliance",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "property": {
             "type": "string",
@@ -3644,206 +3597,16 @@
           "above": {
             "type": "number",
             "title": "Above"
-          },
-          "compare": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CyclesCompareOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null when no compare series is set or its device is unavailable."
-          }
-        },
-        "type": "object",
-        "required": [
-          "device",
-          "property",
-          "above",
-          "compare"
-        ],
-        "title": "CyclesSettingsOut"
-      },
-      "CyclesSummaryOut": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "cycles",
-            "title": "Kind"
-          },
-          "on": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "On",
-            "description": "Whether the latest reading counts as on; null when there is none within the device's stale-after (its own, else the site default, else 7 days)."
-          },
-          "since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Since",
-            "description": "Start of the current on or off period; null when it has not changed in the last 7 days or `on` is null."
-          },
-          "today_starts": {
-            "type": "integer",
-            "title": "Today Starts",
-            "description": "Cycles started today, in the site timezone."
-          },
-          "today_on_seconds": {
-            "type": "number",
-            "title": "Today On Seconds",
-            "description": "Time on today, in the site timezone."
           }
         },
         "type": "object",
         "required": [
           "kind",
-          "on",
-          "since",
-          "today_starts",
-          "today_on_seconds"
-        ],
-        "title": "CyclesSummaryOut"
-      },
-      "DailyCyclesItemOut": {
-        "properties": {
-          "date": {
-            "type": "string",
-            "title": "Date",
-            "description": "Local calendar day in the site timezone, YYYY-MM-DD."
-          },
-          "starts": {
-            "type": "integer",
-            "title": "Starts"
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed"
-          },
-          "avg_on_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avg On Seconds"
-          },
-          "on_seconds": {
-            "type": "number",
-            "title": "On Seconds"
-          },
-          "compare_min": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compare Min"
-          },
-          "compare_avg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compare Avg",
-            "description": "Weighted by reading count."
-          },
-          "compare_max": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compare Max"
-          }
-        },
-        "type": "object",
-        "required": [
-          "date",
-          "starts",
-          "completed",
-          "avg_on_seconds",
-          "on_seconds",
-          "compare_min",
-          "compare_avg",
-          "compare_max"
-        ],
-        "title": "DailyCyclesItemOut"
-      },
-      "DailyCyclesOut": {
-        "properties": {
-          "device_id": {
-            "type": "string",
-            "title": "Device Id"
-          },
-          "panel_id": {
-            "type": "string",
-            "title": "Panel Id"
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          },
-          "timezone": {
-            "type": "string",
-            "title": "Timezone"
-          },
-          "compare": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CompareSeriesOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/DailyCyclesItemOut"
-            },
-            "type": "array",
-            "title": "Items",
-            "description": "One per day, oldest first."
-          }
-        },
-        "type": "object",
-        "required": [
-          "device_id",
-          "panel_id",
+          "name",
           "property",
-          "timezone",
-          "compare",
-          "items"
+          "above"
         ],
-        "title": "DailyCyclesOut"
+        "title": "DesignationOut"
       },
       "DeviceLocationIn": {
         "properties": {
@@ -4041,6 +3804,16 @@
             ],
             "title": "Stale After",
             "description": "The device's own stale-after; null when it uses the site default."
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4060,7 +3833,8 @@
           "last_seen",
           "properties",
           "state",
-          "stale_after"
+          "stale_after",
+          "designation"
         ],
         "title": "DeviceOut"
       },
@@ -4082,7 +3856,7 @@
             },
             "type": "array",
             "title": "Unresolved",
-            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and `panels.<id>.settings.device` for a panel whose device matches none."
+            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and `panels.<id>.settings.lines` for a panel none of whose lines' devices matches one."
           },
           "unresolved_optional": {
             "items": {
@@ -4090,7 +3864,7 @@
             },
             "type": "array",
             "title": "Unresolved Optional",
-            "description": "`panels.<id>.settings.compare.device` for a panel whose compare device matches no device in the list or is hidden; it is copied without the compare series."
+            "description": "`panels.<id>.settings.lines.<n>.device` and `panels.<id>.settings.shade.<n>` for a line or shade entry whose device matches none in the list; the panel is copied without it."
           },
           "invalid": {
             "items": {
@@ -4142,6 +3916,17 @@
             ],
             "title": "Stale After",
             "description": "`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 minute to 365 days. Null clears it, so the site default applies; omit to leave it as is."
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignationIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null removes it; omit to leave it as is."
           }
         },
         "additionalProperties": false,
@@ -4165,12 +3950,23 @@
             ],
             "title": "Stale After",
             "description": "Null when the site default applies."
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "hidden",
-          "stale_after"
+          "stale_after",
+          "designation"
         ],
         "title": "DeviceSettingsOut"
       },
@@ -4207,7 +4003,7 @@
           "ongoing": {
             "type": "boolean",
             "title": "Ongoing",
-            "description": "Still on now; `end` is then `to` or now, whichever is earlier."
+            "description": "Still running; `end` is then `to` or now, whichever is earlier."
           }
         },
         "type": "object",
@@ -4508,7 +4304,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "cycles",
+            "const": "chart",
             "title": "Kind"
           },
           "location_id": {
@@ -4522,7 +4318,7 @@
             "description": "Trimmed; 1 to 60 characters with no control characters."
           },
           "settings": {
-            "$ref": "#/components/schemas/CyclesSettingsIn"
+            "$ref": "#/components/schemas/ChartSettingsIn"
           }
         },
         "additionalProperties": false,
@@ -4557,7 +4353,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "cycles",
+            "const": "chart",
             "title": "Kind"
           },
           "id": {
@@ -4575,7 +4371,7 @@
           "available": {
             "type": "boolean",
             "title": "Available",
-            "description": "Whether the panel's device is in the device list and not hidden."
+            "description": "Whether at least one line's device is in the device list and not hidden."
           },
           "placed": {
             "type": "boolean",
@@ -4585,7 +4381,7 @@
           "settings": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CyclesSettingsOut"
+                "$ref": "#/components/schemas/ChartSettingsOut"
               },
               {
                 "type": "null"
@@ -4619,7 +4415,8 @@
             "description": "Trimmed; 1 to 60 characters with no control characters."
           },
           "settings": {
-            "$ref": "#/components/schemas/CyclesSettingsIn"
+            "$ref": "#/components/schemas/ChartSettingsIn",
+            "description": "An entry equal to one the panel holds is kept even while it is unavailable."
           }
         },
         "additionalProperties": false,
