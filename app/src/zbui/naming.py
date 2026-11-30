@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from .config import SiteConfig
 from .registry import Device, Registry
+from .text import CONTROL, trim
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
@@ -22,19 +23,8 @@ if TYPE_CHECKING:
 MAX_LENGTH = 255
 MAX_SLASHES = 2
 
-CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\ufdd0-\ufdef\ufffe\uffff]")
 _SLASH_DIGITS = re.compile(r"/[0-9]*$")
 _INGEST_SUFFIXES = ("/set", "/get", "/availability")
-
-
-def trim(s: str) -> str:
-    """Strip what Python's ``str.strip()`` strips plus U+FEFF, a superset of JS ``trim()``."""
-    i, j = 0, len(s)
-    while i < j and (s[i].isspace() or s[i] == "\ufeff"):
-        i += 1
-    while j > i and (s[j - 1].isspace() or s[j - 1] == "\ufeff"):
-        j -= 1
-    return s[i:j]
 
 
 def clean_name(raw: str) -> str:
@@ -89,8 +79,14 @@ def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: La
     ]
     if not settings.database:
         for p in cfg.panels:
-            if p.settings.device == name:
-                refs.append(f"panels.{p.id}.settings.device")
-            if p.settings.compare is not None and p.settings.compare.device == name:
-                refs.append(f"panels.{p.id}.settings.compare.device")
+            refs += [
+                f"panels.{p.id}.settings.lines.{n}.device"
+                for n, ln in enumerate(p.settings.lines)
+                if ln.device == name
+            ]
+            refs += [
+                f"panels.{p.id}.settings.shade.{n}"
+                for n, ref in enumerate(p.settings.shade)
+                if ref == name
+            ]
     return refs

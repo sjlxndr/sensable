@@ -3,28 +3,26 @@ import { ApiError } from './api';
 import { label } from './format';
 import type { Device, Property } from './types';
 
-/** Properties a cycles panel can follow: numeric or binary (docs/specs/location-panels.md). */
-export function panelProperties(d: Device): Property[] {
-  return d.properties.filter((p) => p.type === 'numeric' || p.type === 'binary');
-}
-
-/** Properties a compare series can show: numeric only. */
-export function compareProperties(d: Device): Property[] {
+/** Properties a chart line can draw: numeric only (docs/specs/chart-panel.md). */
+export function lineProperties(d: Device): Property[] {
   return d.properties.filter((p) => p.type === 'numeric');
 }
 
-/** Devices a cycles panel can follow: listed devices with a numeric or binary property. */
-export function panelDevices(all: Device[]): Device[] {
-  return all
-    .filter((d) => d.in_catalog && panelProperties(d).length)
-    .sort((a, b) => a.label.localeCompare(b.label));
+/** Properties a designation can follow: numeric or binary. */
+export function designationProperties(d: Device): Property[] {
+  return d.properties.filter((p) => p.type === 'numeric' || p.type === 'binary');
 }
 
-/** Devices a panel on `self` can compare with: the other listed devices with a numeric property. */
-export function compareDevices(all: Device[], self: string): Device[] {
-  return all
-    .filter((d) => d.id !== self && d.in_catalog && compareProperties(d).length)
-    .sort((a, b) => a.label.localeCompare(b.label));
+const byLabel = (a: Device, b: Device) => a.label.localeCompare(b.label);
+
+/** Devices a chart line can draw from: listed devices with a numeric property. */
+export function lineDevices(all: Device[]): Device[] {
+  return all.filter((d) => d.in_catalog && lineProperties(d).length).sort(byLabel);
+}
+
+/** Devices a chart can shade: listed devices that carry a designation. */
+export function shadeDevices(all: Device[]): Device[] {
+  return all.filter((d) => d.in_catalog && d.designation).sort(byLabel);
 }
 
 /** A property's option text: its label, and its unit when it has one. */

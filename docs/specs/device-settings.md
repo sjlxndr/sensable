@@ -8,6 +8,10 @@ panels, but they are copied from the top-level `panels:` list into the `panels` 
 each location's page through `/api/v1/panels`, and the `device_settings.panels` column is gone.
 The switch report's `unresolved_compare` is now `unresolved_optional`.
 
+Superseded in part by [chart-panel.md](chart-panel.md): a device setting may also be a
+`designation` (`PATCH /devices/{id}/settings`, the `device_settings.designation` column), which
+the switch copies with `hidden` and `stale_after`. Cycles panels are replaced by chart panels.
+
 ## Audience
 
 Whoever implements phase 1, who works from the acceptance criteria, and the owner, who uses

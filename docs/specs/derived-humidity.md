@@ -172,7 +172,8 @@ the existing readings endpoint, `/devices/{id}/properties/{prop}/readings`, unch
 - Dashboard cards do not show derived properties: `primaryProperties` in
   `web/src/lib/format.ts` leaves out a property with `derived: true`.
 - The panel property and compare pickers offer derived properties like any numeric property, so
-  a cycles panel may compare against dew point.
+  a cycles panel may compare against dew point. Since [chart-panel.md](chart-panel.md), a chart
+  line may draw one, as any numeric property.
 
 ## Scope
 

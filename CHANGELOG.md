@@ -53,10 +53,14 @@ All notable changes to this project are documented here. The format follows
 - Docs: hardware-day runbook, IdP guides, exposure options, local TLS.
 - Panels (ADR-0014): configured views shown on a location, each with its own endpoints under
   `/api/v1/panels/{panel_id}/`.
-- On/off cycle tracking, the first panel kind (`kind: cycles`): how often a device such as a
-  thermostat heater on a power-metering plug turns on and how long it stays on, per range and
-  per day, compared with another series such as outdoor temperature (`.../cycles`,
-  `.../cycles/daily`, `.../summary`, the location page and the dashboard).
+- Chart panels (`kind: chart`, docs/specs/chart-panel.md): one chart comparing devices on a
+  location's page, with up to 16 lines of any numeric properties (two units at most, on left
+  and right axes) and the running periods of up to 8 designated appliances shaded behind them
+  (`GET /api/v1/panels/{id}/chart`).
+- Device designations: a device can say what it supplies. The first type is
+  `powered_appliance` (a name, a property and a threshold), such as the heater on a
+  power-metering plug, which a chart panel then shades while it runs. Set it under
+  `devices.<name>.designation` or, after the device settings switch, on the device's page.
 - Rename a device from its page (admins, ADR-0016): zbui asks Zigbee2MQTT to rename it, so the
   new friendly name replaces the IEEE address in Zigbee2MQTT, its MQTT topics and zbui (unless
   `devices.<IEEE>.label` is set). The form lists config entries that use the old name. The
@@ -67,15 +71,22 @@ All notable changes to this project are documented here. The format follows
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
 - ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
+- Chart panels replace on/off cycles panels, with no compatibility path: the `cycles` kind,
+  its daily figures and compare series, the dashboard's panel summaries and the
+  `/panels/{id}/summary`, `/cycles` and `/cycles/daily` routes are gone. Before upgrading,
+  delete every `kind: cycles` entry from `panels:` in `config/zbui.yaml`, or the config fails
+  to load; if the site has not switched device settings to zbui, replace each with a
+  `designation` on the plug and a `kind: chart` panel shading it
+  (`config/zbui.example.yaml` shows both). A site that has switched loses its cycles panels in
+  the upgrade's migration: add a designation on the plug's page and a chart panel on the
+  location's page.
 - Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
   list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
   `settings`, including the device it reads. Each location has a page showing its panels before
-  its devices, and the dashboard shows a one-line summary of each panel above the location's
-  device cards, such as "Heater: on now, since 14:02 · 4 times today, 2 h 10 m". The device
-  page shows no panels. `devices.<name>.panels` and the `/devices/{id}/panels...` routes are
-  removed, with no compatibility path; panel routes are under `/api/v1/panels`. A
-  `config/zbui.yaml` that still has `devices.<name>.panels` fails to load, even after the device
-  settings switch: move each entry to `panels:` before upgrading.
+  its devices. The device page shows no panels. `devices.<name>.panels` and the
+  `/devices/{id}/panels...` routes are removed, with no compatibility path; panel routes are
+  under `/api/v1/panels`. A `config/zbui.yaml` that still has `devices.<name>.panels` fails to
+  load, even after the device settings switch: move each entry to `panels:` before upgrading.
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
   on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only

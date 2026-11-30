@@ -19,7 +19,7 @@ export interface DeviceSettingsImport {
   devices: number;
   panels: number;
   unresolved: string[];
-  /** Optional parts not copied, such as a compare series whose device is unknown or hidden. */
+  /** Optional parts not copied, such as a chart line whose device is unknown. */
   unresolved_optional: string[];
   /** Config paths zbui would refuse, each with the reason; the switch is refused while any. */
   invalid: string[];
@@ -38,7 +38,7 @@ export interface Site {
   locations: Location[];
   /** `config` while config/zbui.yaml sets locations; `database` once an admin moved them. */
   locations_source: 'config' | 'database';
-  /** `database` once an admin moved panels, hidden and stale-after out of config/zbui.yaml. */
+  /** `database` once an admin moved panels and device settings out of config/zbui.yaml. */
   device_settings_source: 'config' | 'database';
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
@@ -101,46 +101,56 @@ export interface Device {
   state: Record<string, unknown>;
   /** The device's own stale-after (`30m`); null when it uses the site default. */
   stale_after: string | null;
+  designation: Designation | null;
 }
 
-/** A cycles panel's own settings; device references are IEEE addresses. */
-export interface CyclesSettings {
+/** A device's designation (docs/specs/chart-panel.md); `powered_appliance` is the one kind. */
+export interface Designation {
+  kind: 'powered_appliance';
+  name: string;
+  /** A numeric or binary property the device reports. */
+  property: string;
+  /** Running while the latest reading of `property` is above this, in its stored unit. */
+  above: number;
+}
+
+/** A chart line as a panel holds it; `device` is an IEEE address, or the reference as written. */
+export interface ChartLine {
   device: string;
   property: string;
-  above: number;
-  /** Null when there is no compare series or its device is unavailable. */
-  compare: { device: string; property: string } | null;
+  label: string | null;
+  available: boolean;
+}
+
+/** A shaded appliance; `name` is its device's designation name, null when it has none. */
+export interface ChartShade {
+  device: string;
+  name: string | null;
+  available: boolean;
+}
+
+/** Unavailable lines and shade entries appear only for an admin. */
+export interface ChartSettings {
+  lines: ChartLine[];
+  shade: ChartShade[];
 }
 
 /** A panel on a location (docs/specs/location-panels.md). */
-export interface CyclesPanel {
-  kind: 'cycles';
+export interface ChartPanel {
+  kind: 'chart';
   id: string;
   location_id: string;
   title: string;
-  /** Whether the panel's device is in the device list and not hidden. */
+  /** Whether at least one line is available. */
   available: boolean;
   /** Whether `location_id` names a location that exists. */
   placed: boolean;
   /** Null for an unavailable panel unless the reader is an admin. */
-  settings: CyclesSettings | null;
+  settings: ChartSettings | null;
 }
 
 // One member per panel kind (docs/specs/panels.md).
-export type Panel = CyclesPanel;
-
-/** GET /panels/{id}/summary for a cycles panel. */
-export interface CyclesSummary {
-  kind: 'cycles';
-  /** Null when the device has no reading within its stale-after. */
-  on: boolean | null;
-  /** RFC 3339; null when the state has not changed in the last 7 days, or `on` is null. */
-  since: string | null;
-  today_starts: number;
-  today_on_seconds: number;
-}
-
-export type PanelSummary = CyclesSummary;
+export type Panel = ChartPanel;
 
 export interface Interval {
   start: string;
@@ -148,38 +158,31 @@ export interface Interval {
   ongoing: boolean;
 }
 
-export interface Cycles {
+/** One line of GET /panels/{id}/chart: an available line, labeled and placed on an axis. */
+export interface ChartSeries {
   device_id: string;
-  panel_id: string;
   property: string;
-  above: number;
+  label: string;
+  unit: string | null;
+  axis: 'left' | 'right';
+  resolution: 'raw' | 'hour';
+  items: Point[];
+}
+
+/** One shaded appliance of GET /panels/{id}/chart, with its running periods. */
+export interface ChartShading {
+  device_id: string;
+  name: string;
+  intervals: Interval[];
+}
+
+/** GET /panels/{id}/chart: available lines and shade entries only. */
+export interface ChartData {
+  panel_id: string;
   from: string;
   to: string;
-  starts: number;
-  completed: number;
-  avg_on_seconds: number | null;
-  on_seconds: number;
-  intervals?: Interval[];
-}
-
-export interface DailyCyclesItem {
-  date: string;
-  starts: number;
-  completed: number;
-  avg_on_seconds: number | null;
-  on_seconds: number;
-  compare_min: number | null;
-  compare_avg: number | null;
-  compare_max: number | null;
-}
-
-export interface DailyCycles {
-  device_id: string;
-  panel_id: string;
-  property: string;
-  timezone: string;
-  compare: { device_id: string; property: string; unit: string | null } | null;
-  items: DailyCyclesItem[];
+  lines: ChartSeries[];
+  shade: ChartShading[];
 }
 
 export interface Page<T> {

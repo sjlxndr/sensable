@@ -432,25 +432,26 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
         },
         panels=[
             {
-                "kind": "cycles",
+                "kind": "chart",
                 "id": "by-name",
                 "location": "greenhouse",
                 "title": "By name",
                 "settings": {
-                    "device": "greenhouse_th",
-                    "property": "temperature",
-                    "compare": {"device": "greenhouse_th", "property": "temperature"},
+                    "lines": [
+                        {"device": "outdoor_th", "property": "temperature"},
+                        {"device": "greenhouse_th", "property": "temperature"},
+                    ],
+                    "shade": ["greenhouse_th"],
                 },
             },
             {
-                "kind": "cycles",
+                "kind": "chart",
                 "id": "by-ieee",
                 "location": "greenhouse",
                 "title": "By IEEE",
                 "settings": {
-                    "device": TH,
-                    "property": "temperature",
-                    "compare": {"device": TH, "property": "temperature"},
+                    "lines": [{"device": TH, "property": "temperature"}],
+                    "shade": [TH],
                 },
             },
         ],
@@ -481,13 +482,17 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
             "name_refs": [
                 "devices.greenhouse_th",
                 "alerts.rules.th-cold.match.device",
-                "panels.by-name.settings.device",
-                "panels.by-name.settings.compare.device",
+                "panels.by-name.settings.lines.1.device",
+                "panels.by-name.settings.shade.0",
             ],
             "id_label": "By address",
         }
         out = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()
-        assert out == {"name": "outdoor_th", "name_refs": ["devices.outdoor_th"], "id_label": None}
+        assert out == {
+            "name": "outdoor_th",
+            "name_refs": ["devices.outdoor_th", "panels.by-name.settings.lines.0.device"],
+            "id_label": None,
+        }
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
         refs = c.get(f"/api/v1/devices/{TH}/name").json()["name_refs"]
         assert refs == ["devices.greenhouse_th", "alerts.rules.th-cold.match.device"]

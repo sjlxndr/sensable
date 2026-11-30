@@ -64,11 +64,13 @@ class DeviceSettingsImportOut(BaseModel):
     unresolved: list[str] = Field(
         description="Config paths not copied: `devices` entries holding a setting whose key "
         "matches no device in the device list, or is the IEEE key of a device whose friendly-name "
-        "key wins; and `panels.<id>.settings.device` for a panel whose device matches none."
+        "key wins; and `panels.<id>.settings.lines` for a panel none of whose lines' devices "
+        "matches one."
     )
     unresolved_optional: list[str] = Field(
-        description="`panels.<id>.settings.compare.device` for a panel whose compare device "
-        "matches no device in the list or is hidden; it is copied without the compare series."
+        description="`panels.<id>.settings.lines.<n>.device` and `panels.<id>.settings.shade.<n>` "
+        "for a line or shade entry whose device matches none in the list; the panel is copied "
+        "without it."
     )
     invalid: list[str] = Field(
         description="Config paths zbui would refuse, each with the reason. The switch answers "
@@ -80,6 +82,24 @@ class _Forbid(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class DesignationIn(_Forbid):
+    kind: Literal["powered_appliance"]
+    name: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
+    property: str = Field(description="A numeric or binary property of the device.")
+    above: float = Field(
+        allow_inf_nan=False,
+        description="Running while the latest reading is strictly above this, in the "
+        "property's stored unit.",
+    )
+
+
+class DesignationOut(BaseModel):
+    kind: Literal["powered_appliance"]
+    name: str
+    property: str
+    above: float
+
+
 class DeviceSettingsIn(_Forbid):
     hidden: bool | None = Field(None, description="Omit to leave it as is.")
     stale_after: str | StrictInt | StrictFloat | None = Field(
@@ -87,11 +107,15 @@ class DeviceSettingsIn(_Forbid):
         description="`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 "
         "minute to 365 days. Null clears it, so the site default applies; omit to leave it as is.",
     )
+    designation: DesignationIn | None = Field(
+        None, description="Null removes it; omit to leave it as is."
+    )
 
 
 class DeviceSettingsOut(BaseModel):
     hidden: bool
     stale_after: str | None = Field(description="Null when the site default applies.")
+    designation: DesignationOut | None
 
 
 class HiddenDeviceOut(BaseModel):
@@ -99,29 +123,40 @@ class HiddenDeviceOut(BaseModel):
     label: str
 
 
-class CyclesCompareIn(_Forbid):
+class ChartLineIn(_Forbid):
     device: str = Field(description="IEEE address of a visible device in the device list.")
-    property: str = Field(description="A numeric property of that device.")
+    property: str = Field(description="A numeric property of the device.")
+    label: str | None = Field(
+        None, description="Trimmed; 1 to 60 characters. Omit for the device's label."
+    )
 
 
-class CyclesSettingsIn(_Forbid):
-    device: str = Field(description="IEEE address of a visible device in the device list.")
-    property: str = Field(description="A numeric or binary property of the device.")
-    above: float = Field(0.0, description="A reading strictly above this counts as on.")
-    compare: CyclesCompareIn | None = Field(None, description="Omit for no compare series.")
+class ChartSettingsIn(_Forbid):
+    lines: list[ChartLineIn] = Field(
+        min_length=1,
+        max_length=16,
+        description="Each a different device and property, with at most two units among them.",
+    )
+    shade: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="IEEE addresses of visible devices carrying a designation, each once.",
+    )
 
 
 class PanelIn(_Forbid):
-    kind: Literal["cycles"]
+    kind: Literal["chart"]
     location_id: str = Field(description="An existing location.")
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
-    settings: CyclesSettingsIn
+    settings: ChartSettingsIn
 
 
 class PanelPutIn(_Forbid):
     location_id: str = Field(description="An existing location; a new one moves it to the end.")
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
-    settings: CyclesSettingsIn
+    settings: ChartSettingsIn = Field(
+        description="An entry equal to one the panel holds is kept even while it is unavailable."
+    )
 
 
 class PanelOrderIn(_Forbid):
@@ -180,53 +215,40 @@ class PropertyOut(BaseModel):
     )
 
 
-class CompareOut(BaseModel):
-    device_id: str
-    property: str
-
-
-class CyclesCompareOut(BaseModel):
-    device: str
-    property: str
-
-
-class CyclesSettingsOut(BaseModel):
+class ChartLineOut(BaseModel):
     device: str = Field(
         description="IEEE address; as written in config/zbui.yaml when it names no known device."
     )
     property: str
-    above: float
-    compare: CyclesCompareOut | None = Field(
-        description="Null when no compare series is set or its device is unavailable."
+    label: str | None
+    available: bool = Field(description="Only admins read an unavailable line.")
+
+
+class ChartShadeOut(BaseModel):
+    device: str = Field(
+        description="IEEE address; as written in config/zbui.yaml when it names no known device."
     )
+    name: str | None = Field(description="The designation's name; null when it has none.")
+    available: bool = Field(description="Only admins read an unavailable entry.")
+
+
+class ChartSettingsOut(BaseModel):
+    lines: list[ChartLineOut]
+    shade: list[ChartShadeOut]
 
 
 class PanelOut(BaseModel):
-    kind: Literal["cycles"]
+    kind: Literal["chart"]
     id: str
     location_id: str
     title: str
     available: bool = Field(
-        description="Whether the panel's device is in the device list and not hidden."
+        description="Whether at least one line's device is in the device list and not hidden."
     )
     placed: bool = Field(description="Whether `location_id` names a location that exists.")
-    settings: CyclesSettingsOut | None = Field(
+    settings: ChartSettingsOut | None = Field(
         description="Null for an unavailable panel unless the reader is an admin."
     )
-
-
-class CyclesSummaryOut(BaseModel):
-    kind: Literal["cycles"]
-    on: bool | None = Field(
-        description="Whether the latest reading counts as on; null when there is none within "
-        "the device's stale-after (its own, else the site default, else 7 days)."
-    )
-    since: datetime | None = Field(
-        description="Start of the current on or off period; null when it has not changed in the "
-        "last 7 days or `on` is null."
-    )
-    today_starts: int = Field(description="Cycles started today, in the site timezone.")
-    today_on_seconds: float = Field(description="Time on today, in the site timezone.")
 
 
 class DeviceOut(BaseModel):
@@ -251,6 +273,7 @@ class DeviceOut(BaseModel):
     stale_after: str | None = Field(
         description="The device's own stale-after; null when it uses the site default."
     )
+    designation: DesignationOut | None
 
 
 class PointOut(BaseModel):
@@ -277,52 +300,34 @@ class IntervalOut(BaseModel):
     start: datetime
     end: datetime
     ongoing: bool = Field(
-        description="Still on now; `end` is then `to` or now, whichever is earlier."
+        description="Still running; `end` is then `to` or now, whichever is earlier."
     )
 
 
-class CyclesOut(BaseModel):
+class ChartSeriesOut(BaseModel):
     device_id: str
-    panel_id: str
     property: str
-    above: float
+    label: str
+    unit: str | None
+    axis: Literal["left", "right"]
+    resolution: Literal["raw", "hour"]
+    items: list[PointOut]
+
+
+class ChartShadingOut(BaseModel):
+    device_id: str
+    name: str = Field(description="The designation's name, e.g. Heater.")
+    intervals: list[IntervalOut] = Field(description="Running periods clipped to the window.")
+
+
+class ChartOut(BaseModel):
+    panel_id: str
     from_: datetime = Field(alias="from")
     to: datetime
-    starts: int = Field(description="Cycles that started in the window.")
-    completed: int = Field(description="Of those, the ones that have ended.")
-    avg_on_seconds: float | None = Field(
-        description="Mean full length of the completed cycles; null when there are none."
-    )
-    on_seconds: float = Field(description="Time on inside the window, clipped to now.")
-    intervals: list[IntervalOut] | None = Field(
-        None, description="On-periods clipped to the window; present only with `intervals=true`."
-    )
+    lines: list[ChartSeriesOut] = Field(description="Available lines, in the panel's order.")
+    shade: list[ChartShadingOut] = Field(description="Available shade entries, in order.")
 
     model_config = {"populate_by_name": True}
-
-
-class CompareSeriesOut(CompareOut):
-    unit: str | None
-
-
-class DailyCyclesItemOut(BaseModel):
-    date: str = Field(description="Local calendar day in the site timezone, YYYY-MM-DD.")
-    starts: int
-    completed: int
-    avg_on_seconds: float | None
-    on_seconds: float
-    compare_min: float | None
-    compare_avg: float | None = Field(description="Weighted by reading count.")
-    compare_max: float | None
-
-
-class DailyCyclesOut(BaseModel):
-    device_id: str
-    panel_id: str
-    property: str
-    timezone: str
-    compare: CompareSeriesOut | None
-    items: list[DailyCyclesItemOut] = Field(description="One per day, oldest first.")
 
 
 class MessageOut(BaseModel):

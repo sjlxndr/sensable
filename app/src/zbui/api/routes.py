@@ -6,11 +6,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from .. import __version__
 from .. import cycles as cyc
 from ..auth import Principal, authorize
-from ..config import Panel, Role, fmt_duration
+from ..config import Designation, Panel, Role, fmt_duration
 from ..device_settings import DeviceSettingsError
 from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
@@ -30,15 +30,15 @@ from .schemas import (
     AlertEventOut,
     AlertOut,
     BridgeOut,
+    ChartLineOut,
+    ChartOut,
+    ChartSeriesOut,
+    ChartSettingsOut,
+    ChartShadeOut,
+    ChartShadingOut,
     CommandIn,
     CommandOut,
-    CompareSeriesOut,
-    CyclesCompareOut,
-    CyclesOut,
-    CyclesSettingsOut,
-    CyclesSummaryOut,
-    DailyCyclesItemOut,
-    DailyCyclesOut,
+    DesignationOut,
     DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
@@ -122,14 +122,13 @@ def dec_cursor(c: str | None) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- serializers
 def device_out(s: Any, d: Device) -> DeviceOut:
-    ov = d.override(s.cfg)
     e = s.device_settings.of(d)
     loc = s.layout.find(s.layout.location_of(d))
     info = d.info
     return DeviceOut(
         id=d.id,
         friendly_name=d.friendly_name,
-        label=ov.label or d.friendly_name,
+        label=device_label(s, d),
         location=LocationOut(**loc.model_dump()) if loc else None,
         type=info.type if info else None,
         model=info.model if info else None,
@@ -143,31 +142,50 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
         state=d.state,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
+        designation=designation_out(e.designation),
     )
 
 
+def designation_out(d: Designation | None) -> DesignationOut | None:
+    return DesignationOut(**d.model_dump()) if d else None
+
+
+def device_label(s: Any, d: Device) -> str:
+    return d.override(s.cfg).label or d.friendly_name
+
+
 def panel_out(s: Any, p: Panel, *, admin: bool) -> PanelOut:
-    """``settings`` is withheld from all but admins while the device is unavailable."""
-    st = p.settings
-    dev = s.panels.available(st.device)
+    """Unavailable entries are shown only to admins, and an unavailable panel's settings too."""
+    view = s.panels.resolve(p)
     settings = None
-    if dev is not None or admin:
-        known = s.registry.get(st.device)
-        other = s.panels.available(st.compare.device) if st.compare else None
-        settings = CyclesSettingsOut(
-            device=known.id if known else st.device,
-            property=st.property,
-            above=st.above,
-            compare=CyclesCompareOut(device=other.id, property=st.compare.property)
-            if other and st.compare
-            else None,
+    if view.available or admin:
+        settings = ChartSettingsOut(
+            lines=[
+                ChartLineOut(
+                    device=x.device_ref,
+                    property=x.ref.property,
+                    label=x.ref.label,
+                    available=x.available,
+                )
+                for x in view.lines
+                if admin or x.available
+            ],
+            shade=[
+                ChartShadeOut(
+                    device=x.device_ref,
+                    name=x.designation.name if x.designation else None,
+                    available=x.available,
+                )
+                for x in view.shade
+                if admin or x.available
+            ],
         )
     return PanelOut(
         kind=p.kind,
         id=p.id,
         location_id=p.location,
         title=p.title,
-        available=dev is not None,
+        available=view.available,
         placed=s.panels.placed(p),
         settings=settings,
     )
@@ -178,16 +196,6 @@ def get_panel(s: Any, panel_id: str) -> Panel:
     if p is None:
         raise ApiError(404, "panel not found")
     return p
-
-
-def panel_device(s: Any, p: Panel, kind: str) -> Device:
-    """The device a panel of ``kind`` reads; 404 for another kind or an unavailable device."""
-    if p.kind != kind:
-        raise ApiError(404, f"not a {kind} panel")
-    dev = s.panels.available(p.settings.device)
-    if dev is None:
-        raise ApiError(404, "panel's device is unavailable")
-    return dev
 
 
 def get_device(s: Any, device_id: str, *, hidden: bool = False) -> Device:
@@ -437,7 +445,9 @@ def settings_error(exc: DeviceSettingsError) -> ApiError:
 
 def settings_out(e: Any) -> DeviceSettingsOut:
     return DeviceSettingsOut(
-        hidden=e.hidden, stale_after=fmt_duration(e.stale_after) if e.stale_after else None
+        hidden=e.hidden,
+        stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
+        designation=designation_out(e.designation),
     )
 
 
@@ -461,7 +471,8 @@ async def preview_device_settings_import(
     "/device-settings/import",
     response_model=DeviceSettingsImportOut,
     tags=["devices"],
-    description="Copy the config's per-device hidden and stale_after, and its panels, into the "
+    description="Copy the config's per-device hidden, stale_after and designation, and its "
+    "panels, into the "
     "database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while "
     "`invalid` lists anything. Requires the admin role.",
 )
@@ -482,7 +493,7 @@ async def import_device_settings(
 )
 async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list[HiddenDeviceOut]:
     devs = [d for d in s.registry.by_id.values() if d.in_catalog and s.device_settings.hidden(d)]
-    out = [HiddenDeviceOut(id=d.id, label=d.override(s.cfg).label or d.friendly_name) for d in devs]
+    out = [HiddenDeviceOut(id=d.id, label=device_label(s, d)) for d in devs]
     return sorted(out, key=lambda x: x.label.lower())
 
 
@@ -490,9 +501,9 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     "/devices/{device_id}/settings",
     response_model=DeviceSettingsOut,
     tags=["devices"],
-    description="Hide or unhide the device, or set or clear its stale-after; an omitted field is "
-    "left as is. Works on a hidden device. Requires the admin role and device settings managed "
-    "in zbui.",
+    description="Hide or unhide the device, set or clear its stale-after, or set or remove its "
+    "designation; an omitted field is left as is. Works on a hidden device. Requires the admin "
+    "role and device settings managed in zbui.",
 )
 async def update_device_settings(
     device_id: str, body: DeviceSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
@@ -584,134 +595,85 @@ async def read_panel(panel_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]) 
     return panel_out(s, get_panel(s, panel_id), admin=p.has(Role.admin))
 
 
-@router.get(
-    "/panels/{panel_id}/summary",
-    response_model=CyclesSummaryOut,
-    tags=["panels"],
-    description="The panel's headline figures, by kind. 404 for an unavailable panel.",
-)
-async def panel_summary(
-    panel_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]
-) -> CyclesSummaryOut:
-    cfg = get_panel(s, panel_id)
-    d = panel_device(s, cfg, "cycles")
-    st = cfg.settings
-    now = utcnow()
-    stale = (
-        s.device_settings.of(d).stale_after or s.cfg.alerts.defaults.stale_after or cyc.STATE_WINDOW
-    )
-    on, since = await cyc.state_now(s.storage, d.id, st.property, st.above, now, stale)
-    _today, start, end = cyc.local_days(ZoneInfo(s.cfg.site.timezone), now, 1)[0]
-    found = await cyc.load(s.storage, d.id, st.property, st.above, start, now)
-    sm = cyc.summarize(found, start, end, now)
-    return CyclesSummaryOut(
-        kind="cycles",
-        on=on,
-        since=since,
-        today_starts=sm.starts,
-        today_on_seconds=sm.on_seconds,
-    )
+CHART_WINDOW = timedelta(days=366)
+CHART_RAW_LIMIT = 9000  # past this many readings in a raw window, a line is answered hourly
 
 
 @router.get(
-    "/panels/{panel_id}/cycles",
-    response_model=CyclesOut,
+    "/panels/{panel_id}/chart",
+    response_model=ChartOut,
     tags=["panels"],
-    response_model_exclude_unset=True,
-    description="Cycles of a cycles panel's device in a window. 404 for an unavailable panel.",
+    description="A chart panel's lines and shading in a window of up to 366 days: each line raw "
+    "up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and "
+    "shade entries appear. 404 for an unavailable panel.",
 )
-async def panel_cycles(
+async def panel_chart(
     panel_id: str,
     _: Viewer,
     s: Annotated[Any, Depends(svc)],
     from_: Annotated[datetime | None, Query(alias="from", description="RFC 3339.")] = None,
     to: Annotated[datetime | None, Query(description="RFC 3339; default now.")] = None,
-    intervals: Annotated[
-        bool, Query(description="Include the on-periods; the window may then span 31 days.")
-    ] = False,
-) -> CyclesOut:
-    cfg = get_panel(s, panel_id)
-    d = panel_device(s, cfg, "cycles")
-    st = cfg.settings
+) -> ChartOut:
+    p = get_panel(s, panel_id)
+    view = s.panels.resolve(p)
+    if not view.available:
+        raise ApiError(404, "panel's devices are unavailable")
     now = utcnow()
     start, end = query_window(from_, to, now)
-    cap = timedelta(days=31 if intervals else 366)
-    if end - start > cap:
-        raise ApiError(422, f"window is longer than {cap.days} days")
-    found = await cyc.load(s.storage, d.id, st.property, st.above, start, min(end, now))
-    sm = cyc.summarize(found, start, end, now)
-    out = CyclesOut(
-        device_id=d.id,
-        panel_id=cfg.id,
-        property=st.property,
-        above=st.above,
-        from_=start,
-        to=end,
-        starts=sm.starts,
-        completed=sm.completed,
-        avg_on_seconds=sm.avg_on_seconds,
-        on_seconds=sm.on_seconds,
-    )
-    if intervals:
-        out.intervals = [IntervalOut(start=a, end=b, ongoing=o) for a, b, o in sm.intervals]
-    return out
-
-
-@router.get(
-    "/panels/{panel_id}/cycles/daily",
-    response_model=DailyCyclesOut,
-    tags=["panels"],
-    description="Cycles of a cycles panel's device per local day, with the compare series' "
-    "daily range. 404 for an unavailable panel.",
-)
-async def panel_cycles_daily(
-    panel_id: str,
-    _: Viewer,
-    s: Annotated[Any, Depends(svc)],
-    days: Annotated[int, Query(ge=1, le=366, description="Local days ending today.")] = 30,
-) -> DailyCyclesOut:
-    cfg = get_panel(s, panel_id)
-    d = panel_device(s, cfg, "cycles")
-    st = cfg.settings
-    now = utcnow()
-    tz = s.cfg.site.timezone
-    spans = cyc.local_days(ZoneInfo(tz), now, days)
-    first = spans[0][1]
-    found = await cyc.load(s.storage, d.id, st.property, st.above, first, now)
-    cdev = s.panels.available(st.compare.device) if st.compare else None
-    hours = []
-    compare = None
-    if cdev and st.compare:
-        prop = st.compare.property
-        hours = await s.storage.readings_hourly(cdev.id, prop, first, now)
-        spec = cdev.properties.get(prop)
-        compare = CompareSeriesOut(
-            device_id=cdev.id, property=prop, unit=spec.unit if spec else None
-        )
-    items = []
-    for day, a, b in spans:
-        sm = cyc.summarize(found, a, b, now)
-        lo, avg, hi = cyc.day_stats(hours, a, b)
-        items.append(
-            DailyCyclesItemOut(
-                date=day.isoformat(),
-                starts=sm.starts,
-                completed=sm.completed,
-                avg_on_seconds=sm.avg_on_seconds,
-                on_seconds=sm.on_seconds,
-                compare_min=lo,
-                compare_avg=avg,
-                compare_max=hi,
+    if end - start > CHART_WINDOW:
+        raise ApiError(422, f"window is longer than {CHART_WINDOW.days} days")
+    shown = [x for x in view.lines if x.available]
+    per_device = Counter(x.device_ref for x in shown)
+    lines = []
+    for x in shown:
+        assert x.device is not None and x.axis is not None
+        prop = x.ref.property
+        res: Literal["raw", "hour"] = "raw" if end - start <= timedelta(days=2) else "hour"
+        if res == "raw":
+            pts = await s.storage.readings_raw(x.device.id, prop, start, end, CHART_RAW_LIMIT + 1)
+            if len(pts) > CHART_RAW_LIMIT:
+                res = "hour"
+        if res == "hour":
+            pts = await s.storage.readings_hourly(x.device.id, prop, start, end)
+        label = x.ref.label or device_label(s, x.device)
+        if x.ref.label is None and per_device[x.device_ref] > 1:
+            label = f"{label} {prop}"
+        lines.append(
+            ChartSeriesOut(
+                device_id=x.device.id,
+                property=prop,
+                label=label,
+                unit=x.unit,
+                axis=x.axis,
+                resolution=res,
+                items=[
+                    PointOut(ts=pt.ts, value=pt.value, min=pt.min, max=pt.max, count=pt.count)
+                    for pt in pts
+                ],
             )
         )
-    return DailyCyclesOut(
-        device_id=d.id,
-        panel_id=cfg.id,
-        property=st.property,
-        timezone=tz,
-        compare=compare,
-        items=items,
-    )
+    shade = []
+    for sh in view.shade:
+        if not sh.available:
+            continue
+        assert sh.device is not None and sh.designation is not None
+        d = sh.designation
+        stale = (
+            s.device_settings.of(sh.device).stale_after
+            or s.cfg.alerts.defaults.stale_after
+            or cyc.STATE_WINDOW
+        )
+        found = await cyc.running(
+            s.storage, sh.device.id, d.property, d.above, start, end, now, stale
+        )
+        shade.append(
+            ChartShadingOut(
+                device_id=sh.device.id,
+                name=d.name,
+                intervals=[IntervalOut(start=a, end=b, ongoing=o) for a, b, o in found],
+            )
+        )
+    return ChartOut(panel_id=p.id, from_=start, to=end, lines=lines, shade=shade)
 
 
 @router.post(
@@ -734,9 +696,10 @@ async def create_panel(body: PanelIn, p: Admin, s: Annotated[Any, Depends(svc)])
     "/panels/{panel_id}",
     response_model=PanelOut,
     tags=["panels"],
-    description="Replace a panel's location, title and settings, keeping its id and kind; an "
-    "omitted `settings.compare` removes it, and a new `location_id` moves it to the end of that "
-    "location. Requires the admin role and device settings managed in zbui.",
+    description="Replace a panel's location, title and settings, keeping its id and kind; a "
+    "new `location_id` moves it to the end of that location; an entry equal to one the panel "
+    "holds is kept even while it is unavailable. Requires the admin role and device settings "
+    "managed in zbui.",
 )
 async def update_panel(
     panel_id: str, body: PanelPutIn, p: Admin, s: Annotated[Any, Depends(svc)]

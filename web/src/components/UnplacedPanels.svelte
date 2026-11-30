@@ -2,6 +2,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { send } from '../lib/api';
+  import { writeSettings } from '../lib/chartPanel';
   import { refusal } from '../lib/deviceSettings';
   import { app } from '../lib/state.svelte';
   import type { Panel } from '../lib/types';
@@ -40,13 +41,8 @@
   async function move(p: Panel): Promise<void> {
     const to = target[p.id] ?? locations[0]?.id ?? '';
     const name = locations.find((l) => l.id === to)?.name ?? to;
-    const st = p.settings;
-    const settings = st && {
-      device: st.device,
-      property: st.property,
-      above: st.above,
-      ...(st.compare ? { compare: st.compare } : {}),
-    };
+    // An admin reads every panel's settings, unavailable entries included.
+    const settings = writeSettings(p.settings!);
     await run(
       () =>
         send('PUT', `/panels/${encodeURIComponent(p.id)}`, {

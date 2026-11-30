@@ -210,7 +210,7 @@ describe('site events', () => {
 });
 
 describe('panels', () => {
-  const heater = { kind: 'cycles', id: 'heater', location_id: 'greenhouse', title: 'Heater' };
+  const heater = { kind: 'chart', id: 'heater', location_id: 'greenhouse', title: 'Heater' };
 
   test('the first load reads the panels', async () => {
     responses['/panels'] = [heater];

@@ -95,7 +95,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 # config/zbui.example.yaml (sketch)
 site:
   name: "My Garden"            # shown in UI title / notifications
-  timezone: America/Chicago    # all displayed times and daily summaries; storage and API are UTC
+  timezone: America/Chicago    # all displayed times; storage and API are UTC
 units: { temperature: celsius } # UI default; users can override per account
 
 auth:
@@ -118,14 +118,20 @@ locations:                     # seeds locations until an admin moves them into 
 devices:                       # optional overrides; undeclared devices still appear
   greenhouse_th: { location: greenhouse, label: "Greenhouse sensor" }
   outdoor_th:    { location: porch,      label: "Outdoor ambient" }
-  greenhouse_plug: { location: greenhouse, label: "Heater outlet" }
-
-panels:                        # views on a location's page and the dashboard (ADR-0014)
-  - kind: cycles
+  greenhouse_plug:
     location: greenhouse
-    title: Heater
-    settings: { device: greenhouse_plug, property: power, above: 50,
-                compare: { device: outdoor_th, property: temperature } }
+    label: "Heater outlet"
+    designation: { kind: powered_appliance, name: Heater, property: power, above: 50 }
+
+panels:                        # views on a location's page (ADR-0014)
+  - kind: chart
+    location: greenhouse
+    title: Greenhouse temperatures
+    settings:
+      lines:
+        - { device: greenhouse_th, property: temperature }
+        - { device: outdoor_th, property: temperature, label: Outdoors }
+      shade: [greenhouse_plug]  # shades the Heater's running periods
 
 alerts:
   defaults:
@@ -150,12 +156,13 @@ Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies 
 database, which sets them from then on; the file's `locations` ids still say which ids alert
 rules may name.
 
-Each device's `hidden` and `stale_after`, and the top-level `panels`, follow the same pattern
-with a switch of their own, **Settings → Device settings → Manage device settings in zbui**
-(phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it, admins set hidden and
-stale-after from each device's page, edit panels on each location's page
-([spec](specs/location-panels.md)), and unhide devices from Settings; the file's values for
-those keys are ignored. `label` and `location` are unaffected by it.
+Each device's `hidden`, `stale_after` and `designation`, and the top-level `panels`, follow the
+same pattern with a switch of their own, **Settings → Device settings → Manage device settings
+in zbui** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it, admins set hidden,
+stale-after and the designation from each device's page, edit panels on each location's page
+([spec](specs/location-panels.md), [chart panels](specs/chart-panel.md)), and unhide devices
+from Settings; the file's values for those keys are ignored. `label` and `location` are
+unaffected by it.
 
 ## 5. Storage
 
@@ -166,14 +173,15 @@ those keys are ignored. `label` and `location` are unaffected by it.
 - Dew point and absolute humidity are stored in `readings` like reported properties, one row
   each per message from a device with temperature and humidity
   ([ADR-0020](adr/0020-derived-properties-computed-at-ingest.md))
-- On/off cycles (`kind: cycles` panels, from `panels:` or the `panels` table) have
-  no table: they are derived per request from `readings` with `LAG()`, so they reach back as far
-  as `retention.readings` ([spec](specs/heater-cycles.md))
+- A designated appliance's running periods, shaded on `kind: chart` panels, have no table:
+  they are derived per request from `readings` with `LAG()`, so they reach back as far as
+  `retention.readings` ([spec](specs/chart-panel.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
-- `device_settings` (device, hidden, stale_after_seconds) and `panels` (id, kind, location,
-  position, title, settings JSON): empty until an admin moves device settings into zbui
+- `device_settings` (device, hidden, stale_after_seconds, designation JSON) and `panels` (id,
+  kind, location, position, title, settings JSON): empty until an admin moves device settings
+  into zbui
   ([spec](specs/device-settings.md), [panels](specs/location-panels.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles

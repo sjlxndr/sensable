@@ -1,23 +1,64 @@
 # SPDX-License-Identifier: Apache-2.0
 """Panels in effect, from the config or from the database (docs/specs/location-panels.md).
 
-``Panels`` answers every panel in order, a location's panels, one panel by id, and whether a
-panel's device references are available. Panels follow the device settings switch: in database
-mode they come from an in-memory copy of the ``panels`` table, replaced only after a committed
-write (``DeviceSettingsAdmin``).
+``Panels`` answers every panel in order, a location's panels, one panel by id, and what each of
+a panel's lines and shade entries resolves to (docs/specs/chart-panel.md, "What a panel may
+read"). Panels follow the device settings switch: in database mode they come from an in-memory
+copy of the ``panels`` table, replaced only after a committed write (``DeviceSettingsAdmin``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
-from .config import Panel, SiteConfig
+from .config import ChartLine, Designation, Panel, SiteConfig
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
     from .layout import Layout
     from .registry import Device, Registry
+
+
+NUMERIC = ("numeric",)
+AXES: tuple[Literal["left"], Literal["right"]] = ("left", "right")
+
+
+@dataclass(frozen=True)
+class Line:
+    ref: ChartLine
+    device: Device | None  # the known device the reference names, hidden or not
+    unit: str | None
+    axis: Literal["left", "right"] | None  # None when its unit is a third one, or unknown
+    available: bool
+
+    @property
+    def device_ref(self) -> str:
+        """The IEEE address, or the reference as written when it names no known device."""
+        return self.device.id if self.device else self.ref.device
+
+
+@dataclass(frozen=True)
+class Shade:
+    ref: str
+    device: Device | None
+    designation: Designation | None
+    available: bool
+
+    @property
+    def device_ref(self) -> str:
+        return self.device.id if self.device else self.ref
+
+
+@dataclass(frozen=True)
+class Chart:
+    lines: list[Line]
+    shade: list[Shade]
+
+    @property
+    def available(self) -> bool:
+        return any(x.available for x in self.lines)
 
 
 class Panels:
@@ -62,12 +103,41 @@ class Panels:
     def placed(self, p: Panel) -> bool:
         return self.layout.find(p.location) is not None
 
-    def available(self, ref: str) -> Device | None:
-        """The device ``ref`` names, if it is in the device list and not hidden."""
-        dev = self.registry.get(ref)
-        if dev is None or not dev.in_catalog or self.settings.hidden(dev):
-            return None
-        return dev
+    def visible(self, dev: Device | None) -> bool:
+        """In the device list and not hidden."""
+        return dev is not None and dev.in_catalog and not self.settings.hidden(dev)
+
+    def resolve(self, p: Panel) -> Chart:
+        """Each line and shade entry with its device and whether it is available. Units are
+        counted in line order over every line whose device reports the property as numeric,
+        available or not; the first goes on the left axis, the second on the right."""
+        units: list[str | None] = []
+        seen: set[tuple[str, str]] = set()
+        lines = []
+        for ref in p.settings.lines:
+            dev = self.registry.get(ref.device)
+            spec = dev.properties.get(ref.property) if dev else None
+            numeric = spec is not None and spec.type in NUMERIC
+            unit = spec.unit if spec else None
+            if numeric and unit not in units:
+                units.append(unit)
+            index = units.index(unit) if numeric else 2
+            key = (dev.id if dev else ref.device, ref.property)
+            repeat = key in seen
+            seen.add(key)
+            axis = AXES[index] if index < 2 else None
+            ok = self.visible(dev) and axis is not None and not repeat
+            lines.append(Line(ref, dev, unit, axis, ok))
+        shade = []
+        picked: set[str] = set()
+        for sref in p.settings.shade:
+            dev = self.registry.get(sref)
+            d = self.settings.of(dev).designation if dev else None
+            sid = dev.id if dev else sref
+            ok = self.visible(dev) and d is not None and sid not in picked
+            picked.add(sid)
+            shade.append(Shade(sref, dev, d, ok))
+        return Chart(lines, shade)
 
 
 def panel_rows(panels: Sequence[Panel]) -> list[dict[str, Any]]:

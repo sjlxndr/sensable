@@ -18,16 +18,6 @@ export function formatNumber(v: number, unit: string): string {
   return v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 }
 
-/** A duration as `1 h 5 m`, `3 m 20 s` or `45 s`; `—` when there is none. */
-export function duration(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return '—';
-  const s = Math.round(seconds);
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} m ${s % 60} s`;
-  return `${Math.floor(m / 60)} h ${m % 60} m`;
-}
-
 export function formatValue(p: Property | undefined, raw: unknown, temp: TempUnit): string {
   if (raw === null || raw === undefined) return '—';
   if (typeof raw === 'number') {
