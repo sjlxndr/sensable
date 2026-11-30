@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The command a local-suite commit status records: every check zbui has, run from this
-# repository's root. merge-queue runs it in a fresh clone of the commit it then attests, before
-# it promotes the pull request, and attested.yml fails a merge whose head it did not pass on.
+# repository's root, or on a docs-only head only gitleaks. merge-queue runs it in a fresh clone
+# of the commit it then attests, before it promotes the pull request, and attested.yml fails a
+# merge whose head it did not pass on.
 # Spec: docs/adr/0019-local-suite-attested-before-merge.md.
 set -euo pipefail
 
@@ -18,13 +19,14 @@ docker info >/dev/null || missing+=("Docker does not answer (docker info failed)
 docker compose version >/dev/null || missing+=("docker compose: install the Docker Compose plugin")
 declare -A provides=(
   [git]="sudo apt install git"
+  [gh]="install the GitHub CLI and sign in (gh auth login)"
   [make]="sudo apt install make"
   [python3]="sudo apt install python3 python3-venv"
   [npm]="install Node 22 or later"
   [flock]="sudo apt install util-linux"
   [jq]="sudo apt install jq"
 )
-for tool in git make python3 npm flock jq; do
+for tool in git gh make python3 npm flock jq; do
   command -v "$tool" >/dev/null || missing+=("$tool: ${provides[$tool]}")
 done
 if ((${#missing[@]})); then
@@ -40,6 +42,21 @@ for dep in .venv web/node_modules; do
     exit 1
   fi
 done
+
+# main decides whether the head is docs-only, and neither merge-queue's clone nor
+# attest-by-hand's holds it. At depth 1 only into a shallow clone: a depth-1 fetch makes a full
+# checkout shallow.
+depth=()
+if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+  depth=(--depth 1)
+fi
+if ! err="$(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+  fetch -q "${depth[@]}" https://github.com/sjlxndr/zbui.git main 2>&1)"; then
+  echo "local-suite: could not fetch main: $err" >&2
+  echo "local-suite: gh's active account for github.com must be able to read sjlxndr/zbui" >&2
+  exit 1
+fi
+base="$(git rev-parse FETCH_HEAD)"
 
 # One run per host: the e2e compose projects and the zbsim:local and zbui-e2e-browser tags are
 # shared.
@@ -62,6 +79,21 @@ trap cleanup EXIT
 # Before anything is installed into the checkout, so only its own files are scanned.
 docker run --rm --network none -v "$root:/repo:ro" "$GITLEAKS_IMAGE" \
   dir /repo --no-banner --redact
+
+rc=0
+.github/docs-only "$base" || rc=$?
+case "$rc" in
+  0)
+    echo "local-suite: docs only, skipped every step after gitleaks"
+    echo "local-suite: passed on $sha"
+    exit 0
+    ;;
+  1) ;;
+  *)
+    echo "local-suite: .github/docs-only failed (exit $rc)" >&2
+    exit "$rc"
+    ;;
+esac
 
 python3 -m venv .venv
 # The pip a new venv bundles is the host Python's, often behind its own advisories.

@@ -1,0 +1,295 @@
+# SPDX-License-Identifier: Apache-2.0
+"""`.github/docs-only` and the local suite's skip on a docs-only head.
+
+docs/adr/0019-local-suite-attested-before-merge.md, In scope items 4 and 6, Threat model 7 and
+Acceptance. Every repository here is a scratch one; the suite runs with fakes of `docker` and
+`gh`, a `python3` that fails so a run going past the skip stops at its first install, and
+`main`'s GitHub URL redirected to a scratch repository with git's `insteadOf`.
+"""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+MAIN_URL = "https://github.com/sjlxndr/zbui.git"
+# A python3 that fails with this status: the suite's first use of it is creating the venv,
+# the first step after the skip.
+PAST_THE_SKIP = 3
+
+
+def git_env(tmp_path: Path) -> dict[str, str]:
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text("[user]\n\tname = test\n\temail = test\n[init]\n\tdefaultBranch = main\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return {**env, "GIT_CONFIG_GLOBAL": str(gitconfig), "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def git(repo: Path, *args: str, env: dict[str, str]) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], env=env, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def commit_all(repo: Path, env: dict[str, str], message: str = "c") -> str:
+    git(repo, "add", "-A", env=env)
+    git(repo, "commit", "-q", "--allow-empty", "-m", message, env=env)
+    return git(repo, "rev-parse", "HEAD", env=env)
+
+
+@pytest.fixture
+def repo(tmp_path: Path):
+    """A repository whose first commit is the BASE every case compares against."""
+    env = git_env(tmp_path)
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(path, "init", "-q", env=env)
+    (path / "README.md").write_text("readme\n")
+    (path / "app.py").write_text("x = 1\n")
+    (path / "notes.txt").write_text("notes\n")
+    (path / "web").mkdir()
+    (path / "web" / "main.ts").write_text("export {};\n")
+    (path / "docs" / "api").mkdir(parents=True)
+    (path / "docs" / "api" / "openapi.json").write_text("{}\n")
+    (path / "docs" / "guide.md").write_text("guide\n")
+    base = commit_all(path, env, "base")
+
+    def docs_only(against: str = base) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(ROOT / ".github" / "docs-only"), against],
+            cwd=path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    return path, env, base, docs_only
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def edit_readme(p: Path) -> None:
+    write(p / "README.md", "changed\n")
+
+
+def delete_guide(p: Path) -> None:
+    (p / "docs" / "guide.md").unlink()
+
+
+def rename_guide(p: Path) -> None:
+    (p / "docs" / "guide.md").rename(p / "docs" / "howto.md")
+
+
+def add_odd_names(p: Path) -> None:
+    write(p / "docs" / "two words.md", "a\n")
+    write(p / "docs" / "café.md", "b\n")
+
+
+def edit_readme_and_app(p: Path) -> None:
+    edit_readme(p)
+    write(p / "app.py", "x = 2\n")
+
+
+def rename_out_of_md(p: Path) -> None:
+    (p / "docs" / "guide.md").rename(p / "docs" / "guide.txt")
+
+
+def rename_into_md(p: Path) -> None:
+    (p / "notes.txt").rename(p / "notes.md")
+
+
+def edit_openapi(p: Path) -> None:
+    write(p / "docs" / "api" / "openapi.json", '{"x": 1}\n')
+
+
+def add_upper_md(p: Path) -> None:
+    write(p / "docs" / "SHOUT.MD", "a\n")
+
+
+def add_md_under_web(p: Path) -> None:
+    write(p / "web" / "notes.md", "a\n")
+
+
+@pytest.mark.parametrize(
+    "change", [edit_readme, delete_guide, rename_guide, add_odd_names], ids=lambda f: f.__name__
+)
+def test_docs_only_accepts_markdown_changes(repo, change):
+    path, env, _, docs_only = repo
+    change(path)
+    commit_all(path, env)
+    r = docs_only()
+    assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        edit_readme_and_app,
+        rename_out_of_md,
+        rename_into_md,
+        edit_openapi,
+        add_upper_md,
+        add_md_under_web,
+    ],
+    ids=lambda f: f.__name__,
+)
+def test_docs_only_refuses_any_other_change(repo, change):
+    path, env, _, docs_only = repo
+    change(path)
+    commit_all(path, env)
+    r = docs_only()
+    assert r.returncode == 1, r.stderr
+
+
+def test_docs_only_refuses_a_head_with_bases_tree(repo):
+    path, env, _, docs_only = repo
+    commit_all(path, env, "empty")
+    r = docs_only()
+    assert r.returncode == 1, r.stderr
+
+
+def test_docs_only_refuses_a_base_ahead_in_a_non_markdown_path(repo):
+    """A head behind `main`: BASE has a file the head lacks."""
+    path, env, base, docs_only = repo
+    write(path / "new.py", "y = 1\n")
+    ahead = commit_all(path, env, "main moves on")
+    git(path, "checkout", "-q", base, env=env)
+    edit_readme(path)
+    commit_all(path, env, "docs head")
+    r = docs_only(ahead)
+    assert r.returncode == 1, r.stderr
+
+
+@pytest.mark.parametrize("untracked", [False, True], ids=["modified", "untracked"])
+def test_docs_only_refuses_a_dirty_working_tree(repo, untracked):
+    path, env, _, docs_only = repo
+    edit_readme(path)
+    commit_all(path, env)
+    if untracked:
+        write(path / "stray.py", "z = 1\n")
+    else:
+        write(path / "app.py", "x = 3\n")
+    r = docs_only()
+    assert r.returncode == 1, r.stderr
+
+
+def test_docs_only_reports_an_error_apart_from_not_docs_only(repo):
+    path, env, _, docs_only = repo
+    edit_readme(path)
+    commit_all(path, env)
+    r = docs_only("0" * 40)
+    assert r.returncode not in (0, 1), r.stdout
+
+
+FAKE_DOCKER = """#!/usr/bin/env bash
+echo "docker $*" >>"$FAKE_LOG"
+"""
+FAKE_PYTHON3 = f"""#!/usr/bin/env bash
+echo "python3 $*" >>"$FAKE_LOG"
+exit {PAST_THE_SKIP}
+"""
+
+
+@pytest.fixture
+def suite(tmp_path: Path):
+    """A depth-1 clone of a scratch `main`, as `merge-queue` makes one, holding this branch's
+    `.github/local-suite` and `.github/docs-only`."""
+    env = git_env(tmp_path)
+    src = tmp_path / "src"
+    src.mkdir()
+    git(src, "init", "-q", env=env)
+    (src / ".github").mkdir()
+    for name in ("local-suite", "docs-only"):
+        shutil.copy2(ROOT / ".github" / name, src / ".github" / name)
+    write(src / ".gitignore", ".tmp/\n.venv/\n")
+    write(src / "README.md", "readme\n")
+    write(src / "app.py", "x = 1\n")
+    commit_all(src, env, "main")
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(src), str(remote)], env=env, check=True)
+
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    git(clone, "init", "-q", env=env)
+    git(clone, "fetch", "-q", "--depth", "1", f"file://{remote}", "main", env=env)
+    git(clone, "checkout", "-q", "--detach", "FETCH_HEAD", env=env)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, text in (
+        ("docker", FAKE_DOCKER),
+        ("gh", "#!/usr/bin/env bash\n"),
+        ("python3", FAKE_PYTHON3),
+    ):
+        (bin_dir / name).write_text(text)
+        (bin_dir / name).chmod(0o755)
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    log = tmp_path / "fake.log"
+
+    def run(main_url: str = f"file://{remote}") -> tuple[subprocess.CompletedProcess[str], str]:
+        log.write_text("")
+        run_env = {
+            **env,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "XDG_RUNTIME_DIR": str(runtime),
+            "FAKE_LOG": str(log),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{main_url}.insteadOf",
+            "GIT_CONFIG_VALUE_0": MAIN_URL,
+        }
+        r = subprocess.run(
+            ["bash", str(clone / ".github" / "local-suite")],
+            env=run_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return r, log.read_text()
+
+    return clone, env, run
+
+
+def gitleaks_ran(log: str) -> bool:
+    return any(line.startswith("docker run") and "gitleaks" in line for line in log.splitlines())
+
+
+def test_suite_skips_everything_after_gitleaks_on_a_docs_only_head(suite):
+    clone, env, run = suite
+    edit_readme(clone)
+    commit_all(clone, env, "docs")
+    r, log = run()
+    assert r.returncode == 0, r.stderr
+    assert "local-suite: docs only, skipped every step after gitleaks" in r.stdout
+    assert gitleaks_ran(log)
+    assert "python3" not in log
+
+
+@pytest.mark.parametrize("change", [True, False], ids=["non-markdown", "mains-tree"])
+def test_suite_goes_past_gitleaks_on_any_other_head(suite, change):
+    clone, env, run = suite
+    if change:
+        write(clone / "app.py", "x = 2\n")
+        commit_all(clone, env, "code")
+    r, log = run()
+    assert r.returncode == PAST_THE_SKIP, r.stderr
+    assert gitleaks_ran(log)
+    assert "python3 -m venv" in log
+
+
+def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path: Path):
+    clone, env, run = suite
+    edit_readme(clone)
+    commit_all(clone, env, "docs")
+    r, log = run(main_url=f"file://{tmp_path / 'missing.git'}")
+    assert r.returncode == 1
+    assert "could not fetch main" in r.stderr
+    assert "gh's active account" in r.stderr
+    assert not gitleaks_ran(log)

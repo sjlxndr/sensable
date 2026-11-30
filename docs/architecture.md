@@ -291,7 +291,8 @@ route as an option.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
   scan (gitleaks) of staged changes, and a gitleaks scan of the head's files in the local suite.
 - Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
-  `web/`, `pip-audit` for the Python environment the suite installs. No SBOM is made since
+  `web/`, `pip-audit` for the Python environment the suite installs. A docs-only head skips
+  all three and runs only gitleaks. No SBOM is made since
   [ADR-0019](adr/0019-local-suite-attested-before-merge.md) moved every check off CI.
 
 ## 10. Standards map
