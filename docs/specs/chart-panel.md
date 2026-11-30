@@ -32,6 +32,16 @@ The owner, 2026-11-29:
    it reads one plug property against a threshold ("running above 50 W"), giving one metric:
    running or not. A fan or pump on a plug uses the same type. Each designation type is an
    add-on, found like a panel kind, with plain-data settings (ADR-0014).
+8. **A line is any numeric property of any visible device, and a panel holds any number of
+   lines.** Which property depends on what is being compared: temperature for thermometers,
+   moisture for soil sensors, and so on.
+
+## Assumptions
+
+- A panel's lines use at most two units, one on a left axis and one on a right axis.
+- A line is named by its device's label unless the panel names it, and its color is picked
+  automatically.
+- A panel lists which designated appliances it shades, from any visible device.
 
 ## Where these conflict with what exists
 
