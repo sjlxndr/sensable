@@ -15,7 +15,7 @@ version: 1
 
 site:
   name: My Garden               # shown in the UI title and in notifications
-  timezone: America/Chicago     # IANA zone for display and daily summaries (storage is UTC)
+  timezone: America/Chicago     # IANA zone for display (storage is UTC)
 
 units:
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)
@@ -57,27 +57,33 @@ devices:
   greenhouse_plug:
     location: greenhouse
     label: Greenhouse outlet
-    # stale_after and hidden take effect from this file until an admin chooses
+    # stale_after, hidden and designation take effect from this file until an admin chooses
     # Settings > Device settings > Manage device settings in zbui; from then on zbui sets them
     # and these keys are ignored (docs/specs/device-settings.md).
     # stale_after: 30m          # override alerts.defaults.stale_after for this device
     # hidden: true              # hide from UI and alerts
+    designation:                # what it supplies; charts shade it (docs/specs/chart-panel.md)
+      kind: powered_appliance   # an appliance on a plug: a heater, fan or pump
+      name: Heater              # what the charts call it
+      property: power           # numeric or binary property
+      above: 50                 # W; running above this (set between idle and running draw)
 
 # Optional views on location pages, in this order within each location. Like stale_after and
 # hidden, they take effect from this file until the device settings switch above; from then on
 # zbui sets them and this list is ignored (docs/specs/location-panels.md).
 panels:
-  - kind: cycles                # count on/off cycles, e.g. a thermostat heater on a plug
-    # id: heater                # default: a slug of the title; unique across the site
+  - kind: chart                 # lines from any devices on one time axis, with shading
+    # id: greenhouse-temps      # default: a slug of the title; unique across the site
     location: greenhouse        # a location id
-    title: Heater               # heading
+    title: Greenhouse temperatures  # heading
     settings:
-      device: greenhouse_plug   # friendly name or IEEE address
-      property: power           # numeric or binary property
-      above: 50                 # W; above this counts as on (set between idle and heating draw)
-      compare:                  # optional series shown alongside, by day and on the chart
-        device: outdoor_th
-        property: temperature
+      lines:                    # 1 to 16; numeric properties with at most two units
+        - device: greenhouse_th # friendly name or IEEE address
+          property: temperature
+        - device: outdoor_th
+          property: temperature
+          label: Outdoors       # optional; default: the device's label
+      shade: [greenhouse_plug]  # devices whose designation's running periods are shaded
 
 alerts:
   defaults:

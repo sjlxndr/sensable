@@ -248,6 +248,15 @@
         <dd>{device.power_source ?? '—'}</dd>
         {#if device.description}<dt>Description</dt>
           <dd>{device.description}</dd>{/if}
+        {#if device.designation}
+          {@const d = device.designation}
+          {@const p = device.properties.find((x) => x.property === d.property)}
+          <dt>Appliance</dt>
+          <dd>
+            {d.name}, running while {label(p, d.property).toLowerCase()} is above
+            {formatValue(p, d.above, app.tempUnit)}
+          </dd>
+        {/if}
       </dl>
       {#if app.has('admin') && device.in_catalog && app.site?.locations_source === 'database'}
         <DeviceLocation {device} />

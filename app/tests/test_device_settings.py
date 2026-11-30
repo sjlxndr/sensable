@@ -29,15 +29,15 @@ PLUG = "0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 HEATER = {
-    "kind": "cycles",
+    "kind": "chart",
     "id": "heater",
     "location": "greenhouse",
     "title": "Heater",
     "settings": {
-        "device": "greenhouse_plug",
-        "property": "power",
-        "above": 50,
-        "compare": {"device": "outdoor_th", "property": "temperature"},
+        "lines": [
+            {"device": "greenhouse_th", "property": "temperature"},
+            {"device": "outdoor_th", "property": "temperature"},
+        ],
     },
 }
 
@@ -94,7 +94,9 @@ def patch(c: TestClient, dev: str, body: dict[str, Any], headers: dict[str, str]
 
 
 def compare(c: TestClient) -> Any:
-    return c.get("/api/v1/panels/heater").json()["settings"]["compare"]
+    """The panel's outdoor line as an admin reads it."""
+    lines = c.get("/api/v1/panels/heater").json()["settings"]["lines"]
+    return {k: v for k, v in lines[1].items() if k != "label"}
 
 
 def audits(c: TestClient, action: str) -> list[dict[str, Any]]:
@@ -178,7 +180,7 @@ def test_preview_writes_nothing_then_switch_copies(settings: Settings) -> None:
         assert site(c)["device_settings_source"] == "database"
         assert device(c, TH)["stale_after"] == "30m"
         assert device(c, PLUG)["stale_after"] is None
-        assert compare(c) == {"device": OUTDOOR, "property": "temperature"}
+        assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}
 
 
 @pytest.mark.parametrize(
@@ -254,14 +256,14 @@ def test_hide_and_unhide(settings: Settings) -> None:
         switch(c)
         r = patch(c, OUTDOOR, {"hidden": True})
         assert r.status_code == 200, r.text
-        assert r.json() == {"hidden": True, "stale_after": None}
+        assert r.json() == {"hidden": True, "stale_after": None, "designation": None}
         assert OUTDOOR not in listed(c)
         assert c.get(f"/api/v1/devices/{OUTDOOR}").status_code == 404
         assert [d["id"] for d in c.get("/api/v1/device-settings/hidden").json()] == [OUTDOOR]
-        assert compare(c) is None  # compare device hidden
+        assert compare(c)["available"] is False  # its device is hidden
         assert patch(c, OUTDOOR, {"hidden": False}).status_code == 200
         assert OUTDOOR in listed(c)
-        assert compare(c) == {"device": OUTDOOR, "property": "temperature"}
+        assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}
 
 
 @pytest.mark.parametrize(
@@ -432,18 +434,18 @@ def test_changes_are_audited(settings: Settings) -> None:
 
 
 # ---------------------------------------------------------------- rename
-def test_compare_survives_a_rename_and_name_refs_follow_the_mode(settings: Settings) -> None:
+def test_a_chart_line_survives_a_rename_and_name_refs_follow_the_mode(settings: Settings) -> None:
     with stack(settings) as c:
         refs = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["name_refs"]
-        assert "panels.heater.settings.compare.device" in refs
+        assert "panels.heater.settings.lines.1.device" in refs
         assert "devices.outdoor_th" in refs  # label and location
         switch(c)
         refs = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["name_refs"]
-        assert not any("compare" in r for r in refs)
+        assert not any(r.startswith("panels.") for r in refs)
         assert "devices.outdoor_th" in refs  # its label still comes from the file
         renamed = [
             {**d, "friendly_name": "porch_th"} if d.get("ieee_address") == OUTDOOR else d
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
-        assert compare(c) == {"device": OUTDOOR, "property": "temperature"}
+        assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}

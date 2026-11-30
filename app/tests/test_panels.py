@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Panels on locations (docs/specs/location-panels.md)."""
+"""Chart panels on locations and designations on devices (docs/specs/chart-panel.md), on the
+panel core of docs/specs/location-panels.md."""
 
 from __future__ import annotations
 
@@ -32,26 +33,36 @@ TH = "0xa4c1380000000001"  # greenhouse_th
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
 NOBODY = "0xffffffffffffffff"
-NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)  # 16:00 in America/Chicago
-TODAY = datetime(2026, 3, 2, 6, tzinfo=UTC)  # local midnight
+NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 
 HEATER: dict[str, Any] = {
-    "kind": "cycles",
-    "id": "heater",
+    "kind": "powered_appliance",
+    "name": "Heater",
+    "property": "power",
+    "above": 50,
+}
+TEMPS: dict[str, Any] = {
+    "kind": "chart",
+    "id": "temps",
     "location": "greenhouse",
-    "title": "Heater",
+    "title": "Temperatures",
     "settings": {
-        "device": "greenhouse_plug",
-        "property": "power",
-        "above": 50,
-        "compare": {"device": "outdoor_th", "property": "temperature"},
+        "lines": [
+            {"device": "greenhouse_th", "property": "temperature"},
+            {"device": "outdoor_th", "property": "temperature", "label": "Outdoors"},
+        ],
+        "shade": ["greenhouse_plug"],
     },
 }
 
 
-def heater(**over: Any) -> dict[str, Any]:
-    settings = {**HEATER["settings"], **over.pop("settings", {})}
-    return {**HEATER, "settings": settings, **over}
+def temps(**over: Any) -> dict[str, Any]:
+    settings = {**TEMPS["settings"], **over.pop("settings", {})}
+    return {**TEMPS, "settings": settings, **over}
+
+
+def line(device: str, prop: str = "temperature", **over: Any) -> dict[str, Any]:
+    return {"device": device, "property": prop, **over}
 
 
 def config(
@@ -62,10 +73,10 @@ def config(
     base: dict[str, Any] = {
         "greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
         "outdoor_th": {"location": "porch", "label": "Outdoor"},
-        "greenhouse_plug": {"location": "greenhouse"},
+        "greenhouse_plug": {"location": "greenhouse", "designation": HEATER},
     }
     base.update(devices or {})
-    return site_config(devices=base, panels=[HEATER] if panels is None else panels, **over)
+    return site_config(devices=base, panels=[TEMPS] if panels is None else panels, **over)
 
 
 @contextmanager
@@ -100,8 +111,17 @@ def switch_locations(c: TestClient) -> None:
     assert c.post("/api/v1/locations/import", headers=H).status_code == 200
 
 
+def patch(c: TestClient, dev: str, b: dict[str, Any], headers: dict[str, str] = H) -> Any:
+    return c.patch(f"/api/v1/devices/{dev}/settings", json=b, headers=headers)
+
+
 def hide(c: TestClient, dev: str, hidden: bool = True) -> None:
-    r = c.patch(f"/api/v1/devices/{dev}/settings", json={"hidden": hidden}, headers=H)
+    r = patch(c, dev, {"hidden": hidden})
+    assert r.status_code == 200, r.text
+
+
+def designate(c: TestClient, dev: str, d: dict[str, Any] | None) -> None:
+    r = patch(c, dev, {"designation": d})
     assert r.status_code == 200, r.text
 
 
@@ -121,12 +141,20 @@ def panel(c: TestClient, pid: str, headers: dict[str, str] | None = None) -> Any
     return r.json()
 
 
+def chart(
+    c: TestClient, pid: str = "temps", headers: dict[str, str] | None = None, **p: Any
+) -> Any:
+    r = c.get(f"/api/v1/panels/{pid}/chart", params=p, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def body(settings: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
     b: dict[str, Any] = {
-        "kind": "cycles",
+        "kind": "chart",
         "location_id": "greenhouse",
-        "title": "Pump",
-        "settings": {"device": PLUG, "property": "power", "above": 10, **(settings or {})},
+        "title": "Humidity",
+        "settings": {"lines": [line(TH, "humidity")], "shade": [PLUG], **(settings or {})},
     }
     b.update(over)
     return b
@@ -190,75 +218,120 @@ def handle(c: TestClient, name: str, payload: dict[str, Any], at: datetime) -> N
     c.portal.call(svc(c).ingest.handle, f"zigbee2mqtt/{name}", raw, at)  # type: ignore[union-attr]
 
 
-# ---------------------------------------------------------------- config (criterion 1)
-def test_config_panel_defaults() -> None:
+def iso(ts: datetime) -> str:
+    return ts.isoformat().replace("+00:00", "Z")
+
+
+def lines_of(p: dict[str, Any]) -> list[tuple[str, str, bool]]:
+    return [(x["device"], x["property"], x["available"]) for x in p["settings"]["lines"]]
+
+
+def shade_of(p: dict[str, Any]) -> list[tuple[str, bool]]:
+    return [(x["device"], x["available"]) for x in p["settings"]["shade"]]
+
+
+# ---------------------------------------------------------------- config (criteria 1, 4)
+def test_config_chart_panel_defaults() -> None:
     cfg = site_config(
         panels=[
             {
-                "kind": "cycles",
+                "kind": "chart",
                 "location": "greenhouse",
                 "title": "  Well Pump #2 ",
-                "settings": {"device": "greenhouse_plug", "property": "state"},
+                "settings": {"lines": [{"device": "greenhouse_th", "property": "humidity"}]},
             },
             {
-                "kind": "cycles",
+                "kind": "chart",
                 "location": "greenhouse",
                 "title": "!!!",
-                "settings": {"device": "greenhouse_plug", "property": "state"},
+                "settings": {"lines": [line("greenhouse_th", label="  Inside ")]},
             },
         ]
     )
     a, b = cfg.panels
     assert (a.kind, a.id, a.location, a.title) == (
-        "cycles",
+        "chart",
         "well-pump-2",
         "greenhouse",
         "  Well Pump #2 ",
     )
-    assert (a.settings.device, a.settings.property, a.settings.above, a.settings.compare) == (
-        "greenhouse_plug",
-        "state",
-        0.0,
-        None,
-    )
-    assert b.id == "panel"
+    assert [(x.device, x.property, x.label) for x in a.settings.lines] == [
+        ("greenhouse_th", "humidity", None)
+    ]
+    assert a.settings.shade == []
+    assert b.id == "panel" and b.settings.lines[0].label == "Inside"
     assert site_config().panels == []
 
 
+def test_config_limits_accepted() -> None:
+    many = [line("greenhouse_th", f"p{i}") for i in range(16)]
+    shade = [f"plug{i}" for i in range(8)]
+    p = temps(id="a" * 63, title="x" * 60, settings={"lines": many, "shade": shade})
+    (c,) = site_config(panels=[p]).panels
+    assert (len(c.settings.lines), len(c.settings.shade)) == (16, 8)
+
+
 def test_config_panel_location_is_not_checked_at_load() -> None:
-    (p,) = site_config(panels=[heater(location="shed")]).panels
+    (p,) = site_config(panels=[temps(location="shed")]).panels
     assert p.location == "shed"
+
+
+def test_units_are_not_checked_at_load() -> None:
+    lines = [
+        line("greenhouse_th"),
+        line("greenhouse_th", "humidity"),
+        line("greenhouse_th", "battery"),
+    ]
+    (p,) = site_config(panels=[temps(settings={"lines": lines})]).panels
+    assert len(p.settings.lines) == 3
 
 
 @pytest.mark.parametrize(
     "panels",
     [
-        pytest.param([heater(), heater()], id="dup-id"),
-        pytest.param([{k: v for k, v in HEATER.items() if k != "id"}] * 2, id="dup-defaulted-id"),
+        pytest.param([temps(), temps()], id="dup-id"),
+        pytest.param([{k: v for k, v in TEMPS.items() if k != "kind"}], id="missing-kind"),
+        pytest.param([temps(kind="cycles")], id="cycles-kind"),
+        pytest.param([temps(kind="gauge")], id="unknown-kind"),
+        pytest.param([temps(id="Temps")], id="bad-id"),
+        pytest.param([{k: v for k, v in TEMPS.items() if k != "location"}], id="missing-location"),
+        pytest.param([temps(title="")], id="empty-title"),
+        pytest.param([temps(title="x" * 61)], id="long-title"),
+        pytest.param([temps(extra=1)], id="unknown-field"),
+        pytest.param([temps(settings={"lines": []})], id="no-lines"),
+        pytest.param([temps(settings={"lines": None})], id="null-lines"),
+        pytest.param([{**TEMPS, "settings": {"shade": []}}], id="missing-lines"),
         pytest.param(
-            [{k: v for k, v in HEATER.items() if k != "id"}, heater()], id="dup-with-explicit"
+            [temps(settings={"lines": [line("greenhouse_th", f"p{i}") for i in range(17)]})],
+            id="17-lines",
         ),
-        pytest.param([{k: v for k, v in HEATER.items() if k != "kind"}], id="missing-kind"),
-        pytest.param([heater(kind="gauge")], id="unknown-kind"),
-        pytest.param([heater(id="Heater")], id="bad-id"),
-        pytest.param([heater(id="a" * 64)], id="id-too-long"),
-        pytest.param([{k: v for k, v in HEATER.items() if k != "location"}], id="missing-location"),
-        pytest.param([heater(location="Green House")], id="bad-location"),
-        pytest.param([{k: v for k, v in HEATER.items() if k != "title"}], id="missing-title"),
-        pytest.param([heater(title="")], id="empty-title"),
-        pytest.param([heater(title="x" * 61)], id="long-title"),
-        pytest.param([heater(extra=1)], id="unknown-field"),
-        pytest.param([heater(settings={"below": 5})], id="unknown-settings-field"),
         pytest.param(
-            [heater(settings={"compare": {"device": "outdoor_th", "property": "t", "x": 1}})],
-            id="unknown-compare-field",
+            [temps(settings={"lines": [line("greenhouse_th"), line("greenhouse_th")]})],
+            id="dup-line",
         ),
-        pytest.param([{**HEATER, "settings": {"property": "power"}}], id="missing-device"),
+        pytest.param([temps(settings={"shade": [f"p{i}" for i in range(9)]})], id="9-shade"),
+        pytest.param([temps(settings={"shade": ["greenhouse_plug"] * 2})], id="dup-shade"),
         pytest.param(
-            [{**HEATER, "settings": {"device": "greenhouse_plug"}}], id="missing-property"
+            [temps(settings={"lines": [line("greenhouse_th", label="")]})], id="empty-label"
         ),
-        pytest.param([{k: v for k, v in HEATER.items() if k != "settings"}], id="missing-settings"),
-        pytest.param([{**HEATER, "property": "power"}], id="kind-field-at-top"),
+        pytest.param(
+            [temps(settings={"lines": [line("greenhouse_th", label=" ")]})], id="blank-label"
+        ),
+        pytest.param(
+            [temps(settings={"lines": [line("greenhouse_th", label="x" * 61)]})], id="long-label"
+        ),
+        pytest.param(
+            [temps(settings={"lines": [line("greenhouse_th", label="a\x00b")]})], id="control-label"
+        ),
+        pytest.param(
+            [temps(settings={"lines": [line("greenhouse_th", x=1)]})], id="unknown-line-field"
+        ),
+        pytest.param(
+            [temps(settings={"lines": [{"device": "greenhouse_th"}]})], id="missing-property"
+        ),
+        pytest.param([temps(settings={"below": 5})], id="unknown-settings-field"),
+        pytest.param([temps(settings={"device": "greenhouse_plug"})], id="cycles-settings"),
+        pytest.param([{k: v for k, v in TEMPS.items() if k != "settings"}], id="missing-settings"),
     ],
 )
 def test_config_panel_refusals(panels: list[dict[str, Any]]) -> None:
@@ -271,23 +344,28 @@ def test_device_panels_key_is_removed() -> None:
         site_config(devices={"greenhouse_plug": {"panels": []}})
 
 
-def test_example_config_places_the_heater_in_the_greenhouse() -> None:
+def test_example_config_designates_the_heater_and_charts_the_greenhouse() -> None:
     cfg = load_site_config(REPO / "config" / "zbui.example.yaml")
+    d = cfg.devices["greenhouse_plug"].designation
+    assert d is not None
+    assert (d.kind, d.name, d.property, d.above) == ("powered_appliance", "Heater", "power", 50)
     (p,) = cfg.panels
-    assert (p.kind, p.id, p.location, p.title) == ("cycles", "heater", "greenhouse", "Heater")
-    assert (p.settings.device, p.settings.property) == ("greenhouse_plug", "power")
-    assert p.settings.compare is not None
-    assert (p.settings.compare.device, p.settings.compare.property) == ("outdoor_th", "temperature")
+    assert (p.kind, p.location) == ("chart", "greenhouse")
+    assert [(x.device, x.property) for x in p.settings.lines] == [
+        ("greenhouse_th", "temperature"),
+        ("outdoor_th", "temperature"),
+    ]
+    assert p.settings.shade == ["greenhouse_plug"]
 
 
-# ---------------------------------------------------------------- reader and order (criterion 2)
+# ---------------------------------------------------------------- reader and order
 def mixed() -> list[dict[str, Any]]:
     return [
-        heater(id="porch-a", location="porch", title="Porch A"),
-        heater(id="gh-b", title="GH B"),
-        heater(id="zz", location="shed", title="ZZ"),
-        heater(id="gh-a", title="GH A"),
-        heater(id="aa", location="barn", title="AA"),
+        temps(id="porch-a", location="porch", title="Porch A"),
+        temps(id="gh-b", title="GH B"),
+        temps(id="zz", location="shed", title="ZZ"),
+        temps(id="gh-a", title="GH A"),
+        temps(id="aa", location="barn", title="AA"),
     ]
 
 
@@ -296,27 +374,28 @@ def test_order_follows_the_layout_in_both_modes(settings: Settings) -> None:
         expected = ["gh-b", "gh-a", "porch-a", "aa", "zz"]
         assert ids(c) == expected
         assert ids(c, location="greenhouse") == ["gh-b", "gh-a"]
-        assert ids(c, location="porch") == ["porch-a"]
         assert switch(c).status_code == 200
         assert ids(c) == expected
-        assert ids(c, location="greenhouse") == ["gh-b", "gh-a"]
         switch_locations(c)
         r = c.put("/api/v1/locations/order", json={"ids": ["porch", "greenhouse"]}, headers=H)
         assert r.status_code == 204
         assert ids(c) == ["porch-a", "gh-b", "gh-a", "aa", "zz"]
 
 
-def test_panels_survive_a_restart_and_ignored_config_is_logged(
+def test_panels_and_designations_survive_a_restart_and_ignored_config_is_logged(
     settings: Settings, caplog: Any
 ) -> None:
     with stack(settings, config(mixed())) as c:
         switch(c)
         assert delete(c, "gh-b").status_code == 204
+        designate(c, PLUG, {**HEATER, "name": "Space heater"})
     caplog.clear()
     with caplog.at_level(logging.WARNING), stack(settings, config(mixed())) as c:
         assert ids(c) == ["gh-a", "porch-a", "aa", "zz"]
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"]["name"] == "Space heater"
     msgs = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert sum("5 panels" in m and "no longer" in m for m in msgs) == 1, msgs
+    assert sum("1 designation" in m for m in msgs) == 1, msgs
 
 
 def test_unplaced_panels_are_logged_at_start(settings: Settings, caplog: Any) -> None:
@@ -328,81 +407,94 @@ def test_unplaced_panels_are_logged_at_start(settings: Settings, caplog: Any) ->
     assert not any("gh-a" in m for m in msgs)
 
 
-# ---------------------------------------------------------------- storage (criterion 3)
-def test_migration_keeps_device_settings_rows(settings: Settings) -> None:
+# ---------------------------------------------------------------- storage (criterion 10)
+def migrate(conn: sa.Connection, fn: Any, rev: str) -> None:
+    cfg = alembic_config()
+    cfg.attributes["connection"] = conn
+    fn(cfg, rev)
+
+
+def columns(conn: sa.Connection, table: str) -> set[str]:
+    return {c["name"] for c in sa.inspect(conn).get_columns(table)}
+
+
+def test_migration_0007_keeps_settings_and_drops_the_other_kind(settings: Settings) -> None:
     ds = sa.table(
         "device_settings",
         sa.column("device_id", sa.String()),
         sa.column("hidden", sa.Boolean()),
         sa.column("stale_after_seconds", sa.Integer()),
-        sa.column("panels", JSONType),
+    )
+    pt = sa.table(
+        "panels",
+        sa.column("id", sa.String()),
+        sa.column("kind", sa.String()),
+        sa.column("location_id", sa.String()),
+        sa.column("position", sa.Integer()),
+        sa.column("title", sa.String()),
+        sa.column("settings", JSONType),
     )
     kept = sa.select(ds.c.device_id, ds.c.hidden, ds.c.stale_after_seconds).order_by(ds.c.device_id)
     rows = [(PLUG, True, 600), (TH, False, None)]
 
-    def migrate(conn: sa.Connection, fn: Any, rev: str) -> None:
-        cfg = alembic_config()
-        cfg.attributes["connection"] = conn
-        fn(cfg, rev)
-
-    def columns(conn: sa.Connection, table: str) -> set[str]:
-        return {c["name"] for c in sa.inspect(conn).get_columns(table)}
-
-    def tables(conn: sa.Connection) -> set[str]:
-        return set(sa.inspect(conn).get_table_names())
+    def panel_row(pid: str, kind: str) -> dict[str, Any]:
+        return {
+            "id": pid,
+            "kind": kind,
+            "location_id": "greenhouse",
+            "position": 0,
+            "title": pid,
+            "settings": {},
+        }
 
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0005")
+            await conn.run_sync(migrate, command.upgrade, "0006")
             await conn.execute(
                 sa.insert(ds),
-                [
-                    {
-                        "device_id": d,
-                        "hidden": h,
-                        "stale_after_seconds": s,
-                        "panels": [{"kind": "cycles", "id": "x"}],
-                    }
-                    for d, h, s in rows
-                ],
+                [{"device_id": d, "hidden": h, "stale_after_seconds": s} for d, h, s in rows],
             )
-            await conn.run_sync(migrate, command.upgrade, "0006")
-            assert "panels" not in await conn.run_sync(columns, "device_settings")
-            assert "panels" in await conn.run_sync(tables)
+            await conn.execute(sa.insert(pt), [panel_row("heater", "cycles")])
+            await conn.run_sync(migrate, command.upgrade, "0007")
+            assert "designation" in await conn.run_sync(columns, "device_settings")
             assert [tuple(r) for r in await conn.execute(kept)] == sorted(rows)
-            await conn.run_sync(migrate, command.downgrade, "0005")
-            assert "panels" in await conn.run_sync(columns, "device_settings")
-            assert "panels" not in await conn.run_sync(tables)
+            assert [r[0] for r in await conn.execute(sa.select(pt.c.id))] == []
+            await conn.execute(sa.insert(pt), [panel_row("temps", "chart")])
+            await conn.run_sync(migrate, command.downgrade, "0006")
+            assert "designation" not in await conn.run_sync(columns, "device_settings")
             assert [tuple(r) for r in await conn.execute(kept)] == sorted(rows)
-            back = await conn.execute(sa.select(ds.c.panels))
-            assert [r[0] for r in back] == [[], []]
+            assert [r[0] for r in await conn.execute(sa.select(pt.c.id))] == []
         await eng.dispose()
 
     asyncio.run(go())
 
 
-# ---------------------------------------------------------------- list and read (criterion 4)
+# ---------------------------------------------------------------- list and read
+SETTINGS_OUT = {
+    "lines": [
+        {"device": TH, "property": "temperature", "label": None, "available": True},
+        {"device": OUTDOOR, "property": "temperature", "label": "Outdoors", "available": True},
+    ],
+    "shade": [{"device": PLUG, "name": "Heater", "available": True}],
+}
+
+
 def test_list_and_read(settings: Settings) -> None:
     with stack(settings) as c:
         expected = {
-            "kind": "cycles",
-            "id": "heater",
+            "kind": "chart",
+            "id": "temps",
             "location_id": "greenhouse",
-            "title": "Heater",
+            "title": "Temperatures",
             "available": True,
             "placed": True,
-            "settings": {
-                "device": PLUG,
-                "property": "power",
-                "above": 50.0,
-                "compare": {"device": OUTDOOR, "property": "temperature"},
-            },
+            "settings": SETTINGS_OUT,
         }
         assert listing(c, headers=VIEWER) == [expected]
         assert listing(c, location="greenhouse") == [expected]
         assert listing(c, location="porch") == []
-        assert panel(c, "heater", VIEWER) == expected
+        assert panel(c, "temps", VIEWER) == expected
         r = c.get("/api/v1/panels", params={"location": "shed"})
         assert r.status_code == 404 and r.json()["detail"] == "location not found"
         r = c.get("/api/v1/panels/nope")
@@ -410,256 +502,301 @@ def test_list_and_read(settings: Settings) -> None:
 
 
 def test_unplaced_panel_is_listed_and_not_placed(settings: Settings) -> None:
-    with stack(settings, config([heater(location="shed")])) as c:
+    with stack(settings, config([temps(location="shed")])) as c:
         (p,) = listing(c)
         assert (p["location_id"], p["placed"], p["available"]) == ("shed", False, True)
         assert listing(c, location="greenhouse") == []
-        r = c.get("/api/v1/panels", params={"location": "shed"})
-        assert r.status_code == 404
 
 
+# ---------------------------------------------------------------- availability (criterion 6)
 @pytest.mark.parametrize("mode", ["config", "database"])
-def test_hidden_device_panel_is_unavailable_and_leaks_nothing(
+def test_a_hidden_line_is_left_out_and_leaks_nothing(
     settings: Settings, now: list[datetime], mode: str
 ) -> None:
-    devices = {"greenhouse_plug": {"location": "greenhouse", "hidden": True}}
+    devices = {"greenhouse_th": {"location": "greenhouse", "hidden": True}}
     with stack(settings, config(devices=devices if mode == "config" else None)) as c:
-        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=5))
+        handle(c, "greenhouse_th", {"temperature": 31.7}, NOW - timedelta(minutes=5))
+        handle(c, "outdoor_th", {"temperature": 2.5}, NOW - timedelta(minutes=5))
         if mode == "database":
             switch(c)
-            hide(c, PLUG)
+            hide(c, TH)
         for who in (VIEWER, OPERATOR):
-            p = panel(c, "heater", who)
-            assert (p["available"], p["settings"]) == (False, None)
-            assert listing(c, headers=who) == [p]
-            assert PLUG not in json.dumps(listing(c, headers=who, location="greenhouse"))
-        admin = panel(c, "heater")
-        assert admin["available"] is False
-        assert admin["settings"]["device"] == PLUG  # the IEEE address, for the admin to fix it
-        for tail in ("summary", "cycles", "cycles/daily"):
-            for who in (VIEWER, H):
-                r = c.get(f"/api/v1/panels/heater/{tail}", headers=who)
-                assert r.status_code == 404, (tail, r.text)
-                assert PLUG not in r.text and "1500" not in r.text
+            p = panel(c, "temps", who)
+            assert p["available"] is True
+            assert lines_of(p) == [(OUTDOOR, "temperature", True)]
+            body_ = chart(c, headers=who)
+            assert [x["device_id"] for x in body_["lines"]] == [OUTDOOR]
+            assert body_["lines"][0]["axis"] == "left"
+            for text in (json.dumps(p), json.dumps(body_), json.dumps(listing(c, headers=who))):
+                assert TH not in text and "31.7" not in text
+        admin = panel(c, "temps")
+        assert lines_of(admin) == [(TH, "temperature", False), (OUTDOOR, "temperature", True)]
+        assert TH not in json.dumps(chart(c))
 
 
-def test_device_outside_the_device_list_is_unavailable(settings: Settings) -> None:
+def test_every_line_hidden_makes_the_panel_unavailable(settings: Settings) -> None:
+    devices = {
+        "greenhouse_th": {"location": "greenhouse", "hidden": True},
+        "outdoor_th": {"location": "porch", "hidden": True},
+    }
+    with stack(settings, config(devices=devices)) as c:
+        for who in (VIEWER, H):
+            p = panel(c, "temps", who)
+            assert p["available"] is False
+            r = c.get("/api/v1/panels/temps/chart", headers=who)
+            assert r.status_code == 404 and r.json()["detail"] == "panel's devices are unavailable"
+            assert TH not in r.text and OUTDOOR not in r.text
+        assert panel(c, "temps", VIEWER)["settings"] is None
+        assert [a for _, _, a in lines_of(panel(c, "temps"))] == [False, False]
+
+
+@pytest.mark.parametrize("why", ["hidden", "undesignated", "outside", "unknown"])
+def test_an_unavailable_shade_entry_is_left_out(
+    settings: Settings, now: list[datetime], why: str
+) -> None:
+    plug: dict[str, Any] = {"location": "greenhouse", "designation": HEATER}
+    if why == "hidden":
+        plug["hidden"] = True
+    if why == "undesignated":
+        plug = {"location": "greenhouse"}
+    panels = [temps(settings={"shade": ["old_plug"]})] if why == "unknown" else None
+    with stack(settings, config(panels, devices={"greenhouse_plug": plug})) as c:
+        if why == "outside":
+            feed(
+                c,
+                "zigbee2mqtt/bridge/devices",
+                [d for d in bridge_devices() if d.get("ieee_address") != PLUG],
+            )
+        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=5))
+        assert chart(c, headers=VIEWER)["shade"] == []
+        assert panel(c, "temps", VIEWER)["settings"]["shade"] == []
+        (entry,) = panel(c, "temps")["settings"]["shade"]
+        assert entry["available"] is False
+        assert entry["device"] == ("old_plug" if why == "unknown" else PLUG)
+        assert entry["name"] == ("Heater" if why in ("hidden", "outside") else None)
+
+
+def test_a_line_outside_the_device_list_is_unavailable(settings: Settings) -> None:
     with stack(settings) as c:
         feed(
             c,
             "zigbee2mqtt/bridge/devices",
-            [d for d in bridge_devices() if d.get("ieee_address") != PLUG],
+            [d for d in bridge_devices() if d.get("ieee_address") != TH],
         )
-        p = panel(c, "heater")
-        assert p["available"] is False and p["settings"]["device"] == PLUG
-        assert panel(c, "heater", VIEWER)["settings"] is None
-        assert c.get("/api/v1/panels/heater/summary").status_code == 404
+        assert lines_of(panel(c, "temps"))[0] == (TH, "temperature", False)
+        assert [x["device"] for x in panel(c, "temps", VIEWER)["settings"]["lines"]] == [OUTDOOR]
 
 
-def test_unresolved_config_device_is_shown_as_written_to_admins(settings: Settings) -> None:
-    with stack(settings, config([heater(settings={"device": "old_plug"})])) as c:
-        admin = panel(c, "heater")
-        assert admin["available"] is False and admin["settings"]["device"] == "old_plug"
-        assert panel(c, "heater", VIEWER)["settings"] is None
+def test_an_unresolved_config_device_is_shown_as_written_to_admins(settings: Settings) -> None:
+    lines = [line("old_th"), line("outdoor_th")]
+    with stack(settings, config([temps(settings={"lines": lines})])) as c:
+        assert lines_of(panel(c, "temps"))[0] == ("old_th", "temperature", False)
+        assert len(panel(c, "temps", VIEWER)["settings"]["lines"]) == 1
 
 
-@pytest.mark.parametrize("compare", ["hidden", "unknown", "outside"])
-def test_unavailable_compare_is_null(settings: Settings, compare: str) -> None:
-    devices = {"outdoor_th": {"location": "porch", "hidden": True}} if compare == "hidden" else {}
-    settings_over = {"compare": {"device": "nope", "property": "temperature"}}
-    cfg = config(
-        [heater(settings=settings_over)] if compare == "unknown" else None, devices=devices
-    )
-    with stack(settings, cfg) as c:
-        if compare == "outside":
-            feed(
-                c,
-                "zigbee2mqtt/bridge/devices",
-                [d for d in bridge_devices() if d.get("ieee_address") != OUTDOOR],
-            )
-        for who in (VIEWER, H):
-            p = panel(c, "heater", who)
-            assert p["available"] is True and p["settings"]["compare"] is None
-        daily = c.get("/api/v1/panels/heater/cycles/daily", params={"days": 1}).json()
-        assert daily["compare"] is None
+def test_config_rules_that_need_a_device_apply_at_read(settings: Settings) -> None:
+    lines = [
+        line("greenhouse_th"),  # °C, left
+        line("greenhouse_th", "humidity"),  # %, right
+        line("greenhouse_plug", "power"),  # W: a third unit
+        line("greenhouse_plug", "state"),  # binary: not numeric
+        line("outdoor_th", "nope"),  # not reported
+        line(TH),  # the first line again, by IEEE address
+        line("outdoor_th"),  # °C, left
+    ]
+    shade = ["greenhouse_plug", PLUG]
+    with stack(settings, config([temps(settings={"lines": lines, "shade": shade})])) as c:
+        admin = panel(c, "temps")
+        assert [a for _, _, a in lines_of(admin)] == [True, True, False, False, False, False, True]
+        assert [a for _, a in shade_of(admin)] == [True, False]
+        got = [(x["device_id"], x["property"], x["axis"]) for x in chart(c)["lines"]]
+        assert got == [
+            (TH, "temperature", "left"),
+            (TH, "humidity", "right"),
+            (OUTDOOR, "temperature", "left"),
+        ]
+        assert len(chart(c)["shade"]) == 1
 
 
-# ---------------------------------------------------------------- cycles routes (criterion 5)
-def test_cycles_routes_answer_for_the_panel_device(settings: Settings, now: list[datetime]) -> None:
-    with stack(settings) as c:
-        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=50))
-        handle(c, "greenhouse_plug", {"power": 0}, NOW - timedelta(minutes=20))
-        r = c.get("/api/v1/panels/heater/cycles", headers=VIEWER)
-        assert r.status_code == 200, r.text
-        j = r.json()
-        assert (j["device_id"], j["panel_id"], j["property"], j["above"]) == (
-            PLUG,
-            "heater",
-            "power",
-            50,
-        )
-        assert (j["starts"], j["completed"], j["on_seconds"]) == (1, 1, 1800)
-        d = c.get("/api/v1/panels/heater/cycles/daily", params={"days": 2}).json()
-        assert (d["device_id"], d["panel_id"], d["timezone"]) == (PLUG, "heater", "America/Chicago")
-        assert d["compare"] == {"device_id": OUTDOOR, "property": "temperature", "unit": "°C"}
-        assert d["items"][-1]["starts"] == 1
+def test_axes_are_counted_over_every_line(settings: Settings) -> None:
+    lines = [line("greenhouse_th", "humidity"), line("outdoor_th")]
+    devices = {"greenhouse_th": {"location": "greenhouse", "hidden": True}}
+    with stack(settings, config([temps(settings={"lines": lines})], devices=devices)) as c:
+        ((dev, axis),) = [(x["device_id"], x["axis"]) for x in chart(c)["lines"]]
+        assert (dev, axis) == (OUTDOOR, "right")
 
 
-def test_cycles_routes_unknown_panel(settings: Settings) -> None:
-    with stack(settings) as c:
-        for tail in ("summary", "cycles", "cycles/daily"):
-            r = c.get(f"/api/v1/panels/nope/{tail}")
-            assert r.status_code == 404 and r.json()["detail"] == "panel not found"
+# ---------------------------------------------------------------- chart route (criterion 5)
+def test_chart_answers_lines_and_shading(settings: Settings, now: list[datetime]) -> None:
+    lines = [
+        line("greenhouse_th"),
+        line("greenhouse_th", "humidity"),
+        line("outdoor_th", label="Outdoors"),
+    ]
+    with stack(settings, config([temps(settings={"lines": lines})])) as c:
+        handle(c, "greenhouse_th", {"temperature": 12.5, "humidity": 70}, NOW - timedelta(hours=2))
+        handle(c, "outdoor_th", {"temperature": -3}, NOW - timedelta(hours=1))
+        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=90))
+        handle(c, "greenhouse_plug", {"power": 0}, NOW - timedelta(minutes=30))
+        j = chart(c, headers=VIEWER)
+        assert j["panel_id"] == "temps"
+        assert (j["from"], j["to"]) == (iso(NOW - timedelta(hours=24)), iso(NOW))
+        got = [
+            (x["device_id"], x["property"], x["label"], x["unit"], x["axis"], x["resolution"])
+            for x in j["lines"]
+        ]
+        assert got == [
+            (TH, "temperature", "Greenhouse sensor temperature", "°C", "left", "raw"),
+            (TH, "humidity", "Greenhouse sensor humidity", "%", "right", "raw"),
+            (OUTDOOR, "temperature", "Outdoors", "°C", "left", "raw"),
+        ]
+        assert [p["value"] for p in j["lines"][0]["items"]] == [12.5]
+        assert [p["value"] for p in j["lines"][2]["items"]] == [-3]
+        (shade,) = j["shade"]
+        assert (shade["device_id"], shade["name"]) == (PLUG, "Heater")
+        assert shade["intervals"] == [
+            {
+                "start": iso(NOW - timedelta(minutes=90)),
+                "end": iso(NOW - timedelta(minutes=30)),
+                "ongoing": False,
+            }
+        ]
 
 
-# ---------------------------------------------------------------- summary (criterion 6)
-def summary(c: TestClient) -> dict[str, Any]:
-    r = c.get("/api/v1/panels/heater/summary", headers=VIEWER)
-    assert r.status_code == 200, r.text
-    j: dict[str, Any] = r.json()
-    if j["since"] is not None:
-        j["since"] = datetime.fromisoformat(j["since"].replace("Z", "+00:00"))
-    return j
-
-
-def power(c: TestClient, readings: list[tuple[datetime, float]]) -> None:
-    for ts, w in readings:
-        handle(c, "greenhouse_plug", {"power": w}, ts)
-
-
-def test_summary_on_now(settings: Settings, now: list[datetime]) -> None:
-    with stack(settings) as c:
-        power(c, [(TODAY + timedelta(minutes=30), 1500), (TODAY + timedelta(hours=1), 0)])
-        power(c, [(NOW - timedelta(hours=2), 1500), (NOW - timedelta(minutes=10), 1400)])
-        assert summary(c) == {
-            "kind": "cycles",
-            "on": True,
-            "since": NOW - timedelta(hours=2),
-            "today_starts": 2,
-            "today_on_seconds": 1800 + 7200,
-        }
-
-
-def test_summary_off_since_with_a_cycle_carried_in(settings: Settings, now: list[datetime]) -> None:
-    with stack(settings) as c:
-        power(c, [(TODAY - timedelta(hours=2), 1500), (TODAY + timedelta(hours=1), 0)])
-        power(c, [(NOW - timedelta(minutes=5), 0)])
-        assert summary(c) == {
-            "kind": "cycles",
-            "on": False,
-            "since": TODAY + timedelta(hours=1),
-            "today_starts": 0,
-            "today_on_seconds": 3600,
-        }
-
-
-def test_summary_no_readings(settings: Settings, now: list[datetime]) -> None:
-    with stack(settings) as c:
-        assert summary(c) == {
-            "kind": "cycles",
-            "on": None,
-            "since": None,
-            "today_starts": 0,
-            "today_on_seconds": 0,
-        }
-
-
-def test_summary_no_reading_within_the_site_stale_after(
+def test_each_shade_entry_answers_its_own_periods_in_order(
     settings: Settings, now: list[datetime]
 ) -> None:
-    with stack(settings) as c:  # alerts.defaults.stale_after: 2h
-        power(c, [(NOW - timedelta(hours=3), 1500)])
-        s = summary(c)
-        assert (s["on"], s["since"], s["today_starts"]) == (None, None, 1)
-        power(c, [(NOW - timedelta(minutes=110), 1500)])
-        assert (summary(c)["on"], summary(c)["since"]) == (True, NOW - timedelta(hours=3))
+    damp = {"kind": "powered_appliance", "name": "Mister", "property": "humidity", "above": 80}
+    th = {"location": "greenhouse", "label": "Greenhouse sensor", "designation": damp}
+    shaded = temps(settings={"shade": ["greenhouse_th", "greenhouse_plug"]})
+    with stack(settings, config([shaded], devices={"greenhouse_th": th})) as c:
+        handle(c, "greenhouse_th", {"humidity": 90}, NOW - timedelta(hours=3))
+        handle(c, "greenhouse_th", {"humidity": 60}, NOW - timedelta(hours=2))
+        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=90))
+        handle(c, "greenhouse_plug", {"power": 0}, NOW - timedelta(minutes=30))
+        j = chart(c, headers=VIEWER)
+        got = [(x["device_id"], x["name"], x["intervals"]) for x in j["shade"]]
+
+        def period(a: timedelta, b: timedelta) -> dict[str, Any]:
+            return {"start": iso(NOW - a), "end": iso(NOW - b), "ongoing": False}
+
+        assert got == [
+            (TH, "Mister", [period(timedelta(hours=3), timedelta(hours=2))]),
+            (PLUG, "Heater", [period(timedelta(minutes=90), timedelta(minutes=30))]),
+        ]
 
 
-def test_summary_uses_the_device_stale_after(settings: Settings, now: list[datetime]) -> None:
-    devices = {"greenhouse_plug": {"location": "greenhouse", "stale_after": "4h"}}
-    with stack(settings, config(devices=devices)) as c:
-        power(c, [(NOW - timedelta(hours=3), 1500)])
-        assert summary(c)["on"] is True
-        power(c, [(NOW - timedelta(hours=3), 0)])  # same ts, the higher value is later
-        assert summary(c)["on"] is True
-
-
-def test_summary_defaults_to_7_days_and_since_is_null_after_7_days(
-    settings: Settings, now: list[datetime]
-) -> None:
-    cfg = config(alerts={"defaults": {"stale_after": None}})
-    with stack(settings, cfg) as c:
-        power(c, [(NOW - timedelta(days=8), 1500)])
-        assert summary(c)["on"] is None
-        power(c, [(NOW - timedelta(days=6, hours=23), 1500)])
-        s = summary(c)
-        assert (s["on"], s["since"]) == (True, None)  # on, unchanged in the last 7 days
-        power(c, [(NOW - timedelta(days=1), 0)])
-        s = summary(c)
-        assert (s["on"], s["since"]) == (False, NOW - timedelta(days=1))
-
-
-def test_summary_today_matches_the_daily_route(settings: Settings, now: list[datetime]) -> None:
+def test_an_unlabeled_line_takes_the_device_label(settings: Settings) -> None:
     with stack(settings) as c:
-        power(c, [(TODAY - timedelta(hours=1), 1500), (TODAY + timedelta(hours=2), 0)])
-        power(c, [(NOW - timedelta(hours=1), 1500)])
-        day = c.get("/api/v1/panels/heater/cycles/daily", params={"days": 1}).json()["items"][0]
-        s = summary(c)
-        assert (s["today_starts"], s["today_on_seconds"]) == (day["starts"], day["on_seconds"])
+        assert [x["label"] for x in chart(c)["lines"]] == ["Greenhouse sensor", "Outdoors"]
 
 
-# ---------------------------------------------------------------- writes (criterion 7)
+def test_a_long_window_is_hourly(settings: Settings, now: list[datetime]) -> None:
+    with stack(settings) as c:
+        handle(c, "greenhouse_th", {"temperature": 10}, NOW - timedelta(days=3, minutes=10))
+        handle(c, "greenhouse_th", {"temperature": 14}, NOW - timedelta(days=3, minutes=20))
+        start = NOW - timedelta(days=7)
+        j = chart(c, **{"from": iso(start), "to": iso(NOW)})
+        first = j["lines"][0]
+        assert first["resolution"] == "hour"
+        (pt,) = first["items"]
+        assert (pt["value"], pt["min"], pt["max"], pt["count"]) == (12, 10, 14, 2)
+
+
+def test_a_full_year_is_not_cut_short(settings: Settings, now: list[datetime]) -> None:
+    with stack(settings) as c:
+        start = NOW - timedelta(days=366)
+        handle(c, "greenhouse_th", {"temperature": 1}, start + timedelta(minutes=30))
+        handle(c, "greenhouse_th", {"temperature": 2}, NOW - timedelta(minutes=30))
+        items = chart(c, **{"from": iso(start), "to": iso(NOW)})["lines"][0]["items"]
+        assert [p["value"] for p in items] == [1, 2]
+
+
+def test_a_crowded_raw_line_falls_back_to_hourly(
+    settings: Settings, now: list[datetime], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("zbui.api.routes.CHART_RAW_LIMIT", 3)
+    with stack(settings) as c:
+        for i in range(4):
+            handle(c, "greenhouse_th", {"temperature": i}, NOW - timedelta(minutes=50 - i))
+        handle(c, "outdoor_th", {"temperature": 5}, NOW - timedelta(minutes=50))
+        a, b = chart(c)["lines"]
+        assert (a["resolution"], len(a["items"])) == ("hour", 1)
+        assert (b["resolution"], len(b["items"])) == ("raw", 1)
+
+
+# ---------------------------------------------------------------- panel writes (criterion 7)
 def test_add_change_move_order_remove(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
-        r = add(c, body(title="  Pump  "))
+        r = add(c, body(title="  Humidity  "))
         assert r.status_code == 201, r.text
         assert r.json() == {
-            "kind": "cycles",
-            "id": "pump",
+            "kind": "chart",
+            "id": "humidity",
             "location_id": "greenhouse",
-            "title": "Pump",
+            "title": "Humidity",
             "available": True,
             "placed": True,
-            "settings": {"device": PLUG, "property": "power", "above": 10.0, "compare": None},
+            "settings": {
+                "lines": [{"device": TH, "property": "humidity", "label": None, "available": True}],
+                "shade": [{"device": PLUG, "name": "Heater", "available": True}],
+            },
         }
-        assert add(c, body(location_id="porch")).json()["id"] == "pump-2"  # unique site-wide
-        assert add(c, body(title="!!!", settings={"property": "state"})).json()["id"] == "panel"
-        assert ids(c, location="greenhouse") == ["heater", "pump", "panel"]
-        r = put(c, "pump", put_body(title="Well pump", settings={"above": 5}))
+        assert add(c, body(location_id="porch")).json()["id"] == "humidity-2"
+        assert add(c, body(title="!!!", settings={"shade": []})).json()["id"] == "panel"
+        assert ids(c, location="greenhouse") == ["temps", "humidity", "panel"]
+        lines = [line(TH, "humidity", label="Inside"), line(OUTDOOR, "humidity")]
+        r = put(c, "humidity", put_body(title="Air", settings={"lines": lines, "shade": []}))
         assert r.status_code == 200, r.text
-        assert (r.json()["id"], r.json()["title"], r.json()["settings"]["above"]) == (
-            "pump",
-            "Well pump",
-            5.0,
-        )
-        assert ids(c, location="greenhouse") == ["heater", "pump", "panel"]  # kept its place
-        r = put(c, "heater", put_body(title="Heater"))  # omitted compare removes it
-        assert r.json()["settings"]["compare"] is None
-        r = put(c, "pump", put_body(title="Well pump", location_id="porch"))
+        assert r.json()["title"] == "Air"
+        assert [x["label"] for x in r.json()["settings"]["lines"]] == ["Inside", None]
+        assert r.json()["settings"]["shade"] == []
+        assert ids(c, location="greenhouse") == ["temps", "humidity", "panel"]  # kept its place
+        r = put(c, "humidity", put_body(title="Air", location_id="porch"))
         assert r.json()["location_id"] == "porch"
-        assert ids(c, location="porch") == ["pump-2", "pump"]  # moved to the end
-        assert order(c, "porch", ["pump", "pump-2"]).status_code == 204
-        assert ids(c, location="porch") == ["pump", "pump-2"]
-        assert ids(c, location="greenhouse") == ["heater", "panel"]
-        assert delete(c, "pump-2").status_code == 204
-        assert ids(c) == ["heater", "panel", "pump"]
-        assert c.get("/api/v1/panels/pump-2").status_code == 404
-        assert c.get("/api/v1/panels/pump/cycles").status_code == 200
+        assert ids(c, location="porch") == ["humidity-2", "humidity"]
+        assert order(c, "porch", ["humidity", "humidity-2"]).status_code == 204
+        assert ids(c, location="porch") == ["humidity", "humidity-2"]
+        assert delete(c, "humidity-2").status_code == 204
+        assert ids(c) == ["temps", "panel", "humidity"]
+        assert c.get("/api/v1/panels/humidity-2").status_code == 404
+        assert c.get("/api/v1/panels/humidity/chart").status_code == 200
 
 
-def test_panel_with_compare(settings: Settings) -> None:
+def test_put_keeps_unchanged_unavailable_entries(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
-        r = add(c, body(settings={"compare": {"device": OUTDOOR, "property": "temperature"}}))
-        assert r.status_code == 201, r.text
-        assert r.json()["settings"]["compare"] == {"device": OUTDOOR, "property": "temperature"}
+        hide(c, TH)
+        designate(c, PLUG, None)
+        settings_ = {
+            "lines": [line(TH), line(OUTDOOR, label="Out")],
+            "shade": [PLUG],
+        }
+        r = put(c, "temps", put_body(title="Renamed", settings=settings_))
+        assert r.status_code == 200, r.text
+        p = panel(c, "temps")
+        assert p["title"] == "Renamed"
+        assert lines_of(p) == [(TH, "temperature", False), (OUTDOOR, "temperature", True)]
+        assert shade_of(p) == [(PLUG, False)]
+        hide(c, TH, False)
+        designate(c, PLUG, HEATER)
+        p = panel(c, "temps")
+        assert lines_of(p)[0] == (TH, "temperature", True) and shade_of(p) == [(PLUG, True)]
+
+
+def test_put_refuses_a_new_unavailable_entry(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        hide(c, TH)
+        r = put(c, "temps", put_body(settings={"lines": [line(TH, "humidity")]}))
+        assert r.status_code == 422 and named(r).startswith("settings.lines.0.device"), r.text
 
 
 def test_kind_cannot_change(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
-        r = put(c, "heater", put_body(kind="cycles"))
+        r = put(c, "temps", put_body(kind="chart"))
         assert r.status_code == 422 and named(r) == "kind"
 
 
@@ -667,13 +804,14 @@ def test_writes_are_refused_in_config_mode(settings: Settings) -> None:
     with stack(settings) as c:
         rs = [
             add(c, body()),
-            put(c, "heater", put_body()),
-            delete(c, "heater"),
-            order(c, "greenhouse", ["heater"]),
+            put(c, "temps", put_body()),
+            delete(c, "temps"),
+            order(c, "greenhouse", ["temps"]),
+            patch(c, PLUG, {"designation": None}),
         ]
-        assert [r.status_code for r in rs] == [409] * 4
+        assert [r.status_code for r in rs] == [409] * 5
         assert all("device-settings/import" in r.json()["detail"] for r in rs)
-        assert ids(c) == ["heater"]
+        assert ids(c) == ["temps"]
 
 
 def test_unknown_panel_and_location_on_writes(settings: Settings) -> None:
@@ -690,26 +828,28 @@ def test_each_write_publishes_site(settings: Settings) -> None:
         switch(c)
         seen = capture_bus(c)
         add(c, body())
-        put(c, "pump", put_body(title="Pump 2"))
-        order(c, "greenhouse", ["pump", "heater"])
-        delete(c, "pump")
+        put(c, "humidity", put_body(title="Air"))
+        order(c, "greenhouse", ["humidity", "temps"])
+        delete(c, "humidity")
+        designate(c, PLUG, None)
         add(c, body(title=""))  # refused: no event
-        assert seen.count("site") == 4
-        assert ids(c) == ["heater"]
+        assert seen.count("site") == 5
+        assert ids(c) == ["temps"]
 
 
 def test_writes_are_audited(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
         add(c, body())
-        put(c, "pump", put_body(settings={"above": 20}))
-        order(c, "greenhouse", ["pump", "heater"])
-        delete(c, "pump")
+        put(c, "humidity", put_body(settings={"shade": []}))
+        order(c, "greenhouse", ["humidity", "temps"])
+        delete(c, "humidity")
+        designate(c, PLUG, {**HEATER, "name": "Space heater"})
         for action, target, detail in [
-            ("panel.create", "pump", {"id": "pump", "kind": "cycles", "title": "Pump"}),
-            ("panel.update", "pump", {"location_id": "greenhouse", "title": "Pump"}),
-            ("panel.order", "greenhouse", {"ids": ["pump", "heater"]}),
-            ("panel.delete", "pump", None),
+            ("panel.create", "humidity", {"id": "humidity", "kind": "chart", "title": "Humidity"}),
+            ("panel.update", "humidity", {"location_id": "greenhouse", "title": "Humidity"}),
+            ("panel.order", "greenhouse", {"ids": ["humidity", "temps"]}),
+            ("panel.delete", "humidity", None),
         ]:
             (row,) = audits(c, action)
             assert (row["actor"], row["target"]) == ("admin@example.com", target), action
@@ -717,7 +857,10 @@ def test_writes_are_audited(settings: Settings) -> None:
                 assert row["detail"] is None
             else:
                 assert detail.items() <= row["detail"].items(), (action, row["detail"])
-        assert audits(c, "panel.update")[0]["detail"]["settings"]["above"] == 20.0
+        assert audits(c, "panel.update")[0]["detail"]["settings"]["shade"] == []
+        (row,) = audits(c, "device.settings")
+        assert row["target"] == PLUG
+        assert row["detail"] == {"designation": {**HEATER, "name": "Space heater", "above": 50.0}}
 
 
 def test_concurrent_adds_take_the_locks(settings: Settings) -> None:
@@ -727,12 +870,12 @@ def test_concurrent_adds_take_the_locks(settings: Settings) -> None:
 
         async def both() -> list[Any]:
             return await asyncio.gather(
-                admin.add_panel("admin@example.com", body(title="Pump")),
-                admin.add_panel("admin@example.com", body(title="Pump")),
+                admin.add_panel("admin@example.com", body()),
+                admin.add_panel("admin@example.com", body()),
             )
 
         c.portal.call(both)  # type: ignore[union-attr]
-        assert sorted(ids(c)) == ["heater", "pump", "pump-2"]
+        assert sorted(ids(c)) == ["humidity", "humidity-2", "temps"]
 
 
 def test_a_write_holds_the_locations_lock_then_the_settings_lock(settings: Settings) -> None:
@@ -770,41 +913,244 @@ def test_a_failed_commit_leaves_the_panels_as_they_were(
         monkeypatch.setattr(storage, "save_panels", fail)
         with pytest.raises(RuntimeError):
             c.portal.call(svc(c).device_settings_admin.add_panel, "admin@example.com", body())  # type: ignore[union-attr]
-        assert ids(c) == ["heater"]
+        assert ids(c) == ["temps"]
         monkeypatch.setattr(storage, "save_panels", real)
         assert add(c, body()).status_code == 201  # the locks were released
 
 
-def test_title_markup_is_kept_verbatim(settings: Settings) -> None:
+def test_titles_labels_and_names_keep_markup_verbatim(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
-        title = "<img src=x onerror=alert(1)>"
-        r = add(c, body(title=title))
+        mark = "<img src=x onerror=alert(1)>"
+        r = add(c, body(title=mark, settings={"lines": [line(TH, "humidity", label=mark)]}))
         assert r.status_code == 201, r.text
-        assert panel(c, r.json()["id"])["title"] == title
+        p = panel(c, r.json()["id"])
+        assert p["title"] == mark and p["settings"]["lines"][0]["label"] == mark
+        designate(c, PLUG, {**HEATER, "name": mark})
+        assert chart(c)["shade"][0]["name"] == mark
+
+
+@pytest.mark.parametrize(
+    ("b", "field"),
+    [
+        (body(title=""), "title"),
+        (body(title="x" * 61), "title"),
+        (body(title="Pu\x00mp"), "title"),
+        (body(location_id="shed"), "location_id"),
+        (body(kind="gauge"), "kind"),
+        (body(kind="cycles"), "kind"),
+        (body(settings={"lines": []}), "settings.lines"),
+        (body(settings={"lines": [line(TH, "humidity")] * 17}), "settings.lines"),
+        (body(settings={"lines": [line(TH, "humidity")] * 2}), "settings.lines.1"),
+        (body(settings={"lines": [line("greenhouse_th")]}), "settings.lines.0.device"),
+        (body(settings={"lines": [line(NOBODY)]}), "settings.lines.0.device"),
+        (body(settings={"lines": [line(TH, "nope")]}), "settings.lines.0.property"),
+        (body(settings={"lines": [line(PLUG, "state")]}), "settings.lines.0.property"),
+        (
+            body(
+                settings={"lines": [line(TH, "humidity"), line(TH, "voltage"), line(PLUG, "power")]}
+            ),
+            "settings.lines.2",
+        ),
+        (body(settings={"lines": [line(TH, "humidity", label="")]}), "settings.lines.0.label"),
+        (
+            body(settings={"lines": [line(TH, "humidity", label="x" * 61)]}),
+            "settings.lines.0.label",
+        ),
+        (body(settings={"lines": [line(TH, "humidity", label="a\x07")]}), "settings.lines.0.label"),
+        (body(settings={"lines": [line(TH, "humidity", x=1)]}), "settings.lines.0.x"),
+        (body(settings={"shade": [PLUG, PLUG]}), "settings.shade.1"),
+        (body(settings={"shade": [PLUG] * 9}), "settings.shade"),
+        (body(settings={"shade": [OUTDOOR]}), "settings.shade.0"),
+        (body(settings={"shade": [NOBODY]}), "settings.shade.0"),
+        (body(settings={"shade": ["greenhouse_plug"]}), "settings.shade.0"),
+        (body(extra=1), "extra"),
+        (body(settings={"extra": 1}), "settings.extra"),
+        ({k: v for k, v in body().items() if k != "settings"}, "settings"),
+    ],
+)
+def test_write_refusals(settings: Settings, b: dict[str, Any], field: str) -> None:
+    # The field itself, not one inside it: 17 copies of a line are refused for their number,
+    # not as a repeat at settings.lines.1.
+    def names_field(r: Any) -> bool:
+        n = named(r)
+        return n == field or n.startswith((f"{field}:", f"{field} "))
+
+    with stack(settings) as c:
+        switch(c)
+        r = add(c, b)
+        assert r.status_code == 422, r.text
+        assert names_field(r), r.text
+        if field != "kind":
+            pb = {k: v for k, v in b.items() if k != "kind"}
+            r = put(c, "temps", pb)
+            assert r.status_code == 422, r.text
+            assert names_field(r), r.text
+        assert ids(c) == ["temps"]
+        assert panel(c, "temps")["settings"] == SETTINGS_OUT
+
+
+def test_shade_may_be_left_out(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        b = body()
+        del b["settings"]["shade"]
+        r = add(c, b)
+        assert r.status_code == 201, r.text
+        assert r.json()["settings"]["shade"] == []
+        r = put(c, "temps", put_body() | {"settings": {"lines": [line(TH, "humidity")]}})
+        assert r.status_code == 200, r.text
+        assert r.json()["settings"]["shade"] == []
+
+
+@pytest.mark.parametrize("ref", ["line", "shade"])
+def test_hidden_and_outside_devices_are_refused(settings: Settings, ref: str) -> None:
+    with stack(settings) as c:
+        switch(c)
+
+        def attempt(dev: str) -> Any:
+            if ref == "line":
+                return add(c, body(settings={"lines": [line(dev)]}))
+            return add(c, body(settings={"shade": [dev]}))
+
+        field = "settings.lines.0.device" if ref == "line" else "settings.shade.0"
+        target = TH if ref == "line" else PLUG
+        hide(c, target)
+        r = attempt(target)
+        assert r.status_code == 422 and named(r).startswith(field), r.text
+        hide(c, target, False)
+        assert attempt(target).status_code == 201
+        handle(c, "stray", {"temperature": 20}, NOW)
+        stray = svc(c).registry.get("stray").id
+        r = attempt(stray)
+        assert r.status_code == 422 and named(r).startswith(field), r.text
+
+
+def test_at_most_20_panels_in_a_location(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        for i in range(19):
+            assert add(c, body(title=f"P{i}")).status_code == 201
+        r = add(c, body(title="One too many"))
+        assert r.status_code == 422 and named(r).startswith("location_id") and "20" in r.text
+
+
+@pytest.mark.parametrize("pids", [["temps", "temps"], [], ["temps", "nope"], ["nope"]])
+def test_order_must_list_every_panel_of_the_location_once(
+    settings: Settings, pids: list[str]
+) -> None:
+    with stack(settings) as c:
+        switch(c)
+        add(c, body())
+        r = order(c, "greenhouse", pids)
+        assert r.status_code == 422 and named(r).startswith("ids"), r.text
+        assert ids(c, location="greenhouse") == ["temps", "humidity"]
+
+
+# ---------------------------------------------------------------- designations (criterion 2)
+def stored_designation_is_null(settings: Settings, device_id: str) -> bool:
+    """Whether the row's designation is SQL NULL, as migration 0007 leaves it, not JSON null."""
+
+    async def go() -> bool:
+        eng = create_async_engine(settings.database_url)
+        async with eng.connect() as conn:
+            q = sa.text("SELECT designation IS NULL FROM device_settings WHERE device_id = :d")
+            got = (await conn.execute(q, {"d": device_id})).scalar_one()
+        await eng.dispose()
+        return bool(got)
+
+    return asyncio.run(go())
+
+
+def test_designation_set_replace_remove(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] == {**HEATER, "above": 50.0}
+        assert c.get(f"/api/v1/devices/{TH}").json()["designation"] is None
+        switch(c)
+        r = patch(c, PLUG, {"designation": {**HEATER, "name": "  Pump ", "above": 5}})
+        assert r.status_code == 200, r.text
+        assert r.json()["designation"] == {**HEATER, "name": "Pump", "above": 5.0}
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"]["name"] == "Pump"
+        assert chart(c)["shade"][0]["name"] == "Pump"
+        r = patch(c, PLUG, {"hidden": False})  # omitted designation is left as is
+        assert r.json()["designation"]["name"] == "Pump"
+        r = patch(c, PLUG, {"designation": None})
+        assert r.status_code == 200 and r.json()["designation"] is None
+        assert chart(c)["shade"] == []
+        assert stored_designation_is_null(settings, PLUG)
+        state = {"kind": "powered_appliance", "name": "Plug", "property": "state", "above": 0}
+        assert patch(c, PLUG, {"designation": state}).status_code == 200
+
+
+def test_a_hidden_device_keeps_its_designation(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        hide(c, PLUG)
+        hide(c, PLUG, False)
+        assert chart(c)["shade"][0]["name"] == "Heater"
+
+
+@pytest.mark.parametrize(
+    ("d", "field"),
+    [
+        ({**HEATER, "kind": "thermostat"}, "designation"),
+        ({**HEATER, "extra": 1}, "designation"),
+        ({**HEATER, "property": "nope"}, "designation.property"),
+        ({**HEATER, "property": "power_on_behavior"}, "designation.property"),
+        ({**HEATER, "name": ""}, "designation.name"),
+        ({**HEATER, "name": "x" * 61}, "designation.name"),
+        ({**HEATER, "name": "a\x00"}, "designation.name"),
+        ({**HEATER, "above": "inf"}, "designation.above"),
+        ({**HEATER, "above": "nan"}, "designation.above"),
+    ],
+)
+def test_designation_refusals(settings: Settings, d: dict[str, Any], field: str) -> None:
+    with stack(settings) as c:
+        switch(c)
+        r = patch(c, PLUG, {"designation": d})
+        assert r.status_code == 422, r.text
+        assert named(r).startswith(field), r.text
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] == {**HEATER, "above": 50.0}
+
+
+def test_designation_auth(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        b = {"designation": None}
+        assert patch(c, PLUG, b, headers={**H, "X-Test-User": ""}).status_code == 401
+        assert patch(c, PLUG, b, headers=VIEWER).status_code == 403
+        assert patch(c, PLUG, b, headers=OPERATOR).status_code == 403
+        assert c.patch(f"/api/v1/devices/{PLUG}/settings", json=b).status_code == 403
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] is not None
 
 
 # ---------------------------------------------------------------- switch (criterion 8)
-def test_switch_copies_panels(settings: Settings) -> None:
+def test_switch_copies_designations_and_panels(settings: Settings) -> None:
     cfg = config(
         [
-            heater(title="  Heater "),
-            heater(id="ghost", settings={"device": "old_plug"}),
-            heater(id="far", settings={"compare": {"device": "nope", "property": "temperature"}}),
-            heater(id="shed", location="shed"),
-            heater(id="by-ieee", settings={"device": PLUG, "compare": None}),
+            temps(title="  Temps "),
+            temps(
+                id="ghost",
+                settings={"lines": [line("old_th")], "shade": []},
+            ),
+            temps(
+                id="part",
+                settings={"lines": [line("old_th"), line("greenhouse_th")], "shade": ["old_plug"]},
+            ),
+            temps(id="hidden", settings={"lines": [line("outdoor_th")], "shade": [PLUG]}),
+            temps(id="bare", settings={"lines": [line(TH)], "shade": ["outdoor_th"]}),
         ],
         devices={"outdoor_th": {"location": "porch", "hidden": True}},
     )
     with stack(settings, cfg) as c:
         expected = {
-            "devices": 1,
+            "devices": 2,
             "panels": 4,
-            "unresolved": ["panels.ghost.settings.device"],
+            "unresolved": ["panels.ghost.settings.lines"],
             "unresolved_optional": [
-                "panels.far.settings.compare.device",
-                "panels.heater.settings.compare.device",
-                "panels.shed.settings.compare.device",
+                "panels.ghost.settings.lines.0.device",
+                "panels.part.settings.lines.0.device",
+                "panels.part.settings.shade.0",
             ],
             "invalid": [],
         }
@@ -812,43 +1158,74 @@ def test_switch_copies_panels(settings: Settings) -> None:
         r = switch(c)
         assert r.status_code == 200, r.text
         assert r.json() == expected
-        assert ids(c) == ["heater", "far", "by-ieee", "shed"]
-        p = panel(c, "heater")
-        assert p["title"] == "Heater" and p["settings"]["device"] == PLUG
+        assert ids(c) == ["temps", "part", "hidden", "bare"]
+        p = panel(c, "temps")
+        assert p["title"] == "Temps"
+        assert lines_of(p) == [(TH, "temperature", True), (OUTDOOR, "temperature", False)]
+        assert lines_of(panel(c, "part")) == [(TH, "temperature", True)]
+        assert panel(c, "part")["settings"]["shade"] == []
+        assert lines_of(panel(c, "hidden")) == [(OUTDOOR, "temperature", False)]
+        assert shade_of(panel(c, "bare")) == [(OUTDOOR, False)]  # copied, undesignated
         hide(c, OUTDOOR, False)
-        assert panel(c, "heater")["settings"]["compare"] is None  # dropped, not hidden
-        assert panel(c, "shed")["placed"] is False
+        assert lines_of(panel(c, "hidden")) == [(OUTDOOR, "temperature", True)]
+        assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"]["name"] == "Heater"
         (row,) = audits(c, "device_settings.import")
         assert row["detail"] == expected
 
 
-def test_switch_copies_a_panel_on_a_hidden_device(settings: Settings) -> None:
-    devices = {"greenhouse_plug": {"location": "greenhouse", "hidden": True}}
-    with stack(settings, config(devices=devices)) as c:
-        assert switch(c).json()["panels"] == 1
-        p = panel(c, "heater")
-        assert p["available"] is False and p["settings"]["device"] == PLUG
-        hide(c, PLUG, False)
-        p = panel(c, "heater")
-        assert p["available"] is True
-        assert p["settings"]["compare"] == {"device": OUTDOOR, "property": "temperature"}
-
-
 @pytest.mark.parametrize(
-    ("p", "path"),
+    ("p", "devices", "path"),
     [
-        (heater(settings={"property": "pwer"}), "panels.heater.settings.property"),
-        (heater(title="Heat\x07er"), "panels.heater.title"),
-        (heater(settings={"above": float("inf")}), "panels.heater.settings.above"),
         (
-            heater(settings={"compare": {"device": "outdoor_th", "property": "nope"}}),
-            "panels.heater.settings.compare.property",
+            temps(settings={"lines": [line("greenhouse_th", "nope")]}),
+            None,
+            "panels.temps.settings.lines.0.property",
         ),
-        (heater(settings={"property": "power_on_behavior"}), "panels.heater.settings.property"),
+        (
+            temps(settings={"lines": [line("greenhouse_plug", "state")]}),
+            None,
+            "panels.temps.settings.lines.0.property",
+        ),
+        (
+            temps(settings={"lines": [line("greenhouse_th"), line(TH)]}),
+            None,
+            "panels.temps.settings.lines.1",
+        ),
+        (
+            temps(settings={"shade": ["greenhouse_plug", PLUG]}),
+            None,
+            "panels.temps.settings.shade.1",
+        ),
+        (
+            temps(
+                settings={
+                    "lines": [
+                        line("greenhouse_th"),
+                        line("greenhouse_th", "humidity"),
+                        line("greenhouse_plug", "power"),
+                    ]
+                }
+            ),
+            None,
+            "panels.temps.settings.lines.2",
+        ),
+        (temps(title="Te\x07mps"), None, "panels.temps.title"),
+        (
+            temps(),
+            {
+                "greenhouse_plug": {
+                    "location": "greenhouse",
+                    "designation": {**HEATER, "property": "pwer"},
+                }
+            },
+            "devices.greenhouse_plug.designation.property",
+        ),
     ],
 )
-def test_switch_refuses_invalid_config(settings: Settings, p: dict[str, Any], path: str) -> None:
-    with stack(settings, config([p])) as c:
+def test_switch_refuses_invalid_config(
+    settings: Settings, p: dict[str, Any], devices: dict[str, Any] | None, path: str
+) -> None:
+    with stack(settings, config([p], devices=devices)) as c:
         body_ = preview(c).json()
         assert [x.split(":")[0] for x in body_["invalid"]] == [path]
         r = switch(c)
@@ -859,16 +1236,15 @@ def test_switch_refuses_invalid_config(settings: Settings, p: dict[str, Any], pa
 
 
 def test_switch_refuses_more_than_20_panels_in_a_location(settings: Settings) -> None:
-    many = [heater(id=f"p{i}", title=f"P{i}") for i in range(21)]
-    with stack(settings, config([*many, heater(id="porch", location="porch")])) as c:
+    many = [temps(id=f"p{i}", title=f"P{i}") for i in range(21)]
+    with stack(settings, config([*many, temps(id="porch", location="porch")])) as c:
         invalid = [x.split(":")[0] for x in preview(c).json()["invalid"]]
         assert invalid == [f"panels.p{i}.location" for i in range(21)]
         assert switch(c).status_code == 422
 
 
 def test_switch_is_one_transaction(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    devices = {"greenhouse_th": {"location": "greenhouse", "stale_after": "30m"}}
-    with stack(settings, config(devices=devices)) as c:
+    with stack(settings) as c:
         storage = svc(c).storage
 
         async def fail(*args: Any, **kwargs: Any) -> None:
@@ -884,168 +1260,44 @@ def test_switch_is_one_transaction(settings: Settings, monkeypatch: pytest.Monke
         assert c.get("/api/v1/site").json()["device_settings_source"] == "config"
 
 
-# ---------------------------------------------------------------- location delete (criterion 9)
+# ---------------------------------------------------------------- location delete, unplaced
 def test_location_delete_is_refused_while_panels_name_it(settings: Settings) -> None:
-    with stack(settings, config([heater(location="porch")])) as c:
+    with stack(settings, config([temps(location="porch")])) as c:
         switch_locations(c)
         r = c.delete("/api/v1/locations/porch", headers=H)
         assert r.status_code == 409
-        assert r.json()["detail"] == "config/zbui.yaml panels name this location: heater"
-        assert c.post("/api/v1/locations", json={"name": "Shed"}, headers=H).status_code == 201
-        switch(c)
-        assert add(c, body(location_id="shed")).status_code == 201
-        for loc in ("porch", "shed"):
-            r = c.delete(f"/api/v1/locations/{loc}", headers=H)
-            assert r.status_code == 409
-            assert r.json()["detail"] == "location has panels; move or delete them first"
-        assert delete(c, "pump").status_code == 204
-        assert c.delete("/api/v1/locations/shed", headers=H).status_code == 204
-        assert "shed" not in [x["id"] for x in c.get("/api/v1/site").json()["locations"]]
+        assert r.json()["detail"] == "config/zbui.yaml panels name this location: temps"
 
 
-# ---------------------------------------------------------------- unplaced (criterion 11)
 def test_unplaced_panel_can_be_moved_or_removed(settings: Settings) -> None:
-    with stack(
-        settings, config([heater(location="shed"), heater(id="barn", location="barn")])
-    ) as c:
+    with stack(settings, config([temps(location="shed"), temps(id="barn", location="barn")])) as c:
         switch(c)
         assert [p["placed"] for p in listing(c)] == [False, False]
-        r = put(c, "heater", put_body(title="Heater", location_id="greenhouse"))
+        r = put(c, "temps", put_body(title="Temps", location_id="greenhouse"))
         assert r.status_code == 200 and r.json()["placed"] is True
-        assert ids(c, location="greenhouse") == ["heater"]
         assert delete(c, "barn").status_code == 204
-        assert ids(c) == ["heater"]
+        assert ids(c) == ["temps"]
 
 
-# ---------------------------------------------------------------- validation (criterion 12)
-@pytest.mark.parametrize(
-    ("b", "field"),
-    [
-        (body(title=""), "title"),
-        (body(title="   "), "title"),
-        (body(title="x" * 61), "title"),
-        (body(title="Pu\x00mp"), "title"),
-        (body(location_id="shed"), "location_id"),
-        (body(kind="gauge"), "kind"),
-        (body(settings={"device": "greenhouse_plug"}), "settings.device"),
-        (body(settings={"device": NOBODY}), "settings.device"),
-        (body(settings={"property": "nope"}), "settings.property"),
-        (body(settings={"property": "power_on_behavior"}), "settings.property"),
-        (body(settings={"above": "inf"}), "settings.above"),
-        (body(settings={"above": "nan"}), "settings.above"),
-        (
-            body(settings={"compare": {"device": "outdoor_th", "property": "temperature"}}),
-            "settings.compare.device",
-        ),
-        (
-            body(settings={"compare": {"device": NOBODY, "property": "temperature"}}),
-            "settings.compare.device",
-        ),
-        (
-            body(settings={"compare": {"device": OUTDOOR, "property": "nope"}}),
-            "settings.compare.property",
-        ),
-        (
-            body(settings={"compare": {"device": PLUG, "property": "state"}}),
-            "settings.compare.property",
-        ),
-        (body(extra=1), "extra"),
-        (body(settings={"extra": 1}), "settings.extra"),
-        (
-            body(settings={"compare": {"device": OUTDOOR, "property": "temperature", "x": 1}}),
-            "settings.compare.x",
-        ),
-        ({k: v for k, v in body().items() if k != "settings"}, "settings"),
-    ],
-)
-def test_write_refusals(settings: Settings, b: dict[str, Any], field: str) -> None:
-    with stack(settings) as c:
-        switch(c)
-        r = add(c, b)
-        assert r.status_code == 422, r.text
-        assert named(r).startswith(field), r.text
-        if field != "kind":
-            pb = {k: v for k, v in b.items() if k != "kind"}
-            r = put(c, "heater", pb)
-            assert r.status_code == 422, r.text
-            assert named(r).startswith(field), r.text
-        assert ids(c) == ["heater"]
-        assert panel(c, "heater")["settings"]["above"] == 50
-
-
-@pytest.mark.parametrize("ref", ["device", "compare"])
-def test_hidden_and_outside_devices_are_refused(settings: Settings, ref: str) -> None:
-    with stack(settings) as c:
-        switch(c)
-
-        def attempt(dev: str) -> Any:
-            if ref == "device":
-                return add(c, body(settings={"device": dev, "property": "temperature"}))
-            return add(c, body(settings={"compare": {"device": dev, "property": "temperature"}}))
-
-        field = "settings.device" if ref == "device" else "settings.compare.device"
-        hide(c, TH)
-        r = attempt(TH)
-        assert r.status_code == 422 and named(r).startswith(field), r.text
-        hide(c, TH, False)
-        assert attempt(TH).status_code == 201
-        handle(c, "stray", {"temperature": 20}, NOW)
-        stray = svc(c).registry.get("stray").id
-        r = attempt(stray)
-        assert r.status_code == 422 and named(r).startswith(field), r.text
-
-
-def test_at_most_20_panels_in_a_location(settings: Settings) -> None:
-    with stack(settings) as c:
-        switch(c)
-        for i in range(19):
-            assert add(c, body(title=f"P{i}")).status_code == 201
-        r = add(c, body(title="One too many"))
-        assert r.status_code == 422 and named(r).startswith("location_id") and "20" in r.text
-        assert add(c, body(title="Porch", location_id="porch")).status_code == 201
-        r = put(c, "porch", put_body(title="Porch", location_id="greenhouse"))
-        assert r.status_code == 422 and named(r).startswith("location_id")
-        assert put(c, "p0", put_body(title="P0 again")).status_code == 200  # same location
-
-
-@pytest.mark.parametrize(
-    "pids", [["heater", "heater"], [], ["heater", "nope"], ["nope"], ["heater", "pump", "pump"]]
-)
-def test_order_must_list_every_panel_of_the_location_once(
-    settings: Settings, pids: list[str]
-) -> None:
-    with stack(settings) as c:
-        switch(c)
-        add(c, body())
-        add(c, body(title="Porch", location_id="porch"))
-        r = order(c, "greenhouse", pids)
-        assert r.status_code == 422 and named(r).startswith("ids"), r.text
-        r = order(c, "greenhouse", ["heater", "porch"])  # another location's panel
-        assert r.status_code == 422
-        assert ids(c, location="greenhouse") == ["heater", "pump"]
-
-
+# ---------------------------------------------------------------- refusals
 def test_order_refuses_unknown_fields(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
         url = "/api/v1/locations/greenhouse/panel-order"
-        r = c.put(url, json={"ids": ["heater"], "extra": 1}, headers=H)
+        r = c.put(url, json={"ids": ["temps"], "extra": 1}, headers=H)
         assert r.status_code == 422 and named(r) == "extra"
 
 
-# ---------------------------------------------------------------- refusals (criterion 13)
 def routes() -> list[tuple[str, str, dict[str, Any] | None, bool]]:
     """(method, url, body, admin only)."""
     return [
         ("GET", "/api/v1/panels", None, False),
-        ("GET", "/api/v1/panels/heater", None, False),
-        ("GET", "/api/v1/panels/heater/summary", None, False),
-        ("GET", "/api/v1/panels/heater/cycles", None, False),
-        ("GET", "/api/v1/panels/heater/cycles/daily", None, False),
+        ("GET", "/api/v1/panels/temps", None, False),
+        ("GET", "/api/v1/panels/temps/chart", None, False),
         ("POST", "/api/v1/panels", body(), True),
-        ("PUT", "/api/v1/panels/heater", put_body(), True),
-        ("DELETE", "/api/v1/panels/heater", None, True),
-        ("PUT", "/api/v1/locations/greenhouse/panel-order", {"ids": ["heater"]}, True),
+        ("PUT", "/api/v1/panels/temps", put_body(), True),
+        ("DELETE", "/api/v1/panels/temps", None, True),
+        ("PUT", "/api/v1/locations/greenhouse/panel-order", {"ids": ["temps"]}, True),
     ]
 
 
@@ -1055,7 +1307,7 @@ def test_no_identity_is_401(settings: Settings) -> None:
         for method, url, b, _ in routes():
             r = c.request(method, url, json=b, headers={**H, "X-Test-User": ""})
             assert r.status_code == 401, (method, url, r.status_code)
-        assert ids(c) == ["heater"]
+        assert ids(c) == ["temps"]
 
 
 def test_unlisted_user_is_403(settings: Settings) -> None:
@@ -1072,7 +1324,7 @@ def test_admin_routes_refuse_viewers_and_operators(settings: Settings, who: dict
         for method, url, b, admin in routes():
             r = c.request(method, url, json=b, headers=who)
             assert r.status_code == (403 if admin else 200), (method, url, r.status_code)
-        assert ids(c) == ["heater"]
+        assert ids(c) == ["temps"]
 
 
 def test_writes_need_the_csrf_header(settings: Settings) -> None:
@@ -1083,26 +1335,14 @@ def test_writes_need_the_csrf_header(settings: Settings) -> None:
                 continue
             r = c.request(method, url, json=b)
             assert r.status_code == 403, (method, url, r.status_code)
-        assert ids(c) == ["heater"]
-        assert panel(c, "heater")["settings"]["above"] == 50
+        assert panel(c, "temps")["settings"] == SETTINGS_OUT
 
 
-# ---------------------------------------------------------------- removed (criterion 14)
-def test_device_panel_routes_are_removed(settings: Settings) -> None:
+# ---------------------------------------------------------------- removed (criterion 11)
+def test_cycles_routes_and_summaries_are_removed(settings: Settings) -> None:
     with stack(settings) as c:
-        switch(c)
-        paths = c.get("/api/v1/openapi.json").json()["paths"]
-        assert not [p for p in paths if p.startswith("/api/v1/devices/") and "panel" in p]
+        for tail in ("summary", "cycles", "cycles/daily"):
+            r = c.get(f"/api/v1/panels/temps/{tail}")
+            assert r.status_code == 404 and r.json()["detail"] == "Not Found", tail
         schemas = c.get("/api/v1/openapi.json").json()["components"]["schemas"]
-        assert "panels" not in schemas["DeviceOut"]["properties"]
-        assert "panels" not in c.get(f"/api/v1/devices/{PLUG}").json()
-        for method, url, b in [
-            ("GET", f"/api/v1/devices/{PLUG}/panels/heater/cycles", None),
-            ("GET", f"/api/v1/devices/{PLUG}/panels/heater/cycles/daily", None),
-            ("POST", f"/api/v1/devices/{PLUG}/panels", body()),
-            ("PUT", f"/api/v1/devices/{PLUG}/panels/heater", put_body()),
-            ("DELETE", f"/api/v1/devices/{PLUG}/panels/heater", None),
-            ("PUT", f"/api/v1/devices/{PLUG}/panel-order", {"ids": ["heater"]}),
-        ]:
-            r = c.request(method, url, json=b, headers=H)
-            assert r.status_code == 404, (method, url, r.status_code)
+        assert not [s for s in schemas if "Cycles" in s]

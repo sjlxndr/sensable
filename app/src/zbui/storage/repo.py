@@ -287,7 +287,7 @@ class Storage:
                 )
         return out
 
-    # ---------------------------------------------------------------- cycles
+    # ------------------------------------------------------- running periods (cycles.py)
     # Readings are ordered by (ts, value): of two readings with the same ts, the higher is later.
     async def on_before(self, device_id: str, prop: str, above: float, ts: datetime) -> bool:
         """Whether the last reading strictly before ``ts`` was on (``value > above``)."""

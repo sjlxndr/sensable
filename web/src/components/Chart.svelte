@@ -4,10 +4,10 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack, type Snippet } from 'svelte';
   import { get } from '../lib/api';
-  import { axisLabels, axisSize, liveValue, windowRange } from '../lib/chart';
+  import { axisLabels, axisSize, liveValue } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { Interval, Series } from '../lib/types';
+  import type { Series } from '../lib/types';
 
   let {
     deviceId,
@@ -15,7 +15,6 @@
     title,
     hours,
     step = false,
-    shade,
     uid,
     actions,
   }: {
@@ -24,8 +23,6 @@
     title: string;
     hours: number;
     step?: boolean;
-    /** Periods to shade behind the line; the x axis then spans the whole requested window. */
-    shade?: Interval[];
     /** Distinguishes two charts of the same property on one page. */
     uid?: string;
     /** Controls shown in the chart's caption. */
@@ -40,7 +37,6 @@
   );
   const dev = $derived(deviceId);
   const prop = $derived(property);
-  let span: [number, number] = [0, 0];
   // Only the latest request's response is drawn; `shown` is the source the series came from.
   let requests = 0;
   let shown: string | null = null;
@@ -52,26 +48,6 @@
   let ro: ResizeObserver | null = null;
 
   const unit = $derived(displayUnit(series?.unit, app.tempUnit));
-
-  // The pale fill keeps the line readable; the solid strip along the bottom is the contrasting mark.
-  function drawShade(u: uPlot): void {
-    if (!shade?.length) return;
-    const { left, top, width, height } = u.bbox;
-    const strip = 4 * devicePixelRatio;
-    const fill = css('--chart-shade');
-    const bar = css('--chart-bar');
-    u.ctx.save();
-    for (const iv of shade) {
-      const a = Math.max(u.valToPos(Date.parse(iv.start) / 1000, 'x', true), left);
-      const b = Math.min(u.valToPos(Date.parse(iv.end) / 1000, 'x', true), left + width);
-      if (b <= a) continue;
-      u.ctx.fillStyle = fill;
-      u.ctx.fillRect(a, top, b - a, height);
-      u.ctx.fillStyle = bar;
-      u.ctx.fillRect(a, top + height - strip, Math.max(b - a, 1), strip);
-    }
-    u.ctx.restore();
-  }
 
   function css(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -109,10 +85,7 @@
       legend: { show: true, live: true },
       ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
       cursor: { drag: { x: false, y: false } },
-      scales: {
-        x: shade ? { time: true, range: windowRange(span) } : { time: true },
-      },
-      hooks: { drawClear: [drawShade] },
+      scales: { x: { time: true } },
       axes: [
         axis,
         {
@@ -146,7 +119,6 @@
   async function load(): Promise<void> {
     const to = new Date();
     const from = new Date(to.getTime() - hours * 3600_000);
-    span = [from.getTime() / 1000, to.getTime() / 1000];
     const src = source;
     const req = ++requests;
     if (src !== shown) {
@@ -194,11 +166,6 @@
       series!.items.push({ ts: ev.ts, value: num });
       plot?.setData(build(series!, app.tempUnit));
     });
-  });
-
-  $effect(() => {
-    void shade;
-    plot?.redraw(false, false);
   });
 
   $effect(() => {

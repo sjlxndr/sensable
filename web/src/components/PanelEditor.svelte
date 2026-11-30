@@ -2,25 +2,27 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { send } from '../lib/api';
+  import { writeSettings } from '../lib/chartPanel';
   import {
-    compareDevices,
-    compareProperties,
-    panelDevices,
-    panelProperties,
+    lineDevices,
+    lineProperties,
     propertyText,
     refusal,
+    shadeDevices,
   } from '../lib/deviceSettings';
   import { moveBy } from '../lib/locations';
   import { app } from '../lib/state.svelte';
-  import type { Location, Panel } from '../lib/types';
+  import type { ChartSettings, Location, Panel } from '../lib/types';
   import Confirm from './Confirm.svelte';
 
   /** `panels` are the location's, in order. */
   let { location, panels }: { location: Location; panels: Panel[] } = $props();
 
   const MAX_PANELS = 20;
+  const MAX_LINES = 16;
 
-  const devices = $derived(panelDevices(app.deviceList));
+  const devices = $derived(lineDevices(app.deviceList));
+  const appliances = $derived(shadeDevices(app.deviceList));
   const locations = $derived(app.site?.locations ?? []);
 
   let busy = $state(false);
@@ -32,23 +34,35 @@
   let heading = $state<HTMLHeadingElement>();
   let titleInput = $state<HTMLInputElement>();
   let addButton = $state<HTMLButtonElement>();
+  let addLineButton = $state<HTMLButtonElement>();
+
+  /**
+   * A line in the form. `held` is an unavailable line the panel holds: it is shown, sent back
+   * as it was, and can only be removed.
+   */
+  interface FormLine {
+    key: number;
+    device: string;
+    property: string;
+    label: string;
+    held: boolean;
+  }
+  let keys = 0;
 
   /** The panel form: `editing` is the panel's id, or null while adding. */
   let form = $state<{
     editing: string | null;
+    kind: Panel['kind'];
     title: string;
     location: string;
-    device: string;
-    property: string;
-    above: number | null;
-    compareDevice: string;
-    compareProperty: string;
+    lines: FormLine[];
+    /** Devices to shade, in order. */
+    shade: string[];
   } | null>(null);
-  const formDevice = $derived(app.devices[form?.device ?? '']);
-  const choices = $derived(formDevice ? panelProperties(formDevice) : []);
-  const unit = $derived(choices.find((p) => p.property === form?.property)?.unit);
-  const others = $derived(compareDevices(app.deviceList, form?.device ?? ''));
-  const formCompare = $derived(others.find((d) => d.id === form?.compareDevice));
+  /** Names of the shade entries the edited panel holds, for those no longer offered. */
+  let heldNames = $state<Record<string, string>>({});
+  const offered = $derived(new Set(appliances.map((d) => d.id)));
+  const heldShade = $derived((form?.shade ?? []).filter((d) => !offered.has(d)));
 
   /** Runs a write and reloads; answers whether it succeeded, putting a refusal in `fail`. */
   async function run(
@@ -73,33 +87,39 @@
     }
   }
 
+  function formLines(st: ChartSettings): FormLine[] {
+    return st.lines.map((l) => ({
+      key: keys++,
+      device: l.device,
+      property: l.property,
+      label: l.label ?? '',
+      held: !l.available,
+    }));
+  }
+
+  function newLine(): FormLine {
+    const first = devices[0];
+    return {
+      key: keys++,
+      device: first?.id ?? '',
+      property: first ? (lineProperties(first)[0]?.property ?? '') : '',
+      label: '',
+      held: false,
+    };
+  }
+
   async function openForm(p: Panel | null): Promise<void> {
     formError = null;
     const st = p?.settings;
-    if (p) {
-      form = {
-        editing: p.id,
-        title: p.title,
-        location: p.location_id,
-        device: st?.device ?? '',
-        property: st?.property ?? '',
-        above: st?.above ?? 0,
-        compareDevice: st?.compare?.device ?? '',
-        compareProperty: st?.compare?.property ?? '',
-      };
-    } else {
-      const first = devices[0];
-      form = {
-        editing: null,
-        title: '',
-        location: location.id,
-        device: first?.id ?? '',
-        property: first ? (panelProperties(first)[0]?.property ?? '') : '',
-        above: 0,
-        compareDevice: '',
-        compareProperty: '',
-      };
-    }
+    heldNames = Object.fromEntries((st?.shade ?? []).map((x) => [x.device, x.name ?? x.device]));
+    form = {
+      editing: p?.id ?? null,
+      kind: 'chart',
+      title: p?.title ?? '',
+      location: p?.location_id ?? location.id,
+      lines: st ? formLines(st) : [newLine()],
+      shade: st ? st.shade.map((x) => x.device) : [],
+    };
     await tick();
     titleInput?.focus();
   }
@@ -111,43 +131,61 @@
     (editing ? document.getElementById(`edit-panel-${editing}`) : addButton)?.focus();
   }
 
-  /** A new device keeps the property where it has one, and drops a compare with itself. */
-  function pickDevice(): void {
-    if (!form) return;
-    if (!choices.some((p) => p.property === form!.property))
-      form.property = choices[0]?.property ?? '';
-    if (form.compareDevice === form.device) {
-      form.compareDevice = '';
-      form.compareProperty = '';
-    }
+  /** A new device keeps the line's property where it reports it as numeric. */
+  function pickDevice(line: FormLine): void {
+    const choices = lineProperties(app.devices[line.device]!);
+    if (!choices.some((p) => p.property === line.property))
+      line.property = choices[0]?.property ?? '';
   }
 
-  function pickCompare(): void {
+  async function addLine(): Promise<void> {
     if (!form) return;
-    const props = formCompare ? compareProperties(formCompare) : [];
-    if (!props.some((p) => p.property === form!.compareProperty))
-      form.compareProperty = props[0]?.property ?? '';
+    form.lines.push(newLine());
+    await tick();
+    document.getElementById(`line-${form.lines.length - 1}-device`)?.focus();
+  }
+
+  /** Focus goes to the row that took the removed one's place, else to the row above, else Add. */
+  async function removeLine(i: number): Promise<void> {
+    if (!form) return;
+    form.lines.splice(i, 1);
+    await tick();
+    const row =
+      document.getElementById(`line-row-${i}`) ?? document.getElementById(`line-row-${i - 1}`);
+    (row?.querySelector<HTMLElement>('select, button') ?? addLineButton)?.focus();
+  }
+
+  function toggleShade(device: string, on: boolean): void {
+    if (!form) return;
+    form.shade = on ? [...form.shade, device] : form.shade.filter((d) => d !== device);
+  }
+
+  async function removeShade(device: string): Promise<void> {
+    toggleShade(device, false);
+    await tick();
+    document.getElementById('shade-fieldset')?.querySelector<HTMLElement>('input, button')?.focus();
   }
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (!form) return;
     const f = form;
-    const settings = {
-      device: f.device,
-      property: f.property,
-      ...(f.above === null ? {} : { above: f.above }),
-      ...(f.compareDevice
-        ? { compare: { device: f.compareDevice, property: f.compareProperty } }
-        : {}),
-    };
+    const settings = writeSettings({
+      lines: f.lines.map((l) => ({
+        device: l.device,
+        property: l.property,
+        label: l.label.trim() ? l.label : null,
+        available: !l.held,
+      })),
+      shade: f.shade.map((d) => ({ device: d, name: null, available: true })),
+    });
     const body = { location_id: f.location, title: f.title, settings };
     let saved: Panel | undefined;
     const ok = await run(
       async () => {
         saved = await (f.editing
           ? send<Panel>('PUT', `/panels/${encodeURIComponent(f.editing)}`, body)
-          : send<Panel>('POST', '/panels', { kind: 'cycles', ...body }));
+          : send<Panel>('POST', '/panels', { kind: f.kind, ...body }));
       },
       f.location === location.id
         ? `Saved ${f.title.trim()}.`
@@ -208,7 +246,7 @@
       <li class="row spread">
         <span>
           {p.title}
-          {#if !p.available}<span class="small muted">(device unavailable)</span>{/if}
+          {#if !p.available}<span class="small muted">(no line available)</span>{/if}
         </span>
         <span class="row">
           <button
@@ -267,37 +305,90 @@
           <option value={l.id}>{l.name}</option>
         {/each}
       </select>
-      <label for="panel-device">Device</label>
-      <select id="panel-device" bind:value={form.device} onchange={pickDevice}>
-        {#each devices as d (d.id)}
-          <option value={d.id}>{d.label}</option>
-        {/each}
-      </select>
-      <label for="panel-property">Property</label>
-      <select id="panel-property" bind:value={form.property}>
-        {#each choices as p (p.property)}
-          <option value={p.property}>{propertyText(p)}</option>
-        {/each}
-      </select>
-      <label for="panel-above">
-        On above{#if unit}&nbsp;({unit}){/if}
-      </label>
-      <input id="panel-above" type="number" step="any" bind:value={form.above} />
-      <label for="panel-compare">Compare with</label>
-      <select id="panel-compare" bind:value={form.compareDevice} onchange={pickCompare}>
-        <option value="">None</option>
-        {#each others as d (d.id)}
-          <option value={d.id}>{d.label}</option>
-        {/each}
-      </select>
-      {#if formCompare}
-        <label for="panel-compare-property">Compare property</label>
-        <select id="panel-compare-property" bind:value={form.compareProperty}>
-          {#each compareProperties(formCompare) as p (p.property)}
-            <option value={p.property}>{propertyText(p)}</option>
-          {/each}
+      {#if !form.editing}
+        <label for="panel-kind">Kind</label>
+        <select id="panel-kind" bind:value={form.kind}>
+          <option value="chart">Chart</option>
         </select>
       {/if}
+      <fieldset class="lines">
+        <legend>Lines</legend>
+        {#each form.lines as line, i (line.key)}
+          <div id="line-row-{i}" class="line">
+            {#if line.held}
+              <span>
+                {app.devices[line.device]?.label ?? line.device}
+                {line.property}{line.label ? ` "${line.label}"` : ''}
+                <span class="small muted">(unavailable)</span>
+              </span>
+            {:else}
+              <label for="line-{i}-device">Line {i + 1} device</label>
+              <select
+                id="line-{i}-device"
+                bind:value={line.device}
+                onchange={() => pickDevice(line)}
+              >
+                {#each devices as d (d.id)}
+                  <option value={d.id}>{d.label}</option>
+                {/each}
+              </select>
+              <label for="line-{i}-property">Line {i + 1} property</label>
+              <select id="line-{i}-property" bind:value={line.property}>
+                {#each lineProperties(app.devices[line.device]!) as p (p.property)}
+                  <option value={p.property}>{propertyText(p)}</option>
+                {/each}
+              </select>
+              <label for="line-{i}-label">Line {i + 1} label</label>
+              <input
+                id="line-{i}-label"
+                bind:value={line.label}
+                maxlength="60"
+                autocomplete="off"
+                placeholder={app.devices[line.device]?.label}
+              />
+            {/if}
+            <button type="button" disabled={busy} onclick={() => removeLine(i)}>
+              Remove line {i + 1}
+            </button>
+          </div>
+        {/each}
+        <p>
+          <button
+            type="button"
+            bind:this={addLineButton}
+            disabled={busy || form.lines.length >= MAX_LINES || !devices.length}
+            onclick={addLine}
+          >
+            Add line
+          </button>
+        </p>
+      </fieldset>
+      <fieldset id="shade-fieldset">
+        <legend>Shade while running</legend>
+        {#each appliances as d (d.id)}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={form.shade.includes(d.id)}
+              onchange={(e) => toggleShade(d.id, (e.currentTarget as HTMLInputElement).checked)}
+            />
+            {d.designation?.name} ({d.label})
+          </label>
+        {/each}
+        {#each heldShade as dev (dev)}
+          <div class="row">
+            <span>{heldNames[dev] ?? dev} <span class="small muted">(unavailable)</span></span>
+            <button type="button" disabled={busy} onclick={() => removeShade(dev)}>
+              Remove shaded {heldNames[dev] ?? dev}
+            </button>
+          </div>
+        {/each}
+        {#if !appliances.length && !heldShade.length}
+          <p class="small muted">
+            No device carries a designation. Give one to a plug on its device page.
+          </p>
+        {/if}
+      </fieldset>
       {#if formError}<div id="panel-error" class="banner crit" role="alert">{formError}</div>{/if}
       <div class="row">
         <button class="primary" type="submit" disabled={busy}>Save panel</button>
@@ -341,5 +432,32 @@
     gap: 6px;
     max-width: 28rem;
     margin-bottom: 12px;
+  }
+  fieldset {
+    display: grid;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    margin: 6px 0;
+  }
+  .line {
+    display: grid;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .line button {
+    justify-self: start;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .check input {
+    width: 20px;
+    height: 20px;
   }
 </style>

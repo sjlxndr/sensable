@@ -105,9 +105,9 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
 
 def test_pages_load_each_series_once(browser: Browser) -> None:
     # Opening the stream resyncs the device list right after the page's first load; charts and
-    # panels must not fetch again for devices whose requests are unchanged. The example config's
-    # Heater panel, on the greenhouse page, compares against outdoor_th, so no two charts there
-    # request the same path.
+    # panels must not fetch again for devices whose requests are unchanged. A device page draws
+    # each property from its own /readings; the greenhouse page draws its chart panel from one
+    # /chart and requests no /readings.
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     devices = page.evaluate(
@@ -117,23 +117,24 @@ def test_pages_load_each_series_once(browser: Browser) -> None:
     urls: list[str] = []
     page.on("request", lambda r: urls.append(r.url))
 
-    def loaded_once(*, cycles: bool) -> None:
+    def loaded_once(*, readings: bool, charts: bool) -> None:
         expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=10000)
         page.wait_for_timeout(3000)
         assert sum(urlsplit(u).path == "/api/v1/devices" for u in urls) == 2, urls
         paths = Counter(urlsplit(u).path for u in urls if "/readings" in u or "/panels/" in u)
-        assert any("/readings" in p for p in paths), paths
-        assert any("/cycles" in p for p in paths) == cycles, paths
+        assert any("/readings" in p for p in paths) == readings, paths
+        assert any(p.endswith("/chart") for p in paths) == charts, paths
         assert all(n == 1 for n in paths.values()), paths
 
     page.goto(f"{BASE}/devices/{plug}")
     expect(page.locator(".uplot").first).to_be_visible(timeout=10000)
-    loaded_once(cycles=False)
+    loaded_once(readings=True, charts=False)
 
     urls.clear()
     page.goto(f"{BASE}/locations/greenhouse")
-    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
-    loaded_once(cycles=True)
+    figure = page.get_by_role("figure", name="Greenhouse temperatures")
+    expect(figure.locator("figcaption")).to_contain_text("Outdoors", timeout=10000)
+    loaded_once(readings=False, charts=True)
 
 
 def check_rename_form(page: Page, base: str) -> None:
@@ -205,11 +206,11 @@ def test_api_rejects_forged_identity_header(browser: Browser) -> None:
 
 
 def test_manage_device_settings(browser: Browser) -> None:
-    """docs/specs/location-panels.md criterion 19, from docs/specs/device-settings.md's 23.
+    """docs/specs/chart-panel.md criteria 12 to 15, from location-panels.md's 19.
 
     The switch is one-way, so this runs after every test that reads device settings from the
-    config, and before test_manage_locations_last. Leaves greenhouse_plug visible and the
-    greenhouse with only its Heater panel.
+    config, and before test_manage_locations_last. Leaves greenhouse_plug visible, designated
+    "Space heater", and the greenhouse with only its Greenhouse temperatures panel.
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
@@ -230,19 +231,34 @@ def test_manage_device_settings(browser: Browser) -> None:
     plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
     card = page.locator(f'a[href="/devices/{plug["id"]}"]')
 
-    # The dashboard's greenhouse group: the Heater summary above the cards, a link named by its
-    # text, and the heading linking to the greenhouse page.
+    # The plug's designation, copied by the switch, renamed on its device page; a refused name
+    # is announced.
+    page.goto(f"{BASE}/devices/{plug['id']}")
+    expect(page.get_by_role("region", name="Device")).to_contain_text("Appliance")
+    name = page.get_by_label("Appliance name")
+    expect(name).to_have_value("Heater")
+    name.fill("   ")
+    page.get_by_role("button", name="Save designation").click()
+    expect(page.get_by_role("alert")).to_contain_text("name")
+    name.fill("Space heater")
+    page.get_by_role("button", name="Save designation").click()
+    expect(page.get_by_role("status").filter(has_text="Designation saved.")).to_be_visible()
+    expect(page.get_by_role("region", name="Device")).to_contain_text(
+        "Space heater, running while power is above 50 W"
+    )
+
+    # The dashboard's greenhouse group: no panel summary, the heading linking to its page.
     page.goto(f"{BASE}/")
     greenhouse = page.get_by_role("region", name="Greenhouse", exact=True)
-    summary = greenhouse.get_by_role("link", name=re.compile(r"^Heater: "))
-    expect(summary).to_have_text(re.compile(r"^Heater: (on|off|no recent reading)"), timeout=10000)
-    expect(card).to_be_visible()
-    summary_box, card_box = summary.bounding_box(), card.bounding_box()
-    assert summary_box and card_box and summary_box["y"] < card_box["y"]
+    expect(card).to_be_visible(timeout=10000)
+    expect(greenhouse.get_by_text("Greenhouse temperatures")).to_have_count(0)
     greenhouse.get_by_role("link", name="Greenhouse", exact=True).click()
     expect(page).to_have_url(f"{BASE}/locations/greenhouse")
     expect(page.get_by_role("heading", level=1)).to_have_text("Greenhouse")
-    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible(timeout=10000)
+    temps = page.get_by_role("figure", name="Greenhouse temperatures").locator("figcaption")
+    expect(temps).to_contain_text(re.compile(r"Greenhouse sensor \(°[CF]\)"), timeout=10000)
+    expect(temps).to_contain_text(re.compile(r"Outdoors \(°[CF]\)"))
+    expect(temps).to_contain_text("Shaded: Space heater running")
     # The skip link is a fragment of this page, which the browser follows by focusing main.
     page.get_by_role("link", name="Skip to content").focus()
     page.keyboard.press("Enter")
@@ -256,42 +272,42 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.get_by_role("button", name="Save panel").click()
     expect(page.get_by_role("alert")).to_contain_text("title")
     expect(title).to_be_focused()
-    title.fill("Plug power")
-    page.get_by_label("Device", exact=True).select_option(plug["id"])
-    page.get_by_label("Property", exact=True).select_option("power")
-    page.get_by_label("On above").fill("5")
-    page.get_by_role("button", name="Save panel").click()
-    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Edit Plug power")).to_be_focused()
+    title.fill("Greenhouse humidity")
+    page.get_by_label("Line 1 device").select_option(label="Greenhouse sensor")
+    page.get_by_label("Line 1 property").select_option("humidity")
+    add_line = page.get_by_role("button", name="Add line")
+    add_line.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_label("Line 2 device")).to_be_focused()
+    page.get_by_role("button", name="Remove line 2").focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_label("Line 1 device")).to_be_focused()
+    page.get_by_label("Space heater (Greenhouse outlet)").check()
+    page.get_by_role("button", name="Save panel").focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("heading", name="Greenhouse humidity", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Edit Greenhouse humidity")).to_be_focused()
+    humid = page.get_by_role("figure", name="Greenhouse humidity").locator("figcaption")
+    expect(humid).to_contain_text("Greenhouse sensor (%)", timeout=10000)
+    expect(humid).to_contain_text("Shaded: Space heater running")
 
-    up = page.get_by_role("button", name="Move Plug power up")
+    up = page.get_by_role("button", name="Move Greenhouse humidity up")
     expect(up).to_be_enabled()
     up.focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("status").filter(has_text="Moved Plug power up")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="Moved Greenhouse humidity up")
+    ).to_be_visible()
     # At the top its up button is disabled, so focus stays on the panel's down button.
-    expect(page.get_by_role("button", name="Move Plug power down")).to_be_focused()
+    expect(page.get_by_role("button", name="Move Greenhouse humidity down")).to_be_focused()
     editor = page.get_by_role("region", name="Edit panels")
-    expect(editor.get_by_role("listitem").nth(0)).to_contain_text("Plug power")
-
-    page.get_by_role("button", name="Edit Plug power").click()
-    expect(title).to_have_value("Plug power")
-    title.fill("Plug watts")
-    page.get_by_role("button", name="Save panel").click()
-    expect(page.get_by_role("heading", name="Plug watts", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="Plug power", exact=True)).to_have_count(0)
-
-    page.get_by_role("button", name="Remove Plug watts").click()
-    page.get_by_role("dialog").get_by_role("button", name="Remove").click()
-    expect(page.get_by_role("heading", name="Edit panels")).to_be_focused()
-    expect(page.get_by_role("heading", name="Plug watts", exact=True)).to_have_count(0)
+    expect(editor.get_by_role("listitem").nth(0)).to_contain_text("Greenhouse humidity")
 
     page.goto(f"{BASE}/locations/no-such-place")
     expect(page.get_by_role("heading", level=1)).to_have_text("Location not found")
 
     page.goto(f"{BASE}/devices/{plug['id']}")
     expect(page.get_by_role("heading", name="History")).to_be_visible()
-    expect(page.get_by_role("heading", name="Heater", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Add panel")).to_have_count(0)
 
     page.get_by_role("button", name="Hide device").click()
@@ -300,9 +316,10 @@ def test_manage_device_settings(browser: Browser) -> None:
     hidden = f"{plug['label']} is hidden"
     expect(page.get_by_role("status").filter(has_text=hidden)).to_be_visible()
     expect(card).to_have_count(0)
-    expect(summary).to_have_text("Heater: device unavailable", timeout=10000)
     page.goto(f"{BASE}/locations/greenhouse")
-    expect(page.get_by_text("This panel's device is unavailable.")).to_be_visible()
+    expect(temps).to_contain_text("Outdoors", timeout=10000)
+    expect(humid).to_contain_text("Greenhouse sensor (%)")
+    expect(page.get_by_text("Space heater running")).to_have_count(0)
 
     page.goto(f"{BASE}/settings")
     section.get_by_role("button", name=f"Unhide {plug['label']}").click()
@@ -310,7 +327,12 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.goto(f"{BASE}/")
     expect(card).to_have_count(1)
     page.goto(f"{BASE}/locations/greenhouse")
-    expect(page.get_by_role("heading", name="Heater", exact=True)).to_be_visible()
+    expect(temps).to_contain_text("Shaded: Space heater running", timeout=10000)
+
+    page.get_by_role("button", name="Remove Greenhouse humidity").click()
+    page.get_by_role("dialog").get_by_role("button", name="Remove").click()
+    expect(page.get_by_role("heading", name="Edit panels")).to_be_focused()
+    expect(page.get_by_role("heading", name="Greenhouse humidity", exact=True)).to_have_count(0)
 
 
 def test_manage_locations_last(browser: Browser) -> None:

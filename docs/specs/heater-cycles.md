@@ -5,8 +5,14 @@ Status: implemented (PR #13). Configured as a panel since PR #15, per [panels.md
 Superseded in part by [location-panels.md](location-panels.md): panels now live on locations,
 in a top-level `panels:` list or the `panels` table, with each kind's settings under
 `settings` (including the device it reads), and their routes are `/api/v1/panels/{id}/...`.
-The device page shows no panels. The cycles calculation, its response fields
-and the compare series are unchanged; the summary line on the dashboard is new.
+The device page shows no panels. That move kept the cycles calculation, its response fields
+and the compare series, and added the summary line on the dashboard.
+
+Superseded by [chart-panel.md](chart-panel.md): the `cycles` kind, its routes, the daily
+figures, the compare series and the dashboard summary are removed. The plug carries a
+`powered_appliance` designation (its appliance's name, property and threshold), and a `chart`
+panel draws thermometer lines with that appliance's running periods shaded behind them. Running
+periods are derived from `readings` as cycles were, now ending at a stale device's last reading.
 
 ## Problem
 

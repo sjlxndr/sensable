@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Drawing and writing a chart panel (docs/specs/chart-panel.md).
+import { convert, type TempUnit } from './format';
+import type { ChartSeries, ChartSettings } from './types';
+
+/** Line colors before the palette repeats dashed: `--chart-1` to `--chart-8` in app.css. */
+export const PALETTE = 8;
+/** Shade fills before they repeat: `--chart-shade-1` and `--chart-bar-1` to `-4` in app.css. */
+export const SHADES = 4;
+export const DASH = [8, 5];
+
+/** Line `i`'s color, as a CSS custom property name, and its dash, null for a solid line. */
+export function lineStyle(i: number): { color: string; dash: number[] | null } {
+  return { color: `--chart-${(i % PALETTE) + 1}`, dash: i >= PALETTE ? DASH : null };
+}
+
+/** Shade entry `i`'s fill and the solid strip drawn along the plot's bottom, as CSS names. */
+export function shadeStyle(i: number): { fill: string; bar: string } {
+  const n = (i % SHADES) + 1;
+  return { fill: `--chart-shade-${n}`, bar: `--chart-bar-${n}` };
+}
+
+export function shadeText(name: string): string {
+  return `Shaded: ${name} running`;
+}
+
+/**
+ * uPlot data for `lines`: the union of their times in epoch seconds, then each line's values in
+ * the viewer's temperature unit. A time a line has no point at is `undefined`, which uPlot draws
+ * through; a point with no value is `null`, a gap.
+ */
+export function align(
+  lines: ChartSeries[],
+  temp: TempUnit,
+): [number[], ...(number | null | undefined)[][]] {
+  const at = (ts: string) => Date.parse(ts) / 1000;
+  const xs = [...new Set(lines.flatMap((l) => l.items.map((p) => at(p.ts))))].sort((a, b) => a - b);
+  const index = new Map(xs.map((x, i) => [x, i]));
+  const ys = lines.map((l) => {
+    const out: (number | null | undefined)[] = new Array(xs.length).fill(undefined);
+    for (const p of l.items)
+      out[index.get(at(p.ts))!] = p.value === null ? null : convert(p.value, l.unit, temp).value;
+    return out;
+  });
+  return [xs, ...ys];
+}
+
+/** The settings to write back: every entry as the panel holds it, unavailable ones included. */
+export function writeSettings(st: ChartSettings): {
+  lines: { device: string; property: string; label?: string }[];
+  shade: string[];
+} {
+  return {
+    lines: st.lines.map((l) => ({
+      device: l.device,
+      property: l.property,
+      ...(l.label === null ? {} : { label: l.label }),
+    })),
+    shade: st.shade.map((s) => s.device),
+  };
+}
+
+/** The devices whose readings change what the chart draws: its available entries'. */
+export function chartDevices(st: ChartSettings): Set<string> {
+  return new Set([
+    ...st.lines.filter((l) => l.available).map((l) => l.device),
+    ...st.shade.filter((s) => s.available).map((s) => s.device),
+  ]);
+}
