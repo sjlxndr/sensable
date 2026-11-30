@@ -33,15 +33,18 @@ designation type reads "Contracts" to learn what a folder must hold.
   `lib/chartPanel.ts`, `components/PanelEditor.svelte`, `UnplacedPanels.svelte`,
   `DeviceSettings.svelte`, `ChartPanel.svelte`, `routes/Device.svelte` and the panel colors in
   `app.css`. Decision 1 moves all of it.
-- Core tests use the chart kind as their example panel (`app/tests/test_panels.py`,
-  `PanelEditor.test.ts`, `locationPanels.test.ts`, `state.test.ts`). Decision 3 replaces it
-  there with a throwaway kind.
+- Core tests use the chart kind or the powered-appliance type as their example:
+  `app/tests/test_panels.py`, `test_device_settings.py`, `test_rename.py` and `test_cycles.py`;
+  `web/src/components/PanelEditor.test.ts`, `UnplacedPanels.test.ts`, `DeviceSettings.test.ts`,
+  `web/src/lib/locationPanels.test.ts`, `deviceSettings.test.ts`, `state.test.ts` and
+  `web/src/routes/Device.test.ts`. Decision 3 moves what tests a kind into its folder and
+  replaces the kind with a throwaway one where a core test only needs an example.
 - `.github/local-suite` and AGENTS.md list storage test files by name; tests in a kind folder
   must run on PostgreSQL and TimescaleDB too, without core naming the kind.
-- `config/zbui.example.yaml`, which `tests/e2e/run.sh` also copies, names the chart kind and
-  the designation type. It is site content, not core code: deleting a kind means removing its
-  panels from it, as from any site's config. The removal check leaves out the tests that read
-  it.
+- `config/zbui.example.yaml`, which `tests/e2e/run.sh` and `proxy.sh` copy, names the chart
+  kind and the designation type. It is site content, not core code: deleting a kind means
+  removing its panels from it, as from any site's config. The removal check leaves out the
+  tests that read it.
 - A stored panel of a kind that is no longer installed cannot be read today: `panel_of_row`
   validates every row against the installed kinds, so startup would fail. This change lists it
   instead (see "A kind that is not installed").
@@ -105,9 +108,10 @@ the same for types. The set of folders found is the registry.
 settings reader, with `of(dev)` and `hidden(dev)`), `visible(dev)`, `designations` (the installed
 types, with `of(dev)` answering the device's designation or None), `stale_default`
 (`cfg.alerts.defaults.stale_after`), `timezone`, and `now()`. A kind imports from core only
-`zbui.panels.kind`, `zbui.designations.kind`, `zbui.api.deps` (`svc`, `Viewer`, `Admin`,
-`query_window`), `zbui.api.problems` (`ApiError`), `zbui.text`, `zbui.registry` and
-`zbui.storage` (`utcnow`, tables).
+`zbui.panels.kind`, `zbui.designations.kind`, `zbui.api.deps` (new: `svc`, `principal`,
+`require`, `Viewer`, `Admin` and `query_window` move there from `api/routes.py`),
+`zbui.api.problems` (`ApiError`), `zbui.text`, `zbui.registry`, `zbui.storage.repo` (`utcnow`,
+`Storage`) and `zbui.storage.tables` (`readings`).
 
 #### Backend designation type
 
@@ -185,9 +189,13 @@ difference from `main`, and each traces to this spec.
 - Core tests use `probe`, a throwaway panel kind, and `probe_type`, a throwaway designation type,
   under `app/tests/kinds/` and in the web core tests' own fixtures.
 - `.github/kind-removal` copies the tracked tree to a temporary directory, deletes every panel
-  kind and designation type folder on both sides, and runs the app's pytest (leaving out
-  `test_example_config_is_valid` and the `test_setup.py` tests that copy the example config),
-  vitest, `svelte-check` and the web build. `.github/local-suite` runs it.
+  kind and designation type folder on both sides, and runs the app's pytest, vitest,
+  `svelte-check` and the web build. It leaves out the tests that compare against files naming
+  installed kinds: `test_example_config_is_valid`, the `test_setup.py` tests that copy the
+  example config, `test_openapi_in_sync` and `test_json_schema_in_sync`. A test that asserts what
+  the example config holds for a kind, such as
+  `test_example_config_designates_the_heater_and_charts_the_greenhouse`, moves into that kind's
+  folder. `.github/local-suite` runs it.
 
 ## Scope
 
