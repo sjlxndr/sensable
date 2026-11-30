@@ -87,6 +87,9 @@ All notable changes to this project are documented here. The format follows
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
 - ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
+- The local suite also scans every commit a head adds to `main` for secrets, not only the head's
+  files, so a secret a later commit removed still fails the suite (ADR-0019, issue #81). It
+  fetches the repository's whole history to do it.
 - Chart panels replace on/off cycles panels, with no compatibility path: the `cycles` kind,
   its daily figures and compare series, the dashboard's panel summaries and the
   `/panels/{id}/summary`, `/cycles` and `/cycles/daily` routes are gone. Before upgrading,
