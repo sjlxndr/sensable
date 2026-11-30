@@ -1,15 +1,32 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Usage: check-attested OWNER/REPO COMMIT
-# Passes when COMMIT is a pull request's merge whose second parent, the PR's head, has COMMIT's
-# tree and whose newest local-suite status is a success the repository's owner created, so the
-# merge is a head the local suite passed on, merged unchanged. attested.yml runs it on every
-# push to main; it needs only gh with read access to the repository's contents and statuses.
-# Spec: docs/adr/0019-local-suite-attested-before-merge.md.
+# Usage: check-attested OWNER/REPO COMMIT LOGIN
+#
+# Passes when COMMIT is a pull request's merge whose second parent, the PR's
+# head, has COMMIT's tree, and whose newest local-lint and local-suite statuses,
+# for each of those files this script's own .github/ directory holds, are a
+# success LOGIN created. So COMMIT is a head the local attestations passed on,
+# merged unchanged. attested.yml runs it on every push to main, with LOGIN from
+# the ATTESTED_BY repository variable; it needs only gh with read access to the
+# repository's contents and statuses. Run by hand from a checkout of COMMIT, it
+# gives the workflow's answer. Copied unchanged from claude-config's
+# templates/local-ci/; spec: claude-config's docs/local-ci.md.
 set -euo pipefail
 
-repo="$1" commit="$2"
-owner="${repo%%/*}"
+repo="$1" commit="$2" login="$3"
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -z "$login" ]]; then
+  echo "no login to accept statuses from: set the repository variable ATTESTED_BY to the login merge-queue attests as" >&2
+  exit 1
+fi
+
+held=()
+for name in local-lint local-suite; do
+  if [[ -f "$dir/$name" ]]; then
+    held+=("$name")
+  fi
+done
 
 info="$(gh api "repos/$repo/commits/$commit" \
   --jq '"\(.commit.tree.sha) \(.parents | length) \(.parents[1].sha // "none")"')"
@@ -22,21 +39,33 @@ fi
 failed=0
 head_tree="$(gh api "repos/$repo/commits/$head" --jq .commit.tree.sha)"
 if [[ "$head_tree" != "$tree" ]]; then
-  echo "$commit's tree is not its head $head's: the merge brought in changes the suite did not test" >&2
+  echo "$commit's tree is not its head $head's: the merge brought in changes the attestations did not cover" >&2
   failed=1
 fi
-# Newest first; the first local-suite entry is the head's current state for that context.
-status="$(gh api "repos/$repo/commits/$head/statuses?per_page=100" \
-  --jq '[.[] | select(.context == "local-suite")] | first // {} | "\(.state // "none") \(.creator.login // "none")"')"
-read -r state creator <<<"$status"
-if [[ "$state" != success ]]; then
-  echo "$head carries local-suite $state, not success" >&2
+if ((${#held[@]} == 0)); then
+  echo "$commit holds neither .github/local-lint nor .github/local-suite: nothing attests it" >&2
   failed=1
-elif [[ "$creator" != "$owner" ]]; then
-  echo "$head's local-suite success was posted by $creator, not the repository's owner $owner" >&2
-  failed=1
+else
+  # Newest first, so the first entry of a context is the head's current state
+  # for it. One line per context: its name, state and creator. A jq filter,
+  # single-quoted on purpose.
+  # shellcheck disable=SC2016
+  states="$(gh api "repos/$repo/commits/$head/statuses?per_page=100" \
+    --jq '. as $s | ("local-lint", "local-suite") as $c
+      | [$s[] | select(.context == $c)] | first // {}
+      | "\($c) \(.state // "none") \(.creator.login // "none")"')"
+  for name in "${held[@]}"; do
+    read -r _ state creator < <(grep "^$name " <<<"$states")
+    if [[ "$state" != success ]]; then
+      echo "$head carries $name $state, not success" >&2
+      failed=1
+    elif [[ "$creator" != "$login" ]]; then
+      echo "$head's $name success was posted by $creator, not $login" >&2
+      failed=1
+    fi
+  done
 fi
 if ((failed)); then
   exit 1
 fi
-echo "$commit merges $head unchanged, which local-suite passed for $owner"
+echo "$commit merges $head unchanged, which ${held[*]} passed for $login"

@@ -93,9 +93,10 @@ All notable changes to this project are documented here. The format follows
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
   on TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
-  `Attested`, on each push to `main`, which fails unless the merged head carries the owner's
-  `local-suite` success. The e2e browser runs in a container on the stack's own network, so
-  `make e2e` needs neither ports 80 and 443 free nor Chromium and `certutil` on the host.
+  `Attested`, on each push to `main`, which fails unless the merged head carries a `local-suite`
+  success posted by the login in the `ATTESTED_BY` repository variable (ADR-0021). The e2e
+  browser runs in a container on the stack's own network, so `make e2e` needs neither ports 80
+  and 443 free nor Chromium and `certutil` on the host.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only
