@@ -2,9 +2,14 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
-import type { Designation, Device, Property, Site } from '../lib/types';
+import type { Device, Property, Site } from '../lib/types';
+import { probeType, type ProbeDesignation } from '../testing/probes';
 import DeviceSettings from './DeviceSettings.svelte';
+
+const types = vi.hoisted(() => ({}) as Record<string, DesignationType>);
+vi.mock('../designations/registry', () => ({ DESIGNATION_TYPES: types }));
 
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
 vi.mock('../lib/api', async (actual) => ({
@@ -26,7 +31,7 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
   derived: false,
 });
 
-const plug = (designation: Designation | null): Device => ({
+const plug = (designation: ProbeDesignation | null): Device => ({
   id: '0xplug',
   friendly_name: 'greenhouse_plug',
   label: 'Heater outlet',
@@ -40,22 +45,20 @@ const plug = (designation: Designation | null): Device => ({
   in_catalog: true,
   availability: null,
   last_seen: null,
-  properties: [prop('state', 'binary'), prop('power', 'numeric', 'W'), prop('mode', 'enum')],
+  properties: [prop('state', 'binary'), prop('power', 'numeric', 'W')],
   state: {},
   stale_after: null,
   designation,
 });
 
-const heater: Designation = {
-  kind: 'powered_appliance',
-  name: 'Heater',
-  property: 'power',
-  above: 50,
-};
+const heater: ProbeDesignation = { kind: 'probe_type', name: 'Heater', source: 'power' };
 const settle = () => new Promise((done) => setTimeout(done));
+const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 
 beforeEach(() => {
   sent.length = 0;
+  for (const k of Object.keys(types)) delete types[k];
+  types.probe_type = probeType;
   app.site = { stale_after_default: '2h', device_settings_source: 'database' } as unknown as Site;
   vi.spyOn(app, 'reloadSite').mockResolvedValue();
 });
@@ -63,14 +66,13 @@ beforeEach(() => {
 describe('designation', () => {
   test('sets a designation from a device without one', async () => {
     render(DeviceSettings, { device: plug(null) });
-    expect((screen.getByLabelText('Designation kind') as HTMLSelectElement).value).toBe(
-      'powered_appliance',
-    );
-    const props = screen.getByLabelText('Appliance property') as HTMLSelectElement;
-    expect([...props.options].map((o) => o.value)).toEqual(['state', 'power']);
-    await fireEvent.change(props, { target: { value: 'power' } });
-    await fireEvent.input(screen.getByLabelText('Appliance name'), { target: { value: 'Heater' } });
-    await fireEvent.input(screen.getByLabelText(/Running above/), { target: { value: '50' } });
+    const kind = screen.getByLabelText('Designation kind') as HTMLSelectElement;
+    expect([...kind.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['probe_type', 'Probe type'],
+    ]);
+    expect(kind.value).toBe('probe_type');
+    expect(field('Probe source').value).toBe('state');
+    await fireEvent.input(field('Probe name'), { target: { value: 'Heater' } });
     expect(screen.queryByRole('button', { name: 'Remove designation' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Save designation' }));
     await settle();
@@ -78,36 +80,31 @@ describe('designation', () => {
     expect(sent.at(-1)).toEqual({
       method: 'PATCH',
       path: '/devices/0xplug/settings',
-      body: {
-        designation: { kind: 'powered_appliance', name: 'Heater', property: 'power', above: 50 },
-      },
+      body: { designation: { kind: 'probe_type', name: 'Heater', source: 'state' } },
     });
     expect(screen.getByRole('status').textContent).toContain('Designation saved.');
   });
 
   test('a reload that keeps the stored designation leaves an edit in progress', async () => {
     const { rerender } = render(DeviceSettings, { device: plug(heater) });
-    const name = screen.getByLabelText('Appliance name') as HTMLInputElement;
-    await fireEvent.input(name, { target: { value: 'Space heater' } });
+    await fireEvent.input(field('Probe name'), { target: { value: 'Space heater' } });
     await rerender({ device: plug({ ...heater }) });
-    expect(name.value).toBe('Space heater');
+    expect(field('Probe name').value).toBe('Space heater');
     await rerender({ device: plug({ ...heater, name: 'Pump' }) });
-    expect(name.value).toBe('Pump');
+    expect(field('Probe name').value).toBe('Pump');
   });
 
-  test('a reload leaves the property picked for a new designation', async () => {
+  test('a reload leaves the fields of a new designation as edited', async () => {
     const { rerender } = render(DeviceSettings, { device: plug(null) });
-    const props = screen.getByLabelText('Appliance property') as HTMLSelectElement;
-    await fireEvent.change(props, { target: { value: 'power' } });
+    await fireEvent.input(field('Probe source'), { target: { value: 'power' } });
     await rerender({ device: plug(null) });
-    expect(props.value).toBe('power');
+    expect(field('Probe source').value).toBe('power');
   });
 
   test('shows the designation held and removes it', async () => {
     render(DeviceSettings, { device: plug(heater) });
-    expect((screen.getByLabelText('Appliance name') as HTMLInputElement).value).toBe('Heater');
-    expect((screen.getByLabelText('Appliance property') as HTMLSelectElement).value).toBe('power');
-    expect((screen.getByLabelText(/Running above \(W\)/) as HTMLInputElement).value).toBe('50');
+    expect(field('Probe name').value).toBe('Heater');
+    expect(field('Probe source').value).toBe('power');
     await fireEvent.click(screen.getByRole('button', { name: 'Remove designation' }));
     await settle();
 
@@ -116,5 +113,13 @@ describe('designation', () => {
       path: '/devices/0xplug/settings',
       body: { designation: null },
     });
+  });
+
+  test('offers no designation while no designation type is installed', () => {
+    delete types.probe_type;
+    render(DeviceSettings, { device: plug(null) });
+    expect(screen.queryByRole('form', { name: 'Designation' })).toBeNull();
+    expect(screen.queryByLabelText('Designation kind')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hide device' })).toBeTruthy();
   });
 });

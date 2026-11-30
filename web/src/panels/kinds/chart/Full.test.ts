@@ -2,10 +2,11 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { ShownPanel } from '../lib/locationPanels';
-import { app } from '../lib/state.svelte';
-import type { ChartData, Me } from '../lib/types';
-import ChartPanel from './ChartPanel.svelte';
+import type { ShownPanel } from '../../../lib/locationPanels';
+import { app } from '../../../lib/state.svelte';
+import type { Me } from '../../../lib/types';
+import ChartPanel from './Full.svelte';
+import type { ChartData } from './types';
 
 // jsdom has no canvas: uPlot is replaced by a stand-in that draws nothing.
 vi.mock('uplot', () => {
@@ -21,8 +22,8 @@ vi.mock('uplot', () => {
 
 const requests = vi.hoisted(() => [] as string[]);
 const answer = vi.hoisted(() => ({ fail: false }));
-vi.mock('../lib/api', async (actual) => ({
-  ...(await actual<typeof import('../lib/api')>()),
+vi.mock('../../../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../../../lib/api')>()),
   get: (path: string) => {
     requests.push(path);
     return answer.fail ? Promise.reject(new Error('network error')) : Promise.resolve(DATA);
@@ -74,6 +75,7 @@ const PANEL: ShownPanel = {
   title: 'Greenhouse temperatures',
   available: true,
   placed: true,
+  installed: true,
   settings: {
     lines: [
       { device: '0xth', property: 'temperature', label: null, available: true },
