@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelteTesting } from '@testing-library/svelte/vite';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   plugins: [
     svelte(),
+    // Sets up @testing-library/svelte when vitest runs; build and dev are untouched.
+    svelteTesting(),
     VitePWA({
       // Custom service worker (push + notificationclick); Workbox injects the precache list.
       strategies: 'injectManifest',
