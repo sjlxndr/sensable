@@ -1,6 +1,6 @@
 # Spec: panels on locations
 
-Status: implemented, in review (PR #75). Feature branch `feature/location-panels`. Follows
+Status: implemented (PR #75). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown", and
 prepares the shape its rule "A kind is an add-on; panel support is core" needs (#76).
 
