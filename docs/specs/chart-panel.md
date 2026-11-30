@@ -28,6 +28,10 @@ The owner, 2026-11-29:
    as adding or removing a panel kind.
 6. **The cycles kind is removed, and so is the summary.** No "times today" counts and no
    dashboard summary line for a panel.
+7. **The first designation type is "powered appliance".** The owner names it ("Heater"), and
+   it reads one plug property against a threshold ("running above 50 W"), giving one metric:
+   running or not. A fan or pump on a plug uses the same type. Each designation type is an
+   add-on, found like a panel kind, with plain-data settings (ADR-0014).
 
 ## Where these conflict with what exists
 
