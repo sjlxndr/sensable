@@ -310,7 +310,8 @@ route as an option.
   `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
   inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
-  scan (gitleaks) of staged changes, and a gitleaks scan of the head's files in the local suite.
+  scan (gitleaks) of staged changes, and in the local suite gitleaks scans of the head's files
+  and of every commit it adds to `main`, so a secret a later commit removed is still found.
 - Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
   `web/`, `pip-audit` for the Python environment the suite installs. A docs-only head skips
   all three and runs only gitleaks. No SBOM is made since

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`.github/docs-only` and the local suite's skip on a docs-only head.
+"""`.github/docs-only`, and the local suite's fetch of `main`, its history scan and its skip on
+a docs-only head.
 
-docs/adr/0019-local-suite-attested-before-merge.md, In scope items 4 and 6, Threat model 7 and
-Acceptance. Every repository here is a scratch one; the suite runs with fakes of `docker` and
+docs/adr/0019-local-suite-attested-before-merge.md, In scope items 4 and 6, Threat model 7 and 8
+and Acceptance. Every repository here is a scratch one; the suite runs with fakes of `docker` and
 `gh`, a `python3` that fails so a run going past the skip stops at its first install, and
 `main`'s GitHub URL redirected to a scratch repository with git's `insteadOf`.
 """
@@ -196,8 +197,13 @@ def test_docs_only_reports_an_error_apart_from_not_docs_only(repo):
     assert r.returncode not in (0, 1), r.stdout
 
 
-FAKE_DOCKER = """#!/usr/bin/env bash
+# Fails the history scan, and only it, when FAKE_DOCKER_FAIL_HISTORY is set.
+HISTORY_SCAN_FAILED = 5
+FAKE_DOCKER = f"""#!/usr/bin/env bash
 echo "docker $*" >>"$FAKE_LOG"
+if [[ -n "${{FAKE_DOCKER_FAIL_HISTORY:-}}" && " $* " == *" git /repo "* ]]; then
+  exit {HISTORY_SCAN_FAILED}
+fi
 """
 FAKE_PYTHON3 = f"""#!/usr/bin/env bash
 echo "python3 $*" >>"$FAKE_LOG"
@@ -207,9 +213,11 @@ exit {PAST_THE_SKIP}
 
 @pytest.fixture
 def suite(tmp_path: Path, request):
-    """A depth-1 clone of a scratch `main`, as `merge-queue` makes one, holding this branch's
-    `.github/local-suite` and `.github/docs-only`; with the parameter False, a full clone, as a
-    run by hand in a dev checkout has."""
+    """A depth-1 clone of a scratch `main` holding this branch's `.github/local-suite` and
+    `.github/docs-only`, for a test to make the head's commits on; with the parameter False, a
+    full clone, as a run by hand in a dev checkout has. `merge-queue`'s own clone, a depth-1
+    fetch of the head by SHA, is built by
+    `test_suite_unshallows_the_heads_history_in_a_clone_made_as_merge_queue_makes_it`."""
     shallow = getattr(request, "param", True)
     env = git_env(tmp_path)
     src = tmp_path / "src"
@@ -246,7 +254,9 @@ def suite(tmp_path: Path, request):
     log = tmp_path / "fake.log"
 
     def run(
-        main_url: str = f"file://{remote}", extra_env: dict[str, str] | None = None
+        main_url: str = f"file://{remote}",
+        extra_env: dict[str, str] | None = None,
+        in_clone: Path = clone,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         log.write_text("")
         run_env = {
@@ -260,7 +270,7 @@ def suite(tmp_path: Path, request):
             "GIT_CONFIG_VALUE_0": MAIN_URL,
         }
         r = subprocess.run(
-            ["bash", str(clone / ".github" / "local-suite")],
+            ["bash", str(in_clone / ".github" / "local-suite")],
             env=run_env,
             capture_output=True,
             text=True,
@@ -295,7 +305,9 @@ def test_suite_goes_past_gitleaks_on_any_other_head(suite, change):
     r, log = run()
     assert r.returncode == PAST_THE_SKIP, r.stderr
     assert gitleaks_ran(log)
-    assert "python3 -m venv" in log
+    lines = log.splitlines()
+    venv = next(i for i, line in enumerate(lines) if line.startswith("python3 -m venv"))
+    assert any(lines.index(scan) < venv for scan in history_scans(log)), log
 
 
 def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path: Path):
@@ -358,3 +370,67 @@ def test_suite_fails_when_docs_only_reports_an_error(suite):
     assert r.returncode == 7
     assert ".github/docs-only failed (exit 7)" in r.stderr
     assert "python3" not in log
+
+
+def history_scans(log: str) -> list[str]:
+    return [
+        line
+        for line in log.splitlines()
+        if line.startswith("docker run") and "gitleaks" in line and " git /repo " in f"{line} "
+    ]
+
+
+@pytest.mark.parametrize("suite", [True, False], indirect=True, ids=["shallow", "full-clone"])
+def test_suite_scans_the_commits_the_head_adds_to_main(suite):
+    """ADR-0019, In scope item 6 and Threat model 8: the range is main..HEAD, and a shallow
+    clone is fetched in full first, so it holds those commits."""
+    clone, env, run = suite
+    main = git(clone, "rev-parse", "HEAD", env=env)
+    write(clone / "notes.md", "a secret, later removed\n")
+    commit_all(clone, env, "add")
+    (clone / "notes.md").unlink()
+    edit_readme(clone)
+    commit_all(clone, env, "remove")
+    r, log = run()
+    assert r.returncode == 0, r.stderr
+    assert git(clone, "rev-parse", "--is-shallow-repository", env=env) == "false"
+    assert git(clone, "rev-list", "--count", f"{main}..HEAD", env=env) == "2"
+    scans = history_scans(log)
+    assert len(scans) == 1, log
+    assert f"--log-opts={main}..HEAD" in scans[0]
+
+
+def test_suite_fails_before_docs_only_when_the_history_scan_fails(suite):
+    """ADR-0019, Threat model 8: on a docs-only head, which would otherwise pass."""
+    clone, env, run = suite
+    edit_readme(clone)
+    commit_all(clone, env, "docs")
+    r, log = run(extra_env={"FAKE_DOCKER_FAIL_HISTORY": "1"})
+    assert r.returncode == HISTORY_SCAN_FAILED, r.stderr
+    assert "docs only" not in r.stdout
+    assert "python3" not in log
+
+
+def test_suite_unshallows_the_heads_history_in_a_clone_made_as_merge_queue_makes_it(
+    suite, tmp_path: Path
+):
+    """ADR-0019, In scope item 6: a depth-1 fetch of the head by SHA, so the clone's one shallow
+    commit is the head, which `main` does not reach."""
+    clone, env, run = suite
+    main = git(clone, "rev-parse", "HEAD", env=env)
+    write(clone / "notes.md", "added\n")
+    commit_all(clone, env, "add")
+    edit_readme(clone)
+    head = commit_all(clone, env, "docs")
+    remote = f"file://{tmp_path / 'remote.git'}"
+    git(clone, "push", "-q", remote, "HEAD:refs/heads/head", env=env)
+    mq = tmp_path / "mq"
+    mq.mkdir()
+    git(mq, "init", "-q", env=env)
+    git(mq, "fetch", "-q", "--depth", "1", remote, head, env=env)
+    git(mq, "checkout", "-q", "--detach", "FETCH_HEAD", env=env)
+    r, log = run(in_clone=mq)
+    assert r.returncode == 0, r.stderr
+    assert git(mq, "rev-parse", "--is-shallow-repository", env=env) == "false"
+    assert git(mq, "rev-list", "--count", f"{main}..HEAD", env=env) == "2"
+    assert f"--log-opts={main}..HEAD" in history_scans(log)[0]

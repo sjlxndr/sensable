@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The command a local-suite commit status records: every check zbui has, run from this
-# repository's root, or on a docs-only head only gitleaks. merge-queue runs it in a fresh clone
-# of the commit it then attests, before it promotes the pull request, and attested.yml fails a
-# merge whose head it did not pass on.
+# repository's root, or on a docs-only head only the gitleaks scans. merge-queue runs it in a
+# fresh clone of the commit it then attests, before it promotes the pull request, and
+# attested.yml fails a merge whose head it did not pass on.
 # Spec: docs/adr/0019-local-suite-attested-before-merge.md.
 set -euo pipefail
 
@@ -43,17 +43,18 @@ for dep in .venv web/node_modules; do
   fi
 done
 
-# main decides whether the head is docs-only, and merge-queue's clone does not hold it. At
-# depth 1 only into a shallow clone: a depth-1 fetch makes a full checkout shallow.
-depth=()
+# main decides whether the head is docs-only, and merge-queue's depth-1 clone holds neither it
+# nor the head's history, which the history scan reads. --unshallow deepens every shallow
+# commit the clone holds, so the head's history comes with main's.
+fetch=(main)
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-  depth=(--depth 1)
+  fetch=(--unshallow main)
 fi
 # No prompt of any kind, since merge-queue runs the suite unattended: an empty GIT_ASKPASS also
 # stops core.askPass and SSH_ASKPASS.
 if ! err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' git -c credential.helper= \
   -c 'credential.helper=!gh auth git-credential' \
-  fetch -q "${depth[@]}" https://github.com/sjlxndr/zbui.git main 2>&1)"; then
+  fetch -q https://github.com/sjlxndr/zbui.git "${fetch[@]}" 2>&1)"; then
   echo "local-suite: could not fetch main: $err" >&2
   echo "local-suite: GitHub must be reachable, and gh's active account for github.com must be" \
     "able to read sjlxndr/zbui" >&2
@@ -79,9 +80,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Before anything is installed into the checkout, so only its own files are scanned.
+# Before anything is installed into the checkout, so only its own files are scanned; then
+# every commit the head adds to main, so a secret a later commit removed is still found.
 docker run --rm --network none -v "$root:/repo:ro" "$GITLEAKS_IMAGE" \
   dir /repo --no-banner --redact
+docker run --rm --network none -v "$root:/repo:ro" "$GITLEAKS_IMAGE" \
+  git /repo --log-opts="$base..HEAD" --no-banner --redact
 
 rc=0
 .github/docs-only "$base" || rc=$?

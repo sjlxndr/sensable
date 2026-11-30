@@ -136,7 +136,9 @@ Acceptance:
 ### Out of scope
 
 * Secret scanning off the contributor's computer: issue #81. Running gitleaks in
-  `attested.yml` would make zbui's copy differ from the template; that issue decides it.
+  `attested.yml` would make zbui's copy differ from the template. Decided in ADR-0019
+  (Threat model, Scanning in CI): no scan runs off the owner's computer, and the local suite
+  scans the head's commits as well as its files.
 * A `.github/local-lint`: ADR-0019, Out of scope, still holds.
 * Disabling squash and rebase merges on the repository, which claude-config's adoption
   checklist suggests. ADR-0019's Assumptions already record that they are enabled and fail the
