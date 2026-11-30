@@ -175,8 +175,9 @@ What must be refused, each with its own test:
 
 Item 7's input is the head's paths, which the PR's author controls, and `.github/docs-only`
 and `local-suite` come from the head itself, so a hostile head could edit either. Like every
-check the suite runs, item 7 guards against a mistake, not against a hostile head; the author
-gate in `merge-queue` and items 2 and 6 are what keep a hostile head off the owner's computer.
+check the suite runs, item 7 and the history scan (8) guard against a mistake, not against a
+hostile head; the author gate in `merge-queue` and items 2 and 6 are what keep a hostile head
+off the owner's computer.
 
 Item 2 reads the author login GitHub links to each commit. A commit's author is a git header
 anyone pushing to the branch can set, so the check holds only while the owner and Dependabot
@@ -267,12 +268,14 @@ head's commits as well as its files (In scope, item 6; Threat model 8).
 
    BASE is `main` as GitHub has it, which the suite fetches from
    `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials. When the clone is
-   shallow, as `merge-queue`'s is, the same fetch also names HEAD's commit and passes
-   `--unshallow`, so the clone then holds the whole history of both and `BASE..HEAD` is
-   exactly the commits the head adds; in a full clone it fetches `main` alone, in full. A head
-   that is not current with `main` differs from it in `main`'s newer paths too, so it is
-   docs-only only if those are as well.
-   `docs/architecture.md`'s security bullet names both gitleaks scans.
+   shallow, as `merge-queue`'s is, the same fetch also names HEAD's commit, after `main` so
+   that `FETCH_HEAD`'s first line stays `main`'s, and passes `--unshallow`, so the clone then
+   holds the whole history of both and `BASE..HEAD` is exactly the commits the head adds; in a
+   full clone it fetches `main` alone, in full. A head that is not current with `main` differs
+   from it in `main`'s newer paths too, so it is docs-only only if those are as well.
+   `docs/architecture.md`'s security bullet names both gitleaks scans, `CHANGELOG.md` has a
+   line for it under Unreleased, and the comments in `.github/local-suite` on the fetch's
+   depth, on the files scan and in its header say what the suite now does.
 7. Its TimescaleDB container publishes on a port Docker picks, on 127.0.0.1, under a name of
    the run's own. At exit it removes it, the `zbui:suite-<sha>` image and the image archive.
 
@@ -350,16 +353,20 @@ Acceptance:
     head that changes a non-Markdown file, and on one with `main`'s tree, it runs gitleaks and
     goes on to `python3`. With `main` unreachable it exits 1 before gitleaks, naming the fetch
     (7). With `main` behind a server that asks for credentials, and an askpass program in
-    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program. In a shallow
-    clone whose head adds commits to `main`, the fetch leaves the clone not shallow and holding
-    those commits, and the history scan runs with `--log-opts=<main's SHA>..HEAD`; in a full
-    clone, the same range. When the history scan fails, the suite exits non-zero before
-    `.github/docs-only` runs (8).
+    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program. Before each run
+    the fixture publishes the clone's head to its scratch `main` repository, as
+    `merge-queue`'s head is on GitHub. In a shallow clone whose head adds commits to `main`,
+    the fetch leaves the clone not shallow and holding those commits, and the history scan
+    runs with `--log-opts=<main's SHA>..HEAD`; in a full clone, the same range. When the fake
+    `docker` fails the history scan, the suite exits non-zero before `.github/docs-only` runs
+    (8). The fake runs no scanner, so what gitleaks finds is shown by the real runs below.
 * `.github/local-suite` fails at the gitleaks step in a fresh clone of a docs-only head that
   adds a Markdown file holding a fake AWS key.
-* It fails at the history scan, after the files scan passes, in a full clone of a docs-only
-  head whose first commit adds a Markdown file holding a fake AWS key and whose second removes
-  it (8).
+* It fails at the history scan, after the files scan passes, on a docs-only head whose first
+  commit adds a Markdown file holding a fake AWS key and whose second removes it (8): in a
+  full clone, and in a depth-1 clone of that head from a scratch bare repository holding
+  `main` and the head, with `main`'s GitHub URL redirected there by `url.<base>.insteadOf`, as
+  `merge-queue`'s clone would be but without publishing the key.
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
   with the other stack holding 80 and 443. Afterwards no
   container named `zbui-suite-*` and no `zbui:suite-*` image remain, and `zbui:local` has the
@@ -390,6 +397,10 @@ Acceptance:
 * Telling a skipped run from a full one in the `local-suite` status: `merge-queue` and
   `attest-by-hand` write its description, and only the suite's log says `docs only`.
 * Making any other step of the suite cheaper.
+* A secret scan anywhere but the owner's computer, including GitHub's secret scanning, which
+  this repository's plan does not offer (Threat model, Scanning in CI).
+* Changing `merge-queue`, `attested.yml` or `check-attested` for the history scan: it is the
+  suite's own.
 * `merge-queue` naming its logs so a second run on a head keeps the first run's
   (claude-config issue #287).
 
@@ -436,8 +447,14 @@ None.
 * GitHub serves a commit named by its SHA to a fetch (read 2026-11-30, fetching a merged
   PR's head by SHA into a depth-1 clone with `--unshallow`). A shallow clone whose HEAD is not
   on GitHub, which only a run by hand could make, fails the fetch.
-* The repository's whole history is about 300 KiB (`git count-objects`, 2026-11-30), so
-  fetching it in full costs the suite a second or two.
+* A full fetch of `main` and a head from GitHub into a new clone packs about 1.8 MiB
+  (2026-11-30), so fetching the whole history costs the suite a second or two.
+* `gitleaks git` in the pinned image reads the clone on its read-only mount with no git
+  configuration added, and passes on an empty range (`0 commits scanned`), as on a head with
+  `main`'s tree (both read 2026-11-30 with v8.24.0).
+* A run by hand in a linked worktree fails the history scan: its `.git` is a file naming a
+  directory outside the mount. Such a run goes through `merge-queue --attest-only` or a
+  clone.
 * The history scan reads each commit's added lines (`git log -p`), which for a merge commit
   are none, so a merge is scanned through the commits it brings in. A line a merge adds only
   in resolving a conflict is not in the history scan; the files scan finds it while it stays
@@ -455,5 +472,10 @@ None.
 * A docs-only merge waits for the fetch of `main`, the suite's lock, which another PR's full
   run may hold, and gitleaks, and gets none of the checks after gitleaks.
 * A host missing any prerequisite cannot attest until it is restored.
+* Every run fetches the whole history once, a few seconds.
+* A secret in any of a branch's commits blocks its merge until the key is rotated and the
+  branch's history is rewritten without it, which makes a new head to attest. A finding that
+  is not a secret goes in `.gitleaksignore`, whose entries name the commit, so a rewrite
+  that moves the commit needs the entry again.
 * An arm64 build, including the Raspberry Pi hosts `README.md` lists, is not tested before a
   merge.
