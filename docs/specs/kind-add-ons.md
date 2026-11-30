@@ -1,6 +1,6 @@
 # Spec: panel kinds and designation types as add-on folders
 
-Status: spec, in review (issue #76). Follows
+Status: implemented (PR #100). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md) ("A kind is an add-on; panel
 support is core") and moves what [chart-panel.md](chart-panel.md) built into that shape.
 
