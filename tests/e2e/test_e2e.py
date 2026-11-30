@@ -6,6 +6,7 @@ Run with tests/e2e/run.sh (starts the stack with the test-only mock IdP).
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from collections import Counter
@@ -32,16 +33,22 @@ def sim(*args: str) -> None:
 @pytest.fixture(scope="session")
 def browser() -> Browser:
     with sync_playwright() as p:
-        # compose.e2e.yaml publishes Pomerium on a loopback port Docker picks, which run.sh
-        # passes here; the browser still sees port 443, the public port setup renders into
-        # Pomerium's routes and sign-in redirect.
-        pomerium = f"127.0.0.1:{os.environ['ZBUI_E2E_HTTPS_PORT']}"
+        # Chromium runs in the stack's `browser` container (compose.e2e.yaml), whose server
+        # run.sh publishes on a loopback port. Chromium resolves every *.localhost name to
+        # loopback itself, so these rules send the stack's names to their containers on the
+        # edge network, keeping the ports setup renders into Pomerium's routes and sign-in
+        # redirect.
         rules = ", ".join(
-            f"MAP {h}:443 {pomerium}" for h in ("zbui.localhost", "auth.zbui.localhost")
+            [
+                "MAP zbui.localhost:443 pomerium:443",
+                "MAP auth.zbui.localhost:443 pomerium:443",
+                "MAP idp.zbui.localhost:9443 mock-idp:9443",
+            ]
         )
-        b = p.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM") or None,
-            args=[f"--host-resolver-rules={rules}"],
+        launch = {"args": [f"--host-resolver-rules={rules}"]}
+        b = p.chromium.connect(
+            f"ws://127.0.0.1:{os.environ['ZBUI_E2E_BROWSER_PORT']}/",
+            headers={"x-playwright-launch-options": json.dumps(launch)},
         )
         yield b
         b.close()
