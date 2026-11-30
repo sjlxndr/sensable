@@ -43,6 +43,8 @@ if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi
 export ZBUI_UID="$uid" ZBUI_GID="$gid"
 ./zbui setup
 dc() { docker compose "$@"; }
+# Its tag names only the Playwright version, so build it every run to pick up its own changes.
+dc build -q browser
 if ! dc up -d --wait app pomerium mosquitto simulator mock-idp mock-idp2 browser; then
   dc ps -a; dc logs --tail=50; exit 1
 fi

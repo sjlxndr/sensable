@@ -60,8 +60,8 @@ there is no attestation; all tests run locally and are attested.
   into the app's public URL but not into Pomerium's routes or sign-in redirect (issue #82), so
   a browser sent to `https://zbui.localhost:<port>` is redirected to `https://auth.zbui.localhost`
   on 443. So the public URL keeps 443, and Chromium maps the two hosts' port 443 to the free
-  port. Superseded by the next item: Pomerium publishes no port, and Chromium maps the two
-  hosts to Pomerium's own 443 from inside the stack's network.
+  port. Superseded on the same day by the next item: Pomerium publishes no port, and Chromium
+  maps the stack's names to their containers from inside the stack's network.
 * **Chromium on the owner's host loses requests when another project's Docker networks
   change.** On Linux, Chromium takes a change to the host's network interfaces, such as a new
   Docker bridge network gaining its address, as a network change and fails every request in
@@ -182,7 +182,8 @@ so). The missing secret scanning in CI is issue #81.
    * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
    * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
      severity or above;
-   * `tests/e2e/run.sh` and `tests/e2e/proxy.sh` on those images.
+   * `tests/e2e/run.sh`, which also builds the e2e browser image, and `tests/e2e/proxy.sh`, on
+     those images.
 7. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
    run's own. At exit it removes them, the `zbui:suite-<sha>` image and the image archive.
 
@@ -191,8 +192,11 @@ so). The missing secret scanning in CI is issue #81.
 8. `compose.e2e.yaml` publishes no port for Pomerium or the mock IdPs. It adds `browser`, a
    Playwright server on the `edge` network built from `tests/e2e/browser.Dockerfile` at the
    Playwright version in `.venv` (a client and its server must match), published on
-   127.0.0.1 at a port Docker picks. `run.sh` starts it with the stack, reads that port and
-   passes it to the test as `ZBUI_E2E_BROWSER_PORT`. Before the tests it runs
+   127.0.0.1 at a port Docker picks. The server runs `--unsafe`, which lets a client choose
+   Chromium's arguments and executable, so whatever can reach that port can run a browser as
+   the owner's uid on the stack's network; publishing it on 127.0.0.1 only keeps that to the
+   owner's computer. `run.sh` builds and starts it with the stack, reads that port and passes
+   it to the test as `ZBUI_E2E_BROWSER_PORT`. Before the tests it runs
    `tests/e2e/loopback-only zbui-e2e`, new, which fails naming each port a container of the
    project publishes on an address other than 127.0.0.1. `proxy.sh` starts no browser, so the
    proxy run publishes no port.
@@ -243,6 +247,8 @@ Acceptance:
   adds a file holding a fake AWS key, at the gitleaks step.
 * With one prerequisite missing (`PATH` without `jq`), it exits 1 before installing anything
   and names `jq`.
+* `tests/e2e/run.sh` passes while another process creates a Docker network, runs a container
+  on it and removes it, in a loop.
 * After this PR merges, its own push to `main` runs `attested.yml` and passes, its head having
   been attested by `merge-queue`'s run of the suite.
 
@@ -275,9 +281,10 @@ Acceptance:
 * The e2e browser reaches Pomerium through Chromium's `--host-resolver-rules`, so the test
   keeps the 443 origin it had; making setup render a non-443 port into Pomerium's config instead
   is issue #82.
-* The browser image stays on the host between runs, one per Playwright version, as the
-  simulator's `zbsim:local` does; a new Playwright release costs one build of it, which
-  downloads Chromium and its libraries, and nothing removes the old version's image.
+* The browser image stays on the host between runs, one tag per Playwright version. `run.sh`
+  rebuilds it every run, from the layer cache unless its files changed; a new Playwright
+  release costs a full build, which downloads Chromium and its libraries, and nothing removes
+  the old version's image.
 * The scanners' mounts and digests, and the suite's refusal of a linked `.venv` or
   `web/node_modules`, have no test of their own: the first two are properties of the command
   line, which a test could check only by parsing the script, and the third is a guard for the

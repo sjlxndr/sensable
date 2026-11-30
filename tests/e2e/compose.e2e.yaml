@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY overlay: adds mock OIDC providers so the full login flow runs without real IdP
 # credentials, the browser run.sh's tests drive, and a probe for its reload checks. Used by
-# tests/e2e/run.sh and proxy.sh. Publishes no port but the browser server's, on 127.0.0.1: the
-# mock IdP signs anyone in. Never use in a real deployment.
+# tests/e2e/run.sh and proxy.sh; proxy.sh starts no browser. Publishes no port but the browser
+# server's, on 127.0.0.1: the mock IdP signs anyone in. Never use in a real deployment.
 services:
   mock-idp: &mock-idp
     image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
@@ -64,7 +64,7 @@ services:
     tmpfs: ["/tmp"]
     shm_size: 1gb  # Chromium's shared memory; Docker's default is 64 MB
     volumes:
-      - ./data/certs:/certs:ro
+      - ./data/certs/ca.crt:/certs/ca.crt:ro
     # Loopback only: the server launches a browser with whatever arguments a client sends.
     ports: ["127.0.0.1::3000"]
     healthcheck:
