@@ -202,8 +202,9 @@ Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-time
 `ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
 `timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
 The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
-dialect-aware, and the local suite (`.github/local-suite`) runs the storage tests against all
-three.
+dialect-aware, and the local suite (`.github/local-suite`) runs the storage tests against
+SQLite and TimescaleDB (plain PostgreSQL is not tested; see
+[storage-test-reset.md](specs/storage-test-reset.md)).
 
 ## 6. Alerting
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
 import sqlalchemy as sa
 from alembic import command
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -29,6 +30,7 @@ def columns(conn: sa.Connection, table: str) -> set[str]:
     return {c["name"] for c in sa.inspect(conn).get_columns(table)}
 
 
+@pytest.mark.empty_schema
 def test_migration_0007_keeps_settings_and_drops_the_other_kind(settings: Settings) -> None:
     ds = sa.table(
         "device_settings",

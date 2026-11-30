@@ -12,8 +12,8 @@ links to them rather than repeating them.
 ## Known tensions
 
 - `make test` runs the storage tests on SQLite only. `.github/local-suite` also runs them on
-  PostgreSQL and TimescaleDB, so a green `make test` does not mean the suite will pass. See
-  [Storage tests on PostgreSQL and TimescaleDB](#storage-tests-on-postgresql-and-timescaledb).
+  TimescaleDB, so a green `make test` does not mean the suite will pass. See
+  [Storage tests on TimescaleDB](#storage-tests-on-timescaledb).
 - CONTRIBUTING asks for a `CHANGELOG.md` line under *Unreleased* on every change. Dependency
   bumps and CI-only changes have so far gone in without one. Add a line for anything a user
   or operator would notice.
@@ -32,7 +32,7 @@ links to them rather than repeating them.
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
-| `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`), `attest-by-hand` (Dependabot bundles); ADR-0019 |
+| `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
 | `tests/ci/` | Tests of those scripts and `tests/e2e/loopback-only`, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
@@ -81,32 +81,37 @@ There is no pull request CI ([ADR-0019](docs/adr/0019-local-suite-attested-befor
 PR's head before it promotes the PR. On a docs-only head, one whose every path that differs
 from `main` ends in `.md` and is outside `web/`, it runs gitleaks and nothing after it
 (`.github/docs-only` decides; ADR-0019, In scope item 6). `.github/workflows/attested.yml`, on
-every push to `main`, fails a merge unless its head carries a `local-suite` success the
-repository's owner posted and has the merge's tree. A session attests its own PR ahead of the
-owner's merge with `merge-queue -R sjlxndr/zbui --attest-only <PR>` after its last push. The
-table lists the narrower checks to run while working.
+every push to `main`, fails a merge unless its head carries a `local-suite` success posted by
+the login in the `ATTESTED_BY` repository variable and has the merge's tree. The workflow
+and `check-attested` are copies of claude-config's local-CI template (spec: claude-config's
+`docs/local-ci.md`; [ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
+A session attests its own PR ahead of the owner's merge with `merge-queue -R sjlxndr/zbui
+--attest-only <PR>` after its last push. The table lists the narrower checks to run while
+working.
 
 | You changed | Run | Notes |
 |---|---|---|
 | Python in `app/` or `simulator/` | `make lint` and `make test` | ruff, ruff format, mypy, pytest |
-| Storage, ingest or alerts | the above, plus the Postgres and TimescaleDB runs below | The local suite runs both |
+| Storage, ingest or alerts | the above, plus the TimescaleDB run below | The local suite runs it |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest: logic in `src/lib/`, and components in a file that declares `// @vitest-environment jsdom`, rendered with `@testing-library/svelte` and uPlot stubbed (`src/routes/Device.test.ts`) |
 | Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken |
 | `compose.proxy.yaml`, `ZBUI_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
 | Panel kinds or designation types, or core code they plug into | the above, plus `.github/kind-removal` | It runs the app's tests, vitest, svelte-check and the build in a copy with every kind folder deleted. Needs the checkout's own `.venv` and `web/node_modules` |
-| `.github/` scripts, `tests/e2e/loopback-only` | `.venv/bin/pytest -q tests/ci` | `kind-removal` against a fake python and `npm`, `check-attested` and `attest-by-hand` against a fake `gh`, `loopback-only` against a fake `docker`, `docs-only` and the suite's skip on scratch repositories |
+| `.github/` scripts, `tests/e2e/loopback-only` | `.venv/bin/pytest -q tests/ci` | `kind-removal` against a fake python and `npm`, `check-attested` against a fake `gh`, `loopback-only` against a fake `docker`, `docs-only` and the suite's skip on scratch repositories |
 | `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |
 
-### Storage tests on PostgreSQL and TimescaleDB
+### Storage tests on TimescaleDB
 
 `.github/local-suite` runs `tests/test_ingest.py`, `tests/test_alerts.py`,
 `tests/test_locations.py`, `tests/test_device_settings.py`, `tests/test_derived_backfill.py`,
-`tests/test_panels.py` and `tests/test_migrations.py`, and every kind's and type's tests (the
-`src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against both images. A
-new core storage test file joins that list there and here; a kind's tests need no entry. To run
-them on their own, from `app/`:
+`tests/test_panels.py`, `tests/test_migrations.py` and `tests/test_storage_reset.py`, and every
+kind's and type's tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types`
+directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
+A new core storage test file joins that list there and here; a kind's tests need no entry. To
+run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
@@ -114,21 +119,29 @@ docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbu
 ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
   tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
-  tests/test_migrations.py src/zbui/panels/kinds src/zbui/designations/types
+  tests/test_migrations.py tests/test_storage_reset.py src/zbui/panels/kinds \
+  src/zbui/designations/types
 docker rm -f zbui-ts
 ```
 
-Swap in `postgres:17` for the plain-Postgres leg. With `ZBUI_TEST_DATABASE_URL` set, the
-`settings` fixture in `app/tests/conftest.py` wipes the `public` schema before every test, so
-never point it at a database you care about.
+With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` empties
+every table before each test, and drops the `public` schema before a test marked
+`empty_schema`, so never point it at a database you care about.
 
 ## Traps
 
-- **TimescaleDB test reset.** `_reset_postgres` in `app/tests/conftest.py` calls
-  `_timescaledb_functions.stop_background_workers()` before `DROP SCHEMA public CASCADE`.
-  Without it, a compression-policy job from the previous test deadlocks with the drop in most
-  runs (issue #9). The call needs a database owner or superuser.
-- **A failure that reproduces on only one storage leg** is worth reproducing against the same
+- **TimescaleDB test reset.** `_postgres` in `app/tests/conftest.py` calls
+  `_timescaledb_functions.stop_background_workers()` before either reset, the `TRUNCATE` or
+  `DROP SCHEMA public CASCADE`. Without it, a compression-policy job from the previous test
+  deadlocks with the drop in most runs (issue #9). The call needs a database owner or
+  superuser.
+- **A storage test that migrates for itself needs `@pytest.mark.empty_schema`.** Every other
+  test starts with its tables empty and the schema the test before it left, which is usually
+  at the latest revision. There Alembic treats an upgrade to an older revision as a no-op, so
+  an unmarked migration test never runs the migration it tests and fails on TimescaleDB
+  without naming the marker
+  ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
+- **A failure that reproduces only on TimescaleDB** is worth reproducing against the same
   image before calling it flaky. The TimescaleDB deadlock looked flaky in CI and failed
   8 runs in 10 locally.
 - **Test doubles stay in test code.** `HeaderVerifier` in `app/tests/conftest.py` and
@@ -157,13 +170,12 @@ never point it at a database you care about.
 - Dependabot opens weekly PRs for pip, npm, Docker, Compose and GitHub Actions
   (`.github/dependabot.yml`). Bundle the open ones into a single `chore/dependabot-<date>`
   branch by merging each PR's branch, so GitHub marks them merged when the bundle lands.
-- A bundle carries Dependabot's commits, so `merge-queue` will not run the local suite on it.
-  Only on the owner's word for that bundle, since the suite then runs its new upstream packages
-  with the owner's credentials: run `.github/attest-by-hand sjlxndr/zbui <PR>` from the primary
-  checkout, as the owner's `gh` login, then `merge-queue` on that PR alone, before anything
-  else merges. It refuses another login, a PR with commits by anyone but you and
-  `dependabot[bot]`, one from a fork, and one behind `main`; if `main` moves first, bring the
-  bundle current and attest it again.
+- A bundle carries Dependabot's commits, so `merge-queue`'s author gate refuses to run the
+  local suite on it, and stops rather than merging it untested. The owner merges it with
+  `merge-queue -R sjlxndr/zbui --admit 'dependabot[bot]' <PR>`: typing that line is the
+  owner's word for running the bundle's new upstream packages with their credentials. A
+  session ends on that line, does not attest the bundle ahead, and never runs `merge-queue`
+  with `--admit` ([ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
 - On every head but a docs-only one, the local suite runs `pip-audit --skip-editable` on the
   app and the simulator before it installs Playwright, and fails on any known vulnerability.
   `make dev-setup` also installs `pre-commit`, `playwright` and `pillow`, so

@@ -76,6 +76,9 @@ All notable changes to this project are documented here. The format follows
   as none. `GET /panels` answers a new `installed` field on every panel. The panel editor says
   "(unavailable)" for a line whose device is gone, and the switch's note on panels copied
   without some entries names entries rather than compare series.
+- The local suite runs the storage tests on TimescaleDB only, no longer on plain PostgreSQL,
+  and empties the tables between tests rather than rebuilding the schema
+  (docs/specs/storage-test-reset.md).
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
 - ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
@@ -96,11 +99,12 @@ All notable changes to this project are documented here. The format follows
   under `/api/v1/panels`. A `config/zbui.yaml` that still has `devices.<name>.panels` fails to
   load, even after the device settings switch: move each entry to `panels:` before upgrading.
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
-  on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
+  on TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
-  `Attested`, on each push to `main`, which fails unless the merged head carries the owner's
-  `local-suite` success. The e2e browser runs in a container on the stack's own network, so
-  `make e2e` needs neither ports 80 and 443 free nor Chromium and `certutil` on the host.
+  `Attested`, on each push to `main`, which fails unless the merged head carries a `local-suite`
+  success posted by the login in the `ATTESTED_BY` repository variable (ADR-0021). The e2e
+  browser runs in a container on the stack's own network, so `make e2e` needs neither ports 80
+  and 443 free nor Chromium and `certutil` on the host.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only

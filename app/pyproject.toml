@@ -83,6 +83,7 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests", "src/zbui/panels/kinds", "src/zbui/designations/types"]
 pythonpath = ["."]
 markers = [
+  "empty_schema: on PostgreSQL, start with no tables, for a test that migrates for itself",
   # .github/kind-removal leaves these out: the example config names installed kinds.
   "example_config: copies config/zbui.example.yaml",
 ]

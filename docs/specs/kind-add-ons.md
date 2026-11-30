@@ -43,7 +43,8 @@ designation type reads "Contracts" to learn what a folder must hold.
   `web/src/routes/Device.test.ts`. Decision 3 moves what tests a kind into its folder and
   replaces the kind with a throwaway one where a core test only needs an example.
 - `.github/local-suite` and AGENTS.md list storage test files by name; tests in a kind folder
-  must run on PostgreSQL and TimescaleDB too, without core naming the kind.
+  must run on TimescaleDB too ([storage-test-reset.md](storage-test-reset.md)), without core
+  naming the kind.
 - `config/zbui.example.yaml`, which `tests/e2e/run.sh` and `proxy.sh` copy, names the chart
   kind and the designation type. It is site content, not core code: deleting a kind means
   removing its panels from it, as from any site's config. The removal check leaves out the
@@ -343,10 +344,10 @@ types are `kind: string` with `unknown` data.
 - The wheel leaves them out: `[tool.hatch.build.targets.wheel]` gains
   `exclude = ["src/zbui/**/tests"]`, which holds for the image's `pip wheel .` and any other
   build.
-- The storage legs in `.github/local-suite` run the two kind directories as well as the listed
-  core files, so a kind's storage tests run on PostgreSQL and TimescaleDB with no file named.
+- The storage run in `.github/local-suite` runs the two kind directories as well as the listed
+  core files, so a kind's storage tests run on TimescaleDB with no file named.
   `app/tests/test_migrations.py` joins the listed files, in `local-suite` and AGENTS.md, so
-  migration 0007's test keeps running on both legs.
+  migration 0007's test keeps running there, marked `empty_schema` as it migrates for itself.
 - Core tests use `probe` and `probe_other`, throwaway panel kinds, and `probe_type`, a throwaway
   designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests.
   `test_migration_0007_keeps_settings_and_drops_the_other_kind` moves to
@@ -443,7 +444,7 @@ Acceptance criteria. Each is a test unless it says otherwise.
 14. **Image.** Checked once and stated in the PR, not a test: a wheel built from `app/` with
     `pip wheel` (build isolation fetches `hatchling`, as the Dockerfile's build does) holds no
     `tests` folder under `zbui`, and neither does the e2e image's installed package.
-15. **Checks wired.** `.github/local-suite` runs `kind-removal`, and its storage legs run the
+15. **Checks wired.** `.github/local-suite` runs `kind-removal`, and its storage run runs the
     kind and type directories and `test_migrations.py`. AGENTS.md's layout table, check table,
     storage test list and test-doubles rule say so.
 16. **Generated files.** `docs/api/openapi.json` and `config/zbui.schema.json` are regenerated;
