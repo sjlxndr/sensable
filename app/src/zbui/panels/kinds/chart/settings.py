@@ -219,6 +219,8 @@ def copy(ctx: PanelContext, s: ChartSettings, at: str) -> Copied:
             shade.append(target.id)
     if not lines:
         return Copied(None, [f"{at}.settings.lines"], unresolved_optional, invalid)
+    if invalid:
+        return Copied(None, [], unresolved_optional, invalid)
     copied = ChartSettings(lines=lines, shade=shade)
     return Copied(copied, [], unresolved_optional, invalid)
 

@@ -82,3 +82,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests", "src/zbui/panels/kinds", "src/zbui/designations/types"]
 pythonpath = ["."]
+markers = [
+  # .github/kind-removal leaves these out: the example config names installed kinds.
+  "example_config: copies config/zbui.example.yaml",
+]

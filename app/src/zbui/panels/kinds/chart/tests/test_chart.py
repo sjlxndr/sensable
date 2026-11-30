@@ -23,6 +23,7 @@ from zbui.api.app import create_app
 from zbui.config import Settings, SiteConfig, load_site_config
 from zbui.storage.tables import audit_log
 
+from .. import KIND as CHART
 from .conftest import needs_appliance
 
 pytestmark = needs_appliance
@@ -159,6 +160,11 @@ def body(settings: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
     }
     b.update(over)
     return b
+
+
+def validated(b: dict[str, Any]) -> dict[str, Any]:
+    """A body as the route hands it to the writer: its settings validated with the kind's model."""
+    return {**b, "settings": CHART.SettingsIn.model_validate(b["settings"])}
 
 
 def put_body(settings: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
@@ -419,6 +425,7 @@ def test_list_and_read(settings: Settings) -> None:
     with stack(settings) as c:
         expected = {
             "kind": "chart",
+            "installed": True,
             "id": "temps",
             "location_id": "greenhouse",
             "title": "Temperatures",
@@ -668,6 +675,7 @@ def test_add_change_move_order_remove(settings: Settings) -> None:
         assert r.status_code == 201, r.text
         assert r.json() == {
             "kind": "chart",
+            "installed": True,
             "id": "humidity",
             "location_id": "greenhouse",
             "title": "Humidity",
@@ -805,8 +813,8 @@ def test_concurrent_adds_take_the_locks(settings: Settings) -> None:
 
         async def both() -> list[Any]:
             return await asyncio.gather(
-                admin.add_panel("admin@example.com", body()),
-                admin.add_panel("admin@example.com", body()),
+                admin.add_panel("admin@example.com", validated(body())),
+                admin.add_panel("admin@example.com", validated(body())),
             )
 
         c.portal.call(both)  # type: ignore[union-attr]
@@ -827,7 +835,7 @@ def test_a_write_holds_the_locations_lock_then_the_settings_lock(settings: Setti
                 await real(rows)
 
             s.storage.save_panels = spy
-            await s.device_settings_admin.add_panel("admin@example.com", body())
+            await s.device_settings_admin.add_panel("admin@example.com", validated(body()))
             s.storage.save_panels = real
             return seen
 
@@ -847,7 +855,9 @@ def test_a_failed_commit_leaves_the_panels_as_they_were(
         real = storage.save_panels
         monkeypatch.setattr(storage, "save_panels", fail)
         with pytest.raises(RuntimeError):
-            c.portal.call(svc(c).device_settings_admin.add_panel, "admin@example.com", body())  # type: ignore[union-attr]
+            c.portal.call(
+                svc(c).device_settings_admin.add_panel, "admin@example.com", validated(body())
+            )  # type: ignore[union-attr]
         assert ids(c) == ["temps"]
         monkeypatch.setattr(storage, "save_panels", real)
         assert add(c, body()).status_code == 201  # the locks were released

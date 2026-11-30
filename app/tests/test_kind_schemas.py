@@ -81,7 +81,7 @@ def test_generated_schemas_are_valid_and_complete(which: str) -> None:
                 assert n.get("oneOf", [None]) != [] and n.get("anyOf", [None]) != []
         assert [r for r in refs_of(d) if not resolves(d, r)] == []
     Draft202012Validator.check_schema(cfg)
-    for name, schema in doc["components"]["schemas"].items():
+    for schema in doc["components"]["schemas"].values():
         Draft202012Validator.check_schema(schema)
 
 

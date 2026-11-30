@@ -141,6 +141,6 @@ def test_listed_chart_panels_match_the_openapi_panel_out(settings: Settings) -> 
         admin = c.get("/api/v1/panels").json()
         for p in admin:
             assert v.is_valid(p), p
-        assert not v.is_valid({**admin[0], "kind": "probe"})
+        assert not v.is_valid({**admin[0], "kind": "gone"})
         gone = {**admin[0], "kind": "gone", "installed": False, "settings": None}
         assert v.is_valid(gone)

@@ -16,6 +16,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import BaseModel
 
 from .. import __version__
 from ..alerts import AlertEngine
@@ -219,8 +220,9 @@ def create_app(
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is None:
             doc = fastapi_openapi()
-            openapi_with_kinds(doc, kinds, types, [PanelIn, PanelPutIn, DeviceSettingsIn])
-        return app.openapi_schema or {}
+            bodies: list[type[BaseModel]] = [PanelIn, PanelPutIn, DeviceSettingsIn]
+            app.openapi_schema = openapi_with_kinds(doc, kinds, types, bodies)
+        return app.openapi_schema
 
     app.openapi = openapi  # type: ignore[method-assign]
 

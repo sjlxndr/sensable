@@ -166,8 +166,9 @@ def kind_references(text: str, names: set[str]) -> list[str]:
     imports = r"(kinds[./]\w|designations[./]types[./]\w)"
     for m in re.finditer(rf"^\s*(?:from|import)\s+(?:\S*{imports}|\.+types\.\w).*$", text, re.M):
         found.append(m.group(0).strip())
-    for m in re.finditer(rf"""from\s+["'][^"']*{imports}[^"']*["']""", text):
-        found.append(m.group(0))
+    js = rf"""^\s*(?:import|export|\}})[^\n]*?from\s+["'][^"']*{imports}[^"']*["']"""
+    for m in re.finditer(js, text, re.M):
+        found.append(m.group(0).strip())
     return found
 
 
@@ -190,6 +191,7 @@ def test_core_names_no_kind() -> None:
         "from .types.beta_type import TYPE\n",
         "import zbui.designations.types.beta_type\n",
         "import alpha from '../panels/kinds/alpha/index';\n",
+        "import {\n  a,\n} from '../designations/types/beta_type/index';\n",
         "x = `beta_type`;\n",
     ],
 )

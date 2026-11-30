@@ -90,110 +90,6 @@
       "title": "Auth",
       "type": "object"
     },
-    "ChartLine": {
-      "additionalProperties": false,
-      "properties": {
-        "device": {
-          "description": "Friendly name or IEEE address.",
-          "title": "Device",
-          "type": "string"
-        },
-        "property": {
-          "description": "A numeric property the device reports.",
-          "title": "Property",
-          "type": "string"
-        },
-        "label": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
-          "title": "Label"
-        }
-      },
-      "required": [
-        "device",
-        "property"
-      ],
-      "title": "ChartLine",
-      "type": "object"
-    },
-    "ChartPanel": {
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "const": "chart",
-          "title": "Kind",
-          "type": "string"
-        },
-        "id": {
-          "description": "Unique across the site. Default: a slug of the title, or `panel`.",
-          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
-          "title": "Id",
-          "type": "string"
-        },
-        "location": {
-          "description": "Id of the location it is shown on.",
-          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
-          "title": "Location",
-          "type": "string"
-        },
-        "title": {
-          "description": "Heading.",
-          "maxLength": 60,
-          "minLength": 1,
-          "title": "Title",
-          "type": "string"
-        },
-        "settings": {
-          "$ref": "#/$defs/ChartSettings"
-        }
-      },
-      "required": [
-        "kind",
-        "location",
-        "title",
-        "settings"
-      ],
-      "title": "ChartPanel",
-      "type": "object"
-    },
-    "ChartSettings": {
-      "additionalProperties": false,
-      "description": "Lines and shading on one time axis (docs/specs/chart-panel.md).",
-      "properties": {
-        "lines": {
-          "description": "Drawn in this order; at most two distinct units across them.",
-          "items": {
-            "$ref": "#/$defs/ChartLine"
-          },
-          "maxItems": 16,
-          "minItems": 1,
-          "title": "Lines",
-          "type": "array"
-        },
-        "shade": {
-          "description": "Devices whose designation's running periods are shaded: friendly names or IEEE addresses.",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 8,
-          "title": "Shade",
-          "type": "array"
-        }
-      },
-      "required": [
-        "lines"
-      ],
-      "title": "ChartSettings",
-      "type": "object"
-    },
     "DeviceOverride": {
       "additionalProperties": false,
       "properties": {
@@ -244,14 +140,19 @@
         "designation": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PoweredAppliance"
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PoweredAppliance"
+                }
+              ]
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "description": "What the device supplies or measures; at most one."
+          "description": "What the device supplies or measures; at most one.",
+          "title": "Designation",
+          "default": null
         }
       },
       "title": "DeviceOverride",
@@ -342,39 +243,59 @@
       "title": "Match",
       "type": "object"
     },
-    "PoweredAppliance": {
+    "Panel": {
       "additionalProperties": false,
-      "description": "An appliance a device supplies, running while a property reads above a threshold\n(docs/specs/chart-panel.md).",
+      "description": "A view shown on a location. ``settings`` is validated with its kind's model\n(docs/specs/kind-add-ons.md, \"Validation\").",
       "properties": {
         "kind": {
-          "const": "powered_appliance",
+          "description": "One of the installed panel kinds.",
           "title": "Kind",
           "type": "string"
         },
-        "name": {
-          "description": "What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters.",
-          "title": "Name",
+        "id": {
+          "description": "Unique across the site. Default: a slug of the title, or `panel`.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Id",
           "type": "string"
         },
-        "property": {
-          "description": "A numeric or binary property the device reports.",
-          "title": "Property",
+        "location": {
+          "description": "Id of the location it is shown on.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Location",
           "type": "string"
         },
-        "above": {
-          "description": "Running while the latest reading is strictly above this, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
-          "title": "Above",
-          "type": "number"
+        "title": {
+          "description": "Heading.",
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "settings": {
+          "description": "The kind's settings.",
+          "title": "Settings"
         }
       },
       "required": [
         "kind",
-        "name",
-        "property",
-        "above"
+        "location",
+        "title",
+        "settings"
       ],
-      "title": "PoweredAppliance",
-      "type": "object"
+      "title": "Panel",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "chart"
+            },
+            "settings": {
+              "$ref": "#/$defs/ChartSettings"
+            }
+          }
+        }
+      ]
     },
     "Retention": {
       "additionalProperties": false,
@@ -566,6 +487,104 @@
       ],
       "title": "User",
       "type": "object"
+    },
+    "ChartLine": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Friendly name or IEEE address.",
+          "title": "Device",
+          "type": "string"
+        },
+        "property": {
+          "description": "A numeric property the device reports.",
+          "title": "Property",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
+          "title": "Label"
+        }
+      },
+      "required": [
+        "device",
+        "property"
+      ],
+      "title": "ChartLine",
+      "type": "object"
+    },
+    "ChartSettings": {
+      "additionalProperties": false,
+      "description": "Lines and shading on one time axis (docs/specs/chart-panel.md).",
+      "properties": {
+        "lines": {
+          "description": "Drawn in this order; at most two distinct units across them.",
+          "items": {
+            "$ref": "#/$defs/ChartLine"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        },
+        "shade": {
+          "description": "Devices whose designation's running periods are shaded: friendly names or IEEE addresses.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Shade",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "title": "ChartSettings",
+      "type": "object"
+    },
+    "PoweredAppliance": {
+      "additionalProperties": false,
+      "description": "An appliance a device supplies, running while a property reads above a threshold\n(docs/specs/chart-panel.md).",
+      "properties": {
+        "kind": {
+          "const": "powered_appliance",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters.",
+          "title": "Name",
+          "type": "string"
+        },
+        "property": {
+          "description": "A numeric or binary property the device reports.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "description": "Running while the latest reading is strictly above this, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
+          "title": "Above",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "property",
+        "above"
+      ],
+      "title": "PoweredAppliance",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -604,7 +623,7 @@
     "panels": {
       "description": "Views shown on locations, in this order within each location (docs/specs/location-panels.md).",
       "items": {
-        "$ref": "#/$defs/ChartPanel"
+        "$ref": "#/$defs/Panel"
       },
       "title": "Panels",
       "type": "array"

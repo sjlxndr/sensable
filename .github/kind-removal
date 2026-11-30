@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Proves the core stands without any panel kind or designation type: in a copy of the tracked
+# tree with every kind and type folder deleted on both sides, the app's tests, vitest,
+# svelte-check and the web build pass. It leaves out the tests that compare against files
+# naming installed kinds. Spec: docs/specs/kind-add-ons.md, "Tests and checks".
+# Needs this checkout's .venv and web/node_modules; .github/local-suite runs it after both.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+kind_dirs=(
+  app/src/zbui/panels/kinds
+  app/src/zbui/designations/types
+  web/src/panels/kinds
+  web/src/designations/types
+)
+
+mkdir -p "$root/.tmp"
+work="$(mktemp -d "$root/.tmp/kind-removal.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# The working tree's tracked files, less any deleted from it.
+git -C "$root" ls-files -z \
+  | while IFS= read -r -d '' f; do if [[ -e "$root/$f" ]]; then printf '%s\0' "$f"; fi; done \
+  | tar -C "$root" --null -T - -cf - | tar -C "$work" -xf -
+cp -al "$root/web/node_modules" "$work/web/node_modules"
+
+# Each folder's children go; a backend folder keeps the __init__.py that makes it a package.
+for d in "${kind_dirs[@]}"; do
+  find "$work/$d" -mindepth 1 -maxdepth 1 ! -name __init__.py -exec rm -rf {} +
+done
+
+export PYTHONPATH="$work/app/src:$work/app"
+py="$root/.venv/bin/python"
+found="$(cd "$work/app" && "$py" -c 'import zbui; print(zbui.__file__)')"
+if [[ "$found" != "$work/app/src/zbui/__init__.py" ]]; then
+  echo "kind-removal: zbui imports from $found, not the copy; nothing was tested" >&2
+  exit 1
+fi
+
+(
+  cd "$work/app"
+  "$py" -m pytest -q -p no:cacheprovider -m "not example_config" \
+    --deselect tests/test_config.py::test_example_config_is_valid \
+    --deselect tests/test_config.py::test_json_schema_in_sync \
+    --deselect tests/test_api.py::test_openapi_in_sync
+)
+(
+  cd "$work/web"
+  npm run test
+  npm run check
+  npm run build
+)
+echo "kind-removal: passed with no kind or type installed"

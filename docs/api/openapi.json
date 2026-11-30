@@ -1700,7 +1700,7 @@
           "panels"
         ],
         "summary": "Update Panel",
-        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui.",
+        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui. 409 for a panel whose kind is not installed.",
         "operationId": "update_panel_api_v1_panels__panel_id__put",
         "parameters": [
           {
@@ -1801,121 +1801,6 @@
         "responses": {
           "204": {
             "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/panels/{panel_id}/chart": {
-      "get": {
-        "tags": [
-          "panels"
-        ],
-        "summary": "Panel Chart",
-        "description": "A chart panel's lines and shading in a window of up to 366 days: each line raw up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and shade entries appear. 404 for an unavailable panel.",
-        "operationId": "panel_chart_api_v1_panels__panel_id__chart_get",
-        "parameters": [
-          {
-            "name": "panel_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Panel Id"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "RFC 3339.",
-              "title": "From"
-            },
-            "description": "RFC 3339."
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "RFC 3339; default now.",
-              "title": "To"
-            },
-            "description": "RFC 3339; default now."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChartOut"
-                }
-              }
-            }
           },
           "401": {
             "content": {
@@ -2973,6 +2858,121 @@
           }
         }
       }
+    },
+    "/api/v1/panels/{panel_id}/chart": {
+      "get": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Panel Chart",
+        "description": "A chart panel's lines and shading in a window of up to 366 days: each line raw up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and shade entries appear. 404 for an unavailable panel.",
+        "operationId": "panel_chart_api_v1_panels__panel_id__chart_get",
+        "parameters": [
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "RFC 3339.",
+              "title": "From"
+            },
+            "description": "RFC 3339."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "RFC 3339; default now.",
+              "title": "To"
+            },
+            "description": "RFC 3339; default now."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3214,76 +3214,6 @@
         ],
         "title": "BridgeOut"
       },
-      "ChartLineIn": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device",
-            "description": "IEEE address of a visible device in the device list."
-          },
-          "property": {
-            "type": "string",
-            "title": "Property",
-            "description": "A numeric property of the device."
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label",
-            "description": "Trimmed; 1 to 60 characters. Omit for the device's label."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "device",
-          "property"
-        ],
-        "title": "ChartLineIn"
-      },
-      "ChartLineOut": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device",
-            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "available": {
-            "type": "boolean",
-            "title": "Available",
-            "description": "Only admins read an unavailable line."
-          }
-        },
-        "type": "object",
-        "required": [
-          "device",
-          "property",
-          "label",
-          "available"
-        ],
-        "title": "ChartLineOut"
-      },
       "ChartOut": {
         "properties": {
           "panel_id": {
@@ -3388,92 +3318,6 @@
         ],
         "title": "ChartSeriesOut"
       },
-      "ChartSettingsIn": {
-        "properties": {
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/ChartLineIn"
-            },
-            "type": "array",
-            "maxItems": 16,
-            "minItems": 1,
-            "title": "Lines",
-            "description": "Each a different device and property, with at most two units among them."
-          },
-          "shade": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 8,
-            "title": "Shade",
-            "description": "IEEE addresses of visible devices carrying a designation, each once."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "lines"
-        ],
-        "title": "ChartSettingsIn"
-      },
-      "ChartSettingsOut": {
-        "properties": {
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/ChartLineOut"
-            },
-            "type": "array",
-            "title": "Lines"
-          },
-          "shade": {
-            "items": {
-              "$ref": "#/components/schemas/ChartShadeOut"
-            },
-            "type": "array",
-            "title": "Shade"
-          }
-        },
-        "type": "object",
-        "required": [
-          "lines",
-          "shade"
-        ],
-        "title": "ChartSettingsOut"
-      },
-      "ChartShadeOut": {
-        "properties": {
-          "device": {
-            "type": "string",
-            "title": "Device",
-            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "The designation's name; null when it has none."
-          },
-          "available": {
-            "type": "boolean",
-            "title": "Available",
-            "description": "Only admins read an unavailable entry."
-          }
-        },
-        "type": "object",
-        "required": [
-          "device",
-          "name",
-          "available"
-        ],
-        "title": "ChartShadeOut"
-      },
       "ChartShadingOut": {
         "properties": {
           "device_id": {
@@ -3544,68 +3388,6 @@
           "payload"
         ],
         "title": "CommandOut"
-      },
-      "DesignationIn": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "powered_appliance",
-            "title": "Kind"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "Trimmed; 1 to 60 characters with no control characters."
-          },
-          "property": {
-            "type": "string",
-            "title": "Property",
-            "description": "A numeric or binary property of the device."
-          },
-          "above": {
-            "type": "number",
-            "title": "Above",
-            "description": "Running while the latest reading is strictly above this, in the property's stored unit."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "name",
-          "property",
-          "above"
-        ],
-        "title": "DesignationIn"
-      },
-      "DesignationOut": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "powered_appliance",
-            "title": "Kind"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          },
-          "above": {
-            "type": "number",
-            "title": "Above"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "name",
-          "property",
-          "above"
-        ],
-        "title": "DesignationOut"
       },
       "DeviceLocationIn": {
         "properties": {
@@ -3807,12 +3589,18 @@
           "designation": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DesignationOut"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PoweredAppliance"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Designation",
+            "description": "Null when there is none or its type is not installed."
           }
         },
         "type": "object",
@@ -3855,7 +3643,7 @@
             },
             "type": "array",
             "title": "Unresolved",
-            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and `panels.<id>.settings.lines` for a panel none of whose lines' devices matches one."
+            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and, for a panel its kind does not copy, the path its kind names under `panels.<id>.settings`."
           },
           "unresolved_optional": {
             "items": {
@@ -3863,7 +3651,7 @@
             },
             "type": "array",
             "title": "Unresolved Optional",
-            "description": "`panels.<id>.settings.lines.<n>.device` and `panels.<id>.settings.shade.<n>` for a line or shade entry whose device matches none in the list; the panel is copied without it."
+            "description": "Paths under `panels.<id>.settings` of an entry whose device matches none in the list; the panel is copied without it."
           },
           "invalid": {
             "items": {
@@ -3883,54 +3671,6 @@
           "invalid"
         ],
         "title": "DeviceSettingsImportOut"
-      },
-      "DeviceSettingsIn": {
-        "properties": {
-          "hidden": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hidden",
-            "description": "Omit to leave it as is."
-          },
-          "stale_after": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stale After",
-            "description": "`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 minute to 365 days. Null clears it, so the site default applies; omit to leave it as is."
-          },
-          "designation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DesignationIn"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null removes it; omit to leave it as is."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "DeviceSettingsIn"
       },
       "DeviceSettingsOut": {
         "properties": {
@@ -3953,12 +3693,18 @@
           "designation": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DesignationOut"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PoweredAppliance"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Designation",
+            "description": "Null when there is none or its type is not installed."
           }
         },
         "type": "object",
@@ -4299,37 +4045,6 @@
         ],
         "title": "Page[MessageOut]"
       },
-      "PanelIn": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "chart",
-            "title": "Kind"
-          },
-          "location_id": {
-            "type": "string",
-            "title": "Location Id",
-            "description": "An existing location."
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Trimmed; 1 to 60 characters with no control characters."
-          },
-          "settings": {
-            "$ref": "#/components/schemas/ChartSettingsIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "location_id",
-          "title",
-          "settings"
-        ],
-        "title": "PanelIn"
-      },
       "PanelOrderIn": {
         "properties": {
           "ids": {
@@ -4352,8 +4067,12 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "chart",
             "title": "Kind"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed",
+            "description": "Whether the panel's kind is installed; when it is not, `available` is false and `settings` null."
           },
           "id": {
             "type": "string",
@@ -4378,20 +4097,14 @@
             "description": "Whether `location_id` names a location that exists."
           },
           "settings": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ChartSettingsOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null for an unavailable panel unless the reader is an admin."
+            "title": "Settings",
+            "description": "The kind's settings. Null for an unavailable panel unless the reader is an admin, and for a panel whose kind is not installed."
           }
         },
         "type": "object",
         "required": [
           "kind",
+          "installed",
           "id",
           "location_id",
           "title",
@@ -4399,33 +4112,39 @@
           "placed",
           "settings"
         ],
-        "title": "PanelOut"
-      },
-      "PanelPutIn": {
-        "properties": {
-          "location_id": {
-            "type": "string",
-            "title": "Location Id",
-            "description": "An existing location; a new one moves it to the end."
+        "title": "PanelOut",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "chart"
+              },
+              "installed": {
+                "const": true
+              },
+              "settings": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChartSettingsOut"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
           },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Trimmed; 1 to 60 characters with no control characters."
-          },
-          "settings": {
-            "$ref": "#/components/schemas/ChartSettingsIn",
-            "description": "An entry equal to one the panel holds is kept even while it is unavailable."
+          {
+            "properties": {
+              "installed": {
+                "const": false
+              },
+              "settings": {
+                "type": "null"
+              }
+            }
           }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "location_id",
-          "title",
-          "settings"
-        ],
-        "title": "PanelPutIn"
+        ]
       },
       "PermitJoinIn": {
         "properties": {
@@ -5099,6 +4818,357 @@
           "version"
         ],
         "title": "SiteOut"
+      },
+      "PanelIn": {
+        "additionalProperties": false,
+        "description": "``settings`` is validated with the kind's ``SettingsIn`` (docs/specs/kind-add-ons.md).",
+        "properties": {
+          "kind": {
+            "description": "One of the installed panel kinds.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location_id": {
+            "description": "An existing location.",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Trimmed; 1 to 60 characters with no control characters.",
+            "title": "Title",
+            "type": "string"
+          },
+          "settings": {
+            "description": "The kind's settings.",
+            "title": "Settings"
+          }
+        },
+        "required": [
+          "kind",
+          "location_id",
+          "title",
+          "settings"
+        ],
+        "title": "PanelIn",
+        "type": "object",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "chart"
+              },
+              "settings": {
+                "$ref": "#/components/schemas/ChartSettingsIn"
+              }
+            }
+          }
+        ]
+      },
+      "PanelPutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "location_id": {
+            "description": "An existing location; a new one moves it to the end.",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Trimmed; 1 to 60 characters with no control characters.",
+            "title": "Title",
+            "type": "string"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChartSettingsIn"
+              }
+            ],
+            "description": "The panel's kind's settings. An entry equal to one the panel holds is kept even while it is unavailable."
+          }
+        },
+        "required": [
+          "location_id",
+          "title",
+          "settings"
+        ],
+        "title": "PanelPutIn",
+        "type": "object"
+      },
+      "DeviceSettingsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to leave it as is.",
+            "title": "Hidden"
+          },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 minute to 365 days. Null clears it, so the site default applies; omit to leave it as is.",
+            "title": "Stale After"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PoweredApplianceIn"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the installed designation types. Null removes it; omit to leave it as is.",
+            "title": "Designation"
+          }
+        },
+        "title": "DeviceSettingsIn",
+        "type": "object"
+      },
+      "ChartLineIn": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "IEEE address of a visible device in the device list.",
+            "title": "Device",
+            "type": "string"
+          },
+          "property": {
+            "description": "A numeric property of the device.",
+            "title": "Property",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trimmed; 1 to 60 characters. Omit for the device's label.",
+            "title": "Label"
+          }
+        },
+        "required": [
+          "device",
+          "property"
+        ],
+        "title": "ChartLineIn",
+        "type": "object"
+      },
+      "ChartSettingsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "description": "Each a different device and property, with at most two units among them.",
+            "items": {
+              "$ref": "#/components/schemas/ChartLineIn"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "shade": {
+            "description": "IEEE addresses of visible devices carrying a designation, each once.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Shade",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "ChartSettingsIn",
+        "type": "object"
+      },
+      "ChartLineOut": {
+        "properties": {
+          "device": {
+            "description": "IEEE address; as written in config/zbui.yaml when it names no known device.",
+            "title": "Device",
+            "type": "string"
+          },
+          "property": {
+            "title": "Property",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "available": {
+            "description": "Only admins read an unavailable line.",
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device",
+          "property",
+          "label",
+          "available"
+        ],
+        "title": "ChartLineOut",
+        "type": "object"
+      },
+      "ChartShadeOut": {
+        "properties": {
+          "device": {
+            "description": "IEEE address; as written in config/zbui.yaml when it names no known device.",
+            "title": "Device",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The designation's name; null when it has none.",
+            "title": "Name"
+          },
+          "available": {
+            "description": "Only admins read an unavailable entry.",
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device",
+          "name",
+          "available"
+        ],
+        "title": "ChartShadeOut",
+        "type": "object"
+      },
+      "ChartSettingsOut": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChartLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "shade": {
+            "items": {
+              "$ref": "#/components/schemas/ChartShadeOut"
+            },
+            "title": "Shade",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines",
+          "shade"
+        ],
+        "title": "ChartSettingsOut",
+        "type": "object"
+      },
+      "PoweredApplianceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "powered_appliance",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "Trimmed; 1 to 60 characters with no control characters.",
+            "title": "Name",
+            "type": "string"
+          },
+          "property": {
+            "description": "A numeric or binary property of the device.",
+            "title": "Property",
+            "type": "string"
+          },
+          "above": {
+            "description": "Running while the latest reading is strictly above this, in the property's stored unit.",
+            "title": "Above",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "property",
+          "above"
+        ],
+        "title": "PoweredApplianceIn",
+        "type": "object"
+      },
+      "PoweredAppliance": {
+        "additionalProperties": false,
+        "description": "An appliance a device supplies, running while a property reads above a threshold\n(docs/specs/chart-panel.md).",
+        "properties": {
+          "kind": {
+            "const": "powered_appliance",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters.",
+            "title": "Name",
+            "type": "string"
+          },
+          "property": {
+            "description": "A numeric or binary property the device reports.",
+            "title": "Property",
+            "type": "string"
+          },
+          "above": {
+            "description": "Running while the latest reading is strictly above this, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
+            "title": "Above",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "property",
+          "above"
+        ],
+        "title": "PoweredAppliance",
+        "type": "object"
       }
     }
   }

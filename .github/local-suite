@@ -112,8 +112,10 @@ python3 -m venv .venv
 
 make lint test
 .venv/bin/pytest -q -p no:cacheprovider tests/ci
+.github/kind-removal
 
-# The storage tests on PostgreSQL and TimescaleDB, on the image compose.yaml ships.
+# The storage tests on PostgreSQL and TimescaleDB, on the image compose.yaml ships, and every
+# kind's and type's tests, so a kind's storage tests run there with no file named.
 for image in postgres:17 timescale/timescaledb:2.32.1-pg17; do
   docker run -d --rm --name "$db" -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
     -e POSTGRES_DB=zbui -p 127.0.0.1::5432 "$image" >/dev/null
@@ -125,9 +127,9 @@ for image in postgres:17 timescale/timescaledb:2.32.1-pg17; do
   docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui
   port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
   (cd app && ZBUI_TEST_DATABASE_URL="postgresql+asyncpg://zbui:zbui@127.0.0.1:$port/zbui" \
-    ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_cycles.py \
-    tests/test_locations.py tests/test_device_settings.py tests/test_derived_backfill.py \
-    tests/test_panels.py)
+    ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
+    tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
+    tests/test_migrations.py src/zbui/panels/kinds src/zbui/designations/types)
   docker rm -f "$db" >/dev/null
 done
 

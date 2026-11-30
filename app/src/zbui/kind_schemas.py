@@ -98,4 +98,14 @@ def openapi_with_kinds(
             for media in op.get("requestBody", {}).get("content", {}).values():
                 if "$ref" in media["schema"]:
                     media["schema"] = {"$ref": media["schema"]["$ref"]}
-    return doc
+    return _without_none(doc)
+
+
+def _without_none(v: Any) -> Any:
+    """FastAPI encodes its document with ``exclude_none``, so no key holds null; the models put
+    here after it follow the same rule."""
+    if isinstance(v, dict):
+        return {k: _without_none(x) for k, x in v.items() if x is not None}
+    if isinstance(v, list):
+        return [_without_none(x) for x in v]
+    return v
