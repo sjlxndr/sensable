@@ -3,13 +3,10 @@
 
 class Router {
   path = $state(window.location.pathname);
-  /** `#panel-heater`, or empty; a page with that target moves focus to it. */
-  hash = $state(window.location.hash);
 
   constructor() {
     window.addEventListener('popstate', () => {
       this.path = window.location.pathname;
-      this.hash = window.location.hash;
     });
     document.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a');
@@ -43,7 +40,6 @@ class Router {
     const here = window.location.pathname + window.location.search + window.location.hash;
     if (to !== here) history.pushState({}, '', to);
     this.path = window.location.pathname;
-    this.hash = window.location.hash;
     window.scrollTo(0, 0);
   }
 

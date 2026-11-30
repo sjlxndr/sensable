@@ -2,10 +2,10 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { send } from '../lib/api';
-  import { refusal } from '../lib/deviceSettings';
+  import { designationProperties, propertyText, refusal } from '../lib/deviceSettings';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
-  import type { Device } from '../lib/types';
+  import type { Designation, Device } from '../lib/types';
   import Confirm from './Confirm.svelte';
 
   let { device }: { device: Device } = $props();
@@ -16,10 +16,18 @@
   let status = $state('');
   let hideError = $state<string | null>(null);
   let staleError = $state<string | null>(null);
+  let designationError = $state<string | null>(null);
   let hideConfirm = $state<Confirm>();
 
   // Follows the device until edited; a reload after a save resets it to the stored value.
   let stale = $derived(device.stale_after ?? '');
+  const choices = $derived(designationProperties(device));
+  let kind = $derived<Designation['kind']>(device.designation?.kind ?? 'powered_appliance');
+  let name = $derived(device.designation?.name ?? '');
+  let property = $derived(device.designation?.property ?? choices[0]?.property ?? '');
+  let above = $derived<number | null>(device.designation?.above ?? 0);
+  const unit = $derived(choices.find((p) => p.property === property)?.unit);
+  const binary = $derived(choices.find((p) => p.property === property)?.type === 'binary');
 
   /** Runs a write and reloads; answers whether it succeeded, putting a refusal in `fail`. */
   async function run(
@@ -66,6 +74,23 @@
       (m) => (staleError = m),
     );
   }
+
+  async function saveDesignation(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    await run(
+      () => send('PATCH', `${base}/settings`, { designation: { kind, name, property, above } }),
+      'Designation saved.',
+      (m) => (designationError = m),
+    );
+  }
+
+  async function removeDesignation(): Promise<void> {
+    await run(
+      () => send('PATCH', `${base}/settings`, { designation: null }),
+      'Designation removed.',
+      (m) => (designationError = m),
+    );
+  }
 </script>
 
 <div class="settings">
@@ -92,6 +117,55 @@
   </form>
   {#if staleError}<div id="stale-after-error" class="banner crit" role="alert">
       {staleError}
+    </div>{/if}
+
+  <form class="grid-form" onsubmit={saveDesignation} aria-labelledby="designation-heading">
+    <h4 id="designation-heading">Designation</h4>
+    <p class="small muted">
+      What this device powers, named on charts that shade its running periods.
+    </p>
+    <label for="designation-kind">Designation kind</label>
+    <select id="designation-kind" bind:value={kind}>
+      <option value="powered_appliance">Powered appliance</option>
+    </select>
+    <label for="designation-name">Appliance name</label>
+    <input
+      id="designation-name"
+      bind:value={name}
+      maxlength="60"
+      autocomplete="off"
+      aria-describedby={designationError ? 'designation-error' : undefined}
+    />
+    <label for="designation-property">Appliance property</label>
+    <select id="designation-property" bind:value={property}>
+      {#each choices as p (p.property)}
+        <option value={p.property}>{propertyText(p)}</option>
+      {/each}
+    </select>
+    <label for="designation-above">
+      Running above{#if unit}&nbsp;({unit}){/if}
+    </label>
+    <input
+      id="designation-above"
+      type="number"
+      step="any"
+      bind:value={above}
+      aria-describedby={binary ? 'designation-above-hint' : undefined}
+    />
+    {#if binary}
+      <span id="designation-above-hint" class="small muted">On is 1 and off is 0.</span>
+    {/if}
+    <span class="row">
+      <button type="submit" disabled={busy}>Save designation</button>
+      {#if device.designation}
+        <button type="button" disabled={busy} onclick={removeDesignation}>
+          Remove designation
+        </button>
+      {/if}
+    </span>
+  </form>
+  {#if designationError}<div id="designation-error" class="banner crit" role="alert">
+      {designationError}
     </div>{/if}
   <p class="small" role="status">{status}</p>
 

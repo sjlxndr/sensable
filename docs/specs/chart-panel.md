@@ -432,6 +432,17 @@ Nothing yet.
   as the cycles routes answered "panel's device is unavailable".
 - The text rules (`trim`, the control-character pattern, the 1 to 60 character check) move from
   `naming.py` to a new `text.py`, so `config.py` can apply them to labels and names.
+- The chart's figure caption is its legend: a colored, dashed-when-repeated key per line and a
+  fill swatch per appliance. uPlot's own legend is off, so hovering shows no values.
+- The palette has 8 line colors and 4 shade fills (`--chart-1` to `--chart-8`,
+  `--chart-shade-1` to `-4` in `web/src/app.css`); each appliance also gets its own strip lane
+  along the plot's bottom, so overlapping periods stay apart past the fourth fill.
+- The device page shows a designation to every reader as an "Appliance" row under Device; the
+  settings editor below it is the admin's way to change it. That row is the read-only view in
+  config mode.
+- The panel editor shows the kind field only while adding, since `PUT` keeps the kind.
+- With the dashboard's panel links gone, the location page no longer moves focus to a
+  `#panel-<id>` target, and the router drops its `hash` state.
 
 ## Threat model
 

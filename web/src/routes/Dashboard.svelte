@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import DeviceCard from '../components/DeviceCard.svelte';
-  import PanelSummary from '../components/PanelSummary.svelte';
   import { dashboardGroups } from '../lib/locationPanels';
   import { app } from '../lib/state.svelte';
 
@@ -30,13 +29,6 @@
     {:else}
       <h2 id="loc-none">Other devices</h2>
     {/if}
-    {#if g.panels.length}
-      <ul class="summaries">
-        {#each g.panels as p (p.id)}
-          <li><PanelSummary panel={p} /></li>
-        {/each}
-      </ul>
-    {/if}
     {#if g.devices.length}
       <div class="grid">
         {#each g.devices as d (d.id)}
@@ -48,21 +40,9 @@
 {/each}
 
 <style>
-  .summaries {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 var(--gap);
-    display: grid;
-    gap: 4px;
-  }
   h2 a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-  .summaries li :global(a) {
-    display: inline-block;
-    min-height: 44px;
-    padding: 10px 0;
   }
 </style>

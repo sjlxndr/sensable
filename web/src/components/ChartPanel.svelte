@@ -1,0 +1,297 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script lang="ts">
+  import uPlot from 'uplot';
+  import 'uplot/dist/uPlot.min.css';
+  import { onDestroy, untrack } from 'svelte';
+  import { get } from '../lib/api';
+  import { axisLabels, axisSize, windowRange } from '../lib/chart';
+  import { align, chartDevices, lineStyle, shadeStyle, shadeText } from '../lib/chartPanel';
+  import { convert, displayUnit, duration, formatNumber } from '../lib/format';
+  import type { ShownPanel } from '../lib/locationPanels';
+  import { app } from '../lib/state.svelte';
+  import type { ChartData } from '../lib/types';
+
+  let { panel, hours }: { panel: ShownPanel; hours: number } = $props();
+
+  const RELOAD_MS = 30_000;
+  const HEIGHT = 260;
+
+  const id = $derived(panel.id);
+  const ids = $derived(`chart-${panel.id}`);
+  const devices = $derived(chartDevices(panel.settings));
+
+  let data = $state<ChartData | null>(null);
+  let error = $state<string | null>(null);
+  let span: [number, number] = [0, 0];
+  let loadedAt = 0;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  // Each load bumps it; a response that is no longer the latest is dropped.
+  let seq = 0;
+
+  let el: HTMLDivElement | undefined = $state();
+  let plot: uPlot | null = null;
+  let ro: ResizeObserver | null = null;
+
+  const temp = $derived(app.tempUnit);
+  const empty = $derived(
+    !!data &&
+      data.lines.every((l) => l.items.length === 0) &&
+      data.shade.every((s) => s.intervals.length === 0),
+  );
+
+  async function load(): Promise<void> {
+    const n = ++seq;
+    loadedAt = Date.now();
+    const to = new Date();
+    const from = new Date(to.getTime() - hours * 3600_000);
+    const window: [number, number] = [from.getTime() / 1000, to.getTime() / 1000];
+    const q = `from=${from.toISOString()}&to=${to.toISOString()}`;
+    try {
+      const r = await get<ChartData>(`/panels/${encodeURIComponent(id)}/chart?${q}`);
+      if (n !== seq) return;
+      span = window;
+      data = r;
+      error = null;
+    } catch (e) {
+      if (n === seq) error = (e as Error).message;
+    }
+  }
+
+  function css(name: string): string {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // Each appliance gets a pale fill behind the lines and its own solid strip along the bottom,
+  // so overlapping periods stay apart.
+  function drawShade(u: uPlot): void {
+    if (!data) return;
+    const { left, top, width, height } = u.bbox;
+    const strip = 4 * devicePixelRatio;
+    u.ctx.save();
+    data.shade.forEach((s, i) => {
+      const style = shadeStyle(i);
+      const fill = css(style.fill);
+      const bar = css(style.bar);
+      const y = top + height - strip * (i + 1);
+      for (const iv of s.intervals) {
+        const a = Math.max(u.valToPos(Date.parse(iv.start) / 1000, 'x', true), left);
+        const b = Math.min(u.valToPos(Date.parse(iv.end) / 1000, 'x', true), left + width);
+        if (b <= a) continue;
+        u.ctx.fillStyle = fill;
+        u.ctx.fillRect(a, top, b - a, height);
+        u.ctx.fillStyle = bar;
+        u.ctx.fillRect(a, y, Math.max(b - a, 1), strip);
+      }
+    });
+    u.ctx.restore();
+  }
+
+  function draw(): void {
+    if (!el || !data) return;
+    plot?.destroy();
+    const d = data;
+    const grid = css('--chart-grid');
+    const axis = { stroke: css('--muted'), grid: { stroke: grid }, ticks: { stroke: grid } };
+    const tz = app.site?.timezone;
+    const sides = (['left', 'right'] as const).filter((s) => d.lines.some((l) => l.axis === s));
+    const opts: uPlot.Options = {
+      width: el.clientWidth,
+      height: HEIGHT,
+      legend: { show: false },
+      ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
+      cursor: { drag: { x: false, y: false } },
+      scales: { x: { time: true, range: windowRange(span) } },
+      hooks: { drawClear: [drawShade] },
+      axes: [
+        axis,
+        ...sides.map((side) => ({
+          ...axis,
+          scale: side,
+          side: side === 'left' ? 3 : 1,
+          label: displayUnit(d.lines.find((l) => l.axis === side)?.unit, temp),
+          ...(side === 'right' ? { grid: { show: false } } : {}),
+          size: (_u: uPlot, labels: string[] | null) => axisSize(labels, 56),
+          values: (_u: uPlot, vals: number[], _i: number, _s: number, incr: number) =>
+            axisLabels(vals, incr),
+        })),
+      ],
+      series: [
+        {},
+        ...d.lines.map((l, i) => {
+          const style = lineStyle(i);
+          const unit = displayUnit(l.unit, temp);
+          return {
+            label: l.label,
+            scale: l.axis,
+            stroke: css(style.color),
+            width: 2,
+            ...(style.dash ? { dash: style.dash } : {}),
+            spanGaps: false,
+            value: (_u: uPlot, v: number | null) =>
+              v === null ? '—' : `${formatNumber(v, unit)} ${unit}`,
+          };
+        }),
+      ],
+    };
+    plot = new uPlot(opts, align(d.lines, temp) as uPlot.AlignedData, el);
+  }
+
+  // Reload over a new range, when the panel list is reloaded (which a `site` event does, and an
+  // edit of this panel), and on reconnect.
+  $effect(() => {
+    void id;
+    void hours;
+    void app.panels;
+    void app.resyncs;
+    void load();
+  });
+
+  $effect(() => {
+    void temp;
+    void app.site?.timezone;
+    if (data && el) untrack(draw);
+  });
+
+  // Readings from the chart's devices move it on, at most every 30 s. The event already current
+  // when the page opened is not a new reading.
+  let handled = untrack(() => app.lastEvent);
+  $effect(() => {
+    void app.tick;
+    const ev = app.lastEvent;
+    if (!ev || ev === handled) return;
+    handled = ev;
+    if (pending || !untrack(() => devices).has(ev.device)) return;
+    const wait = Math.max(0, loadedAt + RELOAD_MS - Date.now());
+    pending = setTimeout(() => {
+      pending = null;
+      void load();
+    }, wait);
+  });
+
+  $effect(() => {
+    if (!el) return;
+    ro = new ResizeObserver(() => plot?.setSize({ width: el!.clientWidth, height: HEIGHT }));
+    ro.observe(el);
+    return () => ro?.disconnect();
+  });
+
+  onDestroy(() => {
+    if (pending) clearTimeout(pending);
+    plot?.destroy();
+  });
+
+  function stats(values: (number | null)[], unit: string | null): string | null {
+    const vals = values.filter((v): v is number => v !== null);
+    if (!vals.length) return null;
+    const u = displayUnit(unit, temp);
+    const c = (v: number) => `${formatNumber(convert(v, unit, temp).value, u)} ${u}`.trim();
+    return `latest ${c(vals.at(-1)!)}, minimum ${c(Math.min(...vals))}, maximum ${c(Math.max(...vals))}`;
+  }
+</script>
+
+<section aria-labelledby="{ids}-heading">
+  <h2 id="{ids}-heading">{panel.title}</h2>
+  {#if error}
+    <p class="muted" role="status">Could not load the chart: {error}</p>
+  {/if}
+  <figure class="card chart" aria-labelledby="{ids}-heading">
+    {#if data}
+      <figcaption>
+        <ul class="legend">
+          {#each data.lines as l, i (`${l.device_id} ${l.property}`)}
+            {@const style = lineStyle(i)}
+            {@const unit = displayUnit(l.unit, temp)}
+            <li>
+              <svg class="key" width="28" height="12" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="6"
+                  x2="26"
+                  y2="6"
+                  stroke="var({style.color})"
+                  stroke-width="3"
+                  stroke-dasharray={style.dash?.join(' ')}
+                />
+              </svg>
+              {l.label}{unit ? ` (${unit})` : ''}
+            </li>
+          {/each}
+          {#each data.shade as s, i (s.device_id)}
+            {@const style = shadeStyle(i)}
+            <li>
+              <span
+                class="swatch"
+                aria-hidden="true"
+                style="background: var({style.fill}); border-bottom-color: var({style.bar})"
+              ></span>
+              {shadeText(s.name)}
+            </li>
+          {/each}
+        </ul>
+      </figcaption>
+      {#if empty}
+        <p class="muted">No data in this period yet.</p>
+      {/if}
+    {/if}
+    <div bind:this={el} class="plot" aria-hidden="true"></div>
+    {#if data && !empty}
+      <div class="sr-only">
+        <p>Over the last {hours} hours:</p>
+        <ul>
+          {#each data.lines as l (`${l.device_id} ${l.property}`)}
+            <li>
+              {l.label}: {stats(
+                l.items.map((p) => p.value),
+                l.unit,
+              ) ?? 'no readings'}
+            </li>
+          {/each}
+          {#each data.shade as s (s.device_id)}
+            {@const secs = s.intervals.reduce(
+              (t, iv) => t + (Date.parse(iv.end) - Date.parse(iv.start)) / 1000,
+              0,
+            )}
+            <li>
+              {s.name} ran {s.intervals.length} time{s.intervals.length === 1 ? '' : 's'}, {duration(
+                secs,
+              )} in all{s.intervals.at(-1)?.ongoing ? ', and is running now' : ''}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  </figure>
+</section>
+
+<style>
+  .chart {
+    margin: 0;
+  }
+  .plot {
+    width: 100%;
+    min-height: 10px;
+  }
+  .legend {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 0.875rem;
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    border-bottom-width: 3px;
+    border-bottom-style: solid;
+  }
+</style>

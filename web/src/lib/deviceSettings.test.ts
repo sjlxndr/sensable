@@ -2,14 +2,14 @@
 import { describe, expect, test } from 'vitest';
 import { ApiError } from './api';
 import {
-  compareDevices,
-  compareProperties,
-  panelDevices,
-  panelProperties,
+  designationProperties,
+  lineDevices,
+  lineProperties,
   propertyText,
   refusal,
+  shadeDevices,
 } from './deviceSettings';
-import type { Device, Property } from './types';
+import type { Designation, Device, Property } from './types';
 
 const prop = (property: string, type: Property['type'], unit?: string): Property => ({
   property,
@@ -22,7 +22,13 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
   derived: false,
 });
 
-const dev = (id: string, label: string, properties: Property[], in_catalog = true): Device => ({
+const dev = (
+  id: string,
+  label: string,
+  properties: Property[],
+  in_catalog = true,
+  designation: Designation | null = null,
+): Device => ({
   id,
   friendly_name: id,
   label,
@@ -39,6 +45,7 @@ const dev = (id: string, label: string, properties: Property[], in_catalog = tru
   properties,
   state: {},
   stale_after: null,
+  designation,
 });
 
 const plug = dev('plug', 'Plug', [
@@ -47,38 +54,44 @@ const plug = dev('plug', 'Plug', [
   prop('power_on_behavior', 'enum'),
 ]);
 
-describe('panelProperties', () => {
-  test('keeps numeric and binary properties only', () => {
-    expect(panelProperties(plug).map((p) => p.property)).toEqual(['state', 'power']);
-  });
-});
-
-describe('compareProperties', () => {
+describe('lineProperties', () => {
   test('keeps numeric properties only', () => {
-    expect(compareProperties(plug).map((p) => p.property)).toEqual(['power']);
+    expect(lineProperties(plug).map((p) => p.property)).toEqual(['power']);
   });
 });
 
-describe('panelDevices', () => {
-  test('lists listed devices with a numeric or binary property, by label', () => {
+describe('designationProperties', () => {
+  test('keeps numeric and binary properties only', () => {
+    expect(designationProperties(plug).map((p) => p.property)).toEqual(['state', 'power']);
+  });
+});
+
+describe('lineDevices', () => {
+  test('lists listed devices with a numeric property, by label', () => {
+    const th = dev('th', 'Outdoor', [prop('temperature', 'numeric', '°C')]);
     const sw = dev('sw', 'Switch', [prop('state', 'binary')]);
-    const gone = dev('gone', 'Gone', [prop('power', 'numeric')], false);
-    const text = dev('text', 'Text', [prop('action', 'enum')]);
-    expect(panelDevices([sw, plug, gone, text]).map((d) => d.id)).toEqual(['plug', 'sw']);
-  });
-});
-
-describe('compareDevices', () => {
-  const th = dev('th', 'Outdoor', [prop('temperature', 'numeric', '°C')]);
-  const sw = dev('sw', 'Switch', [prop('state', 'binary')]);
-  const gone = dev('gone', 'Gone', [prop('temperature', 'numeric')], false);
-  const bench = dev('bench', 'Bench', [prop('humidity', 'numeric', '%')]);
-
-  test('lists other listed devices with a numeric property, by label', () => {
-    expect(compareDevices([plug, th, sw, gone, bench], 'plug').map((d) => d.id)).toEqual([
+    const gone = dev('gone', 'Gone', [prop('temperature', 'numeric')], false);
+    const bench = dev('bench', 'Bench', [prop('humidity', 'numeric', '%')]);
+    expect(lineDevices([plug, th, sw, gone, bench]).map((d) => d.id)).toEqual([
       'bench',
       'th',
+      'plug',
     ]);
+  });
+});
+
+describe('shadeDevices', () => {
+  test('lists listed devices that carry a designation, by label', () => {
+    const heater: Designation = {
+      kind: 'powered_appliance',
+      name: 'Heater',
+      property: 'power',
+      above: 50,
+    };
+    const a = dev('a', 'Outlet B', [prop('power', 'numeric', 'W')], true, heater);
+    const b = dev('b', 'Outlet A', [prop('power', 'numeric', 'W')], true, heater);
+    const gone = dev('gone', 'Gone', [prop('power', 'numeric', 'W')], false, heater);
+    expect(shadeDevices([plug, a, gone, b]).map((d) => d.id)).toEqual(['b', 'a']);
   });
 });
 

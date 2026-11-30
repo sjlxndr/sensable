@@ -1,12 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { tick } from 'svelte';
   import DeviceCard from '../components/DeviceCard.svelte';
   import PanelEditor from '../components/PanelEditor.svelte';
   import { isShown, panelsOf } from '../lib/locationPanels';
   import { PANELS } from '../lib/panels';
   import { RANGES } from '../lib/ranges';
-  import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
 
   let { id }: { id: string } = $props();
@@ -20,14 +18,6 @@
   );
   const editor = $derived(app.has('admin') && app.site?.device_settings_source === 'database');
   let hours = $state(24);
-
-  // A link to one panel (`#panel-heater`, from the dashboard) moves focus to it.
-  $effect(() => {
-    const target = router.hash;
-    void id;
-    if (!target.startsWith('#panel-')) return;
-    void tick().then(() => document.getElementById(decodeURIComponent(target.slice(1)))?.focus());
-  });
 </script>
 
 {#if !loc}
@@ -52,14 +42,14 @@
   {/if}
 
   {#each panels as p (p.id)}
-    <div id="panel-{p.id}" class="panel" tabindex="-1">
+    <div id="panel-{p.id}" class="panel">
       {#if isShown(p)}
         {@const Kind = PANELS[p.kind]}
         <Kind panel={p} {hours} />
       {:else}
         <section aria-labelledby="unavailable-{p.id}">
           <h2 id="unavailable-{p.id}">{p.title}</h2>
-          <p class="muted">This panel's device is unavailable.</p>
+          <p class="muted">None of this panel's devices are available.</p>
         </section>
       {/if}
     </div>
@@ -84,8 +74,7 @@
 {/if}
 
 <style>
-  .panel:focus-visible {
-    outline: 3px solid var(--focus);
-    outline-offset: 4px;
+  .panel {
+    margin-bottom: var(--gap);
   }
 </style>

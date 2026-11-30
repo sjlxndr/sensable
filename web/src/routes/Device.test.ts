@@ -74,6 +74,7 @@ function device(id: string): Device {
     ],
     state: {},
     stale_after: null,
+    designation: null,
   };
 }
 
@@ -223,5 +224,25 @@ describe('the shared chart after a switch', () => {
     const text = chart('Absolute humidity').textContent;
     expect(text).toContain('2 readings');
     expect(text).toContain('latest 9.41');
+  });
+});
+
+// docs/specs/chart-panel.md, Pages: the designation shows read-only outside the settings editor.
+describe('designation', () => {
+  test('shows what the device supplies', () => {
+    const d = device('a');
+    d.properties.push({ ...prop('power', 'W'), type: 'numeric' });
+    d.designation = { kind: 'powered_appliance', name: 'Heater', property: 'power', above: 50 };
+    app.devices = { a: d };
+    render(DevicePage, { id: 'a' });
+    const info = screen.getByRole('region', { name: 'Device' });
+    expect(info.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Appliance Heater, running while power is above 50 W',
+    );
+  });
+
+  test('shows nothing for a device without one', () => {
+    render(DevicePage, { id: 'a' });
+    expect(screen.getByRole('region', { name: 'Device' }).textContent).not.toContain('Appliance');
   });
 });
