@@ -25,6 +25,8 @@ export interface DesignationTypeOf<D extends Designation, W> {
   label: string;
   /** The device page's row heading. */
   term: string;
+  /** The line under the editor's heading, while this type is picked. */
+  hint: string;
   Fields: Component<DesignationFieldsProps<W>, Record<string, never>, 'working'>;
   /**
    * The working value for a device without a designation. It must survive `JSON.stringify`:

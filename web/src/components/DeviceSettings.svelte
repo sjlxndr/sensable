@@ -138,9 +138,7 @@
   {#if type}
     <form class="grid-form" onsubmit={saveDesignation} aria-labelledby="designation-heading">
       <h4 id="designation-heading">Designation</h4>
-      <p class="small muted">
-        What this device powers, named on charts that shade its running periods.
-      </p>
+      <p class="small muted">{type.hint}</p>
       <label for="designation-kind">Designation kind</label>
       <select id="designation-kind" bind:value={kind} onchange={pickKind}>
         {#each types as t (t.kind)}

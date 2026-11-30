@@ -67,6 +67,7 @@ describe('designation', () => {
     expect((screen.getByLabelText('Designation kind') as HTMLSelectElement).value).toBe(
       'powered_appliance',
     );
+    screen.getByText('What this device powers, named on charts that shade its running periods.');
     const props = screen.getByLabelText('Appliance property') as HTMLSelectElement;
     expect([...props.options].map((o) => o.value)).toEqual(['state', 'power']);
     await fireEvent.change(props, { target: { value: 'power' } });

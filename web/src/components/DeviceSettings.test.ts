@@ -118,10 +118,12 @@ describe('designation', () => {
   test('a type picked in the editor starts from its own empty value', async () => {
     types.probe_type_other = probeTypeOther;
     render(DeviceSettings, { device: plug(null) });
+    expect(screen.getByText('What this device probes.')).toBeTruthy();
     await fireEvent.change(screen.getByLabelText('Designation kind'), {
       target: { value: 'probe_type_other' },
     });
     expect(field('Probe source').value).toBe('other');
+    expect(screen.getByText('What this device other-probes.')).toBeTruthy();
     await fireEvent.input(field('Probe source'), { target: { value: 'power' } });
     expect(screen.getByText('Probes power')).toBeTruthy();
     await fireEvent.input(field('Probe name'), { target: { value: 'Pump' } });

@@ -117,6 +117,10 @@ def test_the_config_schema_holds_the_chart_beside_another_kind() -> None:
     assert v.is_valid({"panels": [TEMPS, PROBED]})
     assert not v.is_valid({"panels": [{**TEMPS, "settings": {"lines": [{"device": "x"}]}}]})
     assert not v.is_valid({"panels": [{**TEMPS, "settings": {"x": 1}}]})
+    # probe's fields are a subset of the chart's, so the variant shows the other way round
+    labeled = {"lines": [{"device": "outdoor_th", "property": "temperature", "label": "Out"}]}
+    assert v.is_valid({"panels": [{**TEMPS, "settings": labeled}]})
+    assert not v.is_valid({"panels": [{**PROBED, "settings": labeled}]})
 
 
 def test_listed_chart_panels_match_the_openapi_panel_out(settings: Settings) -> None:

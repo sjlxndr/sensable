@@ -9,6 +9,7 @@ export default defineDesignationType<PoweredAppliance, ApplianceWorking>({
   kind: 'powered_appliance',
   label: 'Powered appliance',
   term: 'Appliance',
+  hint: 'What this device powers, named on charts that shade its running periods.',
   Fields,
   empty,
   edit,

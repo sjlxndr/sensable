@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-device settings in effect, from the config or from the database (docs/specs/device-settings.md).
+"""Per-device settings in effect, from the config or from the database
+(docs/specs/device-settings.md).
 
 ``DeviceSettings`` answers a device's ``hidden``, ``stale_after`` and ``designation``
 (docs/specs/chart-panel.md); a designation is its type's model, or the stored JSON when its type
-is not installed (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path for them and for
-panels (docs/specs/location-panels.md), which follow the same switch: every change is
-committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
+is not installed (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path
+for them and for panels (docs/specs/location-panels.md), which follow the same switch: every
+change is committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
 """
 
 from __future__ import annotations
@@ -357,12 +358,6 @@ class DeviceSettingsAdmin:
                 422, f"location_id: a location holds at most {MAX_PANELS} panels"
             )
 
-    def _kind(self, p: Panel) -> PanelKind:
-        kind = self.panels.kind(p)
-        if kind is None:
-            raise DeviceSettingsError(409, not_installed(p.kind))
-        return kind
-
     def _write(self, kind: PanelKind, given: Any, old: Any) -> Any:
         try:
             return kind.write(self.ctx, given, old)
@@ -395,7 +390,7 @@ class DeviceSettingsAdmin:
         async with self.locations.lock, self.lock:
             self._need_database()
             old = self._find(pid)
-            kind = self._kind(old)
+            kind = self.panels.kinds[old.kind]  # the route answered 409 if not installed
             title = self._refuse(clean_title, body["title"])
             loc = self._location(body["location_id"])
             if loc != old.location:

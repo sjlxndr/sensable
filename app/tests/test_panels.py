@@ -510,8 +510,15 @@ def test_a_kind_route_needs_an_identity_and_an_installed_panel_of_its_kind(
 ) -> None:
     with stack(settings, config(panels=[TEMPS, NOTE])) as c:
         assert switch(c).status_code == 200
+        # The probe's route declares no identity of its own: these are core's.
         r = c.get("/api/v1/panels/temps/probe", headers={"X-Test-User": ""})
         assert r.status_code == 401
+        r = c.get("/api/v1/panels/temps/probe", headers={"X-Test-User": "nobody@example.com"})
+        assert r.status_code == 403
+        assert c.get("/api/v1/panels/temps/probe", headers=VIEWER).status_code == 200
+        assert c.get("/api/v1/panels/note/probe", headers=VIEWER).status_code == 404
+        assert c.get("/api/v1/panels/nothing/probe", headers=VIEWER).status_code == 404
+    with stack(settings, kinds=[PROBE]) as c:  # note's kind, probe_other, is not installed
         assert c.get("/api/v1/panels/note/probe", headers=VIEWER).status_code == 404
     with stack(settings, config(panels=[], kinds=[PROBE_OTHER]), kinds=[PROBE_OTHER]) as c:
         assert c.get("/api/v1/panels/temps/probe", headers=VIEWER).status_code == 404

@@ -202,9 +202,10 @@ typing of `PANELS`.
 
 `web/src/designations/types/<type>/index.ts` default-exports a `DesignationType`
 (`web/src/designations/kind.ts`): `kind`; `label` (`Powered appliance`, the kind option);
-`term` (`Appliance`, the device page's row heading); `Fields` (props
-`{ device; working: <bindable> }`); `empty(device)`; `edit(designation)`; `write(working)`;
-and `describe(device, designation, tempUnit)`, the row's text. Core keeps an edit in progress
+`term` (`Appliance`, the device page's row heading); `hint` (the line under the editor's
+heading); `Fields` (props `{ device; working: <bindable> }`); `empty(device)`;
+`edit(designation)`; `write(working)`; and `describe(device, designation, tempUnit)`, the row's
+text. Core keeps an edit in progress
 across device-list reloads, as `DeviceSettings.svelte` does today, by deriving the working
 value from the stored designation's JSON text and handing it to `edit`.
 
@@ -447,17 +448,16 @@ Acceptance criteria. Each is a test unless it says otherwise.
 15. **Checks wired.** `.github/local-suite` runs `kind-removal`, and its storage run runs the
     kind and type directories and `test_migrations.py`. AGENTS.md's layout table, check table,
     storage test list and test-doubles rule say so.
-16. **Generated files.** `docs/api/openapi.json` and `config/zbui.schema.json` are regenerated;
-    a test in the chart's folder, using `jsonschema`, validates a chart panel and a `probe`
-    panel against a config schema generated with both kinds and refuses a chart panel carrying
-    `probe`'s settings, and validates a listed chart panel, an unavailable one and an
-    uninstalled one against the OpenAPI `PanelOut` schema (resolving `$ref`s against the
-    document's `components`) generated with both kinds; each schema generated with no kind,
-    one and two passes `check_schema`; every `$ref` in both generated documents resolves; a
-    `probe` panel validates against the `PanelIn` and `PanelPutIn` request schemas, and a
-    `probe_type` designation and null against the `designation` property of
-    `DeviceSettingsIn`, `DeviceOut` and the config schema's device entry; the PR lists
-    every difference from `main`, each tracing to this spec.
+16. **Generated files.** `docs/api/openapi.json` and `config/zbui.schema.json` are regenerated; a
+    test in the chart's folder, using `jsonschema`, validates a chart panel and a `probe` panel
+    against a config schema generated with both kinds and refuses a `probe` panel carrying settings
+    only the chart accepts (a line `label`), and validates a listed chart panel, an unavailable one
+    and an uninstalled one against the OpenAPI `PanelOut` schema (resolving `$ref`s against the
+    document's `components`) generated with both kinds; each schema generated with no kind, one and
+    two passes `check_schema`; every `$ref` in both generated documents resolves; a `probe` panel
+    validates against the `PanelIn` and `PanelPutIn` request schemas, and a `probe_type` designation
+    and null against the `designation` property of `DeviceSettingsIn`, `DeviceOut` and the config
+    schema's device entry; the PR lists every difference from `main`, each tracing to this spec.
 17. **Docs.** ADR-0014's rule records decision 3 and its Confirmation points here (done in
     the spec commits); `docs/architecture.md` describes the folders and the two registries;
     chart-panel.md, location-panels.md and panels.md point here where they say #76 moves the
@@ -476,7 +476,8 @@ Acceptance criteria. Each is a test unless it says otherwise.
 
 ### Deferred
 
-Nothing yet.
+- Two kinds whose routers define the same path shadow each other: the first mounted answers,
+  and the second kind's panels get 404 there. Not reachable with one kind; #105.
 
 ### Assumptions
 
@@ -529,6 +530,8 @@ Nothing yet.
   lookups of a kind the core has already checked use `!`; the registry tests list the folders
   with a lazy glob, and component tests that draw a chart stub uPlot; `chart.css` gives its dark
   values through `prefers-color-scheme`.
+- A designation type gives the line under the editor's heading (`hint`), so the core copy names
+  no type; the powered appliance's is today's text.
 - The spec grew after each of its five gates to fill what the gate found unspecified:
   validation and its ordering, how tests pass their own kinds, the generated schemas, stored
   rows of an uninstalled kind, the contract members the chart already uses, the no-kind case,

@@ -76,6 +76,11 @@ All notable changes to this project are documented here. The format follows
   as none. `GET /panels` answers a new `installed` field on every panel. The panel editor's list
   says "(unavailable)" rather than "(no line available)" for an unavailable panel, and the
   switch's note on panels copied without some entries names entries rather than compare series.
+  An unknown panel or designation `kind`, in the API or `config/zbui.yaml`, now answers "Input
+  should be one of the installed panel kinds: ..." (or designation types), and the panel's
+  `settings`, or the designation's other fields, are no longer validated beside it. On
+  `PUT /panels/{id}`, a malformed `settings` now answers 422 after the 409 "switch first" and
+  the 404 rather than before them, and only once the other fields are valid.
 - The local suite runs the storage tests on TimescaleDB only, no longer on plain PostgreSQL,
   and empties the tables between tests rather than rebuilding the schema
   (docs/specs/storage-test-reset.md).

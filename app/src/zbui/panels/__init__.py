@@ -68,11 +68,6 @@ class Panels:
         """The panel's kind, None when it is not installed."""
         return self.kinds.get(p.kind)
 
-    def resolve(self, p: Panel) -> Any:
-        """The kind's view of the panel: its entries and whether it is available."""
-        kind = self.kinds[p.kind]
-        return kind.resolve(self.ctx, p.settings)
-
 
 def raw_settings(p: Panel) -> Any:
     s = p.settings
