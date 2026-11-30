@@ -19,7 +19,7 @@ export interface DeviceSettingsImport {
   devices: number;
   panels: number;
   unresolved: string[];
-  /** Optional parts not copied, such as a chart line whose device is unknown. */
+  /** Optional parts of a panel not copied, such as an entry whose device is unknown. */
   unresolved_optional: string[];
   /** Config paths zbui would refuse, each with the reason; the switch is refused while any. */
   invalid: string[];
@@ -104,85 +104,33 @@ export interface Device {
   designation: Designation | null;
 }
 
-/** A device's designation (docs/specs/chart-panel.md); `powered_appliance` is the one kind. */
+/**
+ * A device's designation, as its type's folder defines it (docs/specs/kind-add-ons.md). Every
+ * type has `kind` and `name`; null on a device whose type is not installed.
+ */
 export interface Designation {
-  kind: 'powered_appliance';
+  kind: string;
   name: string;
-  /** A numeric or binary property the device reports. */
-  property: string;
-  /** Running while the latest reading of `property` is above this, in its stored unit. */
-  above: number;
 }
 
-/** A chart line as a panel holds it; `device` is an IEEE address, or the reference as written. */
-export interface ChartLine {
-  device: string;
-  property: string;
-  label: string | null;
-  available: boolean;
-}
-
-/** A shaded appliance; `name` is its device's designation name, null when it has none. */
-export interface ChartShade {
-  device: string;
-  name: string | null;
-  available: boolean;
-}
-
-/** Unavailable lines and shade entries appear only for an admin. */
-export interface ChartSettings {
-  lines: ChartLine[];
-  shade: ChartShade[];
-}
-
-/** A panel on a location (docs/specs/location-panels.md). */
-export interface ChartPanel {
-  kind: 'chart';
+/** A panel on a location (docs/specs/location-panels.md, docs/specs/kind-add-ons.md). */
+export interface Panel {
+  /** The panel's kind, the name of its folder under web/src/panels/kinds/. */
+  kind: string;
   id: string;
   location_id: string;
   title: string;
-  /** Whether at least one line is available. */
+  /** Whether the panel has something to draw; false while its kind is not installed. */
   available: boolean;
   /** Whether `location_id` names a location that exists. */
   placed: boolean;
-  /** Null for an unavailable panel unless the reader is an admin. */
-  settings: ChartSettings | null;
-}
-
-// One member per panel kind (docs/specs/panels.md).
-export type Panel = ChartPanel;
-
-export interface Interval {
-  start: string;
-  end: string;
-  ongoing: boolean;
-}
-
-/** One line of GET /panels/{id}/chart: an available line, labeled and placed on an axis. */
-export interface ChartSeries {
-  device_id: string;
-  property: string;
-  label: string;
-  unit: string | null;
-  axis: 'left' | 'right';
-  resolution: 'raw' | 'hour';
-  items: Point[];
-}
-
-/** One shaded appliance of GET /panels/{id}/chart, with its running periods. */
-export interface ChartShading {
-  device_id: string;
-  name: string;
-  intervals: Interval[];
-}
-
-/** GET /panels/{id}/chart: available lines and shade entries only. */
-export interface ChartData {
-  panel_id: string;
-  from: string;
-  to: string;
-  lines: ChartSeries[];
-  shade: ChartShading[];
+  /** Whether the panel's kind is installed. */
+  installed: boolean;
+  /**
+   * The kind's settings, which only the kind reads. Null for an unavailable panel unless the
+   * reader is an admin, and for a panel whose kind is not installed.
+   */
+  settings: unknown;
 }
 
 export interface Page<T> {
