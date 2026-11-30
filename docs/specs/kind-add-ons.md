@@ -210,26 +210,34 @@ value from the stored designation's JSON text and handing it to `edit`.
 Core request, response and config models hold a panel's `kind` as a string and its `settings`,
 and a designation, as plain data (`Any`); the kind's own models validate them. Request bodies
 are validated before the route handler runs, as FastAPI's own validation is today, by a core
-dependency that reads the raw body, validates it by hand and raises `RequestValidationError`.
-Every model, core and kind, is validated with `from_attributes=True`, as FastAPI validates a
-body field today, so a body or a `settings` that is not an object answers today's
-`model_attributes_type` error.
+dependency that takes the body as `Any` through `Body()`, so FastAPI still answers invalid JSON
+(`json_invalid` at `['body', <position>]`) and a missing body (`missing` at `['body']`) itself,
+then validates the parsed value by hand and raises `RequestValidationError`. Every model, core
+and kind, is validated with `from_attributes=True`, as FastAPI validates a body field today,
+so a body or a `settings` that is not an object answers today's `model_attributes_type`
+error.
 
-- **`POST /panels`, and a designation in `PATCH`.** The body is validated with the core model;
-  when its `kind` is an installed one and `settings` is present, `settings` is also validated
-  with the kind's `SettingsIn`, whether or not the core fields passed, and the errors of both
-  are answered together, settings errors with today's `loc`, `type` and `msg`
+- **`POST /panels`.** The body is validated with the core model; when its `kind` is an
+  installed one and `settings` is present, `settings` is also validated with the kind's
+  `SettingsIn`, whether or not the core fields passed, and the errors of both are answered
+  together, settings errors with today's `loc`, `type` and `msg`
   (`['body', 'settings', 'lines', 0, ...]`). A missing `settings` answers only "Field
   required".
+- **A designation in `PATCH /devices/{id}/settings`.** The body is validated with the core
+  model; when `designation` is an object whose `kind` is an installed type, the whole
+  designation is also validated with the type's `ModelIn`, whether or not the other fields
+  passed, and the errors are answered together at `['body', 'designation', ...]` with today's
+  `loc`, `type` and `msg`.
 - **A `kind` that is missing, not a string, or not installed** answers 422 at `['body', 'kind']`
   ("Field required", the string error, or `literal_error` raised as a `PydanticCustomError` with
   "Input should be one of the installed panel kinds: 'chart'", or "No panel kind is installed"),
   and `settings` is not validated, so its errors are not listed. Today the text is "Input should
   be 'chart'" and settings errors are listed beside it.
-- **A designation `kind`** is answered the same way at `['body', 'designation', 'kind']`, with
-  "Input should be one of the installed designation types: 'powered_appliance'" (or "No
-  designation type is installed"), where today it answers "Input should be
-  'powered_appliance'".
+- **A designation `kind`** that is missing, not a string or not installed is answered the
+  same way at `['body', 'designation', 'kind']`, and the designation's other fields are not
+  validated, with "Input should be one of the installed designation types:
+  'powered_appliance'" (or "No designation type is installed"), where today it answers "Input
+  should be 'powered_appliance'".
 - **`POST /panels`** keeps today's order: 422, then 409 "switch first" in config mode, then the
   handler's checks.
 - **`PUT /panels/{id}`** has no `kind`, so its `settings` are validated with the stored panel's
@@ -259,23 +267,31 @@ unchanged.
 `python -m zbui schema` calls with discovery's kinds) and `docs/api/openapi.json` (core's
 `app.openapi`, post-processing FastAPI's) still describe each installed kind's settings. The
 routes that validate by hand declare their request body through `openapi_extra`, as a `$ref`
-to the core model's schema, so the request bodies stay described. Core adds each kind's models
-under their own names to `$defs` (`components/schemas` in OpenAPI), and:
+to the core model's schema, and core adds those models (`PanelIn`, `PanelPutIn`,
+`DeviceSettingsIn`) and their nested definitions to `components/schemas`, since FastAPI adds
+only models a route declares; so the request bodies stay described. Core adds each kind's and
+type's models under their own names to `$defs` (`components/schemas` in OpenAPI), and:
 
-- gives each object with a `kind` (the config's panel, `PanelIn`, and every designation) a
-  `oneOf` with one variant per installed kind:
+- gives each panel object with a `kind` (the config's panel and `PanelIn`) a `oneOf` with one
+  variant per installed kind:
   `{"properties": {"kind": {"const": "<kind>"}, "settings": {"$ref": ".../<Name>"}}}`, so the
   variant is chosen by the sibling `kind`;
 - gives `PanelPutIn.settings` an `anyOf` of the installed kinds' `SettingsIn` models;
-- gives `PanelOut` a `oneOf` of one variant per installed kind, with `installed: {"const":
-  true}` and `settings` that kind's `SettingsOut` or null, plus one variant with `installed:
-  {"const": false}` and `settings: null`, so a listed panel of an uninstalled kind is valid.
+- gives `PanelOut` a `oneOf` of one variant per installed kind,
+  `{"properties": {"kind": {"const": "<kind>"}, "installed": {"const": true}, "settings":
+  <that kind's SettingsOut, or null>}}`, plus one variant with `installed: {"const": false}`
+  and `settings: null`, so a listed, an unavailable and an uninstalled panel each match exactly
+  one variant;
+- describes a designation, whose type's model is the whole object and holds its own `kind`
+  const, as a `oneOf` of `$ref`s to the installed types' models: `ModelIn` in
+  `DeviceSettingsIn`, `Model` in the config's device entry, and `Model` or null in `DeviceOut`
+  and `DeviceSettingsOut`.
 
-With none installed, each `kind` property and `PanelPutIn.settings` is `{"not": {}}` (no value
-matches), `PanelOut` keeps only its `installed: false` variant, and no empty `oneOf` or `anyOf`
-is written, since that is not valid JSON Schema. `PanelOut.kind` becomes a string and `PanelOut`
-gains `installed`; `DeviceOut.designation`, `DeviceSettingsOut` and `DeviceSettingsIn` describe
-the designation the same way, and the web types are `kind: string` with `unknown` data.
+With none installed, each panel `kind` property, `PanelPutIn.settings` and each designation
+`ModelIn` or config `Model` place is `{"not": {}}` (no value matches), a designation read shape
+is null only, `PanelOut` keeps only its `installed: false` variant, and no empty `oneOf` or
+`anyOf` is written, since that is not valid JSON Schema. `PanelOut.kind` becomes a string and
+`PanelOut` gains `installed`, and the web types are `kind: string` with `unknown` data.
 `DeviceSettingsImportOut`'s descriptions stop naming chart paths.
 
 ### A kind that is not installed
@@ -369,7 +385,9 @@ Acceptance criteria. Each is a test unless it says otherwise.
    with the new text and `literal_error`, and none lists settings errors; a `POST` body with a
    bad common field and bad `settings` answers both errors, with today's `loc`, `type` and
    `msg` for the settings ones, including a `settings` and a body that are not objects; a
-   missing `settings` answers only "Field required"; `POST` answers 422 before the config-mode
+   `PATCH` with a bad `hidden` and a bad designation field answers both; invalid JSON, a
+   missing body and a `text/plain` body answer what FastAPI answers today; a missing
+   `settings` answers only "Field required"; `POST` answers 422 before the config-mode
    409; `PUT` answers, in order, the common-field 422 (alone), the config-mode 409, the 404,
    the not-installed 409 and the settings 422. The same texts hold in the config file at
    `panels.<n>.kind`, `panels.<n>.settings` and `devices.<key>.designation`.
@@ -388,9 +406,10 @@ Acceptance criteria. Each is a test unless it says otherwise.
    reorder for it, and the unplaced list only Remove.
 8. **No kind installed.** With `kinds=[]` and `types=[]`, the app starts, `GET /panels`
    answers, `POST /panels` answers 422 at `['body', 'kind']`, and the generated OpenAPI and
-   config schema hold no empty `oneOf` or `anyOf`, and each of their schemas passes
-   `jsonschema`'s Draft 2020-12 `check_schema` (`jsonschema` joins `app`'s `dev` extras); the
-   editor hides "Add panel" and says "No panel kind is installed."
+   config schema hold no empty `oneOf` or `anyOf`, and the config schema and each OpenAPI
+   component schema pass `jsonschema`'s `Draft202012Validator.check_schema`
+   (`jsonschema>=4.18` joins `app`'s `dev` extras); the editor hides "Add panel" and says "No
+   panel kind is installed."
 9. **Both sides hold the same kinds.** A backend test compares the discovered kinds and types
    with the folder names under `web/src/panels/kinds/` and `web/src/designations/types/`.
 10. **Core names no kind.** A source test (textual by nature: the property is what core files
@@ -418,7 +437,8 @@ Acceptance criteria. Each is a test unless it says otherwise.
     a test in the chart's folder, using `jsonschema`, validates a chart panel and a `probe`
     panel against a config schema generated with both kinds and refuses a chart panel carrying
     `probe`'s settings, and validates a listed chart panel, an unavailable one and an
-    uninstalled one against the OpenAPI `PanelOut` schema; each schema generated with no kind,
+    uninstalled one against the OpenAPI `PanelOut` schema (resolving `$ref`s against the
+    document's `components`) generated with both kinds; each schema generated with no kind,
     one and two passes `check_schema`; the PR lists every difference from `main`, each tracing
     to this spec.
 17. **Docs.** ADR-0014's rule records decision 3 and its Confirmation points here (done in
@@ -471,10 +491,10 @@ Nothing yet.
   set, whether the whole suite or only the kind directories run; checked in a scratch project
   (`pytest`, `pytest <kind dir>`, and a kind file with a core file).
 - `import.meta.glob` with no match builds and passes `svelte-check` (checked by the spec gate).
-- The spec grew after each of its first two gates to fill what the gate found unspecified:
+- The spec grew after each of its first four gates to fill what the gate found unspecified:
   validation and its ordering, how tests pass their own kinds, the generated schemas, stored
   rows of an uninstalled kind, the contract members the chart already uses, the no-kind case,
-  and viewer redaction.
+  and viewer redaction. Each round's findings were fewer than the last's (19, 17, 10, 7).
 
 ## Threat model
 
