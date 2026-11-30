@@ -24,8 +24,8 @@ URL = os.environ.get("ZBUI_TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not URL, reason="runs only against PostgreSQL")
 
 
-def run(fn):  # type: ignore[no-untyped-def]
-    async def go():  # type: ignore[no-untyped-def]
+def run(fn):
+    async def go():
         eng = create_async_engine(URL)
         try:
             async with eng.begin() as conn:

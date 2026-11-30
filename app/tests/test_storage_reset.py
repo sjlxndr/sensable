@@ -40,8 +40,8 @@ def tables(conn: Connection) -> list[str]:
     )
 
 
-def run(fn):  # type: ignore[no-untyped-def]
-    async def go():  # type: ignore[no-untyped-def]
+def run(fn):
+    async def go():
         eng = create_async_engine(URL)
         try:
             async with eng.begin() as conn:
@@ -58,6 +58,8 @@ def test_truncation_empties_every_table_and_keeps_the_revision() -> None:
         await migrate.upgrade(eng)
         await eng.dispose()
 
+    # Whatever the test before left, rows or an older revision, goes first.
+    _truncate_postgres(URL)
     asyncio.run(up())
     old = datetime(2026, 1, 1, tzinfo=UTC)
 
