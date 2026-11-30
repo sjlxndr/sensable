@@ -85,6 +85,24 @@ describe('designation', () => {
     expect(screen.getByRole('status').textContent).toContain('Designation saved.');
   });
 
+  test('a reload that keeps the stored designation leaves an edit in progress', async () => {
+    const { rerender } = render(DeviceSettings, { device: plug(heater) });
+    const name = screen.getByLabelText('Appliance name') as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: 'Space heater' } });
+    await rerender({ device: plug({ ...heater }) });
+    expect(name.value).toBe('Space heater');
+    await rerender({ device: plug({ ...heater, name: 'Pump' }) });
+    expect(name.value).toBe('Pump');
+  });
+
+  test('a reload leaves the property picked for a new designation', async () => {
+    const { rerender } = render(DeviceSettings, { device: plug(null) });
+    const props = screen.getByLabelText('Appliance property') as HTMLSelectElement;
+    await fireEvent.change(props, { target: { value: 'power' } });
+    await rerender({ device: plug(null) });
+    expect(props.value).toBe('power');
+  });
+
   test('shows the designation held and removes it', async () => {
     render(DeviceSettings, { device: plug(heater) });
     expect((screen.getByLabelText('Appliance name') as HTMLInputElement).value).toBe('Heater');

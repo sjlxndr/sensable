@@ -22,10 +22,17 @@
   // Follows the device until edited; a reload after a save resets it to the stored value.
   let stale = $derived(device.stale_after ?? '');
   const choices = $derived(designationProperties(device));
-  let kind = $derived<Designation['kind']>(device.designation?.kind ?? 'powered_appliance');
-  let name = $derived(device.designation?.name ?? '');
-  let property = $derived(device.designation?.property ?? choices[0]?.property ?? '');
-  let above = $derived<number | null>(device.designation?.above ?? 0);
+  // Every reload of the device list replaces `device`. The designation fields follow it through
+  // a string, which only changes when the stored designation or the default property does, so
+  // a reload that keeps both leaves an edit in progress.
+  const stored = $derived(
+    JSON.stringify({ d: device.designation, first: choices[0]?.property ?? '' }),
+  );
+  const held = $derived(JSON.parse(stored) as { d: Designation | null; first: string });
+  let kind = $derived<Designation['kind']>(held.d?.kind ?? 'powered_appliance');
+  let name = $derived(held.d?.name ?? '');
+  let property = $derived(held.d?.property ?? held.first);
+  let above = $derived<number | null>(held.d?.above ?? 0);
   const unit = $derived(choices.find((p) => p.property === property)?.unit);
   const binary = $derived(choices.find((p) => p.property === property)?.type === 'binary');
 
