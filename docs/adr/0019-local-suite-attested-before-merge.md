@@ -60,13 +60,22 @@ there is no attestation; all tests run locally and are attested.
   into the app's public URL but not into Pomerium's routes or sign-in redirect (issue #82), so
   a browser sent to `https://zbui.localhost:<port>` is redirected to `https://auth.zbui.localhost`
   on 443. So the public URL keeps 443, and Chromium maps the two hosts' port 443 to the free
-  port (In scope, items 8 and 9).
+  port. Superseded on the same day by the next item: Pomerium publishes no port, and Chromium
+  maps the stack's names to their containers from inside the stack's network.
+* **Chromium on the owner's host loses requests when another project's Docker networks
+  change.** On Linux, Chromium takes a change to the host's network interfaces, such as a new
+  Docker bridge network gaining its address, as a network change and fails every request in
+  flight (`ERR_NETWORK_CHANGED`; the app shows `network error`). Other projects' stacks coming
+  up and down on the owner's host failed `test_manage_locations_last` and other e2e tests at
+  random, where CI's runner had nothing else running. Settled by the owner on 2026-11-29: the
+  e2e browser runs in a container on the stack's `edge` network, whose network namespace holds
+  only its own interface (In scope, items 8 and 9).
 * **The owner's computer is not CI's runner.** The suite runs the app's tests on the host's
   `python3` and Node (3.14 and 25 on 2026-11-29), where CI used 3.13 and 22; the images still
   build on the versions `app/Dockerfile` pins. Accepted: `app/pyproject.toml` declares 3.12
   and up. CI's e2e job installed Chromium's system libraries with `playwright install
-  --with-deps`, which needs root; the suite installs the browser only, so a host missing those
-  libraries fails at the e2e step.
+  --with-deps`, which needs root; the suite's browser image installs them as root inside the
+  image, so the host needs neither Chromium nor its libraries.
 * **CI's arm64 build needs host setup.** CI built the image for amd64 and arm64. Locally the
   arm64 half runs under QEMU, which needs an `aarch64` handler registered with the kernel's
   `binfmt_misc` after every reboot, and production runs on x86_64. Settled by the owner on
@@ -101,10 +110,10 @@ there is no attestation; all tests run locally and are attested.
 ## Threat model
 
 What crosses the boundary on each run, on the owner's computer, with the owner's Docker and
-credentials: Python and npm packages from their registries, Playwright's Chromium, the
-Docker images the stack, the tests and the scanners pull, and on a Dependabot bundle,
-Dependabot's commits. On GitHub: a `local-suite` commit status, which anyone with write access
-to the repository can post.
+credentials: Python and npm packages from their registries, Playwright's Chromium and the
+Debian packages the e2e browser image installs, the Docker images the stack, the tests and the
+scanners pull, and on a Dependabot bundle, Dependabot's commits. On GitHub: a `local-suite`
+commit status, which anyone with write access to the repository can post.
 
 What must be refused, each with its own test:
 
@@ -157,8 +166,8 @@ so). The missing secret scanning in CI is issue #81.
 `.github/local-suite`, new, the command whose success the `local-suite` status records:
 
 4. Before anything else it checks that `docker info` and `docker compose version` answer,
-   and that every other tool it runs (`git`, `make`, `python3`, `npm`, `certutil`, `flock`,
-   `jq`) is on `PATH`. It exits 1 naming everything missing, with what provides each. It also
+   and that every other tool it runs (`git`, `make`, `python3`, `npm`, `flock`, `jq`) is on
+   `PATH`. It exits 1 naming everything missing, with what provides each. It also
    exits 1 if `.venv` or `web/node_modules` is a symbolic link.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
 6. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
@@ -166,27 +175,35 @@ so). The missing secret scanning in CI is issue #81.
    * gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`) on the clone's files, before anything is
      installed into it;
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
-     --skip-editable`, then Playwright and its Chromium;
+     --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
    * `make lint` and `make test`, and the tests in `tests/ci/`;
    * the storage tests on `postgres:17` and on `timescale/timescaledb:2.32.1-pg17`;
    * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
    * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
      severity or above;
-   * `tests/e2e/run.sh` and `tests/e2e/proxy.sh` on those images.
+   * `tests/e2e/run.sh`, which also builds the e2e browser image, and `tests/e2e/proxy.sh`, on
+     those images.
 7. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
    run's own. At exit it removes them, the `zbui:suite-<sha>` image and the image archive.
 
 `tests/e2e/`:
 
-8. `compose.e2e.yaml` replaces Pomerium's published ports with its 443 on 127.0.0.1, at a port
-   Docker picks, and publishes no HTTP port. `run.sh` reads that port once the stack is up and
-   passes it to the test as `ZBUI_E2E_HTTPS_PORT`. Before the tests it runs
+8. `compose.e2e.yaml` publishes no port for Pomerium or the mock IdPs. It adds `browser`, a
+   Playwright server on the `edge` network built from `tests/e2e/browser.Dockerfile` at the
+   Playwright version in `.venv` (a client and its server must match), published on
+   127.0.0.1 at a port Docker picks. The server runs `--unsafe`, which lets a client choose
+   Chromium's arguments and executable, so whatever can reach that port can run a browser as
+   the owner's uid on the stack's network; publishing it on 127.0.0.1 only keeps that to the
+   owner's computer. `run.sh` builds and starts it with the stack, reads that port and passes
+   it to the test as `ZBUI_E2E_BROWSER_PORT`. Before the tests it runs
    `tests/e2e/loopback-only zbui-e2e`, new, which fails naming each port a container of the
-   project publishes on an address other than 127.0.0.1. `compose.proxy-e2e.yaml`, loaded
-   after it by `proxy.sh`, resets Pomerium's ports again, so the proxy run publishes none.
-9. `test_e2e.py` keeps its origin, `https://zbui.localhost`, and launches Chromium with host
-   resolver rules mapping `zbui.localhost:443` and `auth.zbui.localhost:443` to that port.
+   project publishes on an address other than 127.0.0.1. `proxy.sh` starts no browser, so the
+   proxy run publishes no port.
+9. `test_e2e.py` keeps its origin, `https://zbui.localhost`, connects to that server, and has
+   Chromium map `zbui.localhost:443` and `auth.zbui.localhost:443` to `pomerium:443` and
+   `idp.zbui.localhost:9443` to `mock-idp:9443` with host resolver rules: Chromium resolves
+   every `*.localhost` name to loopback itself, whatever Docker's DNS answers.
 
 Dependabot bundles, `.github/attest-by-hand OWNER/REPO PR`, new:
 
@@ -228,8 +245,10 @@ Acceptance:
   image ID it had before.
 * It exits non-zero in a fresh clone of a commit that breaks one unit test, and in one that
   adds a file holding a fake AWS key, at the gitleaks step.
-* With one prerequisite missing (`PATH` without `certutil`), it exits 1 before installing
-  anything and names `certutil`.
+* With one prerequisite missing (`PATH` without `jq`), it exits 1 before installing anything
+  and names `jq`.
+* `tests/e2e/run.sh` passes while another process creates a Docker network, runs a container
+  on it and removes it, in a loop.
 * After this PR merges, its own push to `main` runs `attested.yml` and passes, its head having
   been attested by `merge-queue`'s run of the suite.
 
@@ -243,7 +262,6 @@ Acceptance:
 * A `.github/local-lint`: run beside the suite it would install the same dependencies a second
   time in its own clone, and the suite already runs `make lint`.
 * Changing `merge-queue`'s author gate.
-* The mock IdP's fixed host port, 127.0.0.1:9443.
 * A public HTTPS port other than 443 outside proxy mode (issue #82).
 
 ### Deferred
@@ -260,9 +278,13 @@ Acceptance:
   that for gitleaks and a unit test, not for every step.
 * The storage test files are listed in AGENTS.md and the local suite. A pytest marker would
   make that one list; left as it is here.
-* The e2e browser reaches the free port through Chromium's `--host-resolver-rules`, so the test
+* The e2e browser reaches Pomerium through Chromium's `--host-resolver-rules`, so the test
   keeps the 443 origin it had; making setup render a non-443 port into Pomerium's config instead
   is issue #82.
+* The browser image stays on the host between runs, one tag per Playwright version. `run.sh`
+  rebuilds it every run, from the layer cache unless its files changed; a new Playwright
+  release costs a full build, which downloads Chromium and its libraries, and nothing removes
+  the old version's image.
 * The scanners' mounts and digests, and the suite's refusal of a linked `.venv` or
   `web/node_modules`, have no test of their own: the first two are properties of the command
   line, which a test could check only by parsing the script, and the third is a guard for the

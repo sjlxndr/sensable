@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Entrypoint of browser.Dockerfile: trusts the stack's throwaway CA for Chromium (NSS), then
+# serves Playwright on port 3000. --unsafe lets test_e2e.py pass Chromium's host resolver rules.
+set -eu
+db="$HOME/.pki/nssdb"
+mkdir -p "$db"
+certutil -d "sql:$db" -N --empty-password
+certutil -d "sql:$db" -A -t "C,," -n zbui-e2e -i /certs/ca.crt
+exec playwright run-server --host 0.0.0.0 --port 3000 --unsafe

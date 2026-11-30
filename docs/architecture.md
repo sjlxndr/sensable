@@ -163,6 +163,9 @@ those keys are ignored. `label` and `location` are unaffected by it.
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
+- Dew point and absolute humidity are stored in `readings` like reported properties, one row
+  each per message from a device with temperature and humidity
+  ([ADR-0020](adr/0020-derived-properties-computed-at-ingest.md))
 - On/off cycles (`kind: cycles` panels, from `panels:` or the `panels` table) have
   no table: they are derived per request from `readings` with `LAG()`, so they reach back as far
   as `retention.readings` ([spec](specs/heater-cycles.md))
@@ -336,5 +339,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D14 | Renaming in the UI | Admins rename through Zigbee2MQTT's bridge API | [0016](adr/0016-rename-devices-from-the-zbui-ui.md) |
 | D15 | Locations in the UI | Config seeds them; a one-way admin switch moves them to the database | [0017](adr/0017-manage-locations-from-the-zbui-ui.md) |
 | D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
+| D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

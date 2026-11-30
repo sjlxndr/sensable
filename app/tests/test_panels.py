@@ -354,7 +354,7 @@ def test_migration_keeps_device_settings_rows(settings: Settings) -> None:
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0004")
+            await conn.run_sync(migrate, command.upgrade, "0005")
             await conn.execute(
                 sa.insert(ds),
                 [
@@ -367,11 +367,11 @@ def test_migration_keeps_device_settings_rows(settings: Settings) -> None:
                     for d, h, s in rows
                 ],
             )
-            await conn.run_sync(migrate, command.upgrade, "0005")
+            await conn.run_sync(migrate, command.upgrade, "0006")
             assert "panels" not in await conn.run_sync(columns, "device_settings")
             assert "panels" in await conn.run_sync(tables)
             assert [tuple(r) for r in await conn.execute(kept)] == sorted(rows)
-            await conn.run_sync(migrate, command.downgrade, "0004")
+            await conn.run_sync(migrate, command.downgrade, "0005")
             assert "panels" in await conn.run_sync(columns, "device_settings")
             assert "panels" not in await conn.run_sync(tables)
             assert [tuple(r) for r in await conn.execute(kept)] == sorted(rows)

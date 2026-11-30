@@ -73,6 +73,8 @@ export interface Property {
   description?: string | null;
   category?: string | null;
   group?: string | null;
+  /** Computed by zbui from other properties (docs/specs/derived-humidity.md). */
+  derived: boolean;
 }
 
 export interface DeviceName {

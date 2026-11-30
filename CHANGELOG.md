@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Dew point and absolute humidity (ADR-0020): every device whose Zigbee2MQTT definition reports
+  temperature in °C and humidity in % gets an extra chart on its page, showing dew point and
+  switchable to absolute humidity. Both are computed as readings arrive and stored, and a
+  migration fills in history from stored readings. The first start after upgrading waits for
+  it: for each such device with a year of one-minute readings, about 15 s on SQLite and about
+  110 s on TimescaleDB. If it runs past about 90 seconds, Docker shows the container unhealthy
+  until it ends.
 - Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
   `hidden` and `stale_after`, and the top-level `panels`, from `config/zbui.yaml` into the
@@ -70,8 +77,8 @@ All notable changes to this project are documented here. The format follows
   on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
   `Attested`, on each push to `main`, which fails unless the merged head carries the owner's
-  `local-suite` success. The e2e stack now publishes Pomerium on 127.0.0.1 only, at a port
-  Docker picks, so `make e2e` no longer needs ports 80 and 443 free.
+  `local-suite` success. The e2e browser runs in a container on the stack's own network, so
+  `make e2e` needs neither ports 80 and 443 free nor Chromium and `certutil` on the host.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only

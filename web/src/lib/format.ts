@@ -54,6 +54,7 @@ export function primaryProperties(d: Device): Property[] {
     (p) =>
       p.access & 1 &&
       !p.diagnostic &&
+      !p.derived &&
       p.category !== 'config' &&
       ['numeric', 'binary', 'enum'].includes(p.type) &&
       d.state[p.property] !== undefined,
@@ -63,6 +64,24 @@ export function primaryProperties(d: Device): Property[] {
     return i === -1 ? 100 : i;
   };
   return props.sort((a, b) => rank(a) - rank(b) || a.property.localeCompare(b.property));
+}
+
+const HUMIDITY_MEASURES = ['dew_point', 'absolute_humidity'];
+
+/**
+ * The device page's history charts, in order: one per property, except that when both derived
+ * humidity measures are present they share one chart, placed where the first of them is.
+ */
+export function historyCharts(props: Property[]): { key: string; properties: Property[] }[] {
+  const measures = HUMIDITY_MEASURES.map((k) => props.find((p) => p.property === k && p.derived));
+  const shared = measures.every((p) => p) ? (measures as Property[]) : [];
+  const out: { key: string; properties: Property[] }[] = [];
+  for (const p of props) {
+    if (!shared.includes(p)) out.push({ key: p.property, properties: [p] });
+    else if (!out.some((c) => c.properties === shared))
+      out.push({ key: shared[0]!.property, properties: shared });
+  }
+  return out;
 }
 
 /** Payload keys that no exposes entry describes: shown raw (graceful degradation). */

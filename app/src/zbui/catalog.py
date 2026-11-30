@@ -40,6 +40,7 @@ class PropertySpec:
     description: str | None = None
     category: str | None = None  # Z2M "config" / "diagnostic" or None
     group: str | None = None  # parent composite/specific type, e.g. "switch"
+    derived: bool = False  # computed by zbui, not reported (zbui.derived); never stored
 
     @builtins.property
     def writable(self) -> bool:

@@ -66,7 +66,7 @@ and cycles models and `DeviceOut` in `app/src/zbui/api/schemas.py`; `web/src/App
 `tests/e2e/test_e2e.py`. Within `device_settings.py`, the `DeviceSettingsAdmin` constructor
 gains `Locations` for the panel writes, `DeviceSettingsAdmin.start` changes its
 ignored-config warning, and `DeviceSettings.of`, `_row` and `_entry` lose panels. New files:
-`app/src/zbui/panels.py`, migration `0005_panels.py`, `app/tests/test_panels.py`, and
+`app/src/zbui/panels.py`, migration `0006_panels.py`, `app/tests/test_panels.py`, and
 `web/src/routes/Location.svelte`.
 
 ## Behavior
@@ -231,7 +231,7 @@ rules. `Locations` is given the `Panels` reader for this.
 
 ### Storage
 
-Migration `0005_panels` creates `panels` and drops `device_settings.panels` with
+Migration `0006_panels` creates `panels` and drops `device_settings.panels` with
 `op.batch_alter_table`, so it runs on SQLite as well as PostgreSQL and TimescaleDB. The drop
 does not copy what the column holds: a database switched under phase 1 loses its stored panels.
 Only development and test databases can hold any (see "Decisions so far"). Its downgrade drops
@@ -268,7 +268,8 @@ that holds rows.
 2. **Reader.** `Panels` answers in both modes, in the order "Source" gives. The
    ignored-config warning is logged as in "Source".
 3. **Storage.** As in "Storage", on all three databases. A test upgrades a database holding
-   `device_settings` rows to `0005`, downgrades it to `0004`, and sees the rows kept.
+   `device_settings` rows from `0005` to `0006`, downgrades it to `0005`, and sees the rows
+   kept. `0006` follows `0005_derived_humidity`, which merged first.
 4. **List and read.** `GET /panels`, with and without `location`, and `GET /panels/{id}`
    answer as in "API", with `available`, `placed` and `settings` as in "What a panel may read"
    and "Where a panel is shown".

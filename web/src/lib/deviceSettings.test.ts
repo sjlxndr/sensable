@@ -19,6 +19,7 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
   access: 1,
   writable: false,
   diagnostic: false,
+  derived: false,
 });
 
 const dev = (id: string, label: string, properties: Property[], in_catalog = true): Device => ({
