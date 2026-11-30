@@ -204,8 +204,10 @@ so). The missing secret scanning in CI is issue #81.
    and that every other tool it runs (`git`, `gh`, `make`, `python3`, `npm`, `flock`, `jq`) is
    on `PATH`. It exits 1 naming everything missing, with what provides each. It also
    exits 1 if `.venv` or `web/node_modules` is a symbolic link. It then fetches `main` (item
-   6 says how) and, if the fetch fails, exits 1 quoting git's error and saying that `gh`'s
-   active account for github.com must be able to read the repository.
+   6 says how) and, if the fetch fails, exits 1 quoting git's error and saying that GitHub must
+   be reachable and `gh`'s active account for github.com must be able to read the repository.
+   The fetch never prompts, neither on a terminal nor through an askpass program, since
+   `merge-queue` runs the suite unattended.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
 6. Run from a fresh clone's root, it then runs gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`)
    on the clone's files, before anything is installed into it. On a docs-only head (below) it
@@ -235,11 +237,12 @@ so). The missing secret scanning in CI is issue #81.
      Prettier on Markdown. The listing is plumbing and NUL-separated, so neither diff
      configuration nor path quoting changes it, and a rename counts on both sides.
 
-   Nothing else lints Markdown. `ruff format` formats Python blocks inside `.md` files unless
-   excluded, so each ruff configuration, `ruff.toml`, `app/pyproject.toml` and
-   `simulator/pyproject.toml`, sets `extend-exclude = ["*.md"]`. Without it a docs-only head
-   could merge an unformatted block that fails `make lint` for every later head. Python
-   examples in the docs go unformatted; there were none when this was decided.
+   Nothing else that the suite or `make lint` runs lints Markdown. `ruff format` formats Python
+   blocks inside `.md` files unless excluded, so each ruff configuration, `ruff.toml`,
+   `app/pyproject.toml` and `simulator/pyproject.toml`, sets `extend-exclude = ["*.md"]`.
+   Without it a docs-only head could merge an unformatted block that fails `make lint` for
+   every later head. Python examples in the docs go unformatted; there were none when this was
+   decided.
 
    BASE is `main` as GitHub has it, which the suite fetches from
    `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials: at depth 1 when the
@@ -320,7 +323,8 @@ Acceptance:
     fails. On a docs-only head it runs gitleaks and exits 0 without running `python3`. On a
     head that changes a non-Markdown file, and on one with `main`'s tree, it runs gitleaks and
     goes on to `python3`. With `main` unreachable it exits 1 before gitleaks, naming the fetch
-    (7).
+    (7). With `main` behind a server that asks for credentials, and an askpass program in
+    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program.
 * `.github/local-suite` fails at the gitleaks step in a fresh clone of a docs-only head that
   adds a Markdown file holding a fake AWS key.
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host

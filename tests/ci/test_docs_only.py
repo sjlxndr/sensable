@@ -7,9 +7,11 @@ Acceptance. Every repository here is a scratch one; the suite runs with fakes of
 `main`'s GitHub URL redirected to a scratch repository with git's `insteadOf`.
 """
 
+import http.server
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -243,10 +245,13 @@ def suite(tmp_path: Path, request):
     runtime.mkdir()
     log = tmp_path / "fake.log"
 
-    def run(main_url: str = f"file://{remote}") -> tuple[subprocess.CompletedProcess[str], str]:
+    def run(
+        main_url: str = f"file://{remote}", extra_env: dict[str, str] | None = None
+    ) -> tuple[subprocess.CompletedProcess[str], str]:
         log.write_text("")
         run_env = {
             **env,
+            **(extra_env or {}),
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "XDG_RUNTIME_DIR": str(runtime),
             "FAKE_LOG": str(log),
@@ -303,6 +308,36 @@ def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path
     assert "gh's active account" in r.stderr
     assert not gitleaks_ran(log)
     assert not (tmp_path / "runtime" / "zbui-local-suite.lock").exists()
+
+
+class _Unauthorized(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="test"')
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def test_suite_fetch_never_prompts_for_credentials(suite, tmp_path: Path):
+    _, _, run = suite
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Unauthorized)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    asked = tmp_path / "asked"
+    askpass = tmp_path / "askpass"
+    askpass.write_text(f"#!/usr/bin/env bash\necho asked >>{asked}\necho x\n")
+    askpass.chmod(0o755)
+    try:
+        r, _ = run(
+            main_url=f"http://127.0.0.1:{server.server_address[1]}/zbui.git",
+            extra_env={"GIT_ASKPASS": str(askpass), "SSH_ASKPASS": str(askpass)},
+        )
+    finally:
+        server.shutdown()
+    assert r.returncode == 1
+    assert "could not fetch main" in r.stderr
+    assert not asked.exists()
 
 
 @pytest.mark.parametrize("suite", [False], indirect=True, ids=["full-clone"])

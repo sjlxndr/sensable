@@ -50,8 +50,9 @@ depth=()
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   depth=(--depth 1)
 fi
-# No terminal prompt: merge-queue runs the suite unattended.
-if ! err="$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
+# No prompt of any kind, since merge-queue runs the suite unattended: an empty GIT_ASKPASS also
+# stops core.askPass and SSH_ASKPASS.
+if ! err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' git -c credential.helper= \
   -c 'credential.helper=!gh auth git-credential' \
   fetch -q "${depth[@]}" https://github.com/sjlxndr/zbui.git main 2>&1)"; then
   echo "local-suite: could not fetch main: $err" >&2
