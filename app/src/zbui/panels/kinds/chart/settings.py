@@ -200,9 +200,9 @@ def copy(ctx: PanelContext, s: ChartSettings, at: str) -> Copied:
             unresolved_optional.append(f"{field}.device")
             continue
         try:
-            check_property(target, ln.property, NUMERIC, "property")
+            check_property(target, ln.property, NUMERIC, f"{field}.property")
         except ValueError as exc:
-            invalid.append(f"{field}.property: {exc}")
+            invalid.append(str(exc))
         try:
             rules.add(field, target.id, target, ln.property)
         except ValueError as exc:
