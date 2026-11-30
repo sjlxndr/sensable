@@ -13,10 +13,11 @@
     formatValue,
     label,
   } from '../lib/format';
+  import type { ShownPanel } from '../lib/locationPanels';
   import { app } from '../lib/state.svelte';
-  import type { Cycles, CyclesPanel, DailyCycles, Device } from '../lib/types';
+  import type { Cycles, DailyCycles } from '../lib/types';
 
-  let { device, panel, hours }: { device: Device; panel: CyclesPanel; hours: number } = $props();
+  let { panel, hours }: { panel: ShownPanel; hours: number } = $props();
 
   const RELOAD_MS = 30_000;
 
@@ -29,22 +30,22 @@
 
   const overlay = $derived(hours <= 24 * 30);
   const days = $derived(hours <= 24 * 7 ? 7 : hours <= 24 * 30 ? 30 : 365);
-  const base = $derived(
-    `/devices/${encodeURIComponent(device.id)}/panels/${encodeURIComponent(panel.id)}/cycles`,
-  );
-  const ids = $derived(`panel-${panel.id}`);
+  const st = $derived(panel.settings);
+  const base = $derived(`/panels/${encodeURIComponent(panel.id)}/cycles`);
+  const ids = $derived(`cycles-${panel.id}`);
   // Loads and live reloads depend on values, not on the device and panel objects, which a
-  // reloaded device list replaces with equal copies.
-  const deviceId = $derived(device.id);
-  const prop = $derived(panel.property);
-  const own = $derived(device.properties.find((p) => p.property === panel.property));
-  const cmpDevice = $derived(panel.compare ? app.devices[panel.compare.device_id] : undefined);
-  const cmpProp = $derived(
-    cmpDevice?.properties.find((p) => p.property === panel.compare?.property),
-  );
+  // reloaded device or panel list replaces with equal copies. An edit changes `edited`.
+  const edited = $derived(JSON.stringify(st));
+  const deviceId = $derived(st.device);
+  const prop = $derived(st.property);
+  const device = $derived(app.devices[st.device]);
+  const deviceLabel = $derived(device?.label ?? st.device);
+  const own = $derived(device?.properties.find((p) => p.property === st.property));
+  const cmpDevice = $derived(st.compare ? app.devices[st.compare.device] : undefined);
+  const cmpProp = $derived(cmpDevice?.properties.find((p) => p.property === st.compare?.property));
   const cmpLabel = $derived(
-    cmpDevice && panel.compare
-      ? `${cmpDevice.label} ${label(cmpProp, panel.compare.property).toLowerCase()}`
+    cmpDevice && st.compare
+      ? `${cmpDevice.label} ${label(cmpProp, st.compare.property).toLowerCase()}`
       : null,
   );
   const cmpUnit = $derived(displayUnit(daily?.compare?.unit, app.tempUnit));
@@ -101,6 +102,7 @@
 
   $effect(() => {
     void base;
+    void edited;
     void hours;
     void app.resyncs;
     void loadSummary();
@@ -108,6 +110,7 @@
 
   $effect(() => {
     void base;
+    void edited;
     void days;
     void app.resyncs;
     void loadDaily();
@@ -155,21 +158,18 @@
         <dd>{share}</dd>
       </dl>
       <p class="muted small">
-        On means {label(own, panel.property).toLowerCase()} above {formatValue(
-          own,
-          panel.above,
-          app.tempUnit,
-        )}.
+        On means {deviceLabel}
+        {label(own, st.property).toLowerCase()} above {formatValue(own, st.above, app.tempUnit)}.
       </p>
     </div>
   {/if}
 
   {#if overlay && summary?.intervals}
     <div class="overlay">
-      {#if cmpDevice && panel.compare}
+      {#if cmpDevice && st.compare}
         <Chart
           deviceId={cmpDevice.id}
-          property={panel.compare.property}
+          property={st.compare.property}
           title={`${cmpLabel} and time on`}
           {hours}
           shade={summary.intervals}
@@ -177,16 +177,16 @@
         />
       {:else}
         <Chart
-          deviceId={device.id}
-          property={panel.property}
-          title={`${label(own, panel.property)} and time on`}
+          deviceId={st.device}
+          property={st.property}
+          title={`${deviceLabel} ${label(own, st.property).toLowerCase()} and time on`}
           {hours}
           shade={summary.intervals}
           uid="{ids}-overlay"
         />
       {/if}
       <p class="muted small key">
-        <span class="swatch" aria-hidden="true"></span> Shaded: {device.label} on ({panel.title})
+        <span class="swatch" aria-hidden="true"></span> Shaded: {deviceLabel} on ({panel.title})
       </p>
       {#if summary.intervals.length}
         <details class="periods">

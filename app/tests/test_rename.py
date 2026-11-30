@@ -428,28 +428,32 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
         devices={
             "greenhouse_th": {"label": "Greenhouse sensor"},
             TH: {"label": "By address"},
-            "greenhouse_plug": {
-                "panels": [
-                    {
-                        "kind": "cycles",
-                        "property": "power",
-                        "above": 50,
-                        "compare": {"device": "greenhouse_th", "property": "temperature"},
-                    }
-                ]
-            },
-            "outdoor_th": {
-                "panels": [
-                    {
-                        "kind": "cycles",
-                        "id": "by-ieee",
-                        "property": "power",
-                        "above": 50,
-                        "compare": {"device": TH, "property": "temperature"},
-                    }
-                ]
-            },
+            "outdoor_th": {"label": "Outdoor"},
         },
+        panels=[
+            {
+                "kind": "cycles",
+                "id": "by-name",
+                "location": "greenhouse",
+                "title": "By name",
+                "settings": {
+                    "device": "greenhouse_th",
+                    "property": "temperature",
+                    "compare": {"device": "greenhouse_th", "property": "temperature"},
+                },
+            },
+            {
+                "kind": "cycles",
+                "id": "by-ieee",
+                "location": "greenhouse",
+                "title": "By IEEE",
+                "settings": {
+                    "device": TH,
+                    "property": "temperature",
+                    "compare": {"device": TH, "property": "temperature"},
+                },
+            },
+        ],
         alerts={
             "rules": [
                 {
@@ -477,12 +481,16 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
             "name_refs": [
                 "devices.greenhouse_th",
                 "alerts.rules.th-cold.match.device",
-                "devices.greenhouse_plug.panels.cycles.compare.device",
+                "panels.by-name.settings.device",
+                "panels.by-name.settings.compare.device",
             ],
             "id_label": "By address",
         }
         out = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()
         assert out == {"name": "outdoor_th", "name_refs": ["devices.outdoor_th"], "id_label": None}
+        assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
+        refs = c.get(f"/api/v1/devices/{TH}/name").json()["name_refs"]
+        assert refs == ["devices.greenhouse_th", "alerts.rules.th-cold.match.device"]
 
 
 def test_unrenamed_device_has_no_name_refs(settings: Settings) -> None:

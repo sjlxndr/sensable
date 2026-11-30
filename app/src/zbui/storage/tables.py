@@ -189,7 +189,19 @@ device_settings = Table(
     Column("device_id", String(64), primary_key=True),
     Column("hidden", Boolean, nullable=False),
     Column("stale_after_seconds", Integer),
-    Column("panels", JSONType, nullable=False),
+)
+
+# Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign
+# key on location_id, so a panel can outlive its location; position orders a location's panels.
+panels = Table(
+    "panels",
+    metadata,
+    Column("id", String(63), primary_key=True),
+    Column("kind", String(63), nullable=False),
+    Column("location_id", String(63), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("title", String(255), nullable=False),
+    Column("settings", JSONType, nullable=False),
 )
 
 audit_log = Table(

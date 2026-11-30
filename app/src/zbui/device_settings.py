@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Per-device settings in effect, from the config or from the database (docs/specs/device-settings.md).
 
-``DeviceSettings`` answers a device's ``hidden``, ``stale_after`` and ``panels``.
-``DeviceSettingsAdmin`` is the admin's write path: every change takes one lock, is committed,
-and only then replaces what ``DeviceSettings`` answers.
+``DeviceSettings`` answers a device's ``hidden`` and ``stale_after``. ``DeviceSettingsAdmin`` is
+the admin's write path for them and for panels (docs/specs/location-panels.md), which follow the
+same switch: every change is committed, and only then replaces what ``DeviceSettings`` and
+``Panels`` answer.
 """
 
 from __future__ import annotations
@@ -11,24 +12,27 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from .config import CompareRef, CyclesPanel, DeviceOverride, SiteConfig, parse_duration
+from .config import CompareRef, CyclesSettings, DeviceOverride, Panel, SiteConfig, parse_duration
 from .layout import new_id
 from .naming import CONTROL, trim
+from .panels import panel_of_row, panel_rows
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
+    from .layout import Locations
     from .registry import Device, Registry
     from .storage.repo import Storage
 
 log = logging.getLogger(__name__)
 
 MAX_TITLE = 60
-MAX_PANELS = 20
+MAX_PANELS = 20  # in one location
 MIN_STALE = timedelta(minutes=1)
 MAX_STALE = timedelta(days=365)
 PANEL_TYPES = ("numeric", "binary")
@@ -50,14 +54,13 @@ class DeviceSettingsError(Exception):
 class Entry:
     hidden: bool = False
     stale_after: timedelta | None = None
-    panels: tuple[CyclesPanel, ...] = ()
 
 
 EMPTY = Entry()
 
 
 def holds_setting(ov: DeviceOverride) -> bool:
-    return bool(ov.panels) or ov.hidden or ov.stale_after is not None
+    return ov.hidden or ov.stale_after is not None
 
 
 # ---------------------------------------------------------------- validation
@@ -92,9 +95,9 @@ def check_property(dev: Device, prop: str, types: tuple[str, ...], field: str) -
         raise ValueError(f"{field}: {prop!r} is not a {kinds} property of the device")
 
 
-def check_above(above: float) -> float:
+def check_above(above: float, field: str) -> float:
     if not math.isfinite(above):
-        raise ValueError("above must be a finite number")
+        raise ValueError(f"{field} must be a finite number")
     return above
 
 
@@ -121,7 +124,7 @@ class DeviceSettings:
         if self.database:
             return self._rows.get(dev.id, EMPTY)
         ov = dev.override(self.cfg)
-        return Entry(ov.hidden, ov.stale_after, tuple(ov.panels))
+        return Entry(ov.hidden, ov.stale_after)
 
     def hidden(self, dev: Device) -> bool:
         return self.of(dev).hidden
@@ -132,7 +135,6 @@ def _row(device_id: str, e: Entry) -> dict[str, Any]:
         "device_id": device_id,
         "hidden": e.hidden,
         "stale_after_seconds": int(e.stale_after.total_seconds()) if e.stale_after else None,
-        "panels": [p.model_dump(mode="json") for p in e.panels],
     }
 
 
@@ -141,13 +143,27 @@ def _entry(row: dict[str, Any]) -> Entry:
     return Entry(
         hidden=bool(row["hidden"]),
         stale_after=timedelta(seconds=secs) if secs is not None else None,
-        panels=tuple(CyclesPanel.model_validate(p) for p in row["panels"]),
     )
+
+
+def panel_detail(p: Panel) -> dict[str, Any]:
+    """A panel as the API writes it."""
+    return {
+        "kind": p.kind,
+        "id": p.id,
+        "location_id": p.location,
+        "title": p.title,
+        "settings": p.settings.model_dump(mode="json"),
+    }
 
 
 # ---------------------------------------------------------------- writer
 class DeviceSettingsAdmin:
-    """The admin's write path for per-device settings."""
+    """The admin's write path for per-device settings and panels.
+
+    Panel writes and the switch take the ``Locations`` lock, then this one, so a panel's location
+    cannot be deleted while the panel is written.
+    """
 
     def __init__(
         self,
@@ -157,6 +173,7 @@ class DeviceSettingsAdmin:
         registry: Registry,
         alerts: AlertEngine,
         bus: Bus,
+        locations: Locations,
     ) -> None:
         self.cfg = cfg
         self.settings = settings
@@ -164,108 +181,138 @@ class DeviceSettingsAdmin:
         self.registry = registry
         self.alerts = alerts
         self.bus = bus
+        self.locations = locations
+        self.panels = locations.panels
+        self.layout = locations.layout
         self.lock = asyncio.Lock()
 
     async def start(self) -> None:
-        if not await self.storage.device_settings_in_database():
-            return
-        self.settings.load(
-            {r["device_id"]: _entry(r) for r in await self.storage.load_device_settings()}
-        )
-        ovs = self.cfg.devices.values()
-        panels = sum(1 for o in ovs if o.panels)
-        hidden = sum(1 for o in ovs if o.hidden)
-        stale = sum(1 for o in ovs if o.stale_after is not None)
-        if panels or hidden or stale:
-            log.warning(
-                "config/zbui.yaml no longer sets per-device settings (docs/specs/device-settings.md):"
-                " its %d panels, %d hidden and %d stale_after entries under devices are ignored",
-                panels,
-                hidden,
-                stale,
+        if await self.storage.device_settings_in_database():
+            self.panels.load([panel_of_row(r) for r in await self.storage.load_panels()])
+            self.settings.load(
+                {r["device_id"]: _entry(r) for r in await self.storage.load_device_settings()}
             )
+            ovs = self.cfg.devices.values()
+            hidden = sum(1 for o in ovs if o.hidden)
+            stale = sum(1 for o in ovs if o.stale_after is not None)
+            if hidden or stale:
+                log.warning(
+                    "config/zbui.yaml no longer sets per-device settings "
+                    "(docs/specs/device-settings.md): its %d hidden and %d stale_after entries "
+                    "under devices are ignored",
+                    hidden,
+                    stale,
+                )
+            if self.cfg.panels:
+                log.warning(
+                    "config/zbui.yaml no longer sets panels (docs/specs/location-panels.md): its "
+                    "%d panels are ignored",
+                    len(self.cfg.panels),
+                )
+        for p in self.panels.all():
+            if not self.panels.placed(p):
+                log.warning(
+                    "panel %r names location %r, which does not exist; it is shown on no "
+                    "location until it is moved",
+                    p.id,
+                    p.location,
+                )
 
     # ------------------------------------------------------------ switch
-    def plan_import(self) -> tuple[dict[str, Entry], dict[str, Any]]:
+    def plan_import(self) -> tuple[dict[str, Entry], list[Panel], dict[str, Any]]:
         if self.settings.database:
             raise DeviceSettingsError(409, "device settings are already managed in zbui")
         catalog = [d for d in self.registry.by_id.values() if d.in_catalog]
         by_key = {k: d for d in catalog for k in (d.id, d.friendly_name)}
         rows: dict[str, Entry] = {}
         picked: set[str] = set()
-        unresolved_compare: list[str] = []
+        unresolved: list[str] = []
+        unresolved_optional: list[str] = []
         invalid: list[str] = []
-        panel_count = 0
         for dev in catalog:
             key = dev.friendly_name if dev.friendly_name in self.cfg.devices else dev.id
             ov = self.cfg.devices.get(key)
             if ov is None or not holds_setting(ov):
                 continue
             picked.add(key)
-            where = f"devices.{key}"
             if ov.stale_after is not None:
                 try:
                     check_stale_after(ov.stale_after)
                 except ValueError as exc:
-                    invalid.append(f"{where}.stale_after: {exc}")
-            if len(ov.panels) > MAX_PANELS:
-                invalid.append(f"{where}.panels: a device holds at most {MAX_PANELS} panels")
-            panels = []
-            for p in ov.panels:
-                at = f"{where}.panels.{p.id}"
-                compare = None
-                try:
-                    clean_title(p.title)
-                except ValueError as exc:
-                    invalid.append(f"{at}.title: {exc}")
-                try:
-                    check_property(dev, p.property, PANEL_TYPES, "property")
-                except ValueError as exc:
-                    invalid.append(f"{at}.property: {exc}")
-                if not math.isfinite(p.above):
-                    invalid.append(f"{at}.above: above must be a finite number")
-                if p.compare is not None:
-                    other = by_key.get(p.compare.device)
-                    if other is None or other.override(self.cfg).hidden:
-                        unresolved_compare.append(f"{at}.compare.device")
-                    else:
-                        try:
-                            check_property(other, p.compare.property, ("numeric",), "property")
-                            compare = CompareRef(device=other.id, property=p.compare.property)
-                        except ValueError as exc:
-                            invalid.append(f"{at}.compare.property: {exc}")
-                panels.append(p.model_copy(update={"title": trim(p.title), "compare": compare}))
-            rows[dev.id] = Entry(ov.hidden, ov.stale_after, tuple(panels))
-            panel_count += len(panels)
-        unresolved = [
+                    invalid.append(f"devices.{key}.stale_after: {exc}")
+            rows[dev.id] = Entry(ov.hidden, ov.stale_after)
+        unresolved += [
             f"devices.{k}"
             for k, ov in self.cfg.devices.items()
             if holds_setting(ov) and k not in picked
         ]
+        per_location = Counter(p.location for p in self.cfg.panels)
+        panels: list[Panel] = []
+        for p in self.cfg.panels:
+            at = f"panels.{p.id}"
+            st = p.settings
+            try:
+                clean_title(p.title)
+            except ValueError as exc:
+                invalid.append(f"{at}.title: {exc}")
+            if per_location[p.location] > MAX_PANELS:
+                invalid.append(f"{at}.location: a location holds at most {MAX_PANELS} panels")
+            if not math.isfinite(st.above):
+                invalid.append(f"{at}.settings.above: above must be a finite number")
+            target = by_key.get(st.device)
+            if target is None:
+                unresolved.append(f"{at}.settings.device")
+                continue
+            try:
+                check_property(target, st.property, PANEL_TYPES, "property")
+            except ValueError as exc:
+                invalid.append(f"{at}.settings.property: {exc}")
+            compare = None
+            if st.compare is not None:
+                other = by_key.get(st.compare.device)
+                if other is None or other.override(self.cfg).hidden:
+                    unresolved_optional.append(f"{at}.settings.compare.device")
+                else:
+                    try:
+                        check_property(other, st.compare.property, ("numeric",), "property")
+                        compare = CompareRef(device=other.id, property=st.compare.property)
+                    except ValueError as exc:
+                        invalid.append(f"{at}.settings.compare.property: {exc}")
+            copied = st.model_copy(update={"device": target.id, "compare": compare})
+            panels.append(p.model_copy(update={"title": trim(p.title), "settings": copied}))
         body = {
             "devices": len(rows),
-            "panels": panel_count,
+            "panels": len(panels),
             "unresolved": sorted(unresolved),
-            "unresolved_compare": sorted(unresolved_compare),
+            "unresolved_optional": sorted(unresolved_optional),
             "invalid": invalid,
         }
-        return rows, body
+        return rows, panels, body
 
     async def import_(self, actor: str) -> dict[str, Any]:
-        async with self.lock:
-            rows, body = self.plan_import()
+        async with self.locations.lock, self.lock:
+            rows, panels, body = self.plan_import()
             if body["invalid"]:
                 raise DeviceSettingsError(
                     422, "config/zbui.yaml holds settings zbui would refuse; fix them first", body
                 )
-            await self._commit(rows, switch=True)
+            await self.storage.save_device_settings(
+                [_row(d, e) for d, e in rows.items()], panel_rows=panel_rows(panels), switch=True
+            )
+            self.panels.load(panels)
+            self.settings.load(rows)
+            await self.alerts.rescope()
+            self.bus.publish("site", {})
             await self.storage.audit(actor, "device_settings.import", None, body)
             return body
 
-    # ------------------------------------------------------------ edits
-    def _check(self, dev: Device) -> Entry:
+    # ------------------------------------------------------------ settings
+    def _need_database(self) -> None:
         if not self.settings.database:
             raise DeviceSettingsError(409, SWITCH_FIRST)
+
+    def _check(self, dev: Device) -> Entry:
+        self._need_database()
         if not dev.in_catalog:
             raise DeviceSettingsError(409, "device is not in Zigbee2MQTT's device list")
         return self.settings.of(dev)
@@ -276,38 +323,6 @@ class DeviceSettingsAdmin:
             return fn(*args)
         except ValueError as exc:
             raise DeviceSettingsError(422, str(exc)) from None
-
-    def _panel(self, dev: Device, body: dict[str, Any], pid: str) -> CyclesPanel:
-        title = self._refuse(clean_title, body["title"])
-        self._refuse(check_property, dev, body["property"], PANEL_TYPES, "property")
-        above = self._refuse(check_above, body["above"])
-        compare = None
-        if body.get("compare") is not None:
-            ref = body["compare"]
-            other = self.registry.by_id.get(ref["device_id"])
-            if other is None or not other.in_catalog or self.settings.hidden(other):
-                raise DeviceSettingsError(
-                    422,
-                    f"compare.device_id: {ref['device_id']!r} is not the IEEE address of a "
-                    "visible device in the device list",
-                )
-            self._refuse(check_property, other, ref["property"], ("numeric",), "compare.property")
-            compare = CompareRef(device=other.id, property=ref["property"])
-        return CyclesPanel(
-            kind="cycles",
-            id=pid,
-            title=title,
-            property=body["property"],
-            above=above,
-            compare=compare,
-        )
-
-    @staticmethod
-    def _find(e: Entry, pid: str) -> int:
-        i = next((i for i, p in enumerate(e.panels) if p.id == pid), None)
-        if i is None:
-            raise DeviceSettingsError(404, "panel not found")
-        return i
 
     async def update_settings(self, actor: str, dev: Device, fields: dict[str, Any]) -> Entry:
         async with self.lock:
@@ -327,61 +342,110 @@ class DeviceSettingsAdmin:
                 td = None if raw is None else self._refuse(parse_stale_after, raw)
                 e = replace(e, stale_after=td)
                 written["stale_after"] = int(td.total_seconds()) if td else None
-            await self._commit({dev.id: e})
+            await self.storage.save_device_settings([_row(dev.id, e)])
+            self.settings.load({**self.settings.rows, dev.id: e})
+            await self.alerts.rescope()
+            self.bus.publish("site", {})
             await self.storage.audit(actor, "device.settings", dev.id, written)
             return e
 
-    async def add_panel(self, actor: str, dev: Device, body: dict[str, Any]) -> CyclesPanel:
-        async with self.lock:
-            e = self._check(dev)
-            if len(e.panels) >= MAX_PANELS:
-                raise DeviceSettingsError(422, f"a device holds at most {MAX_PANELS} panels")
+    # ------------------------------------------------------------ panels
+    def _visible(self, ref: str, field: str) -> Device:
+        dev = self.registry.by_id.get(ref)
+        if dev is None or not dev.in_catalog or self.settings.hidden(dev):
+            raise DeviceSettingsError(
+                422,
+                f"{field}: {ref!r} is not the IEEE address of a visible device in the device list",
+            )
+        return dev
+
+    def _location(self, loc_id: str) -> str:
+        if self.layout.find(loc_id) is None:
+            raise DeviceSettingsError(422, f"location_id: unknown location {loc_id!r}")
+        return loc_id
+
+    def _room(self, loc_id: str) -> None:
+        if len(self.panels.of(loc_id)) >= MAX_PANELS:
+            raise DeviceSettingsError(
+                422, f"location_id: a location holds at most {MAX_PANELS} panels"
+            )
+
+    def _settings(self, raw: dict[str, Any]) -> CyclesSettings:
+        dev = self._visible(raw["device"], "settings.device")
+        self._refuse(check_property, dev, raw["property"], PANEL_TYPES, "settings.property")
+        above = self._refuse(check_above, raw["above"], "settings.above")
+        compare = None
+        if raw.get("compare") is not None:
+            ref = raw["compare"]
+            other = self._visible(ref["device"], "settings.compare.device")
+            self._refuse(
+                check_property, other, ref["property"], ("numeric",), "settings.compare.property"
+            )
+            compare = CompareRef(device=other.id, property=ref["property"])
+        return CyclesSettings(device=dev.id, property=raw["property"], above=above, compare=compare)
+
+    def _find(self, pid: str) -> Panel:
+        p = self.panels.get(pid)
+        if p is None:
+            raise DeviceSettingsError(404, "panel not found")
+        return p
+
+    async def add_panel(self, actor: str, body: dict[str, Any]) -> Panel:
+        async with self.locations.lock, self.lock:
+            self._need_database()
             title = self._refuse(clean_title, body["title"])
-            pid = new_id(title, {p.id for p in e.panels}, fallback="panel")
-            p = self._panel(dev, body, pid)
-            await self._commit({dev.id: replace(e, panels=(*e.panels, p))})
-            await self.storage.audit(
-                actor, "device.panel.create", dev.id, p.model_dump(mode="json")
-            )
+            loc = self._location(body["location_id"])
+            self._room(loc)
+            settings = self._settings(body["settings"])
+            stored = self.panels.stored
+            pid = new_id(title, {p.id for p in stored}, fallback="panel")
+            p = Panel(kind=body["kind"], id=pid, location=loc, title=title, settings=settings)
+            await self._commit([*stored, p])
+            await self.storage.audit(actor, "panel.create", pid, panel_detail(p))
             return p
 
-    async def update_panel(
-        self, actor: str, dev: Device, pid: str, body: dict[str, Any]
-    ) -> CyclesPanel:
-        async with self.lock:
-            e = self._check(dev)
-            i = self._find(e, pid)
-            p = self._panel(dev, body, pid)
-            panels = list(e.panels)
-            panels[i] = p
-            await self._commit({dev.id: replace(e, panels=tuple(panels))})
-            await self.storage.audit(
-                actor, "device.panel.update", dev.id, p.model_dump(mode="json")
-            )
+    async def update_panel(self, actor: str, pid: str, body: dict[str, Any]) -> Panel:
+        async with self.locations.lock, self.lock:
+            self._need_database()
+            old = self._find(pid)
+            title = self._refuse(clean_title, body["title"])
+            loc = self._location(body["location_id"])
+            if loc != old.location:
+                self._room(loc)
+            settings = self._settings(body["settings"])
+            p = old.model_copy(update={"location": loc, "title": title, "settings": settings})
+            stored = self.panels.stored
+            if loc == old.location:
+                panels = [p if x.id == pid else x for x in stored]
+            else:
+                panels = [*(x for x in stored if x.id != pid), p]
+            await self._commit(panels)
+            detail = {k: v for k, v in panel_detail(p).items() if k not in ("kind", "id")}
+            await self.storage.audit(actor, "panel.update", pid, detail)
             return p
 
-    async def delete_panel(self, actor: str, dev: Device, pid: str) -> None:
-        async with self.lock:
-            e = self._check(dev)
-            self._find(e, pid)
-            panels = tuple(p for p in e.panels if p.id != pid)
-            await self._commit({dev.id: replace(e, panels=panels)})
-            await self.storage.audit(actor, "device.panel.delete", dev.id, {"id": pid})
+    async def delete_panel(self, actor: str, pid: str) -> None:
+        async with self.locations.lock, self.lock:
+            self._need_database()
+            self._find(pid)
+            await self._commit([x for x in self.panels.stored if x.id != pid])
+            await self.storage.audit(actor, "panel.delete", pid, None)
 
-    async def order_panels(self, actor: str, dev: Device, ids: list[str]) -> None:
-        async with self.lock:
-            e = self._check(dev)
-            by_id = {p.id: p for p in e.panels}
+    async def order_panels(self, actor: str, loc_id: str, ids: list[str]) -> None:
+        async with self.locations.lock, self.lock:
+            self._need_database()
+            if self.layout.find(loc_id) is None:
+                raise DeviceSettingsError(404, "location not found")
+            by_id = {p.id: p for p in self.panels.of(loc_id)}
             if len(ids) != len(by_id) or set(ids) != set(by_id):
-                raise DeviceSettingsError(422, "ids must list every panel exactly once")
-            await self._commit({dev.id: replace(e, panels=tuple(by_id[i] for i in ids))})
-            await self.storage.audit(actor, "device.panel.order", dev.id, {"ids": ids})
+                raise DeviceSettingsError(
+                    422, "ids must list every panel of the location exactly once"
+                )
+            others = [x for x in self.panels.stored if x.location != loc_id]
+            await self._commit([*others, *(by_id[i] for i in ids)])
+            await self.storage.audit(actor, "panel.order", loc_id, {"ids": ids})
 
-    # ------------------------------------------------------------ commit
-    async def _commit(self, changed: dict[str, Entry], *, switch: bool = False) -> None:
-        await self.storage.save_device_settings(
-            [_row(d, e) for d, e in changed.items()], switch=switch
-        )
-        self.settings.load({**self.settings.rows, **changed})
-        await self.alerts.rescope()
+    async def _commit(self, panels: list[Panel]) -> None:
+        await self.storage.save_panels(panel_rows(panels))
+        self.panels.load(panels)
         self.bus.publish("site", {})

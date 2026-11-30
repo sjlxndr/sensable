@@ -1093,7 +1093,7 @@
           "devices"
         ],
         "summary": "Import Device Settings",
-        "description": "Copy the config's per-device panels, hidden and stale_after into the database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while `invalid` lists anything. Requires the admin role.",
+        "description": "Copy the config's per-device hidden and stale_after, and its panels, into the database, which sets them from then on. One-way; 422 with the preview's body, writing nothing, while `invalid` lists anything. Requires the admin role.",
         "operationId": "import_device_settings_api_v1_device_settings_import_post",
         "responses": {
           "200": {
@@ -1310,346 +1310,6 @@
         }
       }
     },
-    "/api/v1/devices/{device_id}/panels": {
-      "post": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Create Panel",
-        "description": "Add a panel at the end; its id derives from the title. Requires the admin role and device settings managed in zbui.",
-        "operationId": "create_panel_api_v1_devices__device_id__panels_post",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CyclesPanelIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CyclesPanelOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/devices/{device_id}/panels/{panel_id}": {
-      "put": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Update Panel",
-        "description": "Replace a panel's settings, keeping its id; an omitted `compare` removes it. Requires the admin role and device settings managed in zbui.",
-        "operationId": "update_panel_api_v1_devices__device_id__panels__panel_id__put",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          },
-          {
-            "name": "panel_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Panel Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CyclesPanelIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CyclesPanelOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Delete Panel",
-        "description": "Remove a panel. Requires the admin role and device settings managed in zbui.",
-        "operationId": "delete_panel_api_v1_devices__device_id__panels__panel_id__delete",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          },
-          {
-            "name": "panel_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Panel Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/devices/{device_id}/panel-order": {
-      "put": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Order Panels",
-        "description": "Set the order of every panel of the device. Requires the admin role and device settings managed in zbui.",
-        "operationId": "order_panels_api_v1_devices__device_id__panel_order_put",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PanelOrderIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
     "/api/v1/devices/{device_id}/properties/{prop}/readings": {
       "get": {
         "tags": [
@@ -1796,23 +1456,485 @@
         }
       }
     },
-    "/api/v1/devices/{device_id}/panels/{panel_id}/cycles": {
+    "/api/v1/panels": {
       "get": {
         "tags": [
-          "devices"
+          "panels"
         ],
-        "summary": "Device Cycles",
-        "operationId": "device_cycles_api_v1_devices__device_id__panels__panel_id__cycles_get",
+        "summary": "List Panels",
+        "description": "Panels in order: location by location as the layout orders them, then those whose location does not exist, by id. `location` limits it to one location's.",
+        "operationId": "list_panels_api_v1_panels_get",
         "parameters": [
           {
-            "name": "device_id",
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A location id.",
+              "title": "Location"
+            },
+            "description": "A location id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PanelOut"
+                  },
+                  "title": "Response List Panels Api V1 Panels Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Create Panel",
+        "description": "Add a panel at the end of its location; its id derives from the title and is unique across the site. Requires the admin role and device settings managed in zbui.",
+        "operationId": "create_panel_api_v1_panels_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/panels/{panel_id}": {
+      "get": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Read Panel",
+        "operationId": "read_panel_api_v1_panels__panel_id__get",
+        "parameters": [
+          {
+            "name": "panel_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Device Id"
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelOut"
+                }
+              }
             }
           },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Update Panel",
+        "description": "Replace a panel's location, title and settings, keeping its id and kind; an omitted `settings.compare` removes it, and a new `location_id` moves it to the end of that location. Requires the admin role and device settings managed in zbui.",
+        "operationId": "update_panel_api_v1_panels__panel_id__put",
+        "parameters": [
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelPutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Delete Panel",
+        "description": "Remove a panel. Requires the admin role and device settings managed in zbui.",
+        "operationId": "delete_panel_api_v1_panels__panel_id__delete",
+        "parameters": [
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/panels/{panel_id}/summary": {
+      "get": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Panel Summary",
+        "description": "The panel's headline figures, by kind. 404 for an unavailable panel.",
+        "operationId": "panel_summary_api_v1_panels__panel_id__summary_get",
+        "parameters": [
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CyclesSummaryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/panels/{panel_id}/cycles": {
+      "get": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Panel Cycles",
+        "description": "Cycles of a cycles panel's device in a window. 404 for an unavailable panel.",
+        "operationId": "panel_cycles_api_v1_panels__panel_id__cycles_get",
+        "parameters": [
           {
             "name": "panel_id",
             "in": "path",
@@ -1931,23 +2053,15 @@
         }
       }
     },
-    "/api/v1/devices/{device_id}/panels/{panel_id}/cycles/daily": {
+    "/api/v1/panels/{panel_id}/cycles/daily": {
       "get": {
         "tags": [
-          "devices"
+          "panels"
         ],
-        "summary": "Device Cycles Daily",
-        "operationId": "device_cycles_daily_api_v1_devices__device_id__panels__panel_id__cycles_daily_get",
+        "summary": "Panel Cycles Daily",
+        "description": "Cycles of a cycles panel's device per local day, with the compare series' daily range. 404 for an unavailable panel.",
+        "operationId": "panel_cycles_daily_api_v1_panels__panel_id__cycles_daily_get",
         "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          },
           {
             "name": "panel_id",
             "in": "path",
@@ -1982,6 +2096,86 @@
                 }
               }
             }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/locations/{location_id}/panel-order": {
+      "put": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Order Panels",
+        "description": "Set the order of every panel of the location. Requires the admin role and device settings managed in zbui.",
+        "operationId": "order_panels_api_v1_locations__location_id__panel_order_put",
+        "parameters": [
+          {
+            "name": "location_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Location Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelOrderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "content": {
@@ -2907,7 +3101,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, and `site` when locations or device settings change (refetch `/site` and `/devices`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -3243,45 +3437,6 @@
         ],
         "title": "CommandOut"
       },
-      "CompareIn": {
-        "properties": {
-          "device_id": {
-            "type": "string",
-            "title": "Device Id",
-            "description": "IEEE address of a visible device in the device list."
-          },
-          "property": {
-            "type": "string",
-            "title": "Property",
-            "description": "A numeric property of that device."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "device_id",
-          "property"
-        ],
-        "title": "CompareIn"
-      },
-      "CompareOut": {
-        "properties": {
-          "device_id": {
-            "type": "string",
-            "title": "Device Id"
-          },
-          "property": {
-            "type": "string",
-            "title": "Property"
-          }
-        },
-        "type": "object",
-        "required": [
-          "device_id",
-          "property"
-        ],
-        "title": "CompareOut"
-      },
       "CompareSeriesOut": {
         "properties": {
           "device_id": {
@@ -3311,6 +3466,45 @@
           "unit"
         ],
         "title": "CompareSeriesOut"
+      },
+      "CyclesCompareIn": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "description": "IEEE address of a visible device in the device list."
+          },
+          "property": {
+            "type": "string",
+            "title": "Property",
+            "description": "A numeric property of that device."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device",
+          "property"
+        ],
+        "title": "CyclesCompareIn"
+      },
+      "CyclesCompareOut": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "property": {
+            "type": "string",
+            "title": "Property"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "property"
+        ],
+        "title": "CyclesCompareOut"
       },
       "CyclesOut": {
         "properties": {
@@ -3398,17 +3592,12 @@
         ],
         "title": "CyclesOut"
       },
-      "CyclesPanelIn": {
+      "CyclesSettingsIn": {
         "properties": {
-          "kind": {
+          "device": {
             "type": "string",
-            "const": "cycles",
-            "title": "Kind"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Trimmed; 1 to 60 characters with no control characters."
+            "title": "Device",
+            "description": "IEEE address of a visible device in the device list."
           },
           "property": {
             "type": "string",
@@ -3424,7 +3613,7 @@
           "compare": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CompareIn"
+                "$ref": "#/components/schemas/CyclesCompareIn"
               },
               {
                 "type": "null"
@@ -3436,26 +3625,17 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "kind",
-          "title",
+          "device",
           "property"
         ],
-        "title": "CyclesPanelIn"
+        "title": "CyclesSettingsIn"
       },
-      "CyclesPanelOut": {
+      "CyclesSettingsOut": {
         "properties": {
-          "kind": {
+          "device": {
             "type": "string",
-            "const": "cycles",
-            "title": "Kind"
-          },
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
+            "title": "Device",
+            "description": "IEEE address; as written in config/zbui.yaml when it names no known device."
           },
           "property": {
             "type": "string",
@@ -3468,25 +3648,76 @@
           "compare": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CompareOut"
+                "$ref": "#/components/schemas/CyclesCompareOut"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Null when no compare series is set or its device is unknown or hidden."
+            "description": "Null when no compare series is set or its device is unavailable."
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "property",
+          "above",
+          "compare"
+        ],
+        "title": "CyclesSettingsOut"
+      },
+      "CyclesSummaryOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cycles",
+            "title": "Kind"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On",
+            "description": "Whether the latest reading counts as on; null when there is none within the device's stale-after (its own, else the site default, else 7 days)."
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "Start of the current on or off period; null when it has not changed in the last 7 days or `on` is null."
+          },
+          "today_starts": {
+            "type": "integer",
+            "title": "Today Starts",
+            "description": "Cycles started today, in the site timezone."
+          },
+          "today_on_seconds": {
+            "type": "number",
+            "title": "Today On Seconds",
+            "description": "Time on today, in the site timezone."
           }
         },
         "type": "object",
         "required": [
           "kind",
-          "id",
-          "title",
-          "property",
-          "above",
-          "compare"
+          "on",
+          "since",
+          "today_starts",
+          "today_on_seconds"
         ],
-        "title": "CyclesPanelOut"
+        "title": "CyclesSummaryOut"
       },
       "DailyCyclesItemOut": {
         "properties": {
@@ -3810,14 +4041,6 @@
             ],
             "title": "Stale After",
             "description": "The device's own stale-after; null when it uses the site default."
-          },
-          "panels": {
-            "items": {
-              "$ref": "#/components/schemas/CyclesPanelOut"
-            },
-            "type": "array",
-            "title": "Panels",
-            "description": "Views for the device page, in order."
           }
         },
         "type": "object",
@@ -3837,8 +4060,7 @@
           "last_seen",
           "properties",
           "state",
-          "stale_after",
-          "panels"
+          "stale_after"
         ],
         "title": "DeviceOut"
       },
@@ -3860,15 +4082,15 @@
             },
             "type": "array",
             "title": "Unresolved",
-            "description": "`devices` entries holding a setting that are not copied: the key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins."
+            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and `panels.<id>.settings.device` for a panel whose device matches none."
           },
-          "unresolved_compare": {
+          "unresolved_optional": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Unresolved Compare",
-            "description": "Panels whose compare device matches no device in the list or is hidden; they are copied without the compare series."
+            "title": "Unresolved Optional",
+            "description": "`panels.<id>.settings.compare.device` for a panel whose compare device matches no device in the list or is hidden; it is copied without the compare series."
           },
           "invalid": {
             "items": {
@@ -3884,7 +4106,7 @@
           "devices",
           "panels",
           "unresolved",
-          "unresolved_compare",
+          "unresolved_optional",
           "invalid"
         ],
         "title": "DeviceSettingsImportOut"
@@ -4282,6 +4504,37 @@
         ],
         "title": "Page[MessageOut]"
       },
+      "PanelIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cycles",
+            "title": "Kind"
+          },
+          "location_id": {
+            "type": "string",
+            "title": "Location Id",
+            "description": "An existing location."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Trimmed; 1 to 60 characters with no control characters."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CyclesSettingsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "location_id",
+          "title",
+          "settings"
+        ],
+        "title": "PanelIn"
+      },
       "PanelOrderIn": {
         "properties": {
           "ids": {
@@ -4290,7 +4543,7 @@
             },
             "type": "array",
             "title": "Ids",
-            "description": "Every panel id of the device exactly once, in order."
+            "description": "Every panel id of the location exactly once, in the new order."
           }
         },
         "additionalProperties": false,
@@ -4299,6 +4552,84 @@
           "ids"
         ],
         "title": "PanelOrderIn"
+      },
+      "PanelOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cycles",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "location_id": {
+            "type": "string",
+            "title": "Location Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "Whether the panel's device is in the device list and not hidden."
+          },
+          "placed": {
+            "type": "boolean",
+            "title": "Placed",
+            "description": "Whether `location_id` names a location that exists."
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CyclesSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for an unavailable panel unless the reader is an admin."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "location_id",
+          "title",
+          "available",
+          "placed",
+          "settings"
+        ],
+        "title": "PanelOut"
+      },
+      "PanelPutIn": {
+        "properties": {
+          "location_id": {
+            "type": "string",
+            "title": "Location Id",
+            "description": "An existing location; a new one moves it to the end."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Trimmed; 1 to 60 characters with no control characters."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CyclesSettingsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location_id",
+          "title",
+          "settings"
+        ],
+        "title": "PanelPutIn"
       },
       "PermitJoinIn": {
         "properties": {
@@ -4936,7 +5267,7 @@
               "database"
             ],
             "title": "Device Settings Source",
-            "description": "`config` while config/zbui.yaml sets panels, hidden and stale_after; `database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
+            "description": "`config` while config/zbui.yaml sets hidden, stale_after and panels; `database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
           },
           "stale_after_default": {
             "anyOf": [

@@ -6,9 +6,11 @@
   import Alerts from './routes/Alerts.svelte';
   import Dashboard from './routes/Dashboard.svelte';
   import Device from './routes/Device.svelte';
+  import Location from './routes/Location.svelte';
   import Settings from './routes/Settings.svelte';
 
   const device = $derived(router.match('/devices/:id'));
+  const loc = $derived(router.match('/locations/:id'));
   const firing = $derived(app.alerts.filter((a) => a.state === 'firing'));
   const liveLabel: Record<typeof app.live, string> = {
     live: 'Live',
@@ -84,6 +86,8 @@
     <p class="muted">Loading…</p>
   {:else if device}
     <Device id={device.id ?? ''} />
+  {:else if loc}
+    <Location id={loc.id ?? ''} />
   {:else if router.path === '/alerts'}
     <Alerts />
   {:else if router.path === '/settings'}
