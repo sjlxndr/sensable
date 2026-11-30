@@ -34,7 +34,7 @@ With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest
 app's startup then runs every migration again. On TimescaleDB, a drop takes about 0.43s and the
 migrations from empty about 0.52s. Truncating every table takes about 0.24s, and the startup
 migration then finds the schema already at the latest revision and takes about 0.08s. That is
-about 0.64s saved for each of the roughly 270 tests that start the app.
+about 0.63s saved for each of the roughly 270 tests that start the app, at most about 170s.
 
 Four tests run migrations themselves from an empty schema:
 `test_migration_0007_keeps_settings_and_drops_the_other_kind` in `app/tests/test_panels.py`, and
@@ -44,7 +44,9 @@ Four tests run migrations themselves from an empty schema:
 ## In scope
 
 1. `.github/local-suite` runs the storage tests on `timescale/timescaledb:2.32.1-pg17` only,
-   the image `compose.yaml` ships. The loop over two images goes.
+   the image `compose.yaml` ships. The loop over two images goes. The new
+   `tests/test_storage_reset.py` (Acceptance) joins the list of storage test files there and
+   in AGENTS.md.
 2. With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture resets the database before each
    test by truncation: it stops this database's TimescaleDB background workers when the
    extension is installed, as today, then truncates every table in `public` except
@@ -60,7 +62,10 @@ Four tests run migrations themselves from an empty schema:
    - ADR-0019 In scope item 6 names one image.
    - AGENTS.md: Known tensions, the "Storage, ingest or alerts" row, and the "Storage tests on
      PostgreSQL and TimescaleDB" section (its heading, its text and the `postgres:17` swap-in
-     line). Traps gains the marker: a test that migrates for itself needs `empty_schema`.
+     line). In Traps, the "TimescaleDB test reset" bullet says the workers are stopped before
+     either reset, and the bullet on a failure that reproduces on only one storage leg goes,
+     since one leg is left. Traps gains the marker: a test that migrates for itself needs
+     `empty_schema`.
    - The docstring of `app/tests/test_derived_backfill.py` and the comment on the `settings`
      fixture.
    - A CHANGELOG line under Unreleased.
@@ -96,9 +101,9 @@ None.
 
 - Truncation leaves TimescaleDB's hypertable, its compression settings and its compression
   policy in place, as a fresh migration would build them. Compressed chunks go with the rows.
-- The background workers, once stopped, stay stopped for the rest of the run, since nothing
-  recreates the extension. No storage test relies on a policy job running; the backfill tests
-  compress chunks themselves.
+- The background workers are stopped before every reset. An `empty_schema` test's migration
+  recreates the extension and so restarts them, and the next reset stops them again. No storage
+  test relies on a policy job running; the backfill tests compress chunks themselves.
 - A test that migrates for itself but lacks the marker starts at the latest revision, where
   Alembic treats an upgrade to an older revision as a no-op (checked on SQLite with
   `command.upgrade(cfg, "0004")` after `head`). The migration it tests never runs, so it fails
@@ -111,8 +116,9 @@ None.
 - The local suite gives up testing on PostgreSQL without the TimescaleDB extension: the branch
   of migration `0002` that skips TimescaleDB, and `readings` as a plain table rather than a
   hypertable. SQLite still covers a backend without TimescaleDB, though not PostgreSQL's
-  dialect. A hypertable is the stricter of the two (a unique index must include `ts`), so a
-  query that works on TimescaleDB is expected to work on plain PostgreSQL; an operator running
-  plain PostgreSQL is the first to find out if it does not.
-- A full local-suite run is expected to lose about 129s from the PostgreSQL run and about 150s
-  from the TimescaleDB run.
+  dialect. `readings` has no unique index or primary key, and outside the migrations
+  `app/src` calls no TimescaleDB function, so a query that works on the hypertable is expected
+  to work on the plain table;
+  an operator running plain PostgreSQL is the first to find out if it does not.
+- A full local-suite run is expected to lose about 129s from the PostgreSQL run and up to
+  about 170s from the TimescaleDB run.
