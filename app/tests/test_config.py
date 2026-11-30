@@ -48,3 +48,8 @@ def test_json_schema_in_sync() -> None:
 
     committed = json.loads((REPO / "config" / "zbui.schema.json").read_text())
     assert SiteConfig.model_json_schema(by_alias=True) == committed, "run `make schema`"
+
+
+def test_timezone_must_be_iana() -> None:
+    with pytest.raises(ValidationError, match="timezone"):
+        site_config(site={"name": "x", "timezone": "America/Chicagoo"})
