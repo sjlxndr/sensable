@@ -226,13 +226,20 @@ so). The missing secret scanning in CI is issue #81.
    `.github/docs-only BASE`, new, decides whether the head is docs-only. It exits 0 when all of
    these hold, 1 when one does not, and with any other status on an error, on which the suite
    fails:
-   * the working tree is clean (`git status --porcelain` prints nothing), so a run by hand in
-     a checkout with edits is judged on the files it would test;
+   * the working tree is clean (`git status --porcelain --untracked-files=all` prints nothing,
+     whatever `status.showUntrackedFiles` says), so a run by hand in a checkout with edits is
+     judged on the files it would test;
    * `HEAD`'s tree differs from BASE's, so `main` itself, run by hand, is not docs-only;
    * every path that differs, as `git diff-tree -r -z --no-renames --name-only BASE HEAD`
      lists them, ends in lowercase `.md` and is not under `web/`, whose `npm run lint` runs
      Prettier on Markdown. The listing is plumbing and NUL-separated, so neither diff
      configuration nor path quoting changes it, and a rename counts on both sides.
+
+   Nothing else lints Markdown. `ruff format` formats Python blocks inside `.md` files unless
+   excluded, so each ruff configuration, `ruff.toml`, `app/pyproject.toml` and
+   `simulator/pyproject.toml`, sets `extend-exclude = ["*.md"]`. Without it a docs-only head
+   could merge an unformatted block that fails `make lint` for every later head. Python
+   examples in the docs go unformatted; there were none when this was decided.
 
    BASE is `main` as GitHub has it, which the suite fetches from
    `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials: at depth 1 when the
@@ -303,8 +310,11 @@ Acceptance:
     one where BASE has a file HEAD lacks, as for a head behind `main`; a rename into or out of
     `.md`; a change only to `docs/api/openapi.json`; one to a `.MD` file; one to a `.md` file
     under `web/`; no change at all; and a docs-only HEAD with a tracked file modified, or an
-    untracked file, in the working tree. It exits with neither 0 nor 1 for a BASE that is not
+    untracked file, in the working tree, the untracked file also with
+    `status.showUntrackedFiles=no`. It exits with neither 0 nor 1 for a BASE that is not
     a commit (7).
+  * `ruff format --check .`, over copies of the three ruff configurations each beside a `.md`
+    file holding an unformatted Python block, passes.
   * `.github/local-suite`, in a scratch clone with `XDG_RUNTIME_DIR` and `main`'s URL
     redirected into scratch directories, with fakes of `docker` and `gh` and a `python3` that
     fails. On a docs-only head it runs gitleaks and exits 0 without running `python3`. On a

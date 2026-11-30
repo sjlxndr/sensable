@@ -66,6 +66,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
+- ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
 - Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
   list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
   `settings`, including the device it reads. Each location has a page showing its panels before

@@ -20,6 +20,8 @@ packages = ["src/zbsim"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# ruff skips Markdown: a docs-only head runs no lint (.github/docs-only, ADR-0019).
+extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
