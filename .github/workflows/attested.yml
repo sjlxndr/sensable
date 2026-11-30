@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The only workflow: no test runs here. Every check runs in .github/local-suite on the owner's
-# computer, and this fails a merge whose head that suite did not pass on
-# (docs/adr/0019-local-suite-attested-before-merge.md).
+# The only workflow: no test runs here. Every check runs in .github/local-suite
+# (and .github/local-lint, where the repository has one) on the operator's
+# computer, which merge-queue runs and attests before each merge. This marks a
+# push to main red when the pushed commit is not an attested head merged
+# unchanged. Spec: claude-config's docs/local-ci.md.
 name: Attested
 on:
   push:
@@ -13,8 +15,13 @@ permissions:
 jobs:
   attested:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with: { sparse-checkout: .github }
-      - run: .github/check-attested "$GITHUB_REPOSITORY" "$GITHUB_SHA"
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - run: .github/check-attested "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$ATTESTED_BY"
+        env:
+          ATTESTED_BY: ${{ vars.ATTESTED_BY }}
+          GH_TOKEN: ${{ github.token }}
