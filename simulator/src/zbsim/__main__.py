@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -276,6 +277,17 @@ async def send_control(msg: dict[str, Any]) -> None:
         await c.publish(CONTROL_TOPIC, json.dumps(msg), qos=1)
 
 
+def _finite(text: str) -> float:
+    """A VALUE for `ctl set`: Zigbee2MQTT never publishes NaN or Infinity, so neither does this."""
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not math.isfinite(v):
+        raise argparse.ArgumentTypeError(f"must be a finite number: {text!r}")
+    return v
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -294,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="for 'set': e.g. temperature, humidity, battery; for 'join': a model, e.g. SNZB-02WD",
     )
-    ctl.add_argument("value", nargs="?", type=float)
+    ctl.add_argument("value", nargs="?", type=_finite)
     a = p.parse_args(argv)
     if a.cmd == "ctl":
         if a.action == "set" and (a.property is None or a.value is None):

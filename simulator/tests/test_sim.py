@@ -4,6 +4,9 @@ import json
 import time
 from typing import Any
 
+import pytest
+
+import zbsim.__main__ as cli
 from zbsim.__main__ import Simulator
 from zbsim.sim import Environment, bridge_devices, parse_devices, step
 
@@ -147,3 +150,35 @@ def test_devices_can_join_and_leave_while_reporting() -> None:
         loop.cancel()
 
     asyncio.run(go())
+
+
+# `--` lets a value starting with `-` through argparse as the VALUE rather than an option.
+@pytest.mark.parametrize("value", [["nan"], ["NaN"], ["inf"], ["Infinity"], ["--", "-inf"]])
+def test_ctl_set_refuses_a_non_finite_value(
+    value: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Zigbee2MQTT never publishes NaN or Infinity (it writes null), so the simulator won't."""
+    sent: list[dict[str, Any]] = []
+
+    async def record(msg: dict[str, Any]) -> None:
+        sent.append(msg)
+
+    monkeypatch.setattr(cli, "send_control", record)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["ctl", "set", "greenhouse_th", "temperature", *value])
+    assert exc.value.code == 2
+    assert "finite" in capsys.readouterr().err
+    assert sent == []
+
+
+def test_ctl_set_sends_a_finite_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[dict[str, Any]] = []
+
+    async def record(msg: dict[str, Any]) -> None:
+        sent.append(msg)
+
+    monkeypatch.setattr(cli, "send_control", record)
+    assert cli.main(["ctl", "set", "greenhouse_th", "temperature", "-2.5"]) == 0
+    assert sent == [
+        {"action": "set", "device": "greenhouse_th", "property": "temperature", "value": -2.5}
+    ]
