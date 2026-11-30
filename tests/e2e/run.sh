@@ -9,6 +9,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
 export COMPOSE_PROJECT_NAME=zbui-e2e
+# A tag of its own unless one is given (the local suite gives `suite-<sha>`), so a run neither
+# tests nor replaces the operator's `zbui:local`.
+export ZBUI_VERSION="${ZBUI_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./zbui requires
 cleanup() {
   (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-reload,e2e-check,e2e-browser docker compose down -v \
@@ -41,10 +44,12 @@ cp config/zbui.example.yaml config/zbui.yaml
 uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
 if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi
 export ZBUI_UID="$uid" ZBUI_GID="$gid"
-./zbui setup
 dc() { docker compose "$@"; }
-# Its tag names only the Playwright version, so build it every run to pick up its own changes.
-dc build -q browser
+# Every run builds its images from this copy: `./zbui setup` and `dc up` build only a missing tag,
+# so an earlier run's image would otherwise be tested in place of the working tree. The browser's
+# tag names only the Playwright version.
+dc build -q app simulator browser
+./zbui setup
 if ! dc up -d --wait app pomerium mosquitto simulator mock-idp mock-idp2 browser; then
   dc ps -a; dc logs --tail=50; exit 1
 fi
