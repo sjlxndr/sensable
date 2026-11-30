@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -31,6 +32,21 @@ CONTROL_TOPIC = "zbsim/control"
 DEFAULT_DEVICES = (
     "greenhouse_th:SNZB-02WD:indoor,outdoor_th:SNZB-02WD:outdoor,greenhouse_plug:3RSP02028BZ"
 )
+
+
+def _nulled(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _nulled(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_nulled(v) for v in value]
+    return value
+
+
+def z2m_json(payload: Any) -> str:
+    """JSON with a non-finite number written as null, as Zigbee2MQTT's dist/util/stringify.js."""
+    return json.dumps(_nulled(payload), allow_nan=False)
 
 
 def _client(identifier: str) -> aiomqtt.Client:
@@ -67,7 +83,7 @@ class Simulator:
         return self.start + (now - self.start) * self.speed
 
     async def pub(self, c: aiomqtt.Client, topic: str, payload: Any, retain: bool = False) -> None:
-        await c.publish(f"{self.base}/{topic}", json.dumps(payload), qos=1, retain=retain)
+        await c.publish(f"{self.base}/{topic}", z2m_json(payload), qos=1, retain=retain)
 
     async def announce(self, c: aiomqtt.Client) -> None:
         await self.pub(c, "bridge/state", {"state": "online"}, retain=True)
@@ -276,6 +292,17 @@ async def send_control(msg: dict[str, Any]) -> None:
         await c.publish(CONTROL_TOPIC, json.dumps(msg), qos=1)
 
 
+def _finite(text: str) -> float:
+    """A VALUE for `ctl set`, refused unless finite: `Simulator.pub` would publish it as null."""
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not math.isfinite(v):
+        raise argparse.ArgumentTypeError(f"must be a finite number: {text!r}")
+    return v
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -294,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="for 'set': e.g. temperature, humidity, battery; for 'join': a model, e.g. SNZB-02WD",
     )
-    ctl.add_argument("value", nargs="?", type=float)
+    ctl.add_argument("value", nargs="?", type=_finite)
     a = p.parse_args(argv)
     if a.cmd == "ctl":
         if a.action == "set" and (a.property is None or a.value is None):
