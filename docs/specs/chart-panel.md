@@ -51,7 +51,8 @@ The owner, 2026-11-29:
   decision 3 says is the wrong subject.
 - ADR-0014 says core code never names a kind. Until #76 lands, the chart kind and the
   powered-appliance type sit in the core and are named there (decision 9); decision 5's
-  modularity is met by #76, not by this change.
+  modularity is met by #76, not by this change. #76's spec is [kind-add-ons.md](kind-add-ons.md),
+  and the code this spec names under `app/src/zbui/` and `web/src/` has since moved there.
 - Issue #76 moves the cycles kind into its own folders; with cycles removed, the chart kind and
   the powered-appliance type are what it moves. Its body names panel kinds only; a comment on
   it adds designation types. Issue #78 concerns the cycles kind's compare setting and closes
@@ -378,7 +379,7 @@ Acceptance criteria:
 ### Out of scope
 
 - Moving the chart kind and the powered-appliance type into add-on folders found by
-  discovery: issue #76.
+  discovery: issue #76, [kind-add-ons.md](kind-add-ons.md).
 - Any calculation on the chart beyond drawing lines and shading (decision 2): no counts,
   durations, statistics or differences.
 - A second designation kind, more than one designation per device, and designations on

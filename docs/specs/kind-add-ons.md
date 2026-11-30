@@ -507,6 +507,27 @@ Nothing yet.
   set, whether the whole suite or only the kind directories run; checked in a scratch project
   (`pytest`, `pytest <kind dir>`, and a kind file with a core file).
 - `import.meta.glob` with no match builds and passes `svelte-check` (checked by the spec gate).
+- `periods` is a coroutine, since it reads storage; the chart's route awaits it.
+- A test in one folder that needs a kind or type from another skips when that one is not
+  installed (`needs_appliance` in the chart's tests, `needs_chart` in the type's), so either
+  folder can be deleted alone. With both installed, nothing skips.
+- `.github/kind-removal` leaves out the `test_setup.py` tests that copy the example config by a
+  marker, `example_config`, rather than by name, so a new such test is one decorator rather than
+  an edit to the script. It copies the working tree's tracked files rather than `HEAD`, so a
+  local run checks uncommitted edits; in `merge-queue`'s clone the two are the same.
+- A kind's `copy` copies no settings for a panel with any invalid entry, as the switch did
+  before; only the paths are listed.
+- The OpenAPI models `kind_schemas` adds carry no `default: null`, as FastAPI's own carry none
+  (it encodes its document with `exclude_none`), so `DeviceSettingsIn` reads as it did.
+- The switch's refusals for a property the device does not report say `property:` twice, as
+  they did before the move; #104 fixes it.
+- Frontend details the spec left open, decided in the web half: a kind's settings editor takes
+  a `busy` prop, and a type's fields a `describedby` id, from the core; a type's `write` returns
+  the whole designation; the designation section is hidden while no type is installed, and
+  picking a type resets its fields; the not-installed text sets the kind in `<code>`; registry
+  lookups of a kind the core has already checked use `!`; the registry tests list the folders
+  with a lazy glob, and component tests that draw a chart stub uPlot; `chart.css` gives its dark
+  values through `prefers-color-scheme`.
 - The spec grew after each of its five gates to fill what the gate found unspecified:
   validation and its ordering, how tests pass their own kinds, the generated schemas, stored
   rows of an uninstalled kind, the contract members the chart already uses, the no-kind case,

@@ -68,6 +68,14 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- Panel kinds and designation types are add-ons, each in a folder of its own
+  ([spec](docs/specs/kind-add-ons.md)); the chart and the powered appliance are the two there
+  are. A stored panel whose kind is not installed is kept and listed with `installed: false`
+  and no settings, its location says "This panel's kind, `<kind>`, is not installed.", and an
+  admin can only remove or reorder it. A stored designation whose type is not installed reads
+  as none. `GET /panels` answers a new `installed` field on every panel. The panel editor says
+  "(unavailable)" for a line whose device is gone, and the switch's note on panels copied
+  without some entries names entries rather than compare series.
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
 - ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.

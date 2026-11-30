@@ -44,7 +44,7 @@ take from here where a panel lives, what it may read, and how it is shown.
 * The work comes in two changes (owner, 2026-11-29). This one moves panels onto locations,
   with the cycles code where it is today but with the API and storage shape kinds will need.
   The next, #76, moves the cycles kind into its folders and adds discovery, as a move under
-  this change's tests.
+  this change's tests ([kind-add-ons.md](kind-add-ons.md)).
 * The first panel built this way is the greenhouse heater: a cycles panel in `greenhouse` on
   the plug's `power`, compared with `outdoor_th`'s temperature.
 
@@ -332,7 +332,7 @@ that holds rows.
 ### Out of scope
 
 * Moving the cycles kind into its own folders, discovery, and the tests that a kind plugs in
-  and comes out: #76.
+  and comes out: #76, [kind-add-ons.md](kind-add-ons.md).
 * A second panel kind (#18).
 * Kinds installed separately, loaded at runtime, or kept outside the repository and linked in
   (ADR-0014, "Externally loaded plugins").
