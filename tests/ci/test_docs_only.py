@@ -198,9 +198,11 @@ exit {PAST_THE_SKIP}
 
 
 @pytest.fixture
-def suite(tmp_path: Path):
+def suite(tmp_path: Path, request):
     """A depth-1 clone of a scratch `main`, as `merge-queue` makes one, holding this branch's
-    `.github/local-suite` and `.github/docs-only`."""
+    `.github/local-suite` and `.github/docs-only`; with the parameter False, a full clone, as a
+    run by hand in a dev checkout has."""
+    shallow = getattr(request, "param", True)
     env = git_env(tmp_path)
     src = tmp_path / "src"
     src.mkdir()
@@ -218,7 +220,8 @@ def suite(tmp_path: Path):
     clone = tmp_path / "clone"
     clone.mkdir()
     git(clone, "init", "-q", env=env)
-    git(clone, "fetch", "-q", "--depth", "1", f"file://{remote}", "main", env=env)
+    depth = ["--depth", "1"] if shallow else []
+    git(clone, "fetch", "-q", *depth, f"file://{remote}", "main", env=env)
     git(clone, "checkout", "-q", "--detach", "FETCH_HEAD", env=env)
 
     bin_dir = tmp_path / "bin"
@@ -293,3 +296,24 @@ def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path
     assert "could not fetch main" in r.stderr
     assert "gh's active account" in r.stderr
     assert not gitleaks_ran(log)
+    assert not (tmp_path / "runtime" / "zbui-local-suite.lock").exists()
+
+
+@pytest.mark.parametrize("suite", [False], indirect=True, ids=["full-clone"])
+def test_suite_fetches_main_in_full_into_a_full_clone(suite):
+    clone, env, run = suite
+    edit_readme(clone)
+    commit_all(clone, env, "docs")
+    r, _ = run()
+    assert r.returncode == 0, r.stderr
+    assert git(clone, "rev-parse", "--is-shallow-repository", env=env) == "false"
+
+
+def test_suite_fails_when_docs_only_reports_an_error(suite):
+    clone, env, run = suite
+    write(clone / ".github" / "docs-only", "#!/usr/bin/env bash\nexit 7\n")
+    commit_all(clone, env, "broken docs-only")
+    r, log = run()
+    assert r.returncode == 7
+    assert ".github/docs-only failed (exit 7)" in r.stderr
+    assert "python3" not in log

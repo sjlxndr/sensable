@@ -382,7 +382,9 @@ Acceptance:
   github.com. A fork running the suite fetches this repository's `main`.
 * A run by hand in a dev checkout overwrites its `FETCH_HEAD`.
 * The fetch's credential-helper wiring has no test of its own: the suite's test fetches from
-  a local path, where no credential helper runs.
+  a local path, where no credential helper runs. Nor do the `gh` prerequisite and the fetch
+  running after the prerequisite check and the link refusal: the tests run with every tool on
+  `PATH` and no linked dependency directory. That the fetch runs before the lock is tested.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
