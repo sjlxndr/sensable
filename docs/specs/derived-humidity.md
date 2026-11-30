@@ -1,7 +1,7 @@
 # Spec: dew point and absolute humidity from temperature and humidity
 
-Status: implemented, in review (PR #77). Feature branch `feature/derived-humidity`. Decision
-record: [ADR-0020](../adr/0020-derived-properties-computed-at-ingest.md).
+Status: implemented (PR #77). Decision record:
+[ADR-0020](../adr/0020-derived-properties-computed-at-ingest.md).
 
 ## Audience
 
