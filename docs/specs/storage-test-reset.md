@@ -73,8 +73,8 @@ Four tests run migrations themselves from an empty schema:
      TimescaleDB", with the Known tensions link to its anchor; its text; and the `postgres:17`
      swap-in line). In Traps, the "TimescaleDB test reset" bullet says the workers are stopped
      before either reset, and the bullet on a failure that reproduces on only one storage leg
-     speaks of a failure only on TimescaleDB. Traps gains the marker, linking this spec: a test that
-     migrates for itself needs `empty_schema`.
+     speaks of a failure only on TimescaleDB. Traps gains the marker, linking this spec: a
+     test that migrates for itself needs `empty_schema`.
    - The docstring of `app/tests/test_derived_backfill.py`, the comment on the `settings`
      fixture, the comment in `_reset_postgres` on the lock the `DROP` waits on, and the comment
      above the storage run in `.github/local-suite`.
