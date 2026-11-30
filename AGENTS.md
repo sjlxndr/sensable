@@ -140,6 +140,9 @@ never point it at a database you care about.
   or email addresses in code, config or tests (an item on the PR template's checklist; gitleaks
   runs in pre-commit and the local suite).
 - Significant design choices get an ADR in `docs/adr/` (MADR format).
+- A spec's `Status:` line in `docs/specs/` is set to `implemented (PR #N)`, with no branch
+  name, in the PR's last commit before it is attested. Nothing updates it after the merge, and
+  the branch it would name is deleted then.
 - UI changes meet WCAG 2.2 AA (see CONTRIBUTING).
 
 ## Dependencies
