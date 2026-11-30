@@ -1,6 +1,6 @@
 # Spec: a chart panel that compares devices, and designations on devices
 
-Status: decisions being gathered; no behavior specified yet. Feature branch
+Status: decisions settled; behavior not yet specified. Feature branch
 `feature/chart-panel`. Follows [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md)
 and builds on [location-panels.md](location-panels.md).
 
@@ -35,6 +35,9 @@ The owner, 2026-11-29:
 8. **A line is any numeric property of any visible device, and a panel holds any number of
    lines.** Which property depends on what is being compared: temperature for thermometers,
    moisture for soil sensors, and so on.
+9. **Two PRs.** This one ships the behavior, with the chart kind and the powered-appliance type
+   in the core, and removes the cycles kind and the summary. Issue #76 then moves both into
+   add-on folders found by discovery.
 
 ## Assumptions
 
