@@ -422,6 +422,16 @@ Nothing yet.
   `0006_panels` copied none from an older column. Falsified by
   `SELECT count(*) FROM panels WHERE kind = 'cycles'` on a site holding panels the owner wants
   kept; the CHANGELOG line is their warning.
+- A line whose device reference names no known device has no known unit, so it is not counted
+  toward the two units.
+- The switch lists a panel none of whose lines resolve as `panels.<id>.settings.lines` in
+  `unresolved`, and does not count a panel with an `invalid` entry in `panels`.
+- An admin reads a shade entry's `name` as its device's designation name, hidden or outside the
+  device list included, and null when the device has none or is unknown.
+- `GET /panels/{id}/chart` answers an unavailable panel 404 "panel's devices are unavailable",
+  as the cycles routes answered "panel's device is unavailable".
+- The text rules (`trim`, the control-character pattern, the 1 to 60 character check) move from
+  `naming.py` to a new `text.py`, so `config.py` can apply them to labels and names.
 
 ## Threat model
 
