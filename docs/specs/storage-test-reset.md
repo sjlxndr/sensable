@@ -8,7 +8,7 @@ items 6 and 7).
 
 The owner, who checks the behavior against what was asked and decides whether what plain
 PostgreSQL loses is acceptable, and whoever writes the tests and code, who takes the acceptance
-criteria from here. Contributors land here from AGENTS.md's Traps, which links this spec, to
+criteria from here. Contributors land here from AGENTS.md's Traps, which will link this spec, to
 learn which storage tests need an empty schema and how to mark them.
 
 Where the stated constraints pull against each other:
@@ -53,9 +53,9 @@ Four tests run migrations themselves from an empty schema:
 2. With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture resets the database before each
    test by truncation: it stops this database's TimescaleDB background workers when the
    extension is installed, as today, then truncates every table in `public` except
-   `alembic_version`, restarting identities, in one `TRUNCATE ... RESTART IDENTITY`. Every
-   table a foreign key in `public` references is in that list, so no `CASCADE` is needed. When
-   `public` holds no such table, it truncates nothing.
+   `alembic_version`, restarting identities, in one `TRUNCATE ... RESTART IDENTITY`. The schema
+   has no foreign keys, so no `CASCADE` is needed. When `public` holds no such table, it
+   truncates nothing.
 3. A test marked `@pytest.mark.empty_schema` gets today's reset instead: `public` dropped and
    recreated. The four tests listed under Context carry the marker. The marker is registered
    in `app/pyproject.toml`'s `[tool.pytest.ini_options]`. Without `ZBUI_TEST_DATABASE_URL` the
@@ -69,10 +69,11 @@ Four tests run migrations themselves from an empty schema:
    - The CHANGELOG's Unreleased line "Every check runs locally (ADR-0019)" stops naming
      PostgreSQL, and a new line under Unreleased says what changed.
    - AGENTS.md: Known tensions, the "Storage, ingest or alerts" row, and the "Storage tests on
-     PostgreSQL and TimescaleDB" section (its heading, its text and the `postgres:17` swap-in
-     line). In Traps, the "TimescaleDB test reset" bullet says the workers are stopped before
-     either reset, and the bullet on a failure that reproduces on only one storage leg speaks
-     of a failure only on TimescaleDB. Traps gains the marker, linking this spec: a test that
+     PostgreSQL and TimescaleDB" section (its heading, which becomes "Storage tests on
+     TimescaleDB", with the Known tensions link to its anchor; its text; and the `postgres:17`
+     swap-in line). In Traps, the "TimescaleDB test reset" bullet says the workers are stopped
+     before either reset, and the bullet on a failure that reproduces on only one storage leg
+     speaks of a failure only on TimescaleDB. Traps gains the marker, linking this spec: a test that
      migrates for itself needs `empty_schema`.
    - The docstring of `app/tests/test_derived_backfill.py`, the comment on the `settings`
      fixture, the comment in `_reset_postgres` on the lock the `DROP` waits on, and the comment
@@ -89,18 +90,21 @@ skipped on SQLite, since the reset they test is PostgreSQL's:
   written to `devices`, `readings` (on TimescaleDB, in a compressed chunk too) and `messages`,
   leaves every table in `public` but `alembic_version` empty, `alembic_version` naming the
   latest revision, and a new `messages` row's `id` at 1.
-- A sequence of tests run as a pytest session of its own, over one file and the repository's
-  `conftest.py`, in the file's order, which a session over one file fixes:
+- A sequence of tests in `app/tests/storage_reset_sequence.py`, a name `pytest`'s default
+  `test_*.py` pattern does not collect, run by a test in `test_storage_reset.py` as a pytest
+  subprocess from `app/` over that file alone, with `ZBUI_TEST_DATABASE_URL` passed through.
+  The file sits beside `conftest.py`, so its fixtures apply, and a session over one file runs
+  its tests in the file's order:
   1. an unmarked test writes a `messages` row through the app;
   2. an unmarked test, before starting the app, finds `alembic_version` naming the latest
      revision and `messages` standing and empty, so the fixture truncated rather than dropped;
   3. a test marked `empty_schema` finds no table in `public`, so the marker was honored, then
      migrates to revision `0004` and stops there;
-  4. an unmarked test then starts the app, which migrates to the latest revision, and finds
-     every table empty.
+  4. an unmarked test then starts the app, which migrates to the latest revision: afterwards
+     `alembic_version` names it, `panels` (absent at `0004`) exists, and every table is empty.
 
-  The session passes, and fails with the marker ignored (step 3) or with the fixture still
-  dropping the schema (step 2).
+  The outer test asserts the session reported four passed and none skipped or failed. It fails
+  with the marker ignored (step 3) or with the fixture still dropping the schema (step 2).
 
 Beyond the file:
 
