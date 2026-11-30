@@ -3,8 +3,10 @@ import asyncio
 import json
 import math
 import time
+from collections.abc import AsyncIterator
 from typing import Any
 
+import aiomqtt
 import pytest
 
 import zbsim.__main__ as cli
@@ -242,3 +244,54 @@ def test_an_infinite_override_from_the_control_topic_publishes_null() -> None:
 
     reports = [_strict(p) for t, p in asyncio.run(go()) if t == "z2m/th"]
     assert reports and all(r["temperature"] is None for r in reports)
+
+
+class BrokerClient(FakeClient):
+    """A connection for `Simulator.run`: `messages` fails with `error`, or waits forever."""
+
+    def __init__(self, error: Exception | None) -> None:
+        super().__init__()
+        self.error = error
+
+    async def __aenter__(self) -> "BrokerClient":
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def subscribe(self, topic: str, qos: int = 0) -> None:
+        return None
+
+    @property
+    def messages(self) -> AsyncIterator[Any]:
+        async def stream() -> AsyncIterator[Any]:
+            if self.error is not None:
+                raise self.error
+            await asyncio.Event().wait()
+            yield
+
+        return stream()
+
+
+def test_an_exception_in_the_report_loop_ends_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`battery` 1e308 overflows `int(2400 + 7 * battery)` in `step` (issue #92)."""
+    monkeypatch.setattr(cli, "_client", lambda identifier: BrokerClient(None))
+    sim = _sim()
+    sim.tick = 0.01
+    sim.devices["th"].override["battery"] = 1e308
+    with pytest.raises(BaseExceptionGroup) as exc:
+        asyncio.run(asyncio.wait_for(sim.run(), 2))
+    assert exc.group_contains(OverflowError)
+
+
+def test_a_broker_error_reconnects(monkeypatch: pytest.MonkeyPatch) -> None:
+    connections: list[BrokerClient] = []
+
+    def connect(identifier: str) -> BrokerClient:
+        connections.append(BrokerClient(aiomqtt.MqttError("gone") if not connections else None))
+        return connections[-1]
+
+    monkeypatch.setattr(cli, "_client", connect)
+    with pytest.raises(TimeoutError):
+        asyncio.run(asyncio.wait_for(_sim().run(), 1.5))  # the first retry waits 1 s
+    assert len(connections) == 2

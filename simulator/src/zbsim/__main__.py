@@ -263,28 +263,32 @@ class Simulator:
                     await self.announce(c)
                     log.info("simulating %s", ", ".join(self.devices))
                     backoff = 1.0
-                    task = asyncio.create_task(self.loop(c))
-                    try:
-                        async for m in c.messages:
-                            try:
-                                body = json.loads(m.payload or b"{}")
-                            except (json.JSONDecodeError, UnicodeDecodeError):
-                                continue
-                            topic = str(m.topic)
-                            req_prefix = f"{self.base}/bridge/request/"
-                            if topic == CONTROL_TOPIC:
-                                await self.control(c, body)
-                            elif topic.startswith(req_prefix) and isinstance(body, dict):
-                                await self.on_request(c, topic[len(req_prefix) :], body)
-                            elif topic.endswith("/set"):
-                                name = topic[len(self.base) + 1 : -len("/set")]
-                                await self.on_set(c, name, body)
-                    finally:
-                        task.cancel()
-            except aiomqtt.MqttError as exc:
-                log.warning("mqtt error: %s; retry in %.0fs", exc, backoff)
+                    # Either task failing cancels the other. Anything but a broker error then
+                    # ends the process, and compose restarts it.
+                    async with asyncio.TaskGroup() as tg:
+                        tg.create_task(self.loop(c))
+                        tg.create_task(self.serve(c))
+            except* aiomqtt.MqttError as group:
+                log.warning("mqtt error: %s; retry in %.0fs", group.exceptions[0], backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
+
+    async def serve(self, c: aiomqtt.Client) -> None:
+        """Answers the control topic, bridge requests and `<name>/set`."""
+        req_prefix = f"{self.base}/bridge/request/"
+        async for m in c.messages:
+            try:
+                body = json.loads(m.payload or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            topic = str(m.topic)
+            if topic == CONTROL_TOPIC:
+                await self.control(c, body)
+            elif topic.startswith(req_prefix) and isinstance(body, dict):
+                await self.on_request(c, topic[len(req_prefix) :], body)
+            elif topic.endswith("/set"):
+                name = topic[len(self.base) + 1 : -len("/set")]
+                await self.on_set(c, name, body)
 
 
 async def send_control(msg: dict[str, Any]) -> None:
