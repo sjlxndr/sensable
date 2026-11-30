@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
 import json
+import math
 import time
 from typing import Any
 
@@ -153,11 +154,24 @@ def test_devices_can_join_and_leave_while_reporting() -> None:
 
 
 # `--` lets a value starting with `-` through argparse as the VALUE rather than an option.
-@pytest.mark.parametrize("value", [["nan"], ["NaN"], ["inf"], ["Infinity"], ["--", "-inf"]])
-def test_ctl_set_refuses_a_non_finite_value(
-    value: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [
+        (["nan"], "must be a finite number"),
+        (["NaN"], "must be a finite number"),
+        (["inf"], "must be a finite number"),
+        (["Infinity"], "must be a finite number"),
+        (["--", "-inf"], "must be a finite number"),
+        (["warm"], "not a number"),
+    ],
+    ids=["nan", "NaN", "inf", "Infinity", "-inf", "warm"],
+)
+def test_ctl_set_refuses_a_value_that_is_not_a_finite_number(
+    value: list[str],
+    error: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Zigbee2MQTT never publishes NaN or Infinity (it writes null), so the simulator won't."""
     sent: list[dict[str, Any]] = []
 
     async def record(msg: dict[str, Any]) -> None:
@@ -167,7 +181,7 @@ def test_ctl_set_refuses_a_non_finite_value(
     with pytest.raises(SystemExit) as exc:
         cli.main(["ctl", "set", "greenhouse_th", "temperature", *value])
     assert exc.value.code == 2
-    assert "finite" in capsys.readouterr().err
+    assert error in capsys.readouterr().err
     assert sent == []
 
 
@@ -182,3 +196,49 @@ def test_ctl_set_sends_a_finite_value(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sent == [
         {"action": "set", "device": "greenhouse_th", "property": "temperature", "value": -2.5}
     ]
+
+
+def _strict(raw: str) -> Any:
+    """Parses JSON as Zigbee2MQTT writes it: no NaN, Infinity or -Infinity."""
+
+    def refuse(token: str) -> None:
+        raise ValueError(f"{token} is not JSON")
+
+    return json.loads(raw, parse_constant=refuse)
+
+
+class RawClient:
+    def __init__(self) -> None:
+        self.out: list[tuple[str, str]] = []
+
+    async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        self.out.append((topic, payload))
+
+
+def test_published_json_writes_a_non_finite_number_as_null() -> None:
+    """As Zigbee2MQTT's serializer does (dist/util/stringify.js in 2.14.3)."""
+    c = RawClient()
+    payload = {"temperature": math.nan, "a": [math.inf, 1.5], "b": {"c": -math.inf}, "ok": 21.5}
+    asyncio.run(_sim().pub(c, "th", payload))
+    assert c.out == [
+        ("z2m/th", '{"temperature": null, "a": [null, 1.5], "b": {"c": null}, "ok": 21.5}')
+    ]
+    assert _strict(c.out[0][1])["ok"] == 21.5
+
+
+def test_an_infinite_override_from_the_control_topic_publishes_null() -> None:
+    """The control topic takes any JSON, so a raw publish can bypass `zbsim ctl`'s check."""
+
+    async def go() -> list[tuple[str, str]]:
+        sim, c = _sim(), RawClient()
+        sim.tick = 0.01
+        await sim.control(
+            c, {"action": "set", "device": "th", "property": "temperature", "value": "inf"}
+        )
+        loop = asyncio.create_task(sim.loop(c))
+        await asyncio.sleep(0.05)
+        loop.cancel()
+        return c.out
+
+    reports = [_strict(p) for t, p in asyncio.run(go()) if t == "z2m/th"]
+    assert reports and all(r["temperature"] is None for r in reports)

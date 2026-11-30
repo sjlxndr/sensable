@@ -34,6 +34,21 @@ DEFAULT_DEVICES = (
 )
 
 
+def _nulled(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _nulled(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_nulled(v) for v in value]
+    return value
+
+
+def z2m_json(payload: Any) -> str:
+    """Serializes as Zigbee2MQTT does (dist/util/stringify.js): a non-finite number is null."""
+    return json.dumps(_nulled(payload), allow_nan=False)
+
+
 def _client(identifier: str) -> aiomqtt.Client:
     pw_file = os.environ.get("MQTT_PASSWORD_FILE")
     password = Path(pw_file).read_text().strip() if pw_file else os.environ.get("MQTT_PASSWORD")
@@ -68,7 +83,7 @@ class Simulator:
         return self.start + (now - self.start) * self.speed
 
     async def pub(self, c: aiomqtt.Client, topic: str, payload: Any, retain: bool = False) -> None:
-        await c.publish(f"{self.base}/{topic}", json.dumps(payload), qos=1, retain=retain)
+        await c.publish(f"{self.base}/{topic}", z2m_json(payload), qos=1, retain=retain)
 
     async def announce(self, c: aiomqtt.Client) -> None:
         await self.pub(c, "bridge/state", {"state": "online"}, retain=True)
@@ -278,7 +293,7 @@ async def send_control(msg: dict[str, Any]) -> None:
 
 
 def _finite(text: str) -> float:
-    """A VALUE for `ctl set`: Zigbee2MQTT never publishes NaN or Infinity, so neither does this."""
+    """A VALUE for `ctl set`, refused unless finite: `Simulator.pub` would publish it as null."""
     try:
         v = float(text)
     except ValueError:
