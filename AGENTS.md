@@ -81,8 +81,8 @@ PR's head before it promotes the PR. On a docs-only head, one whose every path t
 from `main` ends in `.md` and is outside `web/`, it runs gitleaks and nothing after it
 (`.github/docs-only` decides; ADR-0019, In scope item 6). `.github/workflows/attested.yml`, on
 every push to `main`, fails a merge unless its head carries a `local-suite` success posted by
-the login in the `ATTESTED_BY` repository variable and has the merge's tree. It and
-`check-attested` are copies of claude-config's local-CI template (spec: claude-config's
+the login in the `ATTESTED_BY` repository variable and has the merge's tree. The workflow
+and `check-attested` are copies of claude-config's local-CI template (spec: claude-config's
 `docs/local-ci.md`; [ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
 A session attests its own PR ahead of the owner's merge with `merge-queue -R sjlxndr/zbui
 --attest-only <PR>` after its last push. The table lists the narrower checks to run while

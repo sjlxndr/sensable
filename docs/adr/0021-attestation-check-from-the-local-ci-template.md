@@ -123,7 +123,8 @@ Acceptance:
     model 1), and a failed read;
   * with an empty login it exits 1 naming `ATTESTED_BY`, and calls `gh` not at all (Threat
     model 2): the fake records each call it receives, and that record is empty.
-* `git ls-files -s .github/check-attested` shows mode `100755`.
+* `tests/ci/test_attestation_scripts.py` fails unless git records `.github/check-attested` with
+  mode `100755`.
 * Before the merge, read-only against the real API: `gh variable get ATTESTED_BY -R
   sjlxndr/zbui` prints `sjlxndr`, and the new `.github/check-attested sjlxndr/zbui 4c52bd0
   sjlxndr`, run by hand from this branch, passes on that merge of an attested head, and fails
@@ -140,6 +141,7 @@ Acceptance:
 * Disabling squash and rebase merges on the repository, which claude-config's adoption
   checklist suggests. ADR-0019's Assumptions already record that they are enabled and fail the
   check.
+* A test of `attested.yml`'s text: claude-config's `tests/local-ci.sh` tests the template's.
 * A test that zbui's copies match the template: claude-config is private, and a fresh clone of
   zbui cannot read it.
 * Testing the template's `local-lint` cases here: zbui holds no `local-lint`, and
@@ -151,8 +153,8 @@ None.
 
 ### Assumptions
 
-* No CHANGELOG line: nothing a user or operator of zbui notices changes (AGENTS.md, Known
-  tensions).
+* No new CHANGELOG line: nothing a user or operator of zbui notices changes (AGENTS.md, Known
+  tensions). The Unreleased entry for ADR-0019, which named the owner's status, is corrected.
 * The workflow's action pin, `actions/checkout` at v7.0.1 by SHA, replaces zbui's `@v7`; the
   `github-actions` ecosystem in `.github/dependabot.yml` moves it from here.
 * `tests/ci/` runs the copy in `.github/`, so which attestation files it checks is read from

@@ -137,6 +137,20 @@ def test_check_attested_refuses_an_empty_login_before_any_read(gh, tmp_path: Pat
     assert (tmp_path / "gh.log").read_text() == ""
 
 
+def test_check_attested_is_executable_in_git():
+    """attested.yml runs the script directly, so a copy without the bit fails every merge.
+
+    Asserted on git's index rather than by running it: the property is the mode git records.
+    """
+    r = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-s", ".github/check-attested"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert r.stdout.split()[0] == "100755"
+
+
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 set -euo pipefail
 [[ "$*" == "ps --filter label=com.docker.compose.project=zbui-e2e --format {{.Ports}}" ]] ||
