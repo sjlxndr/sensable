@@ -9,10 +9,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from .storage.repo import Storage
+from .queries import first_off_from, last_reading, on_before, on_changes
 
-STATE_WINDOW = timedelta(days=7)  # stale-after when neither the device nor the site sets one
+if TYPE_CHECKING:
+    from zbui.storage.repo import Storage
 
 
 @dataclass(frozen=True)
@@ -61,12 +61,12 @@ async def load(
     storage: Storage, device_id: str, prop: str, above: float, start: datetime, end: datetime
 ) -> list[Cycle]:
     """Cycles touching ``[start, end)``; a cycle still on at ``end`` gets its end from later data."""
-    carried = await storage.on_before(device_id, prop, above, start)
-    changes = await storage.on_changes(device_id, prop, above, start, end)
+    carried = await on_before(storage, device_id, prop, above, start)
+    changes = await on_changes(storage, device_id, prop, above, start, end)
     cycles = build(carried, start, changes)
     if cycles and cycles[-1].end is None:
         cycles[-1] = replace(
-            cycles[-1], end=await storage.first_off_from(device_id, prop, above, end)
+            cycles[-1], end=await first_off_from(storage, device_id, prop, above, end)
         )
     return cycles
 
@@ -88,7 +88,7 @@ async def running(
         return []
     found = await load(storage, device_id, prop, above, start, stop)
     if found and found[-1].end is None:
-        last = await storage.last_reading(device_id, prop, now)
+        last = await last_reading(storage, device_id, prop, now)
         assert last is not None  # the reading that opened the period
         if now - last[0] > stale:
             found[-1] = replace(found[-1], end=last[0])

@@ -2,10 +2,10 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { send } from '../lib/api';
-  import { writeSettings } from '../lib/chartPanel';
   import { refusal } from '../lib/deviceSettings';
   import { app } from '../lib/state.svelte';
   import type { Panel } from '../lib/types';
+  import { PANEL_KINDS } from '../panels/registry';
   import Confirm from './Confirm.svelte';
 
   const unplaced = $derived(app.panels.filter((p) => !p.placed));
@@ -41,8 +41,9 @@
   async function move(p: Panel): Promise<void> {
     const to = target[p.id] ?? locations[0]?.id ?? '';
     const name = locations.find((l) => l.id === to)?.name ?? to;
-    // An admin reads every panel's settings, unavailable entries included.
-    const settings = writeSettings(p.settings!);
+    // An admin reads every installed panel's settings, unavailable entries included.
+    const kind = PANEL_KINDS[p.kind]!;
+    const settings = kind.write(kind.edit(p.settings));
     await run(
       () =>
         send('PUT', `/panels/${encodeURIComponent(p.id)}`, {
@@ -82,23 +83,25 @@
         <span>{p.title} <span class="small muted">(names <code>{p.location_id}</code>)</span></span>
         {#if managed}
           <span class="row">
-            <label class="sr-only" for="unplaced-to-{p.id}">Location for {p.title}</label>
-            <select
-              id="unplaced-to-{p.id}"
-              value={target[p.id] ?? locations[0]?.id ?? ''}
-              onchange={(e) => (target[p.id] = (e.currentTarget as HTMLSelectElement).value)}
-            >
-              {#each locations as l (l.id)}
-                <option value={l.id}>{l.name}</option>
-              {/each}
-            </select>
-            <button
-              aria-label="Move {p.title}"
-              disabled={busy || !locations.length}
-              onclick={() => move(p)}
-            >
-              Move
-            </button>
+            {#if p.installed}
+              <label class="sr-only" for="unplaced-to-{p.id}">Location for {p.title}</label>
+              <select
+                id="unplaced-to-{p.id}"
+                value={target[p.id] ?? locations[0]?.id ?? ''}
+                onchange={(e) => (target[p.id] = (e.currentTarget as HTMLSelectElement).value)}
+              >
+                {#each locations as l (l.id)}
+                  <option value={l.id}>{l.name}</option>
+                {/each}
+              </select>
+              <button
+                aria-label="Move {p.title}"
+                disabled={busy || !locations.length}
+                onclick={() => move(p)}
+              >
+                Move
+              </button>
+            {/if}
             <button aria-label="Remove {p.title}" disabled={busy} onclick={() => askRemove(p)}>
               Remove
             </button>

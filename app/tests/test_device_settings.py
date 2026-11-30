@@ -19,6 +19,7 @@ from zbui.config import Settings, SiteConfig
 from zbui.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .kinds import PROBE, PROBE_TYPE
 
 H = {"X-Requested-With": "zbui"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
@@ -28,8 +29,10 @@ OUTDOOR = "0xa4c1380000000002"  # outdoor_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
+KINDS = [PROBE]
+TYPES = [PROBE_TYPE]
 HEATER = {
-    "kind": "chart",
+    "kind": "probe",
     "id": "heater",
     "location": "greenhouse",
     "title": "Heater",
@@ -49,12 +52,19 @@ def config(**devices: dict[str, Any]) -> SiteConfig:
         "greenhouse_plug": {"location": "greenhouse"},
     }
     base.update(devices)
-    return site_config(devices=base, panels=[HEATER])
+    return site_config(kinds=KINDS, types=TYPES, devices=base, panels=[HEATER])
 
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or config(),
+        kinds=KINDS,
+        types=TYPES,
+        verifier=HeaderVerifier(),
+        background=False,
+    )
     with TestClient(app, base_url="https://zbui.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
@@ -95,8 +105,7 @@ def patch(c: TestClient, dev: str, body: dict[str, Any], headers: dict[str, str]
 
 def compare(c: TestClient) -> Any:
     """The panel's outdoor line as an admin reads it."""
-    lines = c.get("/api/v1/panels/heater").json()["settings"]["lines"]
-    return {k: v for k, v in lines[1].items() if k != "label"}
+    return c.get("/api/v1/panels/heater").json()["settings"]["lines"][1]
 
 
 def audits(c: TestClient, action: str) -> list[dict[str, Any]]:
@@ -434,7 +443,7 @@ def test_changes_are_audited(settings: Settings) -> None:
 
 
 # ---------------------------------------------------------------- rename
-def test_a_chart_line_survives_a_rename_and_name_refs_follow_the_mode(settings: Settings) -> None:
+def test_a_panel_line_survives_a_rename_and_name_refs_follow_the_mode(settings: Settings) -> None:
     with stack(settings) as c:
         refs = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["name_refs"]
         assert "panels.heater.settings.lines.1.device" in refs

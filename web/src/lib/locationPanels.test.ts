@@ -4,16 +4,14 @@ import { dashboardGroups, isShown, panelsOf } from './locationPanels';
 import type { Device, Location, Panel } from './types';
 
 const panel = (id: string, location_id: string, extra: Partial<Panel> = {}): Panel => ({
-  kind: 'chart',
+  kind: 'probe',
   id,
   location_id,
   title: id,
   available: true,
   placed: true,
-  settings: {
-    lines: [{ device: '0x1', property: 'temperature', label: null, available: true }],
-    shade: [],
-  },
+  installed: true,
+  settings: { value: 1 },
   ...extra,
 });
 
@@ -42,10 +40,15 @@ const greenhouse: Location = { id: 'greenhouse', name: 'Greenhouse', parent: 'ga
 const porch: Location = { id: 'porch', name: 'Porch', parent: null };
 
 describe('isShown', () => {
-  test('needs an available line and settings', () => {
+  test('needs an available panel and settings', () => {
     expect(isShown(panel('a', 'x'))).toBe(true);
     expect(isShown(panel('a', 'x', { available: false }))).toBe(false);
     expect(isShown(panel('a', 'x', { available: false, settings: null }))).toBe(false);
+  });
+
+  test('needs its kind installed', () => {
+    const gone = { installed: false, available: false, settings: null };
+    expect(isShown(panel('a', 'x', gone))).toBe(false);
   });
 });
 

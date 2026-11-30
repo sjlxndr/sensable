@@ -164,6 +164,18 @@ stale-after and the designation from each device's page, edit panels on each loc
 from Settings; the file's values for those keys are ignored. `label` and `location` are
 unaffected by it.
 
+A panel `kind` and a designation `kind` are add-ons ([spec](specs/kind-add-ons.md)). Each lives
+in a folder of its own on both sides: `app/src/zbui/panels/kinds/<kind>/` and
+`web/src/panels/kinds/<kind>/` for a panel kind, `app/src/zbui/designations/types/<type>/` and
+`web/src/designations/types/<type>/` for a designation type, with the kind's tests beside its
+code. Two registries find them: the backend's discovery imports each folder at startup, and the
+frontend's `import.meta.glob` bundles each folder at build time. The core validates a panel's
+`settings` and a device's `designation` with the installed kind's models and names no kind
+itself. A stored panel whose kind is not installed is kept as it was and listed as not
+installed; a stored designation whose type is not installed is kept and reads as none.
+`.github/kind-removal` checks that the core passes its tests with every kind
+folder deleted.
+
 ## 5. Storage
 
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)

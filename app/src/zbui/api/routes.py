@@ -6,39 +6,33 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ValidationError
 
 from .. import __version__
-from .. import cycles as cyc
-from ..auth import Principal, authorize
-from ..config import Designation, Panel, Role, fmt_duration
-from ..device_settings import DeviceSettingsError
+from ..auth import Principal
+from ..config import Panel, Role, fmt_duration
+from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
+from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
     AlertEventOut,
     AlertOut,
     BridgeOut,
-    ChartLineOut,
-    ChartOut,
-    ChartSeriesOut,
-    ChartSettingsOut,
-    ChartShadeOut,
-    ChartShadingOut,
     CommandIn,
     CommandOut,
-    DesignationOut,
     DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
@@ -46,7 +40,6 @@ from .schemas import (
     DeviceSettingsIn,
     DeviceSettingsOut,
     HiddenDeviceOut,
-    IntervalOut,
     LocationImportOut,
     LocationIn,
     LocationOrderIn,
@@ -73,34 +66,6 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
-
-
-# ---------------------------------------------------------------- dependencies
-def svc(request: Request) -> Any:
-    return request.app.state.svc
-
-
-async def principal(request: Request) -> Principal:
-    s = request.app.state.svc
-    ident = await s.verifier.verify(request)
-    p = authorize(ident, s.cfg)
-    user = await s.storage.ensure_user(p.email, p.subject)
-    request.state.user = user
-    return p
-
-
-def require(role: Role) -> Any:
-    async def dep(p: Annotated[Principal, Depends(principal)]) -> Principal:
-        if not p.has(role):
-            raise ApiError(403, f"requires role {role.value}")
-        return p
-
-    return dep
-
-
-Viewer = Annotated[Principal, Depends(require(Role.viewer))]
-Operator = Annotated[Principal, Depends(require(Role.operator))]
-Admin = Annotated[Principal, Depends(require(Role.admin))]
 
 
 def enc_cursor(v: dict[str, Any]) -> str:
@@ -146,8 +111,9 @@ def device_out(s: Any, d: Device) -> DeviceOut:
     )
 
 
-def designation_out(d: Designation | None) -> DesignationOut | None:
-    return DesignationOut(**d.model_dump()) if d else None
+def designation_out(d: Any) -> BaseModel | None:
+    """The designation as its type's model; None when its type is not installed."""
+    return d if isinstance(d, BaseModel) else None
 
 
 def device_label(s: Any, d: Device) -> str:
@@ -155,40 +121,71 @@ def device_label(s: Any, d: Device) -> str:
 
 
 def panel_out(s: Any, p: Panel, *, admin: bool) -> PanelOut:
-    """Unavailable entries are shown only to admins, and an unavailable panel's settings too."""
-    view = s.panels.resolve(p)
-    settings = None
-    if view.available or admin:
-        settings = ChartSettingsOut(
-            lines=[
-                ChartLineOut(
-                    device=x.device_ref,
-                    property=x.ref.property,
-                    label=x.ref.label,
-                    available=x.available,
-                )
-                for x in view.lines
-                if admin or x.available
-            ],
-            shade=[
-                ChartShadeOut(
-                    device=x.device_ref,
-                    name=x.designation.name if x.designation else None,
-                    available=x.available,
-                )
-                for x in view.shade
-                if admin or x.available
-            ],
-        )
+    """Unavailable entries are shown only to admins, and an unavailable panel's settings too; a
+    panel whose kind is not installed is listed with no settings."""
+    kind = s.panels.kind(p)
+    available, settings = False, None
+    if kind is not None:
+        view = kind.resolve(s.panel_context, p.settings)
+        available = view.available
+        if available or admin:
+            settings = kind.out(s.panel_context, view, admin)
     return PanelOut(
         kind=p.kind,
+        installed=kind is not None,
         id=p.id,
         location_id=p.location,
         title=p.title,
-        available=view.available,
+        available=available,
         placed=s.panels.placed(p),
         settings=settings,
     )
+
+
+# ---------------------------------------------------------------- request bodies
+# Validated by hand, with the installed kinds, before the handler runs and after the admin check
+# (docs/specs/kind-add-ons.md, "Validation"); each route declares its schema in ``openapi_extra``.
+def _validated(model: Any, body: Any, context: Any, at: tuple[Any, ...] = ("body",)) -> Any:
+    try:
+        return model.model_validate(body, from_attributes=True, context=context)
+    except ValidationError as exc:
+        errors = [{**e, "loc": (*at, *e["loc"])} for e in exc.errors()]
+        raise RequestValidationError(errors) from None
+
+
+def _body(model: type[BaseModel]) -> dict[str, Any]:
+    schema = {"$ref": f"#/components/schemas/{model.__name__}"}
+    return {"requestBody": {"content": {"application/json": {"schema": schema}}}}
+
+
+async def panel_in(
+    _: Admin, s: Annotated[Any, Depends(svc)], body: Annotated[Any, Body()]
+) -> PanelIn:
+    v: PanelIn = _validated(PanelIn, body, {"kinds": list(s.panels.kinds.values())})
+    return v
+
+
+async def panel_put_in(
+    panel_id: str, _: Admin, s: Annotated[Any, Depends(svc)], body: Annotated[Any, Body()]
+) -> PanelPutIn:
+    """Common fields, then config mode, the panel, its kind, and last its settings."""
+    v: PanelPutIn = _validated(PanelPutIn, body, None)
+    if not s.device_settings.database:
+        raise ApiError(409, SWITCH_FIRST)
+    p = get_panel(s, panel_id)
+    kind = s.panels.kind(p)
+    if kind is None:
+        raise ApiError(409, not_installed(p.kind))
+    settings = _validated(kind.SettingsIn, v.settings, None, ("body", "settings"))
+    return v.model_copy(update={"settings": settings})
+
+
+async def device_settings_in(
+    _: Admin, s: Annotated[Any, Depends(svc)], body: Annotated[Any, Body()]
+) -> DeviceSettingsIn:
+    types = list(s.panel_context.types.values())
+    v: DeviceSettingsIn = _validated(DeviceSettingsIn, body, {"types": types})
+    return v
 
 
 def get_panel(s: Any, panel_id: str) -> Panel:
@@ -266,7 +263,7 @@ async def get_device_name(
     by_id = s.cfg.devices.get(d.id)
     return DeviceNameOut(
         name=d.friendly_name,
-        name_refs=name_refs(s.cfg, d, s.device_settings, s.layout),
+        name_refs=name_refs(s.cfg, d, s.device_settings, s.layout, s.panels.kinds),
         id_label=by_id.label if by_id else None,
     )
 
@@ -504,33 +501,21 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     description="Hide or unhide the device, set or clear its stale-after, or set or remove its "
     "designation; an omitted field is left as is. Works on a hidden device. Requires the admin "
     "role and device settings managed in zbui.",
+    openapi_extra=_body(DeviceSettingsIn),
 )
 async def update_device_settings(
-    device_id: str, body: DeviceSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+    device_id: str,
+    body: Annotated[DeviceSettingsIn, Depends(device_settings_in)],
+    p: Admin,
+    s: Annotated[Any, Depends(svc)],
 ) -> DeviceSettingsOut:
     d = get_device(s, device_id, hidden=True)
-    fields = body.model_dump(include=body.model_fields_set)
+    fields = {k: getattr(body, k) for k in body.model_fields_set}
     try:
         e = await s.device_settings_admin.update_settings(p.email, d, fields)
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return settings_out(e)
-
-
-def query_window(
-    from_: datetime | None, to: datetime | None, now: datetime
-) -> tuple[datetime, datetime]:
-    """``[from, to)`` from query values: ``to`` defaults to now, ``from`` to 24 hours before it.
-
-    Raises 422 for a timestamp without a UTC offset or a ``from`` not before ``to``.
-    """
-    end = to or now
-    start = from_ or end - timedelta(hours=24)
-    if start.tzinfo is None or end.tzinfo is None:
-        raise ApiError(422, "timestamps must include a UTC offset (RFC 3339)")
-    if start >= end:
-        raise ApiError(422, "'from' must be before 'to'")
-    return start, end
 
 
 @router.get(
@@ -595,87 +580,6 @@ async def read_panel(panel_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]) 
     return panel_out(s, get_panel(s, panel_id), admin=p.has(Role.admin))
 
 
-CHART_WINDOW = timedelta(days=366)
-CHART_RAW_LIMIT = 9000  # past this many readings in a raw window, a line is answered hourly
-
-
-@router.get(
-    "/panels/{panel_id}/chart",
-    response_model=ChartOut,
-    tags=["panels"],
-    description="A chart panel's lines and shading in a window of up to 366 days: each line raw "
-    "up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and "
-    "shade entries appear. 404 for an unavailable panel.",
-)
-async def panel_chart(
-    panel_id: str,
-    _: Viewer,
-    s: Annotated[Any, Depends(svc)],
-    from_: Annotated[datetime | None, Query(alias="from", description="RFC 3339.")] = None,
-    to: Annotated[datetime | None, Query(description="RFC 3339; default now.")] = None,
-) -> ChartOut:
-    p = get_panel(s, panel_id)
-    view = s.panels.resolve(p)
-    if not view.available:
-        raise ApiError(404, "panel's devices are unavailable")
-    now = utcnow()
-    start, end = query_window(from_, to, now)
-    if end - start > CHART_WINDOW:
-        raise ApiError(422, f"window is longer than {CHART_WINDOW.days} days")
-    shown = [x for x in view.lines if x.available]
-    per_device = Counter(x.device_ref for x in shown)
-    lines = []
-    for x in shown:
-        assert x.device is not None and x.axis is not None
-        prop = x.ref.property
-        res: Literal["raw", "hour"] = "raw" if end - start <= timedelta(days=2) else "hour"
-        if res == "raw":
-            pts = await s.storage.readings_raw(x.device.id, prop, start, end, CHART_RAW_LIMIT + 1)
-            if len(pts) > CHART_RAW_LIMIT:
-                res = "hour"
-        if res == "hour":
-            pts = await s.storage.readings_hourly(x.device.id, prop, start, end)
-        label = x.ref.label or device_label(s, x.device)
-        if x.ref.label is None and per_device[x.device_ref] > 1:
-            label = f"{label} {prop}"
-        lines.append(
-            ChartSeriesOut(
-                device_id=x.device.id,
-                property=prop,
-                label=label,
-                unit=x.unit,
-                axis=x.axis,
-                resolution=res,
-                items=[
-                    PointOut(ts=pt.ts, value=pt.value, min=pt.min, max=pt.max, count=pt.count)
-                    for pt in pts
-                ],
-            )
-        )
-    shade = []
-    for sh in view.shade:
-        if not sh.available:
-            continue
-        assert sh.device is not None and sh.designation is not None
-        d = sh.designation
-        stale = (
-            s.device_settings.of(sh.device).stale_after
-            or s.cfg.alerts.defaults.stale_after
-            or cyc.STATE_WINDOW
-        )
-        found = await cyc.running(
-            s.storage, sh.device.id, d.property, d.above, start, end, now, stale
-        )
-        shade.append(
-            ChartShadingOut(
-                device_id=sh.device.id,
-                name=d.name,
-                intervals=[IntervalOut(start=a, end=b, ongoing=o) for a, b, o in found],
-            )
-        )
-    return ChartOut(panel_id=p.id, from_=start, to=end, lines=lines, shade=shade)
-
-
 @router.post(
     "/panels",
     response_model=PanelOut,
@@ -683,10 +587,13 @@ async def panel_chart(
     tags=["panels"],
     description="Add a panel at the end of its location; its id derives from the title and is "
     "unique across the site. Requires the admin role and device settings managed in zbui.",
+    openapi_extra=_body(PanelIn),
 )
-async def create_panel(body: PanelIn, p: Admin, s: Annotated[Any, Depends(svc)]) -> PanelOut:
+async def create_panel(
+    body: Annotated[PanelIn, Depends(panel_in)], p: Admin, s: Annotated[Any, Depends(svc)]
+) -> PanelOut:
     try:
-        panel = await s.device_settings_admin.add_panel(p.email, body.model_dump())
+        panel = await s.device_settings_admin.add_panel(p.email, dict(body))
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return panel_out(s, panel, admin=True)
@@ -699,13 +606,17 @@ async def create_panel(body: PanelIn, p: Admin, s: Annotated[Any, Depends(svc)])
     description="Replace a panel's location, title and settings, keeping its id and kind; a "
     "new `location_id` moves it to the end of that location; an entry equal to one the panel "
     "holds is kept even while it is unavailable. Requires the admin role and device settings "
-    "managed in zbui.",
+    "managed in zbui. 409 for a panel whose kind is not installed.",
+    openapi_extra=_body(PanelPutIn),
 )
 async def update_panel(
-    panel_id: str, body: PanelPutIn, p: Admin, s: Annotated[Any, Depends(svc)]
+    panel_id: str,
+    body: Annotated[PanelPutIn, Depends(panel_put_in)],
+    p: Admin,
+    s: Annotated[Any, Depends(svc)],
 ) -> PanelOut:
     try:
-        panel = await s.device_settings_admin.update_panel(p.email, panel_id, body.model_dump())
+        panel = await s.device_settings_admin.update_panel(p.email, panel_id, dict(body))
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return panel_out(s, panel, admin=True)

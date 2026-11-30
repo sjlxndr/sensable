@@ -11,9 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from zbui.config import Settings
+from tests.conftest import REPO, HeaderVerifier, bridge_devices, site_config
+from zbui.config import Settings, load_site_config
 
-from .conftest import HeaderVerifier, bridge_devices, site_config
+from .conftest import needs_chart
+
+pytestmark = needs_chart
 
 T0 = datetime(2026, 3, 2, 12, tzinfo=UTC)
 NOW = T0 + timedelta(hours=10)
@@ -86,7 +89,7 @@ def ts_of(s: str) -> datetime:
 def now(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[datetime]]:
     """The API's clock; tests may move it by assigning ``now[0]``."""
     box = [NOW]
-    monkeypatch.setattr("zbui.api.routes.utcnow", lambda: box[0])
+    monkeypatch.setattr("zbui.panels.kind.utcnow", lambda: box[0])
     yield box
 
 
@@ -271,6 +274,8 @@ def test_window_cap_uses_requested_values(client: TestClient) -> None:
     assert client.get(URL, params=far).status_code == 422
 
 
-def test_timezone_must_be_iana() -> None:
-    with pytest.raises(ValidationError, match="timezone"):
-        site_config(site={"name": "x", "timezone": "America/Chicagoo"})
+def test_example_config_designates_the_heater() -> None:
+    cfg = load_site_config(REPO / "config" / "zbui.example.yaml")
+    d = cfg.devices["greenhouse_plug"].designation
+    assert d is not None
+    assert (d.kind, d.name, d.property, d.above) == ("powered_appliance", "Heater", "power", 50)

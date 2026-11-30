@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-device settings in effect, from the config or from the database (docs/specs/device-settings.md).
+"""Per-device settings in effect, from the config or from the database
+(docs/specs/device-settings.md).
 
 ``DeviceSettings`` answers a device's ``hidden``, ``stale_after`` and ``designation``
-(docs/specs/chart-panel.md). ``DeviceSettingsAdmin`` is the admin's write path for them and for
-panels (docs/specs/location-panels.md), which follow the same switch: every change is
-committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
+(docs/specs/chart-panel.md); a designation is its type's model, or the stored JSON when its type
+is not installed (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path
+for them and for panels (docs/specs/location-panels.md), which follow the same switch: every
+change is committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
 """
 
 from __future__ import annotations
@@ -16,23 +18,19 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from .config import (
-    ChartLine,
-    ChartSettings,
-    Designation,
-    DeviceOverride,
-    Panel,
-    SiteConfig,
-    parse_duration,
-)
+from pydantic import BaseModel
+
+from .config import DeviceOverride, Panel, SiteConfig, parse_duration
+from .designations.kind import DesignationType
 from .layout import new_id
-from .panels import NUMERIC, panel_of_row, panel_rows
+from .panels import panel_of_row, panel_rows, raw_settings
 from .text import clean_text, trim
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
     from .layout import Locations
+    from .panels.kind import PanelKind
     from .registry import Device, Registry
     from .storage.repo import Storage
 
@@ -41,11 +39,14 @@ log = logging.getLogger(__name__)
 MAX_PANELS = 20  # in one location
 MIN_STALE = timedelta(minutes=1)
 MAX_STALE = timedelta(days=365)
-DESIGNATION_TYPES = ("numeric", "binary")
 SWITCH_FIRST = (
     "device settings come from config/zbui.yaml; switch with POST /api/v1/device-settings/import "
     "first"
 )
+
+
+def not_installed(kind: str) -> str:
+    return f"This panel's kind, `{kind}`, is not installed."
 
 
 class DeviceSettingsError(Exception):
@@ -60,7 +61,7 @@ class DeviceSettingsError(Exception):
 class Entry:
     hidden: bool = False
     stale_after: timedelta | None = None
-    designation: Designation | None = None
+    designation: Any = None  # its type's model, or the stored JSON when the type is not installed
 
 
 EMPTY = Entry()
@@ -86,37 +87,6 @@ def parse_stale_after(value: str | int | float) -> timedelta:
         return check_stale_after(parse_duration(value))
     except (ValueError, OverflowError) as exc:
         raise ValueError(f"stale_after: {exc}") from None
-
-
-def check_property(dev: Device, prop: str, types: tuple[str, ...], field: str) -> None:
-    spec = dev.properties.get(prop)
-    if spec is None or spec.type not in types:
-        kinds = " or ".join(types)
-        raise ValueError(f"{field}: {prop!r} is not a {kinds} property of the device")
-
-
-class ChartRules:
-    """The rules a chart's lines must hold together, checked line by line in order: no line
-    repeats an earlier one, and at most two distinct units, a property with none counting as
-    one of its own."""
-
-    def __init__(self) -> None:
-        self.units: list[str | None] = []
-        self.seen: set[tuple[str, str]] = set()
-
-    def add(self, field: str, ref: str, dev: Device | None, prop: str) -> None:
-        """``dev`` is the known device ``ref`` names, or None."""
-        key = (dev.id if dev else ref, prop)
-        if key in self.seen:
-            raise ValueError(f"{field}: repeats an earlier line")
-        self.seen.add(key)
-        spec = dev.properties.get(prop) if dev else None
-        if spec is None or spec.type not in NUMERIC:
-            return
-        if spec.unit not in self.units:
-            if len(self.units) == 2:
-                raise ValueError(f"{field}: a chart's lines have at most two units")
-            self.units.append(spec.unit)
 
 
 # ---------------------------------------------------------------- reader
@@ -153,18 +123,22 @@ def _row(device_id: str, e: Entry) -> dict[str, Any]:
         "device_id": device_id,
         "hidden": e.hidden,
         "stale_after_seconds": int(e.stale_after.total_seconds()) if e.stale_after else None,
-        "designation": e.designation.model_dump(mode="json") if e.designation else None,
+        "designation": raw_designation(e.designation),
     }
 
 
-def _entry(row: dict[str, Any]) -> Entry:
+def raw_designation(d: Any) -> Any:
+    return d.model_dump(mode="json") if isinstance(d, BaseModel) else d
+
+
+def _entry(row: dict[str, Any], types: dict[str, DesignationType]) -> Entry:
     secs = row["stale_after_seconds"]
+    d = row["designation"]
+    t = types.get(d["kind"]) if isinstance(d, dict) else None
     return Entry(
         hidden=bool(row["hidden"]),
         stale_after=timedelta(seconds=secs) if secs is not None else None,
-        designation=Designation.model_validate(row["designation"])
-        if row["designation"] is not None
-        else None,
+        designation=t.Model.model_validate(d) if t else d,
     )
 
 
@@ -175,7 +149,7 @@ def panel_detail(p: Panel) -> dict[str, Any]:
         "id": p.id,
         "location_id": p.location,
         "title": p.title,
-        "settings": p.settings.model_dump(mode="json"),
+        "settings": raw_settings(p),
     }
 
 
@@ -205,14 +179,19 @@ class DeviceSettingsAdmin:
         self.bus = bus
         self.locations = locations
         self.panels = locations.panels
+        self.ctx = self.panels.ctx
         self.layout = locations.layout
         self.lock = asyncio.Lock()
 
     async def start(self) -> None:
         if await self.storage.device_settings_in_database():
-            self.panels.load([panel_of_row(r) for r in await self.storage.load_panels()])
+            kinds, types = self.panels.kinds, self.ctx.types
+            self.panels.load([panel_of_row(r, kinds) for r in await self.storage.load_panels()])
             self.settings.load(
-                {r["device_id"]: _entry(r) for r in await self.storage.load_device_settings()}
+                {
+                    r["device_id"]: _entry(r, types)
+                    for r in await self.storage.load_device_settings()
+                }
             )
             ovs = self.cfg.devices.values()
             hidden = sum(1 for o in ovs if o.hidden)
@@ -247,7 +226,6 @@ class DeviceSettingsAdmin:
         if self.settings.database:
             raise DeviceSettingsError(409, "device settings are already managed in zbui")
         catalog = [d for d in self.registry.by_id.values() if d.in_catalog]
-        by_key = {k: d for d in catalog for k in (d.id, d.friendly_name)}
         rows: dict[str, Entry] = {}
         picked: set[str] = set()
         unresolved: list[str] = []
@@ -266,10 +244,8 @@ class DeviceSettingsAdmin:
                     invalid.append(f"devices.{key}.stale_after: {exc}")
             d = ov.designation
             if d is not None:
-                try:
-                    check_property(dev, d.property, DESIGNATION_TYPES, "property")
-                except ValueError as exc:
-                    invalid.append(f"devices.{key}.designation.property: {exc}")
+                for msg in self.ctx.designation_type(d).check_config(dev, d):
+                    invalid.append(f"devices.{key}.designation.{msg}")
             rows[dev.id] = Entry(ov.hidden, ov.stale_after, d)
         unresolved += [
             f"devices.{k}"
@@ -280,7 +256,6 @@ class DeviceSettingsAdmin:
         panels: list[Panel] = []
         for p in self.cfg.panels:
             at = f"panels.{p.id}"
-            st = p.settings
             refused = len(invalid)
             try:
                 clean_title(p.title)
@@ -288,39 +263,13 @@ class DeviceSettingsAdmin:
                 invalid.append(f"{at}.title: {exc}")
             if per_location[p.location] > MAX_PANELS:
                 invalid.append(f"{at}.location: a location holds at most {MAX_PANELS} panels")
-            rules = ChartRules()
-            lines = []
-            for n, ln in enumerate(st.lines):
-                field = f"{at}.settings.lines.{n}"
-                target = by_key.get(ln.device)
-                if target is None:
-                    unresolved_optional.append(f"{field}.device")
-                    continue
-                try:
-                    check_property(target, ln.property, NUMERIC, "property")
-                except ValueError as exc:
-                    invalid.append(f"{field}.property: {exc}")
-                try:
-                    rules.add(field, target.id, target, ln.property)
-                except ValueError as exc:
-                    invalid.append(str(exc))
-                lines.append(ln.model_copy(update={"device": target.id}))
-            shade: list[str] = []
-            for n, ref in enumerate(st.shade):
-                target = by_key.get(ref)
-                if target is None:
-                    unresolved_optional.append(f"{at}.settings.shade.{n}")
-                elif target.id in shade:
-                    invalid.append(f"{at}.settings.shade.{n}: repeats an earlier entry")
-                else:
-                    shade.append(target.id)
-            if not lines:
-                unresolved.append(f"{at}.settings.lines")
+            got = self.panels.kinds[p.kind].copy(self.ctx, p.settings, at)
+            unresolved += got.unresolved
+            unresolved_optional += got.unresolved_optional
+            invalid += got.invalid
+            if got.settings is None or len(invalid) > refused:
                 continue
-            if len(invalid) > refused:
-                continue
-            copied = ChartSettings(lines=lines, shade=shade)
-            panels.append(p.model_copy(update={"title": trim(p.title), "settings": copied}))
+            panels.append(p.model_copy(update={"title": trim(p.title), "settings": got.settings}))
         body = {
             "devices": len(rows),
             "panels": len(panels),
@@ -384,10 +333,12 @@ class DeviceSettingsAdmin:
                 e = replace(e, stale_after=td)
                 written["stale_after"] = int(td.total_seconds()) if td else None
             if "designation" in fields:
-                raw = fields["designation"]
-                d = None if raw is None else self._refuse(self._designation, dev, raw)
+                given = fields["designation"]
+                d = None
+                if given is not None:
+                    d = self._refuse(self.ctx.types[given.kind].check, dev, given)
                 e = replace(e, designation=d)
-                written["designation"] = d.model_dump(mode="json") if d else None
+                written["designation"] = raw_designation(d)
             await self.storage.save_device_settings([_row(dev.id, e)])
             self.settings.load({**self.settings.rows, dev.id: e})
             await self.alerts.rescope()
@@ -396,15 +347,6 @@ class DeviceSettingsAdmin:
             return e
 
     # ------------------------------------------------------------ panels
-    def _visible(self, ref: str, field: str) -> Device:
-        dev = self.registry.by_id.get(ref)
-        if dev is None or not dev.in_catalog or self.settings.hidden(dev):
-            raise DeviceSettingsError(
-                422,
-                f"{field}: {ref!r} is not the IEEE address of a visible device in the device list",
-            )
-        return dev
-
     def _location(self, loc_id: str) -> str:
         if self.layout.find(loc_id) is None:
             raise DeviceSettingsError(422, f"location_id: unknown location {loc_id!r}")
@@ -416,49 +358,11 @@ class DeviceSettingsAdmin:
                 422, f"location_id: a location holds at most {MAX_PANELS} panels"
             )
 
-    @staticmethod
-    def _designation(dev: Device, raw: dict[str, Any]) -> Designation:
+    def _write(self, kind: PanelKind, given: Any, old: Any) -> Any:
         try:
-            name = clean_text(raw["name"], "name")
+            return kind.write(self.ctx, given, old)
         except ValueError as exc:
-            raise ValueError(f"designation.name: {exc}") from None
-        check_property(dev, raw["property"], DESIGNATION_TYPES, "designation.property")
-        return Designation(
-            kind=raw["kind"], name=name, property=raw["property"], above=raw["above"]
-        )
-
-    def _settings(self, raw: dict[str, Any], old: ChartSettings | None = None) -> ChartSettings:
-        """Chart settings from a write. An entry equal to one ``old`` holds is kept even while
-        it is unavailable; every other entry must be available."""
-        held = {(x.device, x.property) for x in old.lines} if old else set()
-        rules = ChartRules()
-        lines = []
-        for n, ln in enumerate(raw["lines"]):
-            field = f"settings.lines.{n}"
-            if (ln["device"], ln["property"]) in held:
-                dev = self.registry.by_id.get(ln["device"])
-            else:
-                dev = self._visible(ln["device"], f"{field}.device")
-                self._refuse(check_property, dev, ln["property"], NUMERIC, f"{field}.property")
-            label = ln.get("label")
-            if label is not None:
-                try:
-                    label = clean_text(label, "label")
-                except ValueError as exc:
-                    raise DeviceSettingsError(422, f"{field}.label: {exc}") from None
-            self._refuse(rules.add, field, ln["device"], dev, ln["property"])
-            lines.append(ChartLine(device=ln["device"], property=ln["property"], label=label))
-        shade: list[str] = []
-        for n, ref in enumerate(raw["shade"]):
-            field = f"settings.shade.{n}"
-            if ref in shade:
-                raise DeviceSettingsError(422, f"{field}: repeats an earlier entry")
-            if old is None or ref not in old.shade:
-                dev = self._visible(ref, field)
-                if self.settings.of(dev).designation is None:
-                    raise DeviceSettingsError(422, f"{field}: {ref!r} carries no designation")
-            shade.append(ref)
-        return ChartSettings(lines=lines, shade=shade)
+            raise DeviceSettingsError(422, f"settings.{exc}") from None
 
     def _find(self, pid: str) -> Panel:
         p = self.panels.get(pid)
@@ -472,10 +376,12 @@ class DeviceSettingsAdmin:
             title = self._refuse(clean_title, body["title"])
             loc = self._location(body["location_id"])
             self._room(loc)
-            settings = self._settings(body["settings"])
+            settings = self._write(self.panels.kinds[body["kind"]], body["settings"], None)
             stored = self.panels.stored
             pid = new_id(title, {p.id for p in stored}, fallback="panel")
-            p = Panel(kind=body["kind"], id=pid, location=loc, title=title, settings=settings)
+            p = Panel.model_construct(
+                kind=body["kind"], id=pid, location=loc, title=title, settings=settings
+            )
             await self._commit([*stored, p])
             await self.storage.audit(actor, "panel.create", pid, panel_detail(p))
             return p
@@ -484,11 +390,12 @@ class DeviceSettingsAdmin:
         async with self.locations.lock, self.lock:
             self._need_database()
             old = self._find(pid)
+            kind = self.panels.kinds[old.kind]  # the route answered 409 if not installed
             title = self._refuse(clean_title, body["title"])
             loc = self._location(body["location_id"])
             if loc != old.location:
                 self._room(loc)
-            settings = self._settings(body["settings"], old.settings)
+            settings = self._write(kind, body["settings"], old.settings)
             p = old.model_copy(update={"location": loc, "title": title, "settings": settings})
             stored = self.panels.stored
             if loc == old.location:

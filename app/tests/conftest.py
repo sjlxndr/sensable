@@ -23,7 +23,11 @@ def bridge_devices() -> list[dict[str, Any]]:
     return json.loads((FIXTURES / "bridge_devices.json").read_text())
 
 
-def site_config(**over: Any) -> SiteConfig:
+def site_config(
+    kinds: list[Any] | None = None, types: list[Any] | None = None, **over: Any
+) -> SiteConfig:
+    """The test site's config, its panels and designations validated with ``kinds`` and
+    ``types`` (discovery's when None)."""
     base: dict[str, Any] = {
         "site": {"name": "Test Site", "timezone": "America/Chicago"},
         "auth": {
@@ -54,7 +58,7 @@ def site_config(**over: Any) -> SiteConfig:
         },
     }
     base.update(over)
-    return SiteConfig.model_validate(base)
+    return SiteConfig.model_validate(base, context={"kinds": kinds, "types": types})
 
 
 class HeaderVerifier:

@@ -56,8 +56,10 @@ Rules every panel kind follows:
   placement, order, the editor shell, the switch and the routes every panel shares. A kind is
   one backend folder and one web folder, found by the core without a registry file to edit:
   the registry is the set of kind folders found. Adding a kind is adding the folders, and
-  removing it is deleting them. Core code never names a kind. The chart kind, and the
-  `powered_appliance` designation type, move to this shape in #76.
+  removing it is deleting them. Core code never names a kind. A kind's tests live in its
+  folders, and core tests never use an installed kind, so deleting a kind's folders leaves the
+  suite green (owner, 2026-11-29). The chart kind, and the `powered_appliance` designation
+  type, move to this shape in #76 ([docs/specs/kind-add-ons.md](../specs/kind-add-ons.md)).
 * **Calculation stays on the server.** Anything derived from stored data (counts, durations,
   aggregates, comparisons) comes from the panel's endpoints. A component may do display
   arithmetic, such as a percentage of the shown range, and pick its own request window. Times
@@ -85,7 +87,8 @@ controls first; then further panel kinds as the owner's own use cases need them.
 ### Confirmation
 
 Each panel kind has a spec under `docs/specs/`. The core is specified in `docs/specs/panels.md`
-and `docs/specs/location-panels.md`; how it finds and loads kinds is specified by #76.
+and `docs/specs/location-panels.md`; how it finds and loads kinds and designation types is
+specified by [docs/specs/kind-add-ons.md](../specs/kind-add-ons.md) (#76).
 
 ## Pros and Cons of the Options
 

@@ -11,26 +11,35 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import BaseModel
 
 from .. import __version__
 from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
 from ..bus import Bus
-from ..config import Settings, SiteConfig, load_site_config
+from ..config import Role, Settings, SiteConfig, load_site_config
+from ..designations import kind as designation_kinds
+from ..designations.kind import DesignationType
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..ingest import Ingest
+from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
 from ..panels import Panels
+from ..panels import kind as panel_kinds
+from ..panels.kind import PanelContext, PanelKind
 from ..push import Notifier
 from ..registry import Registry
 from ..storage.repo import Storage
 from . import problems
+from .deps import require
+from .problems import PROBLEM_RESPONSES, ApiError
 from .routes import router
+from .schemas import DeviceSettingsIn, PanelIn, PanelPutIn
 from .security import DOCS_CSP, SecurityMiddleware
 
 log = logging.getLogger(__name__)
@@ -54,11 +63,16 @@ class Services:
     device_settings: DeviceSettings
     device_settings_admin: DeviceSettingsAdmin
     panels: Panels
+    panel_context: PanelContext
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
 async def build_services(
-    settings: Settings, cfg: SiteConfig, verifier: IdentityVerifier | None = None
+    settings: Settings,
+    cfg: SiteConfig,
+    kinds: list[PanelKind],
+    types: list[DesignationType],
+    verifier: IdentityVerifier | None = None,
 ) -> Services:
     storage = await Storage.open(settings.database_url)
     device_settings = DeviceSettings(cfg)
@@ -67,7 +81,8 @@ async def build_services(
     bus = Bus()
     layout = Layout(cfg)
     alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings)
-    panels = Panels(cfg, layout, device_settings, registry)
+    ctx = PanelContext(cfg, storage, registry, device_settings, {t.kind: t for t in types})
+    panels = Panels(cfg, layout, ctx, {k.kind: k for k in kinds})
     locations = Locations(cfg, layout, storage, registry, alerts, bus, panels)
     await locations.start()
     device_settings_admin = DeviceSettingsAdmin(
@@ -93,6 +108,7 @@ async def build_services(
         device_settings,
         device_settings_admin,
         panels,
+        ctx,
     )
 
 
@@ -106,19 +122,54 @@ async def _maintenance(s: Services) -> None:
         await asyncio.sleep(600)
 
 
+def _refuse_uninstalled(
+    cfg: SiteConfig, kinds: list[PanelKind], types: list[DesignationType]
+) -> None:
+    names = {k.kind for k in kinds}
+    for p in cfg.panels:
+        if p.kind not in names:
+            raise ValueError(f"panels.{p.id}.kind: {p.kind!r} is not an installed panel kind")
+    tnames = {t.kind for t in types}
+    for key, ov in cfg.devices.items():
+        d = ov.designation
+        if d is not None and d.kind not in tnames:
+            raise ValueError(
+                f"devices.{key}.designation.kind: {d.kind!r} is not an installed designation type"
+            )
+
+
+def _panel_of(kind: str) -> Any:
+    """Resolves the panel a kind's route is reached for: 404 unless it is one of ``kind``."""
+
+    def dep(panel_id: str, request: Request) -> None:
+        p = request.app.state.svc.panels.get(panel_id)
+        if p is None or p.kind != kind:
+            raise ApiError(404, "panel not found")
+        request.state.panel = p
+
+    return dep
+
+
 def create_app(
     settings: Settings | None = None,
     cfg: SiteConfig | None = None,
     *,
+    kinds: list[PanelKind] | None = None,
+    types: list[DesignationType] | None = None,
     verifier: IdentityVerifier | None = None,
     background: bool = True,
 ) -> FastAPI:
+    """``kinds`` and ``types`` are the installed panel kinds and designation types, discovery's
+    when None; ``cfg`` may hold panels and designations of those alone."""
     settings = settings or Settings()
-    cfg = cfg or load_site_config(settings.config_file)
+    kinds = panel_kinds.installed() if kinds is None else kinds
+    types = designation_kinds.installed() if types is None else types
+    cfg = cfg or load_site_config(settings.config_file, kinds, types)
+    _refuse_uninstalled(cfg, kinds, types)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        s = await build_services(settings, cfg, verifier)
+        s = await build_services(settings, cfg, kinds, types, verifier)
         app.state.svc = s
         if background:
             s.tasks = [
@@ -156,6 +207,24 @@ def create_app(
     )
     problems.install(app)
     app.include_router(router)
+    for k in kinds:
+        if k.router is not None:
+            app.include_router(
+                k.router,
+                prefix="/api/v1/panels/{panel_id}",
+                dependencies=[Depends(require(Role.viewer)), Depends(_panel_of(k.kind))],
+                responses=PROBLEM_RESPONSES,
+            )
+    fastapi_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            doc = fastapi_openapi()
+            bodies: list[type[BaseModel]] = [PanelIn, PanelPutIn, DeviceSettingsIn]
+            app.openapi_schema = openapi_with_kinds(doc, kinds, types, bodies)
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

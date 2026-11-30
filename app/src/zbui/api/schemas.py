@@ -6,7 +6,21 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, StrictFloat, StrictInt
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StrictFloat,
+    StrictInt,
+    ValidationInfo,
+    field_validator,
+)
+
+from ..designations.kind import from_context as types_from_context
+from ..designations.kind import validate as validate_designation
+from ..panels.kind import check_kind, check_settings
 
 T = TypeVar("T")
 
@@ -64,13 +78,12 @@ class DeviceSettingsImportOut(BaseModel):
     unresolved: list[str] = Field(
         description="Config paths not copied: `devices` entries holding a setting whose key "
         "matches no device in the device list, or is the IEEE key of a device whose friendly-name "
-        "key wins; and `panels.<id>.settings.lines` for a panel none of whose lines' devices "
-        "matches one."
+        "key wins; and, for a panel its kind does not copy, the path its kind names under "
+        "`panels.<id>.settings`."
     )
     unresolved_optional: list[str] = Field(
-        description="`panels.<id>.settings.lines.<n>.device` and `panels.<id>.settings.shade.<n>` "
-        "for a line or shade entry whose device matches none in the list; the panel is copied "
-        "without it."
+        description="Paths under `panels.<id>.settings` of an entry whose device matches none in "
+        "the list; the panel is copied without it."
     )
     invalid: list[str] = Field(
         description="Config paths zbui would refuse, each with the reason. The switch answers "
@@ -82,24 +95,6 @@ class _Forbid(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class DesignationIn(_Forbid):
-    kind: Literal["powered_appliance"]
-    name: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
-    property: str = Field(description="A numeric or binary property of the device.")
-    above: float = Field(
-        allow_inf_nan=False,
-        description="Running while the latest reading is strictly above this, in the "
-        "property's stored unit.",
-    )
-
-
-class DesignationOut(BaseModel):
-    kind: Literal["powered_appliance"]
-    name: str
-    property: str
-    above: float
-
-
 class DeviceSettingsIn(_Forbid):
     hidden: bool | None = Field(None, description="Omit to leave it as is.")
     stale_after: str | StrictInt | StrictFloat | None = Field(
@@ -107,15 +102,22 @@ class DeviceSettingsIn(_Forbid):
         description="`30m`, `2h`, `1.5h`, `1d` or a number of seconds; whole seconds from 1 "
         "minute to 365 days. Null clears it, so the site default applies; omit to leave it as is.",
     )
-    designation: DesignationIn | None = Field(
-        None, description="Null removes it; omit to leave it as is."
+    designation: Any = Field(
+        None,
+        description="One of the installed designation types. Null removes it; omit to leave it "
+        "as is.",
     )
+
+    @field_validator("designation")
+    @classmethod
+    def _designation(cls, v: Any, info: ValidationInfo) -> Any:
+        return validate_designation(v, types_from_context(info), "ModelIn")
 
 
 class DeviceSettingsOut(BaseModel):
     hidden: bool
     stale_after: str | None = Field(description="Null when the site default applies.")
-    designation: DesignationOut | None
+    designation: Any = Field(description="Null when there is none or its type is not installed.")
 
 
 class HiddenDeviceOut(BaseModel):
@@ -123,39 +125,24 @@ class HiddenDeviceOut(BaseModel):
     label: str
 
 
-class ChartLineIn(_Forbid):
-    device: str = Field(description="IEEE address of a visible device in the device list.")
-    property: str = Field(description="A numeric property of the device.")
-    label: str | None = Field(
-        None, description="Trimmed; 1 to 60 characters. Omit for the device's label."
-    )
-
-
-class ChartSettingsIn(_Forbid):
-    lines: list[ChartLineIn] = Field(
-        min_length=1,
-        max_length=16,
-        description="Each a different device and property, with at most two units among them.",
-    )
-    shade: list[str] = Field(
-        default_factory=list,
-        max_length=8,
-        description="IEEE addresses of visible devices carrying a designation, each once.",
-    )
-
-
 class PanelIn(_Forbid):
-    kind: Literal["chart"]
+    """``settings`` is validated with the kind's ``SettingsIn`` (docs/specs/kind-add-ons.md)."""
+
+    kind: str = Field(description="One of the installed panel kinds.")
     location_id: str = Field(description="An existing location.")
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
-    settings: ChartSettingsIn
+    settings: Any = Field(description="The kind's settings.")
+
+    _kind = field_validator("kind")(classmethod(check_kind))
+    _settings = field_validator("settings")(check_settings("SettingsIn"))
 
 
 class PanelPutIn(_Forbid):
     location_id: str = Field(description="An existing location; a new one moves it to the end.")
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
-    settings: ChartSettingsIn = Field(
-        description="An entry equal to one the panel holds is kept even while it is unavailable."
+    settings: Any = Field(
+        description="The panel's kind's settings. An entry equal to one the panel holds is kept "
+        "even while it is unavailable."
     )
 
 
@@ -215,30 +202,12 @@ class PropertyOut(BaseModel):
     )
 
 
-class ChartLineOut(BaseModel):
-    device: str = Field(
-        description="IEEE address; as written in config/zbui.yaml when it names no known device."
-    )
-    property: str
-    label: str | None
-    available: bool = Field(description="Only admins read an unavailable line.")
-
-
-class ChartShadeOut(BaseModel):
-    device: str = Field(
-        description="IEEE address; as written in config/zbui.yaml when it names no known device."
-    )
-    name: str | None = Field(description="The designation's name; null when it has none.")
-    available: bool = Field(description="Only admins read an unavailable entry.")
-
-
-class ChartSettingsOut(BaseModel):
-    lines: list[ChartLineOut]
-    shade: list[ChartShadeOut]
-
-
 class PanelOut(BaseModel):
-    kind: Literal["chart"]
+    kind: str
+    installed: bool = Field(
+        description="Whether the panel's kind is installed; when it is not, `available` is false "
+        "and `settings` null."
+    )
     id: str
     location_id: str
     title: str
@@ -246,8 +215,9 @@ class PanelOut(BaseModel):
         description="Whether at least one line's device is in the device list and not hidden."
     )
     placed: bool = Field(description="Whether `location_id` names a location that exists.")
-    settings: ChartSettingsOut | None = Field(
-        description="Null for an unavailable panel unless the reader is an admin."
+    settings: Any = Field(
+        description="The kind's settings. Null for an unavailable panel unless the reader is an "
+        "admin, and for a panel whose kind is not installed."
     )
 
 
@@ -273,7 +243,7 @@ class DeviceOut(BaseModel):
     stale_after: str | None = Field(
         description="The device's own stale-after; null when it uses the site default."
     )
-    designation: DesignationOut | None
+    designation: Any = Field(description="Null when there is none or its type is not installed.")
 
 
 class PointOut(BaseModel):
@@ -292,40 +262,6 @@ class SeriesOut(BaseModel):
     from_: datetime = Field(alias="from")
     to: datetime
     items: list[PointOut]
-
-    model_config = {"populate_by_name": True}
-
-
-class IntervalOut(BaseModel):
-    start: datetime
-    end: datetime
-    ongoing: bool = Field(
-        description="Still running; `end` is then `to` or now, whichever is earlier."
-    )
-
-
-class ChartSeriesOut(BaseModel):
-    device_id: str
-    property: str
-    label: str
-    unit: str | None
-    axis: Literal["left", "right"]
-    resolution: Literal["raw", "hour"]
-    items: list[PointOut]
-
-
-class ChartShadingOut(BaseModel):
-    device_id: str
-    name: str = Field(description="The designation's name, e.g. Heater.")
-    intervals: list[IntervalOut] = Field(description="Running periods clipped to the window.")
-
-
-class ChartOut(BaseModel):
-    panel_id: str
-    from_: datetime = Field(alias="from")
-    to: datetime
-    lines: list[ChartSeriesOut] = Field(description="Available lines, in the panel's order.")
-    shade: list[ChartShadingOut] = Field(description="Available shade entries, in order.")
 
     model_config = {"populate_by_name": True}
 

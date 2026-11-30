@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from zbui.config import SiteConfig, load_site_config, parse_duration
+from zbui.config import SiteConfig, load_site_config, parse_duration, site_config_schema
 
 from .conftest import REPO, site_config
 
@@ -47,4 +47,13 @@ def test_json_schema_in_sync() -> None:
     import json
 
     committed = json.loads((REPO / "config" / "zbui.schema.json").read_text())
-    assert SiteConfig.model_json_schema(by_alias=True) == committed, "run `make schema`"
+    from zbui.designations.kind import installed as installed_types
+    from zbui.panels.kind import installed as installed_kinds
+
+    schema = site_config_schema(installed_kinds(), installed_types())
+    assert schema == committed, "run `make schema`"
+
+
+def test_timezone_must_be_iana() -> None:
+    with pytest.raises(ValidationError, match="timezone"):
+        site_config(site={"name": "x", "timezone": "America/Chicagoo"})

@@ -21,6 +21,7 @@ from zbui.config import Settings, SiteConfig
 from zbui.storage.tables import audit_log
 
 from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
+from .kinds import PROBE
 
 H = {"X-Requested-With": "zbui"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
@@ -172,7 +173,13 @@ def catalog() -> list[dict[str, Any]]:
 def stack(
     settings: Settings, cfg: SiteConfig | None = None
 ) -> Iterator[tuple[TestClient, FakeZ2M]]:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        kinds=[PROBE],
+        verifier=HeaderVerifier(),
+        background=False,
+    )
     with TestClient(app, base_url="https://zbui.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", catalog())
@@ -425,6 +432,7 @@ def test_roles_csrf_and_unknown_devices(settings: Settings) -> None:
 # ---------------------------------------------------------------- config references
 def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
     cfg = site_config(
+        kinds=[PROBE],
         devices={
             "greenhouse_th": {"label": "Greenhouse sensor"},
             TH: {"label": "By address"},
@@ -432,7 +440,7 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
         },
         panels=[
             {
-                "kind": "chart",
+                "kind": "probe",
                 "id": "by-name",
                 "location": "greenhouse",
                 "title": "By name",
@@ -445,7 +453,7 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
                 },
             },
             {
-                "kind": "chart",
+                "kind": "probe",
                 "id": "by-ieee",
                 "location": "greenhouse",
                 "title": "By IEEE",

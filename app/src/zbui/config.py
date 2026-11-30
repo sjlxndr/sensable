@@ -18,18 +18,20 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
-    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
     PlainSerializer,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .designations.kind import from_context as types_from_context
+from .designations.kind import validate as validate_designation
 from .slug import slug
 from .text import clean_text
 
@@ -153,58 +155,16 @@ def _text(what: str) -> Any:
     return check
 
 
-MAX_LINES = 16
-MAX_SHADE = 8
-
-
-class ChartLine(_Strict):
-    device: str = Field(description="Friendly name or IEEE address.")
-    property: str = Field(description="A numeric property the device reports.")
-    label: Annotated[str, AfterValidator(_text("label"))] | None = Field(
-        None, description="Default: the device's label. Trimmed; 1 to 60 characters."
-    )
-
-
-class ChartSettings(_Strict):
-    """Lines and shading on one time axis (docs/specs/chart-panel.md)."""
-
-    lines: list[ChartLine] = Field(
-        min_length=1,
-        max_length=MAX_LINES,
-        description="Drawn in this order; at most two distinct units across them.",
-    )
-    shade: list[str] = Field(
-        default_factory=list,
-        max_length=MAX_SHADE,
-        description="Devices whose designation's running periods are shaded: friendly names or "
-        "IEEE addresses.",
-    )
-
-    @field_validator("lines")
-    @classmethod
-    def _unique_lines(cls, v: list[ChartLine]) -> list[ChartLine]:
-        seen = [(x.device, x.property) for x in v]
-        for i, key in enumerate(seen):
-            if key in seen[:i]:
-                raise ValueError(f"lines.{i} repeats an earlier line")
-        return v
-
-    @field_validator("shade")
-    @classmethod
-    def _unique_shade(cls, v: list[str]) -> list[str]:
-        for i, ref in enumerate(v):
-            if ref in v[:i]:
-                raise ValueError(f"shade.{i} repeats an earlier entry")
-        return v
-
-
 def _no_schema_default(schema: dict[str, Any]) -> None:
     """Keep a computed default out of the JSON Schema, where editors would offer it as a value."""
     schema.pop("default", None)
 
 
-class ChartPanel(_Strict):
-    kind: Literal["chart"]
+class Panel(_Strict):
+    """A view shown on a location. ``settings`` is validated with its kind's model
+    (docs/specs/kind-add-ons.md, "Validation")."""
+
+    kind: str = Field(description="One of the installed panel kinds.")
     id: str = Field(
         "panel",
         pattern=_ID_RE,
@@ -213,7 +173,7 @@ class ChartPanel(_Strict):
     )
     location: str = Field(pattern=_ID_RE, description="Id of the location it is shown on.")
     title: str = Field(min_length=1, max_length=60, description="Heading.")
-    settings: ChartSettings
+    settings: Any = Field(description="The kind's settings.")
 
     @model_validator(mode="before")
     @classmethod
@@ -222,29 +182,19 @@ class ChartPanel(_Strict):
             return {**data, "id": slug(data["title"], "panel")}
         return data
 
+    @field_validator("kind")
+    @classmethod
+    def _installed(cls, v: str, info: ValidationInfo) -> str:
+        from .panels.kind import check_kind
 
-# A union of every panel kind once there is more than one (docs/specs/panels.md).
-Panel = ChartPanel
+        return check_kind(cls, v, info)
 
+    @field_validator("settings")
+    @classmethod
+    def _settings(cls, v: Any, info: ValidationInfo) -> Any:
+        from .panels.kind import check_settings
 
-class PoweredAppliance(_Strict):
-    """An appliance a device supplies, running while a property reads above a threshold
-    (docs/specs/chart-panel.md)."""
-
-    kind: Literal["powered_appliance"]
-    name: Annotated[str, AfterValidator(_text("name"))] = Field(
-        description="What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters."
-    )
-    property: str = Field(description="A numeric or binary property the device reports.")
-    above: float = Field(
-        allow_inf_nan=False,
-        description="Running while the latest reading is strictly above this, in the property's "
-        "stored unit (watts for power; binary properties are stored as 1/0).",
-    )
-
-
-# A union of every designation kind once there is more than one.
-Designation = PoweredAppliance
+        return check_settings("Settings").__func__(cls, v, info)
 
 
 class DeviceOverride(_Strict):
@@ -252,9 +202,12 @@ class DeviceOverride(_Strict):
     label: str | None = None
     hidden: bool = False
     stale_after: Duration | None = Field(None, description="Overrides alerts.defaults.stale_after.")
-    designation: Designation | None = Field(
-        None, description="What the device supplies or measures; at most one."
-    )
+    designation: Any = Field(None, description="What the device supplies or measures; at most one.")
+
+    @field_validator("designation")
+    @classmethod
+    def _designation(cls, v: Any, info: ValidationInfo) -> Any:
+        return validate_designation(v, types_from_context(info), "Model")
 
 
 class Match(_Strict):
@@ -377,13 +330,32 @@ class SiteConfig(_Strict):
         return self
 
 
-def load_site_config(path: Path) -> SiteConfig:
+def load_site_config(
+    path: Path, kinds: list[Any] | None = None, types: list[Any] | None = None
+) -> SiteConfig:
+    """The site config, its panels and designations validated with ``kinds`` and ``types``
+    (discovery's when None)."""
     if not path.exists():
         raise FileNotFoundError(
             f"config file {path} not found; copy config/zbui.example.yaml to config/zbui.yaml"
         )
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return SiteConfig.model_validate(data)
+    return SiteConfig.model_validate(data, context={"kinds": kinds, "types": types})
+
+
+def site_config_schema(kinds: list[Any], types: list[Any]) -> dict[str, Any]:
+    """The JSON Schema of ``config/zbui.yaml`` with these kinds' and types' models."""
+    from .kind_schemas import designation_place, panel_variants, put_models
+
+    schema = SiteConfig.model_json_schema(by_alias=True)
+    defs = schema["$defs"]
+    put_models(defs, [k.Settings for k in kinds], "#/$defs/{model}", "validation")
+    put_models(defs, [t.Model for t in types], "#/$defs/{model}", "validation")
+    panel_variants(defs["Panel"], [(k.kind, f"#/$defs/{k.Settings.__name__}") for k in kinds])
+    designation_place(
+        defs["DeviceOverride"]["properties"], [f"#/$defs/{t.Model.__name__}" for t in types]
+    )
+    return schema
 
 
 class Verifier(StrEnum):

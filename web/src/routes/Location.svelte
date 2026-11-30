@@ -3,9 +3,9 @@
   import DeviceCard from '../components/DeviceCard.svelte';
   import PanelEditor from '../components/PanelEditor.svelte';
   import { isShown, panelsOf } from '../lib/locationPanels';
-  import { PANELS } from '../lib/panels';
   import { RANGES } from '../lib/ranges';
   import { app } from '../lib/state.svelte';
+  import { PANEL_KINDS } from '../panels/registry';
 
   let { id }: { id: string } = $props();
 
@@ -43,8 +43,13 @@
 
   {#each panels as p (p.id)}
     <div id="panel-{p.id}" class="panel">
-      {#if isShown(p)}
-        {@const Kind = PANELS[p.kind]}
+      {#if !p.installed}
+        <section aria-labelledby="unavailable-{p.id}">
+          <h2 id="unavailable-{p.id}">{p.title}</h2>
+          <p class="muted">This panel's kind, <code>{p.kind}</code>, is not installed.</p>
+        </section>
+      {:else if isShown(p)}
+        {@const Kind = PANEL_KINDS[p.kind]!.Full}
         <Kind panel={p} {hours} />
       {:else}
         <section aria-labelledby="unavailable-{p.id}">

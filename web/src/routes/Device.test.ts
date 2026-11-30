@@ -2,9 +2,17 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
 import type { Device, Property, Series } from '../lib/types';
+import type { ProbeDesignation } from '../testing/probes';
 import DevicePage from './Device.svelte';
+
+vi.mock('../designations/registry', async () => ({
+  DESIGNATION_TYPES: {
+    probe_type: (await import('../testing/probes')).probeType,
+  } as Record<string, DesignationType>,
+}));
 
 // jsdom has no canvas: uPlot is replaced by a stand-in that draws nothing.
 vi.mock('uplot', () => {
@@ -227,22 +235,20 @@ describe('the shared chart after a switch', () => {
   });
 });
 
-// docs/specs/chart-panel.md, Pages: the designation shows read-only outside the settings editor.
+// docs/specs/kind-add-ons.md, Web designation type: the row is the type's term and text.
 describe('designation', () => {
-  test('shows what the device supplies', () => {
+  test("shows the type's term and its description of the designation", () => {
     const d = device('a');
-    d.properties.push({ ...prop('power', 'W'), type: 'numeric' });
-    d.designation = { kind: 'powered_appliance', name: 'Heater', property: 'power', above: 50 };
+    const probed: ProbeDesignation = { kind: 'probe_type', name: 'Heater', source: 'power' };
+    d.designation = probed;
     app.devices = { a: d };
     render(DevicePage, { id: 'a' });
     const info = screen.getByRole('region', { name: 'Device' });
-    expect(info.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Appliance Heater, running while power is above 50 W',
-    );
+    expect(info.textContent?.replace(/\s+/g, ' ')).toContain('Probed Heater probes power');
   });
 
   test('shows nothing for a device without one', () => {
     render(DevicePage, { id: 'a' });
-    expect(screen.getByRole('region', { name: 'Device' }).textContent).not.toContain('Appliance');
+    expect(screen.getByRole('region', { name: 'Device' }).textContent).not.toContain('Probed');
   });
 });

@@ -60,6 +60,7 @@ def test_parse_env_quotes_and_comments(tmp_path: Path) -> None:
     assert parse_env(f) == {"A": "1", "B": "x # y", "C": ""}
 
 
+@pytest.mark.example_config
 def test_setup_is_idempotent(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
@@ -80,6 +81,7 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert (root / "secrets").stat().st_mode & 0o077 == 0
 
 
+@pytest.mark.example_config
 def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
@@ -120,6 +122,7 @@ def _acl_users(acl: str) -> dict[str, list[str]]:
     return users
 
 
+@pytest.mark.example_config
 def test_app_acl_allows_only_commands_and_three_bridge_requests(tmp_path: Path) -> None:
     """ADR-0015 and ADR-0016: the app may write device `/set` topics and three bridge requests.
 
@@ -139,6 +142,7 @@ def test_app_acl_allows_only_commands_and_three_bridge_requests(tmp_path: Path) 
     ]
 
 
+@pytest.mark.example_config
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     run(root)
@@ -148,6 +152,7 @@ def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     assert "user simulator" not in (root / "data/mosquitto/config/acl").read_text()
 
 
+@pytest.mark.example_config
 def test_channel_change_after_network_formed_is_refused(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     root = _repo(tmp_path, ENV)
     run(root)
@@ -160,6 +165,7 @@ def test_channel_change_after_network_formed_is_refused(tmp_path: Path, capsys) 
     assert "re-pairing" in capsys.readouterr().out
 
 
+@pytest.mark.example_config
 def test_invalid_env_fails_fast(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     root = _repo(tmp_path, "ZBUI_TLS=acme\nZBUI_DOMAIN=zbui.localhost\nZBUI_ZIGBEE_CHANNEL=40\n")
     assert run(root) == 2
@@ -183,6 +189,7 @@ def _app_env(root: Path) -> dict[str, str]:
     return parse_env(root / "data/app.env")
 
 
+@pytest.mark.example_config
 def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     root = _repo(tmp_path, PROXY_ENV)
     assert run(root) == 0
@@ -198,6 +205,7 @@ def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, ca
     assert not (root / "data/certs/ca.crt").exists()
 
 
+@pytest.mark.example_config
 def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     # Only .env counts: ./zbui passes Compose the COMPOSE_FILE from .env, never the shell's.
     monkeypatch.setenv("COMPOSE_FILE", "compose.yaml:compose.proxy.yaml")
@@ -251,6 +259,7 @@ def _ca_notes(out: str) -> list[str]:
     return [line for line in out.splitlines() if "local CA" in line]
 
 
+@pytest.mark.example_config
 def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     root = _repo(tmp_path, _local_env())
     assert run(root) == 0
@@ -273,6 +282,7 @@ def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  #
     assert "trust the new data/certs/ca.crt" in note and "./zbui restart" in note
 
 
+@pytest.mark.example_config
 def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path: Path) -> None:
     """The state #44 left behind: a leaf for the new names, signed by the old domain's CA."""
     import datetime as dt
@@ -319,6 +329,7 @@ def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path:
     ],
     ids=["auth", "suffix-not-a-label"],
 )
+@pytest.mark.example_config
 def test_fresh_ca_covers_a_name_outside_the_domain(
     tmp_path: Path, extra: dict[str, str], outside: str
 ) -> None:
@@ -337,6 +348,7 @@ def test_fresh_ca_covers_a_name_outside_the_domain(
     ],
     ids=["defaults", "auth-uppercase", "extra-under-domain"],
 )
+@pytest.mark.example_config
 def test_ca_permits_only_the_domain_when_every_name_is_under_it(
     tmp_path: Path, extra: dict[str, str]
 ) -> None:
@@ -346,6 +358,7 @@ def test_ca_permits_only_the_domain_when_every_name_is_under_it(
     _verify_every_name(root)
 
 
+@pytest.mark.example_config
 def test_extra_name_under_the_domain_keeps_the_ca(tmp_path: Path) -> None:
     root = _repo(tmp_path, _local_env())
     assert run(root) == 0
@@ -358,6 +371,7 @@ def test_extra_name_under_the_domain_keeps_the_ca(tmp_path: Path) -> None:
     assert "idp.zbui.localhost" in _verify_every_name(root)
 
 
+@pytest.mark.example_config
 def test_removing_an_outside_name_keeps_the_ca(tmp_path: Path) -> None:
     root = _repo(tmp_path, _local_env(ZBUI_LOCAL_CERT_EXTRA_NAMES="zbui.home.arpa"))
     assert run(root) == 0
@@ -369,6 +383,7 @@ def test_removing_an_outside_name_keeps_the_ca(tmp_path: Path) -> None:
     assert "zbui.home.arpa" not in _verify_every_name(root)
 
 
+@pytest.mark.example_config
 def test_rerun_with_an_outside_name_changes_nothing(tmp_path: Path) -> None:
     root = _repo(tmp_path, _local_env(ZBUI_AUTH_DOMAIN="login.localhost"))
     assert run(root) == 0
@@ -377,6 +392,7 @@ def test_rerun_with_an_outside_name_changes_nothing(tmp_path: Path) -> None:
     assert _ca_files(root) == before
 
 
+@pytest.mark.example_config
 def test_ca_without_key_identifier_is_replaced_with_one_note(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     import datetime as dt
 
