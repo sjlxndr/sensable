@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from .catalog import DeviceInfo, PropertySpec, infer_spec, placeholder_id
 from .config import DeviceOverride, SiteConfig
+from .derived import with_derived
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
@@ -69,12 +70,13 @@ class Registry:
 
         for r in rows:
             dev = Device(r["id"], r["friendly_name"])
-            dev.properties = {
+            stored = {
                 k: PropertySpec(
                     **{f: v for f, v in p.items() if f not in {"writable", "diagnostic"}}
                 )
                 for k, p in (r.get("properties") or {}).items()
             }
+            dev.properties = with_derived(stored)
             dev.info = (
                 DeviceInfo(
                     ieee_address=r["id"],
@@ -84,7 +86,7 @@ class Registry:
                     vendor=r.get("vendor"),
                     description=r.get("description"),
                     power_source=r.get("power_source"),
-                    properties=dev.properties,
+                    properties=stored,
                 )
                 if r.get("in_catalog")
                 else None
@@ -115,7 +117,7 @@ class Registry:
                 del self.by_name[old_name]
             dev.friendly_name = info.friendly_name
             dev.info = info
-            dev.properties = dict(info.properties)
+            dev.properties = with_derived(dict(info.properties))
             dev.in_catalog = True
             self._index(dev)
             rows.append(
@@ -127,7 +129,7 @@ class Registry:
                     "vendor": info.vendor,
                     "description": info.description,
                     "power_source": info.power_source,
-                    "properties": {k: _spec_row(v) for k, v in dev.properties.items()},
+                    "properties": {k: _spec_row(v) for k, v in info.properties.items()},
                 }
             )
         for dev in self.by_id.values():
@@ -148,4 +150,5 @@ class Registry:
 
 
 def _spec_row(s: PropertySpec) -> dict[str, Any]:
-    return {k: v for k, v in asdict(s).items() if v is not None}
+    # `derived` stays out of the stored row, so an image without the field can still load it.
+    return {k: v for k, v in asdict(s).items() if v is not None and k != "derived"}

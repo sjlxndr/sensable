@@ -98,15 +98,16 @@ narrower checks to run while working.
 ### Storage tests on PostgreSQL and TimescaleDB
 
 `.github/local-suite` runs `tests/test_ingest.py`, `tests/test_alerts.py`, `tests/test_cycles.py`,
-`tests/test_locations.py` and `tests/test_device_settings.py` against both images. A new storage
-test file joins that list there and here. To run them on their own, from `app/`:
+`tests/test_locations.py`, `tests/test_device_settings.py` and `tests/test_derived_backfill.py`
+against both images. A new storage test file joins that list there and here. To run them on
+their own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
   -e POSTGRES_DB=zbui -p 55432:5432 timescale/timescaledb:2.32.1-pg17
 ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_cycles.py \
-  tests/test_locations.py tests/test_device_settings.py
+  tests/test_locations.py tests/test_device_settings.py tests/test_derived_backfill.py
 docker rm -f zbui-ts
 ```
 

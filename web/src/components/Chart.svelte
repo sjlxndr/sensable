@@ -2,7 +2,7 @@
 <script lang="ts">
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
   import { get } from '../lib/api';
   import { axisLabels, axisSize, liveValue, windowRange } from '../lib/chart';
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
@@ -17,6 +17,7 @@
     step = false,
     shade,
     uid,
+    actions,
   }: {
     deviceId: string;
     property: string;
@@ -27,6 +28,8 @@
     shade?: Interval[];
     /** Distinguishes two charts of the same property on one page. */
     uid?: string;
+    /** Controls shown in the chart's caption. */
+    actions?: Snippet;
   } = $props();
 
   const hid = $derived(`chart-${uid ?? property}`);
@@ -38,6 +41,9 @@
   const dev = $derived(deviceId);
   const prop = $derived(property);
   let span: [number, number] = [0, 0];
+  // Only the latest request's response is drawn; `shown` is the source the series came from.
+  let requests = 0;
+  let shown: string | null = null;
 
   let el: HTMLDivElement | undefined = $state();
   let plot: uPlot | null = null;
@@ -141,10 +147,22 @@
     const to = new Date();
     const from = new Date(to.getTime() - hours * 3600_000);
     span = [from.getTime() / 1000, to.getTime() / 1000];
+    const src = source;
+    const req = ++requests;
+    if (src !== shown) {
+      plot?.destroy();
+      plot = null;
+      series = null;
+      shown = null;
+    }
     try {
-      series = await get<Series>(`${source}?from=${from.toISOString()}&to=${to.toISOString()}`);
+      const s = await get<Series>(`${src}?from=${from.toISOString()}&to=${to.toISOString()}`);
+      if (req !== requests) return;
+      series = s;
+      shown = src;
       error = null;
     } catch (e) {
+      if (req !== requests) return;
       error = (e as Error).message;
     }
   }
@@ -214,6 +232,7 @@
         {unit}
       </span>
     {/if}
+    {@render actions?.()}
   </figcaption>
   {#if error}
     <p class="muted">Could not load history: {error}</p>
