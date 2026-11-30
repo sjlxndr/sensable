@@ -45,7 +45,7 @@ done
 
 # main decides whether the head is docs-only, and merge-queue's depth-1 clone holds neither it
 # nor the head's history, which the history scan reads. --unshallow deepens every shallow
-# commit the clone holds, the head's included, not only main's.
+# commit the clone holds, so the head's history comes with main's.
 fetch=(main)
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   fetch=(--unshallow main)

@@ -213,9 +213,11 @@ exit {PAST_THE_SKIP}
 
 @pytest.fixture
 def suite(tmp_path: Path, request):
-    """A depth-1 clone of a scratch `main`, as `merge-queue` makes one, holding this branch's
-    `.github/local-suite` and `.github/docs-only`; with the parameter False, a full clone, as a
-    run by hand in a dev checkout has."""
+    """A depth-1 clone of a scratch `main` holding this branch's `.github/local-suite` and
+    `.github/docs-only`, for a test to make the head's commits on; with the parameter False, a
+    full clone, as a run by hand in a dev checkout has. `merge-queue`'s own clone, a depth-1
+    fetch of the head by SHA, is built by
+    `test_suite_unshallows_the_heads_history_in_a_clone_made_as_merge_queue_makes_it`."""
     shallow = getattr(request, "param", True)
     env = git_env(tmp_path)
     src = tmp_path / "src"
