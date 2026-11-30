@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -31,6 +32,21 @@ CONTROL_TOPIC = "zbsim/control"
 DEFAULT_DEVICES = (
     "greenhouse_th:SNZB-02WD:indoor,outdoor_th:SNZB-02WD:outdoor,greenhouse_plug:3RSP02028BZ"
 )
+
+
+def _nulled(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _nulled(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_nulled(v) for v in value]
+    return value
+
+
+def z2m_json(payload: Any) -> str:
+    """JSON with a non-finite number written as null, as Zigbee2MQTT's dist/util/stringify.js."""
+    return json.dumps(_nulled(payload), allow_nan=False)
 
 
 def _client(identifier: str) -> aiomqtt.Client:
@@ -67,7 +83,7 @@ class Simulator:
         return self.start + (now - self.start) * self.speed
 
     async def pub(self, c: aiomqtt.Client, topic: str, payload: Any, retain: bool = False) -> None:
-        await c.publish(f"{self.base}/{topic}", json.dumps(payload), qos=1, retain=retain)
+        await c.publish(f"{self.base}/{topic}", z2m_json(payload), qos=1, retain=retain)
 
     async def announce(self, c: aiomqtt.Client) -> None:
         await self.pub(c, "bridge/state", {"state": "online"}, retain=True)
@@ -247,33 +263,46 @@ class Simulator:
                     await self.announce(c)
                     log.info("simulating %s", ", ".join(self.devices))
                     backoff = 1.0
-                    task = asyncio.create_task(self.loop(c))
-                    try:
-                        async for m in c.messages:
-                            try:
-                                body = json.loads(m.payload or b"{}")
-                            except (json.JSONDecodeError, UnicodeDecodeError):
-                                continue
-                            topic = str(m.topic)
-                            req_prefix = f"{self.base}/bridge/request/"
-                            if topic == CONTROL_TOPIC:
-                                await self.control(c, body)
-                            elif topic.startswith(req_prefix) and isinstance(body, dict):
-                                await self.on_request(c, topic[len(req_prefix) :], body)
-                            elif topic.endswith("/set"):
-                                name = topic[len(self.base) + 1 : -len("/set")]
-                                await self.on_set(c, name, body)
-                    finally:
-                        task.cancel()
-            except aiomqtt.MqttError as exc:
-                log.warning("mqtt error: %s; retry in %.0fs", exc, backoff)
+                    async with asyncio.TaskGroup() as tg:
+                        tg.create_task(self.loop(c))
+                        tg.create_task(self.serve(c))
+            except* aiomqtt.MqttError as group:
+                log.warning("mqtt error: %s; retry in %.0fs", group.exceptions[0], backoff)
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
+
+    async def serve(self, c: aiomqtt.Client) -> None:
+        """Answers the control topic, bridge requests and `<name>/set`."""
+        req_prefix = f"{self.base}/bridge/request/"
+        async for m in c.messages:
+            try:
+                body = json.loads(m.payload or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            topic = str(m.topic)
+            if topic == CONTROL_TOPIC:
+                await self.control(c, body)
+            elif topic.startswith(req_prefix) and isinstance(body, dict):
+                await self.on_request(c, topic[len(req_prefix) :], body)
+            elif topic.endswith("/set"):
+                name = topic[len(self.base) + 1 : -len("/set")]
+                await self.on_set(c, name, body)
 
 
 async def send_control(msg: dict[str, Any]) -> None:
     async with _client("zbsim-ctl") as c:
         await c.publish(CONTROL_TOPIC, json.dumps(msg), qos=1)
+
+
+def _finite(text: str) -> float:
+    """A VALUE for `ctl set`, refused unless finite: `Simulator.pub` would publish it as null."""
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not math.isfinite(v):
+        raise argparse.ArgumentTypeError(f"must be a finite number: {text!r}")
+    return v
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -294,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="for 'set': e.g. temperature, humidity, battery; for 'join': a model, e.g. SNZB-02WD",
     )
-    ctl.add_argument("value", nargs="?", type=float)
+    ctl.add_argument("value", nargs="?", type=_finite)
     a = p.parse_args(argv)
     if a.cmd == "ctl":
         if a.action == "set" and (a.property is None or a.value is None):
