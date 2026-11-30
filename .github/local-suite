@@ -43,9 +43,8 @@ for dep in .venv web/node_modules; do
   fi
 done
 
-# main decides whether the head is docs-only, and neither merge-queue's clone nor
-# attest-by-hand's holds it. At depth 1 only into a shallow clone: a depth-1 fetch makes a full
-# checkout shallow.
+# main decides whether the head is docs-only, and merge-queue's clone does not hold it. At
+# depth 1 only into a shallow clone: a depth-1 fetch makes a full checkout shallow.
 depth=()
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   depth=(--depth 1)
