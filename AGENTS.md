@@ -90,7 +90,7 @@ narrower checks to run while working.
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest, for logic in `src/lib/` |
-| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker, `certutil` (`libnss3-tools`) and Playwright Chromium in `.venv`; publishes Pomerium on 127.0.0.1 only, so it runs where 80 and 443 are taken |
+| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken |
 | `compose.proxy.yaml`, `ZBUI_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
 | `.github/` scripts, `tests/e2e/loopback-only` | `.venv/bin/pytest -q tests/ci` | `check-attested` and `attest-by-hand` against a fake `gh`, `loopback-only` against a fake `docker` |
 | `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |

@@ -21,11 +21,10 @@ declare -A provides=(
   [make]="sudo apt install make"
   [python3]="sudo apt install python3 python3-venv"
   [npm]="install Node 22 or later"
-  [certutil]="sudo apt install libnss3-tools"
   [flock]="sudo apt install util-linux"
   [jq]="sudo apt install jq"
 )
-for tool in git make python3 npm certutil flock jq; do
+for tool in git make python3 npm flock jq; do
   command -v "$tool" >/dev/null || missing+=("$tool: ${provides[$tool]}")
 done
 if ((${#missing[@]})); then
@@ -42,7 +41,8 @@ for dep in .venv web/node_modules; do
   fi
 done
 
-# One run per host: the e2e compose projects and the zbsim:local tag are shared.
+# One run per host: the e2e compose projects and the zbsim:local and zbui-e2e-browser tags are
+# shared.
 exec 9>"$XDG_RUNTIME_DIR/zbui-local-suite.lock"
 flock 9
 
@@ -70,7 +70,6 @@ python3 -m venv .venv
 # Before Playwright is installed, so it audits what the app and its tools need.
 .venv/bin/pip-audit --skip-editable
 .venv/bin/pip install -q playwright
-.venv/bin/playwright install chromium
 # All of npm's packages, not --omit=dev: svelte is a devDependency whose runtime ships in the
 # bundle, and the image scan cannot see npm packages once bundled.
 (cd web && npm ci && npm audit --audit-level=high)
