@@ -73,7 +73,8 @@ def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: La
     """Config paths naming the device by friendly name, which a rename leaves pointing nowhere.
 
     Only what the file still sets counts: once device settings come from the database, an entry
-    counts for its ``label``, or its ``location`` while locations still come from the file.
+    counts for its ``label``, or its ``location`` while locations still come from the file, and
+    the file's panels count for nothing.
     """
     name = dev.friendly_name
     if name == dev.id:
@@ -87,10 +88,9 @@ def name_refs(cfg: SiteConfig, dev: Device, settings: DeviceSettings, layout: La
         f"alerts.rules.{r.id}.match.device" for r in cfg.alerts.rules if r.match.device == name
     ]
     if not settings.database:
-        refs += [
-            f"devices.{key}.panels.{p.id}.compare.device"
-            for key, ov in cfg.devices.items()
-            for p in ov.panels
-            if p.compare is not None and p.compare.device == name
-        ]
+        for p in cfg.panels:
+            if p.settings.device == name:
+                refs.append(f"panels.{p.id}.settings.device")
+            if p.settings.compare is not None and p.settings.compare.device == name:
+                refs.append(f"panels.{p.id}.settings.compare.device")
     return refs

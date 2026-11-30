@@ -25,6 +25,7 @@ from ..config import Settings, SiteConfig, load_site_config
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..ingest import Ingest
 from ..layout import Layout, Locations
+from ..panels import Panels
 from ..push import Notifier
 from ..registry import Registry
 from ..storage.repo import Storage
@@ -52,6 +53,7 @@ class Services:
     locations: Locations
     device_settings: DeviceSettings
     device_settings_admin: DeviceSettingsAdmin
+    panels: Panels
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -65,10 +67,11 @@ async def build_services(
     bus = Bus()
     layout = Layout(cfg)
     alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings)
-    locations = Locations(cfg, layout, storage, registry, alerts, bus)
+    panels = Panels(cfg, layout, device_settings, registry)
+    locations = Locations(cfg, layout, storage, registry, alerts, bus, panels)
     await locations.start()
     device_settings_admin = DeviceSettingsAdmin(
-        cfg, device_settings, storage, registry, alerts, bus
+        cfg, device_settings, storage, registry, alerts, bus, locations
     )
     await device_settings_admin.start()
     await alerts.load()
@@ -89,6 +92,7 @@ async def build_services(
         locations,
         device_settings,
         device_settings_admin,
+        panels,
     )
 
 

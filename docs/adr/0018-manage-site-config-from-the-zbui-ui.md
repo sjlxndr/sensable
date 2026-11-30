@@ -23,8 +23,10 @@ Two areas already moved: device names ([ADR-0016](0016-rename-devices-from-the-z
 renamed in Zigbee2MQTT) and locations ([ADR-0017](0017-manage-locations-from-the-zbui-ui.md),
 a one-way switch from the file to zbui's database). What is left:
 
-* **Per device** (`DeviceOverride` in `app/src/zbui/config.py`): `panels`, `hidden`,
-  `stale_after`. `label` is covered by ADR-0016 and `location` by ADR-0017.
+* **Per device** (`DeviceOverride` in `app/src/zbui/config.py`): `hidden`, `stale_after`.
+  `label` is covered by ADR-0016 and `location` by ADR-0017.
+* **Panels:** the top-level `panels` list
+  ([docs/specs/location-panels.md](../specs/location-panels.md)).
 * **Alerts:** `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour`.
 * **Site-wide settings:** `units`, `retention`, `features`.
 
@@ -37,7 +39,8 @@ Each phase gets its own spec, branch and PR, in this order:
 
 1. **Per-device settings:** panels, hidden, stale-after. This is what the owner needs first,
    to set up a cycles panel on the greenhouse plug. The panel form offers only properties the
-   device reports.
+   device reports. Panels have since moved off devices onto locations, under the same switch
+   ([docs/specs/location-panels.md](../specs/location-panels.md)).
 2. **Alerts:** defaults, rules and the notification cap.
 3. **Units and retention.**
 4. **Features:** `control` and `pairing`.

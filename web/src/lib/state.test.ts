@@ -39,6 +39,7 @@ const responses: Record<string, unknown> = {
   '/me': { roles: ['viewer'], prefs: {} },
   '/alerts': [],
   '/devices?limit=500': { items: [], next_cursor: null },
+  '/panels': [],
 };
 // Per-path overrides, so a test can hold a request in flight or make it fail.
 let pending: Record<string, () => Promise<unknown>> = {};
@@ -199,9 +200,44 @@ describe('site events', () => {
     api.calls.length = 0;
     FakeEventSource.all[0]!.emit('site', {});
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.calls).toEqual(expect.arrayContaining(['/site', '/devices?limit=500', '/alerts']));
+    expect(api.calls).toEqual(
+      expect.arrayContaining(['/site', '/devices?limit=500', '/panels', '/alerts']),
+    );
     expect(app.site!.locations_source).toBe('database');
     expect(app.site!.locations.map((l) => l.id)).toEqual(['shed']);
     responses['/site'] = {};
+  });
+});
+
+describe('panels', () => {
+  const heater = { kind: 'cycles', id: 'heater', location_id: 'greenhouse', title: 'Heater' };
+
+  test('the first load reads the panels', async () => {
+    responses['/panels'] = [heater];
+    const app = await started();
+    expect(app.panels.map((p) => p.id)).toEqual(['heater']);
+    responses['/panels'] = [];
+  });
+
+  test('a site event replaces the panels', async () => {
+    const app = await started();
+    const before = app.panels;
+    responses['/panels'] = [heater];
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.panels).not.toBe(before);
+    expect(app.panels.map((p) => p.id)).toEqual(['heater']);
+    responses['/panels'] = [];
+  });
+
+  test('a catalog event reloads the panels, whose availability follows the device list', async () => {
+    const app = await started();
+    responses['/panels'] = [{ ...heater, available: false }];
+    api.calls.length = 0;
+    FakeEventSource.all[0]!.emit('catalog', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.calls).toEqual(['/devices?limit=500', '/panels']);
+    expect(app.panels[0]?.available).toBe(false);
+    responses['/panels'] = [];
   });
 });
