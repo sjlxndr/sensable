@@ -214,14 +214,15 @@ and a designation, as plain data (`Any`); the kind's own models validate them. R
 are validated before the route handler runs, as FastAPI's own validation is today, by a core
 dependency that takes the body as `Any` through `Body()`, so FastAPI still answers invalid JSON
 (`json_invalid` at `['body', <position>]`) and a missing body (`missing` at `['body']`) itself,
-then validates the parsed value by hand and raises `RequestValidationError`. An empty body or
-a JSON `null` answers `missing` at `['body']`, as today. Every model, core and kind, is
-validated with `from_attributes=True`, as FastAPI validates a body field today, so a body that
-is not a JSON object (`text/plain`, a list, a string, no content type) answers today's
-`model_attributes_type` at `['body']`, and so does a `settings` or a non-null `designation`
-that is not an object, at its own path. The dependency takes `Admin` as a sub-dependency, so
-401 and 403 answer before any 422, as today, and a caller who may not write learns nothing
-about the installed kinds.
+then validates the parsed value by hand and raises `RequestValidationError`. Every model, core
+and kind, is validated with `from_attributes=True`, as FastAPI validates a body field today, so
+a body that is not a JSON object (JSON `null`, `text/plain`, a list, a string, no content type)
+answers today's `model_attributes_type` at `['body']`, and so does a `settings` or a non-null
+`designation` that is not an object, at its own path. The dependency takes `Admin` as a
+sub-dependency, so 401 and 403 answer before any 422 the dependency raises, as today, and a
+caller who may not write learns nothing about the installed kinds. Invalid JSON still answers
+422 before them, since FastAPI parses the body before it resolves dependencies, as today; that
+error names no kind.
 
 - **`POST /panels`.** The body is validated with the core model; when its `kind` is an
   installed one and `settings` is present, `settings` is also validated with the kind's
@@ -291,7 +292,7 @@ their own names to `$defs` (`components/schemas` in OpenAPI), and:
   one variant;
 - describes a designation, whose type's model is the whole object and holds its own `kind`
   const, as a `oneOf` of `$ref`s to the installed types' models (`ModelIn` in
-  `DeviceSettingsIn`, `Model` in the config's device entry, `DeviceOut` and
+  `DeviceSettingsIn`; `Model` in the config's device entry, `DeviceOut` and
   `DeviceSettingsOut`), inside an `anyOf` with null in every place, since each accepts or
   answers `designation: null`.
 
@@ -391,18 +392,18 @@ Acceptance criteria. Each is a test unless it says otherwise.
    given.
 5. **Validation**, as "Validation" specifies, through `probe` and `probe_type`: a missing,
    non-string or unknown panel or designation `kind` answers 422 at its path, the unknown one
-   with the new text and `literal_error`, and none lists settings or designation field errors;
-   a non-admin with a malformed body answers 403, and no identity 401; a `POST` body with a
-   bad common field and bad `settings` answers both errors, with today's `loc`, `type` and
-   `msg` for the settings ones, including a `settings` and a body that are not objects; a
-   `PATCH` with a bad `hidden` and a bad designation field answers both, and a `designation`
-   of `"x"` answers `model_attributes_type` at `['body', 'designation']`; invalid JSON
-   (`json_invalid` at `['body', <position>]`), an empty body and a JSON `null` (`missing` at
-   `['body']`), and a `text/plain` body (`model_attributes_type` at `['body']`) answer as
+   with the new text and `literal_error`, and none lists settings or designation field errors; a
+   non-admin with a malformed body that is valid JSON answers 403, and no identity 401; a `POST`
+   body with a bad common field and bad `settings` answers both errors, with today's `loc`,
+   `type` and `msg` for the settings ones, including a `settings` and a body that are not
+   objects; a `PATCH` with a bad `hidden` and a bad designation field answers both, and a
+   `designation` of `"x"` answers `model_attributes_type` at `['body', 'designation']`; invalid
+   JSON (`json_invalid` at `['body', <position>]`), an empty body (`missing` at `['body']`), and
+   a JSON `null` and a `text/plain` body (`model_attributes_type` at `['body']`) answer as
    today; a missing `settings` answers only "Field required"; `POST` answers 422 before the
-   config-mode 409; `PUT` answers, in order, the common-field 422 (alone), the config-mode
-   409, the 404, the not-installed 409 and the settings 422. The same texts hold in the config
-   file at `panels.<n>.kind`, `panels.<n>.settings` and `devices.<key>.designation`.
+   config-mode 409; `PUT` answers, in order, the common-field 422 (alone), the config-mode 409,
+   the 404, the not-installed 409 and the settings 422. The same texts hold in the config file
+   at `panels.<n>.kind`, `panels.<n>.settings` and `devices.<key>.designation`.
 6. **The chart and the type together.** In the chart's folder: a `probe_type` designation is
    shaded by a chart, using only its `name` and `periods`; a chart route given another kind's
    panel id answers 404; a shade entry whose device holds a designation of an uninstalled type
@@ -453,7 +454,8 @@ Acceptance criteria. Each is a test unless it says otherwise.
     document's `components`) generated with both kinds; each schema generated with no kind,
     one and two passes `check_schema`; every `$ref` in both generated documents resolves; a
     `probe` panel validates against the `PanelIn` and `PanelPutIn` request schemas, and a
-    `probe_type` designation and null against `DeviceSettingsIn` and `DeviceOut`; the PR lists
+    `probe_type` designation and null against the `designation` property of
+    `DeviceSettingsIn`, `DeviceOut` and the config schema's device entry; the PR lists
     every difference from `main`, each tracing to this spec.
 17. **Docs.** ADR-0014's rule records decision 3 and its Confirmation points here (done in
     the spec commits); `docs/architecture.md` describes the folders and the two registries;
@@ -505,12 +507,12 @@ Nothing yet.
   set, whether the whole suite or only the kind directories run; checked in a scratch project
   (`pytest`, `pytest <kind dir>`, and a kind file with a core file).
 - `import.meta.glob` with no match builds and passes `svelte-check` (checked by the spec gate).
-- The spec grew after each of its first four gates to fill what the gate found unspecified:
+- The spec grew after each of its five gates to fill what the gate found unspecified:
   validation and its ordering, how tests pass their own kinds, the generated schemas, stored
   rows of an uninstalled kind, the contract members the chart already uses, the no-kind case,
   and viewer redaction. The rounds found 19, 17, 10, 7 and 8; the fifth's fixes were checked
-by a narrow independent pass rather than a sixth gate, and the code gate reads the whole spec
-again.
+  by a narrow independent pass rather than a sixth gate, and the code gate reads the whole spec
+  again.
 
 ## Threat model
 
@@ -528,7 +530,8 @@ be refused, each a criterion (12, 4, 7, 5):
   panel id: core's viewer dependency and panel resolution refuse it before the kind's code
   runs.
 - A caller who may not write, sending a malformed body: the admin check answers 401 or 403
-  before validation, so no 422 names the installed kinds (criterion 5).
+  before validation, so no 422 names the installed kinds (criterion 5). Invalid JSON answers
+  its parse error first, as today, and that names no kind.
 
 Discovery reads only folders compiled into the image; nothing a user sends chooses which code
 runs. The repository's local suite already runs gitleaks and `pip-audit`, and Dependabot
