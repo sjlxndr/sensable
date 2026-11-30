@@ -5,6 +5,10 @@ date: 2026-11-29
 
 # Every check runs locally and is attested; CI only checks the attestation on merge
 
+Superseded in part by [ADR-0021](0021-attestation-check-from-the-local-ci-template.md): the
+check accepts the `ATTESTED_BY` login's status rather than the repository owner's, and
+`merge-queue --admit` replaces `attest-by-hand`. Each item it replaces says so.
+
 ## Audience
 
 The owner, who pays for the GitHub Actions minutes, merges with `merge-queue`, and needs to
@@ -50,7 +54,8 @@ there is no attestation; all tests run locally and are attested.
   2026-11-29: a session runs the suite on a bundle's head by hand, on the owner's word for
   that bundle, and posts the `local-suite` status itself before `merge-queue` is run on it.
   The owner accepts that the bundle's new upstream packages run on their computer. The Threat
-  model below limits what that run accepts.
+  model below limits what that run accepts. Superseded by ADR-0021: `merge-queue` now stops
+  rather than merging an unattested head, and the owner merges a bundle with `--admit`.
 * **The e2e run against a host whose ports 80 and 443 are taken.** `tests/e2e/run.sh`
   published Pomerium on `0.0.0.0:443` and `:80`, and `tests/e2e/test_e2e.py` reached it at
   `https://zbui.localhost`. On the owner's host another stack holds both ports, and the
@@ -130,7 +135,8 @@ there is no attestation; all tests run locally and are attested.
 * **The owner and the operator are one account.** `check-attested` accepts a status the
   repository's owner created, and `merge-queue` and `attest-by-hand` post it as the `gh`
   login they run as. Settled: the suite is run as the owner's `gh` login; a status posted from
-  another account, such as a second account on the same host, fails the check.
+  another account, such as a second account on the same host, fails the check. Superseded by
+  ADR-0021: the check accepts the login in the `ATTESTED_BY` repository variable.
 
 ## Threat model
 
@@ -144,17 +150,17 @@ which anyone with write access to the repository can post.
 What must be refused, each with its own test:
 
 1. `.github/check-attested` refuses a `local-suite` success that a login other than the
-   repository's owner created.
+   repository's owner created. Superseded by ADR-0021, Threat model 1.
 2. `.github/attest-by-hand` refuses a PR with a commit whose author login is neither the
-   operator's nor `dependabot[bot]`, or a commit with no linked login.
-3. It refuses a PR whose head branch is in a fork.
+   operator's nor `dependabot[bot]`, or a commit with no linked login. Superseded by ADR-0021.
+3. It refuses a PR whose head branch is in a fork. Superseded by ADR-0021.
 4. It refuses a PR whose head is behind `main`, since `merge-queue` would bring it current
-   into a new head nobody attested.
+   into a new head nobody attested. Superseded by ADR-0021.
 5. `tests/e2e/run.sh` refuses to run its tests when the stack publishes a port on any address
    but 127.0.0.1, through `tests/e2e/loopback-only`.
 6. `.github/attest-by-hand` refuses to run as a `gh` login other than the repository's owner,
    whose status alone `check-attested` accepts, and a PR whose commit list does not end at the
-   head it read.
+   head it read. Superseded by ADR-0021.
 7. `.github/local-suite` refuses to skip its steps after gitleaks for a head that differs from
    `main` in any path that is not a lowercase `.md` outside `web/`, that does not differ from
    it at all, or whose working tree has changes; and it fails, rather than skipping, when it
@@ -197,6 +203,8 @@ so). The missing secret scanning in CI is issue #81.
    by hand; the workflow checks out `.github/` only, to run it.
 3. Otherwise it fails, and its log names each part that did not hold. A failed API read fails
    it.
+
+   Items 1 to 3 are superseded by ADR-0021, In scope item 1.
 
 `.github/local-suite`, new, the command whose success the `local-suite` status records:
 
@@ -279,6 +287,8 @@ Dependabot bundles, `.github/attest-by-hand OWNER/REPO PR`, new:
 11. AGENTS.md gives the procedure: on the owner's word for that bundle, run it, then run
     `merge-queue` on that PR alone, before anything else merges. If `main` moves first, the
     bundle is brought current and attested again.
+
+    Items 10 and 11 are superseded by ADR-0021, In scope item 3.
 
 Docs:
 
