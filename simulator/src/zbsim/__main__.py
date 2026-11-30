@@ -263,8 +263,6 @@ class Simulator:
                     await self.announce(c)
                     log.info("simulating %s", ", ".join(self.devices))
                     backoff = 1.0
-                    # Either task failing cancels the other. Anything but a broker error then
-                    # ends the process, and compose restarts it.
                     async with asyncio.TaskGroup() as tg:
                         tg.create_task(self.loop(c))
                         tg.create_task(self.serve(c))
