@@ -1180,6 +1180,19 @@ def test_switch_refuses_invalid_config(
         assert audits(c, "device_settings.import") == []
 
 
+def test_switch_names_a_property_it_refuses_once(settings: Settings) -> None:
+    p = temps(settings={"lines": [line("greenhouse_th", "nope")]})
+    designation = {**HEATER, "property": "pwer"}
+    devices = {"greenhouse_plug": {"location": "greenhouse", "designation": designation}}
+    with stack(settings, config([p], devices=devices)) as c:
+        assert sorted(preview(c).json()["invalid"]) == [
+            "devices.greenhouse_plug.designation.property: 'pwer' is not a numeric or binary"
+            " property of the device",
+            "panels.temps.settings.lines.0.property: 'nope' is not a numeric property of the"
+            " device",
+        ]
+
+
 def test_switch_refuses_more_than_20_panels_in_a_location(settings: Settings) -> None:
     many = [temps(id=f"p{i}", title=f"P{i}") for i in range(21)]
     with stack(settings, config([*many, temps(id="porch", location="porch")])) as c:
