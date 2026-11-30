@@ -68,6 +68,9 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
+  `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
+- ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
 - Chart panels replace on/off cycles panels, with no compatibility path: the `cycles` kind,
   its daily figures and compare series, the dashboard's panel summaries and the
   `/panels/{id}/summary`, `/cycles` and `/cycles/daily` routes are gone. Before upgrading,

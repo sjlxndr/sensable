@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Usage: docs-only BASE
+# Run from a checkout's root. Exits 0 when HEAD is docs-only against BASE, 1 when it is not, and
+# with git's status when git fails. Docs-only: the working tree is clean, HEAD's tree differs from
+# BASE's, and every path that differs, both sides of a rename, ends in lowercase .md and is not
+# under web/, whose lint runs Prettier on Markdown. local-suite skips everything after gitleaks
+# on 0. Spec: docs/adr/0019-local-suite-attested-before-merge.md, In scope item 6.
+set -euo pipefail
+
+base="$1"
+
+# Every untracked file, whatever status.showUntrackedFiles says.
+dirty="$(git status --porcelain --untracked-files=all)"
+if [[ -n "$dirty" ]]; then
+  exit 1
+fi
+
+# A file rather than a pipe, so a failed diff-tree stops the script instead of reading as no
+# paths. Plumbing and NUL-separated, so neither diff configuration nor path quoting changes it.
+listing="$(mktemp)"
+trap 'rm -f "$listing"' EXIT
+git diff-tree -r -z --no-renames --name-only "$base" HEAD >"$listing"
+
+if [[ ! -s "$listing" ]]; then
+  exit 1
+fi
+while IFS= read -r -d '' path; do
+  if [[ "$path" != *.md || "$path" == web/* ]]; then
+    exit 1
+  fi
+done <"$listing"
+exit 0

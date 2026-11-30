@@ -5,8 +5,8 @@ Thanks for helping! The short version:
 1. Open an issue first for anything bigger than a bug fix, so we can agree on the approach.
    Significant design choices get an ADR in `docs/adr/` (MADR format).
 2. Work on a short-lived branch and open a PR. `.github/local-suite` must pass on its head (lint,
-   types, tests, scans, image build); there is no pull request CI
-   ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)).
+   types, tests, scans, image build; gitleaks only on a docs-only head); there is no pull
+   request CI ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)).
 3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …)
    and add a line to `CHANGELOG.md` under *Unreleased*.
 4. Every source file starts with `SPDX-License-Identifier: Apache-2.0`.

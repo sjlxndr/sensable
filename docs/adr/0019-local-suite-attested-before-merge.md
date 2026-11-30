@@ -102,6 +102,31 @@ there is no attestation; all tests run locally and are attested.
   installs into the checkout's `.venv` and `web/node_modules`, so in a worktree whose
   dependencies are links into the primary checkout it would write there; it refuses to start
   on either link.
+* **A docs-only change against running every check the removed CI ran.** `ci.yml` ran every
+  job on every pull request, docs-only ones included, and claude-config's `docs/local-ci.md`
+  asks a suite to run every check the removed CI ran or name what it dropped. A full run takes
+  many minutes, and on PR #96 a three-line change to AGENTS.md waited behind one. Settled by
+  the owner on 2026-11-29: the suite skips everything after gitleaks for a docs-only change
+  (In scope, item 6). It still checks prerequisites, fetches `main`, takes its lock and runs
+  gitleaks, since a secret in a Markdown file is still a secret. What a docs-only merge gives
+  up is every check after gitleaks: lint, types, the tests, the dependency audits, the image
+  build and its scan. An advisory published since the last full run is found at the next
+  merge that is not docs-only, not at this one, and a docs-only head takes `main`'s other
+  files as tested, which holds only while `main` is green.
+* **The fetch of `main` against `merge-queue`'s account choice.** Deciding docs-only needs
+  `main`, which neither `merge-queue`'s clone nor `attest-by-hand`'s holds, so the suite
+  fetches it. `merge-queue` picks an account that can push to the repository and leaves its
+  token out of the suite's environment, so the fetch authenticates as `gh`'s active account for
+  github.com, which on the owner's host has at times been another account. Settled: the fetch
+  is part of the prerequisite check (In scope, item 4) and fails closed. The suite never skips
+  on a fetch that failed.
+* **Ambient git configuration against unsetting what would make the suite test less.**
+  claude-config's `docs/local-ci.md` asks a suite to unset any setting that would make it test
+  less, and git's `url.<base>.insteadOf`, from `~/.gitconfig` or `GIT_CONFIG_*` in the
+  environment, could point the fetch of `main` elsewhere. Settled: the suite honors it, as
+  `merge-queue` and `attest-by-hand` already do when they fetch the head, which the same
+  setting could redirect to any commit at all. Scrubbing it for `main` alone would close
+  nothing, and the suite's test uses it to fetch from a scratch repository.
 * **The owner and the operator are one account.** `check-attested` accepts a status the
   repository's owner created, and `merge-queue` and `attest-by-hand` post it as the `gh`
   login they run as. Settled: the suite is run as the owner's `gh` login; a status posted from
@@ -112,8 +137,9 @@ there is no attestation; all tests run locally and are attested.
 What crosses the boundary on each run, on the owner's computer, with the owner's Docker and
 credentials: Python and npm packages from their registries, Playwright's Chromium and the
 Debian packages the e2e browser image installs, the Docker images the stack, the tests and the
-scanners pull, and on a Dependabot bundle, Dependabot's commits. On GitHub: a `local-suite`
-commit status, which anyone with write access to the repository can post.
+scanners pull, and on a Dependabot bundle, Dependabot's commits. The suite's fetch of `main`
+sends `gh`'s credentials for github.com to GitHub. On GitHub: a `local-suite` commit status,
+which anyone with write access to the repository can post.
 
 What must be refused, each with its own test:
 
@@ -129,6 +155,15 @@ What must be refused, each with its own test:
 6. `.github/attest-by-hand` refuses to run as a `gh` login other than the repository's owner,
    whose status alone `check-attested` accepts, and a PR whose commit list does not end at the
    head it read.
+7. `.github/local-suite` refuses to skip its steps after gitleaks for a head that differs from
+   `main` in any path that is not a lowercase `.md` outside `web/`, that does not differ from
+   it at all, or whose working tree has changes; and it fails, rather than skipping, when it
+   cannot fetch `main` or `.github/docs-only` reports an error.
+
+Item 7's input is the head's paths, which the PR's author controls, and `.github/docs-only`
+and `local-suite` come from the head itself, so a hostile head could edit either. Like every
+check the suite runs, item 7 guards against a mistake, not against a hostile head; the author
+gate in `merge-queue` and items 2 and 6 are what keep a hostile head off the owner's computer.
 
 Item 2 reads the author login GitHub links to each commit. A commit's author is a git header
 anyone pushing to the branch can set, so the check holds only while the owner and Dependabot
@@ -166,14 +201,19 @@ so). The missing secret scanning in CI is issue #81.
 `.github/local-suite`, new, the command whose success the `local-suite` status records:
 
 4. Before anything else it checks that `docker info` and `docker compose version` answer,
-   and that every other tool it runs (`git`, `make`, `python3`, `npm`, `flock`, `jq`) is on
-   `PATH`. It exits 1 naming everything missing, with what provides each. It also
-   exits 1 if `.venv` or `web/node_modules` is a symbolic link.
+   and that every other tool it runs (`git`, `gh`, `make`, `python3`, `npm`, `flock`, `jq`) is
+   on `PATH`. It exits 1 naming everything missing, with what provides each. It also
+   exits 1 if `.venv` or `web/node_modules` is a symbolic link. It then fetches `main` (item
+   6 says how) and, if the fetch fails, exits 1 quoting git's error and saying that GitHub must
+   be reachable and `gh`'s active account for github.com must be able to read the repository.
+   The fetch never prompts, neither on a terminal nor through an askpass program, since
+   `merge-queue` runs the suite unattended.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
-6. Run from a fresh clone's root, it then runs, in order, and exits non-zero on the first step
-   that fails:
-   * gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`) on the clone's files, before anything is
-     installed into it;
+6. Run from a fresh clone's root, it then runs gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`)
+   on the clone's files, before anything is installed into it. On a docs-only head (below) it
+   stops there: it prints `local-suite: docs only, skipped every step after gitleaks` and its
+   passed line, and exits 0. Otherwise it goes on to run, in order, and exits non-zero on the
+   first step that fails:
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
@@ -184,6 +224,31 @@ so). The missing secret scanning in CI is issue #81.
      severity or above;
    * `tests/e2e/run.sh`, which also builds the e2e browser image, and `tests/e2e/proxy.sh`, on
      those images.
+
+   `.github/docs-only BASE`, new, decides whether the head is docs-only. It exits 0 when all of
+   these hold, 1 when one does not, and with any other status on an error, on which the suite
+   fails:
+   * the working tree is clean (`git status --porcelain --untracked-files=all` prints nothing,
+     whatever `status.showUntrackedFiles` says), so a run by hand in a checkout with edits is
+     judged on the files it would test;
+   * `HEAD`'s tree differs from BASE's, so `main` itself, run by hand, is not docs-only;
+   * every path that differs, as `git diff-tree -r -z --no-renames --name-only BASE HEAD`
+     lists them, ends in lowercase `.md` and is not under `web/`, whose `npm run lint` runs
+     Prettier on Markdown. The listing is plumbing and NUL-separated, so neither diff
+     configuration nor path quoting changes it, and a rename counts on both sides.
+
+   Nothing else that the suite or `make lint` runs lints Markdown. `ruff format` formats Python
+   blocks inside `.md` files unless excluded, so each ruff configuration, `ruff.toml`,
+   `app/pyproject.toml` and `simulator/pyproject.toml`, sets `extend-exclude = ["*.md"]`.
+   Without it a docs-only head could merge an unformatted block that fails `make lint` for
+   every later head. Python examples in the docs go unformatted; there were none when this was
+   decided.
+
+   BASE is `main` as GitHub has it, which the suite fetches from
+   `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials: at depth 1 when the
+   clone is shallow, as `merge-queue`'s and `attest-by-hand`'s are, and in full otherwise,
+   since a depth-1 fetch makes a full checkout shallow. A head that is not current with `main`
+   differs from it in `main`'s newer paths too, so it is docs-only only if those are as well.
 7. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
    run's own. At exit it removes them, the `zbui:suite-<sha>` image and the image archive.
 
@@ -223,7 +288,10 @@ Docs:
     CONTRIBUTING.md, `docs/architecture.md` (storage, the security bullets and the standards
     map's SBOM row), `docs/exposure.md`. Comments in
     `app/tests/conftest.py` and `tests/e2e/mock_idp.py` that name CI as what runs a test name
-    the local suite instead.
+    the local suite instead. Where these say the suite runs every check, they also say that a
+    docs-only head runs gitleaks and nothing after it (In scope, item 6): AGENTS.md (the Layout
+    row for `.github/`, "Which checks prove a change", and Dependencies on `pip-audit`),
+    CONTRIBUTING.md (step 2) and `docs/architecture.md` (the image scan and dependency audits).
 
 Acceptance:
 
@@ -239,6 +307,26 @@ Acceptance:
     exactly the head SHA it read, at depth 1.
   * `tests/e2e/loopback-only`, against a fake `docker`, passes on ports published on 127.0.0.1
     or none, and fails naming the port on one published on `0.0.0.0` or `[::]` (5).
+  * `.github/docs-only`, on commits in a scratch repository, exits 0 for a change to Markdown
+    files only, including deleting one, renaming one `.md` file to another, and names holding
+    a space or a non-ASCII character. It exits 1 for a change that also touches another file;
+    one where BASE has a file HEAD lacks, as for a head behind `main`; a rename into or out of
+    `.md`; a change only to `docs/api/openapi.json`; one to a `.MD` file; one to a `.md` file
+    under `web/`; no change at all; and a docs-only HEAD with a tracked file modified, or an
+    untracked file, in the working tree, the untracked file also with
+    `status.showUntrackedFiles=no`. It exits with neither 0 nor 1 for a BASE that is not
+    a commit (7).
+  * `ruff format --check .`, over copies of the three ruff configurations each beside a `.md`
+    file holding an unformatted Python block, passes.
+  * `.github/local-suite`, in a scratch clone with `XDG_RUNTIME_DIR` and `main`'s URL
+    redirected into scratch directories, with fakes of `docker` and `gh` and a `python3` that
+    fails. On a docs-only head it runs gitleaks and exits 0 without running `python3`. On a
+    head that changes a non-Markdown file, and on one with `main`'s tree, it runs gitleaks and
+    goes on to `python3`. With `main` unreachable it exits 1 before gitleaks, naming the fetch
+    (7). With `main` behind a server that asks for credentials, and an askpass program in
+    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program.
+* `.github/local-suite` fails at the gitleaks step in a fresh clone of a docs-only head that
+  adds a Markdown file holding a fake AWS key.
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
   with the other stack holding 80 and 443. Afterwards no
   container named `zbui-suite-*` and no `zbui:suite-*` image remain, and `zbui:local` has the
@@ -263,6 +351,14 @@ Acceptance:
   time in its own clone, and the suite already runs `make lint`.
 * Changing `merge-queue`'s author gate.
 * A public HTTPS port other than 443 outside proxy mode (issue #82).
+* A path filter in `merge-queue`. The skip is the suite's own, so it holds for every caller
+  (`merge-queue`, `attest-by-hand`, a run by hand), and a `local-suite` status still means the
+  suite exited 0 on that head.
+* Telling a skipped run from a full one in the `local-suite` status: `merge-queue` and
+  `attest-by-hand` write its description, and only the suite's log says `docs only`.
+* Making any other step of the suite cheaper.
+* `merge-queue` naming its logs so a second run on a head keeps the first run's
+  (claude-config issue #287).
 
 ### Deferred
 
@@ -292,16 +388,31 @@ Acceptance:
 * The suite upgrades the new venv's pip before installing: the pip a venv bundles is the host
   Python's (25.1.1 on 2026-11-29), which `pip-audit` flags, where CI's `setup-python` shipped a
   current one.
+* A docs-only head is judged by path alone: no test reads a Markdown file, and the only tested
+  file under `docs/`, `docs/api/openapi.json`, is not one. A test that starts reading one makes
+  this wrong without failing anything.
+* `main`'s URL, `https://github.com/sjlxndr/zbui.git`, is written into the suite: the URL
+  `attest-by-hand` builds from its argument and `merge-queue` from the PR's repository on
+  github.com. A fork running the suite fetches this repository's `main`.
+* A run by hand in a dev checkout overwrites its `FETCH_HEAD`.
+* The fetch's credential-helper wiring has no test of its own: the suite's test fetches from
+  a local path, where no credential helper runs. Nor do the `gh` prerequisite and the fetch
+  running after the prerequisite check and the link refusal: the tests run with every tool on
+  `PATH` and no linked dependency directory. That the fetch runs before the lock is tested.
+  So is a full clone staying full; the depth-1 fetch into a shallow clone is not, because a
+  local fetch of a one-commit `main` behaves the same at any depth.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
 ### Consequences
 
 * About one billed minute per merge, and none for pull requests.
-* Each merge waits for the whole suite on the owner's computer, again for each head
-  `merge-queue` makes by bringing a PR current. A session's `merge-queue --attest-only` run
-  after its last push takes that wait off the owner's run.
+* Each merge but a docs-only one waits for the whole suite on the owner's computer, again for
+  each head `merge-queue` makes by bringing a PR current. A session's `merge-queue
+  --attest-only` run after its last push takes that wait off the owner's run.
 * A draft gets no test until a session or `merge-queue` runs the suite on it.
+* A docs-only merge waits for the fetch of `main`, the suite's lock, which another PR's full
+  run may hold, and gitleaks, and gets none of the checks after gitleaks.
 * A host missing any prerequisite cannot attest until it is restored.
 * An arm64 build, including the Raspberry Pi hosts `README.md` lists, is not tested before a
   merge.
