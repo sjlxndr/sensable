@@ -95,7 +95,10 @@ there is no attestation; all tests run locally and are attested.
 * **A shallow clone against a history scan.** CI's gitleaks action scanned every commit of a
   pull request. `merge-queue` clones the head at depth 1, so the suite scans the files of the
   head only, and a secret added and removed again within a branch is not found. Accepted:
-  the secret was exposed when it was pushed, whatever scans it later.
+  the secret was exposed when it was pushed, whatever scans it later. Superseded by the owner
+  on 2026-11-30 (issue #81): the suite also scans every commit the head adds to `main`, and
+  fetches a shallow clone's history in full to do it (In scope, item 6), so a secret is found
+  even after a later commit removes it, and can be rotated.
 * **A local run against the operator's own stack and other runs.** `./zbui setup` builds the
   app image only when `zbui:local` is missing, so an e2e run on an existing image tests stale
   code, and a rebuild would replace the image the operator's dev stack uses. The e2e compose
@@ -167,6 +170,8 @@ What must be refused, each with its own test:
    `main` in any path that is not a lowercase `.md` outside `web/`, that does not differ from
    it at all, or whose working tree has changes; and it fails, rather than skipping, when it
    cannot fetch `main` or `.github/docs-only` reports an error.
+8. `.github/local-suite` fails, on a docs-only head as on any other, when gitleaks finds a
+   secret in any commit HEAD has that `main` lacks, including one a later commit removed.
 
 Item 7's input is the head's paths, which the PR's author controls, and `.github/docs-only`
 and `local-suite` come from the head itself, so a hostile head could edit either. Like every
@@ -188,7 +193,11 @@ it, and AGENTS.md says so.
 Scanning in CI: after this change the repository's CI runs no scanner. GitHub's Dependabot
 alerts are on (the vulnerability-alerts API answers 204), which covers dependency scanning;
 GitHub's secret scanning is disabled on this repository (its alerts API answers 404 saying
-so). The missing secret scanning in CI is issue #81.
+so). It cannot be enabled: on a private repository a personal account owns, GitHub offers
+secret scanning only with GitHub Secret Protection, sold on its Team and Enterprise plans
+(GitHub's docs, "About GitHub Advanced Security", read 2026-11-30). Settled by the owner on
+2026-11-30 (issue #81): no secret scan runs off the owner's computer, and the suite scans the
+head's commits as well as its files (In scope, item 6; Threat model 8).
 
 ## Decision Outcome
 
@@ -220,10 +229,12 @@ so). The missing secret scanning in CI is issue #81.
    `merge-queue` runs the suite unattended.
 5. It takes the lock `$XDG_RUNTIME_DIR/zbui-local-suite.lock` for the rest of the run.
 6. Run from a fresh clone's root, it then runs gitleaks v8.24.0 (`ghcr.io/gitleaks/gitleaks`)
-   on the clone's files, before anything is installed into it. On a docs-only head (below) it
-   stops there: it prints `local-suite: docs only, skipped every step after gitleaks` and its
-   passed line, and exits 0. Otherwise it goes on to run, in order, and exits non-zero on the
-   first step that fails:
+   on the clone's files, and then on every commit HEAD has that BASE lacks (`gitleaks git`
+   with `--log-opts=BASE..HEAD`), so a secret a later commit removed is still found; both run
+   before anything is installed into the clone, and either failing fails the suite. On a
+   docs-only head (below) it stops there: it prints `local-suite: docs only, skipped every
+   step after gitleaks` and its passed line, and exits 0. Otherwise it goes on to run, in
+   order, and exits non-zero on the first step that fails:
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
@@ -255,10 +266,13 @@ so). The missing secret scanning in CI is issue #81.
    decided.
 
    BASE is `main` as GitHub has it, which the suite fetches from
-   `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials: at depth 1 when the
-   clone is shallow, as `merge-queue`'s and `attest-by-hand`'s are, and in full otherwise,
-   since a depth-1 fetch makes a full checkout shallow. A head that is not current with `main`
-   differs from it in `main`'s newer paths too, so it is docs-only only if those are as well.
+   `https://github.com/sjlxndr/zbui.git` through `gh`'s git credentials. When the clone is
+   shallow, as `merge-queue`'s is, the same fetch also names HEAD's commit and passes
+   `--unshallow`, so the clone then holds the whole history of both and `BASE..HEAD` is
+   exactly the commits the head adds; in a full clone it fetches `main` alone, in full. A head
+   that is not current with `main` differs from it in `main`'s newer paths too, so it is
+   docs-only only if those are as well.
+   `docs/architecture.md`'s security bullet names both gitleaks scans.
 7. Its TimescaleDB container publishes on a port Docker picks, on 127.0.0.1, under a name of
    the run's own. At exit it removes it, the `zbui:suite-<sha>` image and the image archive.
 
@@ -336,9 +350,16 @@ Acceptance:
     head that changes a non-Markdown file, and on one with `main`'s tree, it runs gitleaks and
     goes on to `python3`. With `main` unreachable it exits 1 before gitleaks, naming the fetch
     (7). With `main` behind a server that asks for credentials, and an askpass program in
-    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program.
+    `GIT_ASKPASS` and `SSH_ASKPASS`, it exits 1 without calling that program. In a shallow
+    clone whose head adds commits to `main`, the fetch leaves the clone not shallow and holding
+    those commits, and the history scan runs with `--log-opts=<main's SHA>..HEAD`; in a full
+    clone, the same range. When the history scan fails, the suite exits non-zero before
+    `.github/docs-only` runs (8).
 * `.github/local-suite` fails at the gitleaks step in a fresh clone of a docs-only head that
   adds a Markdown file holding a fake AWS key.
+* It fails at the history scan, after the files scan passes, in a full clone of a docs-only
+  head whose first commit adds a Markdown file holding a fake AWS key and whose second removes
+  it (8).
 * `.github/local-suite` passes in a fresh clone of this branch's head, on the owner's host
   with the other stack holding 80 and 443. Afterwards no
   container named `zbui-suite-*` and no `zbui:suite-*` image remain, and `zbui:local` has the
@@ -374,7 +395,7 @@ Acceptance:
 
 ### Deferred
 
-* Secret scanning in CI: issue #81.
+None.
 
 ### Assumptions
 
@@ -411,8 +432,16 @@ Acceptance:
   a local path, where no credential helper runs. Nor do the `gh` prerequisite and the fetch
   running after the prerequisite check and the link refusal: the tests run with every tool on
   `PATH` and no linked dependency directory. That the fetch runs before the lock is tested.
-  So is a full clone staying full; the depth-1 fetch into a shallow clone is not, because a
-  local fetch of a one-commit `main` behaves the same at any depth.
+  So are a full clone staying full and a shallow one becoming full.
+* GitHub serves a commit named by its SHA to a fetch (read 2026-11-30, fetching a merged
+  PR's head by SHA into a depth-1 clone with `--unshallow`). A shallow clone whose HEAD is not
+  on GitHub, which only a run by hand could make, fails the fetch.
+* The repository's whole history is about 300 KiB (`git count-objects`, 2026-11-30), so
+  fetching it in full costs the suite a second or two.
+* The history scan reads each commit's added lines (`git log -p`), which for a merge commit
+  are none, so a merge is scanned through the commits it brings in. A line a merge adds only
+  in resolving a conflict is not in the history scan; the files scan finds it while it stays
+  in the head.
 * Historical ADRs and specs that say "CI runs" are left as written: they record what was true
   when they were accepted, and this ADR supersedes them on where checks run.
 
