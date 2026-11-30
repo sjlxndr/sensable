@@ -45,7 +45,7 @@ def _nulled(value: Any) -> Any:
 
 
 def z2m_json(payload: Any) -> str:
-    """Serializes as Zigbee2MQTT does (dist/util/stringify.js): a non-finite number is null."""
+    """JSON with a non-finite number written as null, as Zigbee2MQTT's dist/util/stringify.js."""
     return json.dumps(_nulled(payload), allow_nan=False)
 
 
