@@ -25,7 +25,7 @@ links to them rather than repeating them.
 | `app/` | Backend: FastAPI package `zbui` in `app/src/zbui/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
 | `app/src/zbui/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
 | `web/` | Svelte 5 + Vite PWA, built into the app image |
-| `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind; core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
+| `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
 | `simulator/` | Dev-only MQTT publisher with fault injection (`./zbui sim ...`) |
 | `deploy/mosquitto/` | Static broker config; `./zbui setup` generates the password and ACL files under `data/` |
 | `config/` | `zbui.example.yaml` and its JSON Schema `zbui.schema.json`. `config/zbui.yaml` is site config and is never committed |

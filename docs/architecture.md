@@ -171,8 +171,9 @@ in a folder of its own on both sides: `app/src/zbui/panels/kinds/<kind>/` and
 code. Two registries find them: the backend's discovery imports each folder at startup, and the
 frontend's `import.meta.glob` bundles each folder at build time. The core validates a panel's
 `settings` and a device's `designation` with the installed kind's models and names no kind
-itself; a stored panel or designation whose kind is not installed is kept as it was and listed
-as not installed. `.github/kind-removal` checks that the core passes its tests with every kind
+itself. A stored panel whose kind is not installed is kept as it was and listed as not
+installed; a stored designation whose type is not installed is kept and reads as none.
+`.github/kind-removal` checks that the core passes its tests with every kind
 folder deleted.
 
 ## 5. Storage

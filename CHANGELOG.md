@@ -73,9 +73,9 @@ All notable changes to this project are documented here. The format follows
   are. A stored panel whose kind is not installed is kept and listed with `installed: false`
   and no settings, its location says "This panel's kind, `<kind>`, is not installed.", and an
   admin can only remove or reorder it. A stored designation whose type is not installed reads
-  as none. `GET /panels` answers a new `installed` field on every panel. The panel editor says
-  "(unavailable)" for a line whose device is gone, and the switch's note on panels copied
-  without some entries names entries rather than compare series.
+  as none. `GET /panels` answers a new `installed` field on every panel. The panel editor's list
+  says "(unavailable)" rather than "(no line available)" for an unavailable panel, and the
+  switch's note on panels copied without some entries names entries rather than compare series.
 - The local suite runs the storage tests on TimescaleDB only, no longer on plain PostgreSQL,
   and empties the tables between tests rather than rebuilding the schema
   (docs/specs/storage-test-reset.md).
