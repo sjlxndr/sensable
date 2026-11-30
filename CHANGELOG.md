@@ -124,6 +124,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The device-settings switch names a chart line's or a designation's property it refuses with
+  one `property:` rather than two
+  ([#104](https://github.com/sjlxndr/zbui/issues/104)).
 - In `ZBUI_TLS=local` mode, setup replaces the local CA when it does not cover the certificate's
   names, such as after a `ZBUI_DOMAIN` change, and says to trust the new one; a new CA also covers
   auth, Zigbee2MQTT and extra names outside `ZBUI_DOMAIN`. Before, the certificate failed

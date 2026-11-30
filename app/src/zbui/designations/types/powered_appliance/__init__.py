@@ -62,7 +62,7 @@ def check_config(dev: Device, d: PoweredAppliance) -> list[str]:
     try:
         check_property(dev, d.property, PROPERTY_TYPES, "property")
     except ValueError as exc:
-        return [f"property: {exc}"]
+        return [str(exc)]
     return []
 
 
