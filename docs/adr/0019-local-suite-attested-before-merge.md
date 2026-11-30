@@ -228,7 +228,7 @@ so). The missing secret scanning in CI is issue #81.
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
    * `make lint` and `make test`, and the tests in `tests/ci/`;
-   * the storage tests on `postgres:17` and on `timescale/timescaledb:2.32.1-pg17`;
+   * the storage tests on `timescale/timescaledb:2.32.1-pg17`;
    * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
    * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
      severity or above;
@@ -259,8 +259,8 @@ so). The missing secret scanning in CI is issue #81.
    clone is shallow, as `merge-queue`'s and `attest-by-hand`'s are, and in full otherwise,
    since a depth-1 fetch makes a full checkout shallow. A head that is not current with `main`
    differs from it in `main`'s newer paths too, so it is docs-only only if those are as well.
-7. Its Postgres containers publish on a port Docker picks, on 127.0.0.1, under a name of the
-   run's own. At exit it removes them, the `zbui:suite-<sha>` image and the image archive.
+7. Its TimescaleDB container publishes on a port Docker picks, on 127.0.0.1, under a name of
+   the run's own. At exit it removes it, the `zbui:suite-<sha>` image and the image archive.
 
 `tests/e2e/`:
 

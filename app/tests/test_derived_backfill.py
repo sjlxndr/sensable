@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The derived-humidity backfill migration (docs/specs/derived-humidity.md, Backfill).
 
-Runs on SQLite, and on PostgreSQL and TimescaleDB when ZBUI_TEST_DATABASE_URL is set.
+Runs on SQLite, and on TimescaleDB when ZBUI_TEST_DATABASE_URL is set.
 """
 
 import asyncio
@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from alembic import command
 from sqlalchemy import Connection, insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -204,6 +205,7 @@ def _last_state(settings: Settings, dev: str) -> dict[str, Any]:
     return _run(settings, go)
 
 
+@pytest.mark.empty_schema
 def test_backfill_and_downgrade(settings: Settings) -> None:
     _migrate(settings, command.upgrade, BEFORE)
     _seed(settings, watermark=True)
@@ -255,6 +257,7 @@ def test_backfill_and_downgrade(settings: Settings) -> None:
     assert _last_state(settings, C) == {"temperature": 68}
 
 
+@pytest.mark.empty_schema
 def test_backfill_without_watermark_inserts_no_rollups(settings: Settings) -> None:
     _migrate(settings, command.upgrade, BEFORE)
     _seed(settings, watermark=False)
@@ -276,6 +279,7 @@ def _batch_size() -> int:
     return int(mod.BATCH)
 
 
+@pytest.mark.empty_schema
 def test_backfill_crosses_batches(settings: Settings) -> None:
     n = _batch_size() + 1
     _migrate(settings, command.upgrade, BEFORE)

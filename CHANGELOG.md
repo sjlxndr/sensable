@@ -68,6 +68,9 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- The local suite runs the storage tests on TimescaleDB only, no longer on plain PostgreSQL,
+  and empties the tables between tests rather than rebuilding the schema
+  (docs/specs/storage-test-reset.md).
 - The local suite runs only gitleaks on a docs-only head, one whose every path that differs from
   `main` ends in `.md` and is outside `web/` (ADR-0019). It now needs `gh`, to fetch `main`.
 - ruff no longer formats Python blocks inside Markdown files, since a docs-only head runs no lint.
@@ -88,7 +91,7 @@ All notable changes to this project are documented here. The format follows
   under `/api/v1/panels`. A `config/zbui.yaml` that still has `devices.<name>.panels` fails to
   load, even after the device settings switch: move each entry to `panels:` before upgrading.
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
-  on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
+  on TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
   `Attested`, on each push to `main`, which fails unless the merged head carries a `local-suite`
   success posted by the login in the `ATTESTED_BY` repository variable (ADR-0021). The e2e

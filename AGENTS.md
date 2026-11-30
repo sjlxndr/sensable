@@ -12,8 +12,8 @@ links to them rather than repeating them.
 ## Known tensions
 
 - `make test` runs the storage tests on SQLite only. `.github/local-suite` also runs them on
-  PostgreSQL and TimescaleDB, so a green `make test` does not mean the suite will pass. See
-  [Storage tests on PostgreSQL and TimescaleDB](#storage-tests-on-postgresql-and-timescaledb).
+  TimescaleDB, so a green `make test` does not mean the suite will pass. See
+  [Storage tests on TimescaleDB](#storage-tests-on-timescaledb).
 - CONTRIBUTING asks for a `CHANGELOG.md` line under *Unreleased* on every change. Dependency
   bumps and CI-only changes have so far gone in without one. Add a line for anything a user
   or operator would notice.
@@ -91,7 +91,7 @@ working.
 | You changed | Run | Notes |
 |---|---|---|
 | Python in `app/` or `simulator/` | `make lint` and `make test` | ruff, ruff format, mypy, pytest |
-| Storage, ingest or alerts | the above, plus the Postgres and TimescaleDB runs below | The local suite runs both |
+| Storage, ingest or alerts | the above, plus the TimescaleDB run below | The local suite runs it |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest: logic in `src/lib/`, and components in a file that declares `// @vitest-environment jsdom`, rendered with `@testing-library/svelte` and uPlot stubbed (`src/routes/Device.test.ts`) |
@@ -100,12 +100,14 @@ working.
 | `.github/` scripts, `tests/e2e/loopback-only` | `.venv/bin/pytest -q tests/ci` | `check-attested` against a fake `gh`, `loopback-only` against a fake `docker`, `docs-only` and the suite's skip on scratch repositories |
 | `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |
 
-### Storage tests on PostgreSQL and TimescaleDB
+### Storage tests on TimescaleDB
 
 `.github/local-suite` runs `tests/test_ingest.py`, `tests/test_alerts.py`, `tests/test_cycles.py`,
-`tests/test_locations.py`, `tests/test_device_settings.py`, `tests/test_derived_backfill.py`
-and `tests/test_panels.py` against both images. A new storage test file joins that list there
-and here. To run them on their own, from `app/`:
+`tests/test_locations.py`, `tests/test_device_settings.py`, `tests/test_derived_backfill.py`,
+`tests/test_panels.py` and `tests/test_storage_reset.py` against
+`timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships. Plain PostgreSQL is no
+longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)). A new storage test
+file joins that list there and here. To run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
@@ -113,21 +115,28 @@ docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbu
 ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_cycles.py \
   tests/test_locations.py tests/test_device_settings.py tests/test_derived_backfill.py \
-  tests/test_panels.py
+  tests/test_panels.py tests/test_storage_reset.py
 docker rm -f zbui-ts
 ```
 
-Swap in `postgres:17` for the plain-Postgres leg. With `ZBUI_TEST_DATABASE_URL` set, the
-`settings` fixture in `app/tests/conftest.py` wipes the `public` schema before every test, so
-never point it at a database you care about.
+With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` empties
+every table before each test, and drops the `public` schema before a test marked
+`empty_schema`, so never point it at a database you care about.
 
 ## Traps
 
-- **TimescaleDB test reset.** `_reset_postgres` in `app/tests/conftest.py` calls
-  `_timescaledb_functions.stop_background_workers()` before `DROP SCHEMA public CASCADE`.
-  Without it, a compression-policy job from the previous test deadlocks with the drop in most
-  runs (issue #9). The call needs a database owner or superuser.
-- **A failure that reproduces on only one storage leg** is worth reproducing against the same
+- **TimescaleDB test reset.** `_postgres` in `app/tests/conftest.py` calls
+  `_timescaledb_functions.stop_background_workers()` before either reset, the `TRUNCATE` or
+  `DROP SCHEMA public CASCADE`. Without it, a compression-policy job from the previous test
+  deadlocks with the drop in most runs (issue #9). The call needs a database owner or
+  superuser.
+- **A storage test that migrates for itself needs `@pytest.mark.empty_schema`.** Every other
+  test starts with its tables empty and the schema the test before it left, which is usually
+  at the latest revision. There Alembic treats an upgrade to an older revision as a no-op, so
+  an unmarked migration test never runs the migration it tests and fails on TimescaleDB
+  without naming the marker
+  ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
+- **A failure that reproduces only on TimescaleDB** is worth reproducing against the same
   image before calling it flaky. The TimescaleDB deadlock looked flaky in CI and failed
   8 runs in 10 locally.
 - **Test doubles stay in tests.** `HeaderVerifier` in `app/tests/conftest.py` and
