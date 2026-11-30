@@ -1,6 +1,5 @@
 # Developer tasks. Operators use ./zbui instead.
 PY ?= .venv/bin/python
-CHROMIUM ?=
 
 .PHONY: dev-setup test lint format openapi schema e2e e2e-proxy images clean
 
@@ -33,7 +32,7 @@ schema:
 	cd app && ../$(PY) -m zbui schema > ../config/zbui.schema.json
 
 e2e:
-	CHROMIUM=$(CHROMIUM) tests/e2e/run.sh
+	tests/e2e/run.sh
 
 e2e-proxy:
 	tests/e2e/proxy.sh

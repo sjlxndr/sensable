@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY overlay: adds mock OIDC providers so the full login flow runs without real IdP
-# credentials, and a probe for run.sh's reload checks. Used by tests/e2e/run.sh and proxy.sh.
-# Never use in a real deployment.
+# credentials, the browser run.sh's tests drive, and a probe for its reload checks. Used by
+# tests/e2e/run.sh and proxy.sh. Publishes no port but the browser server's, on 127.0.0.1: the
+# mock IdP signs anyone in. Never use in a real deployment.
 services:
   mock-idp: &mock-idp
     image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
@@ -15,7 +16,6 @@ services:
     volumes:
       - ./tests/e2e:/e2e:ro
       - ./data/certs:/certs:ro
-    ports: ["127.0.0.1:9443:9443"]
     # Compose 2.40's --wait fails on a service with no healthcheck, dependencies included.
     # The image's own healthcheck probes the app's port, which the mock IdP does not serve.
     healthcheck:
@@ -33,7 +33,6 @@ services:
       MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
       TLS_CERT: /certs/server.crt
       TLS_KEY: /certs/server.key
-    ports: []
     networks:
       edge:
         aliases: [idp2.zbui.localhost]
@@ -47,12 +46,36 @@ services:
       - ./tests/e2e:/e2e:ro
       - ./data/certs:/certs:ro
     networks: [edge]
+  # The browser test_e2e.py drives, started by run.sh. Chromium on the host takes a change to
+  # the host's interfaces, such as another project's Docker network coming up, as a network
+  # change and fails every request in flight (ERR_NETWORK_CHANGED, ADR-0019). In its own
+  # network namespace it sees only its own interface.
+  browser:
+    image: zbui-e2e-browser:${ZBUI_E2E_PLAYWRIGHT:-none}
+    profiles: [e2e-browser]
+    build:
+      context: ./tests/e2e
+      dockerfile: browser.Dockerfile
+      args:
+        PLAYWRIGHT_VERSION: ${ZBUI_E2E_PLAYWRIGHT:-none}
+    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+    environment:
+      HOME: /tmp
+    tmpfs: ["/tmp"]
+    shm_size: 1gb  # Chromium's shared memory; Docker's default is 64 MB
+    volumes:
+      - ./data/certs:/certs:ro
+    # Loopback only: the server launches a browser with whatever arguments a client sends.
+    ports: ["127.0.0.1::3000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 3000), 2)"]
+      interval: 2s
+    networks: [edge]
   pomerium:
     environment:
       SSL_CERT_FILE: /certs/ca.crt  # trust the local CA for the mock IdP
-    # Loopback only, on a port Docker picks: the host's 80 and 443 may belong to another stack,
-    # and the mock IdP signs anyone in. The public URL keeps port 443; test_e2e.py maps it to
-    # this port in Chromium.
-    ports: !override ["127.0.0.1::443"]
+    # The browser reaches it on the edge network; the host's 80 and 443 may belong to another
+    # stack.
+    ports: !reset []
     depends_on:
       mock-idp: { condition: service_started }

@@ -60,8 +60,10 @@ All notable changes to this project are documented here. The format follows
   on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only
   `Attested`, on each push to `main`, which fails unless the merged head carries the owner's
-  `local-suite` success. The e2e stack now publishes Pomerium on 127.0.0.1 only, at a port
-  Docker picks, so `make e2e` no longer needs ports 80 and 443 free.
+  `local-suite` success. The e2e browser runs in a container on the stack's own network, so
+  `make e2e` no longer needs ports 80 and 443 free, or Chromium and `certutil` on the host, and
+  no longer fails when another project's Docker networks come up mid-run. The stack publishes
+  only that browser's server, on 127.0.0.1.
 - Docs: the hardware-day runbook covers dongles with a CP210x bridge (`ttyUSB0`), a ModemManager
   rule keyed on the stick's serial number (a regular step 1 item, applied without replugging),
   probing the firmware without joining `dialout`, and pairing through the admin-only
