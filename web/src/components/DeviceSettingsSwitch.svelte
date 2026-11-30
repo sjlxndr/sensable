@@ -143,8 +143,7 @@
       {/if}
       {#if preview.unresolved_optional.length}
         <p>
-          These panels are copied without their compare series, because its device is unknown or
-          hidden:
+          These panels are copied without these entries, because their device is unknown or hidden:
         </p>
         <ul>
           {#each preview.unresolved_optional as key (key)}<li><code>{key}</code></li>{/each}

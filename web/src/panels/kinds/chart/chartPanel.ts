@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Drawing and writing a chart panel (docs/specs/chart-panel.md).
-import { convert, type TempUnit } from './format';
+import { convert, type TempUnit } from '../../../lib/format';
 import type { ChartSeries, ChartSettings } from './types';
 
-/** Line colors before the palette repeats dashed: `--chart-1` to `--chart-8` in app.css. */
+/** Line colors before the palette repeats dashed: `--chart-1` to `--chart-8` in chart.css. */
 export const PALETTE = 8;
-/** Shade fills before they repeat: `--chart-shade-1` and `--chart-bar-1` to `-4` in app.css. */
+/** Shade fills before they repeat: `--chart-shade-1` and `--chart-bar-1` to `-4` in chart.css. */
 export const SHADES = 4;
 export const DASH = [8, 5];
 

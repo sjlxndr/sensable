@@ -51,3 +51,14 @@ export const probeType = defineDesignationType<ProbeDesignation, ProbeTypeWorkin
   write: (w) => ({ kind: 'probe_type', name: w.name, source: w.source }),
   describe: (_device, d) => `${d.name} probes ${d.source}`,
 });
+
+export const probeTypeOther = defineDesignationType<ProbeDesignation, ProbeTypeWorking>({
+  kind: 'probe_type_other',
+  label: 'Other probe type',
+  term: 'Other probed',
+  Fields: ProbeTypeFields,
+  empty: () => ({ name: '', source: 'other' }),
+  edit: (d) => ({ name: d.name, source: d.source }),
+  write: (w) => ({ kind: 'probe_type_other', name: w.name, source: w.source }),
+  describe: (_device, d) => `${d.name} other-probes ${d.source}`,
+});

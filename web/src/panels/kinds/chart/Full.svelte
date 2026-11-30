@@ -3,13 +3,13 @@
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
-  import { get } from '../lib/api';
-  import { axisLabels, axisSize, windowRange } from '../lib/chart';
-  import { align, chartDevices, lineStyle, shadeStyle, shadeText } from '../lib/chartPanel';
-  import { convert, dateTime, displayUnit, formatNumber } from '../lib/format';
-  import type { ShownPanel } from '../lib/locationPanels';
-  import { app } from '../lib/state.svelte';
-  import type { ChartData } from '../lib/types';
+  import { get } from '../../../lib/api';
+  import { axisLabels, axisSize, windowRange } from '../../../lib/chart';
+  import { convert, dateTime, displayUnit, formatNumber } from '../../../lib/format';
+  import type { ShownPanel } from '../../../lib/locationPanels';
+  import { app } from '../../../lib/state.svelte';
+  import { align, chartDevices, lineStyle, shadeStyle, shadeText } from './chartPanel';
+  import type { ChartData, ChartSettings } from './types';
 
   let { panel, hours }: { panel: ShownPanel; hours: number } = $props();
 
@@ -18,7 +18,7 @@
 
   const id = $derived(panel.id);
   const ids = $derived(`chart-${panel.id}`);
-  const devices = $derived(chartDevices(panel.settings));
+  const devices = $derived(chartDevices(panel.settings as ChartSettings));
 
   let data = $state<ChartData | null>(null);
   let error = $state<string | null>(null);

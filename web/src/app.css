@@ -23,23 +23,6 @@
   --chart-line: #0b6b4f;
   --chart-band: rgba(11, 107, 79, 0.15);
   --chart-grid: rgba(21, 32, 28, 0.1);
-  /* Chart panel lines (3:1 against --surface) and shade fills, in order (web/src/lib/chartPanel.ts). */
-  --chart-1: #0b6b4f;
-  --chart-2: #1c5d99;
-  --chart-3: #b4441b;
-  --chart-4: #7b3fa0;
-  --chart-5: #806300;
-  --chart-6: #c2185b;
-  --chart-7: #5d4037;
-  --chart-8: #00796b;
-  --chart-shade-1: rgba(28, 93, 153, 0.16);
-  --chart-bar-1: #1c5d99;
-  --chart-shade-2: rgba(180, 68, 27, 0.14);
-  --chart-bar-2: #b4441b;
-  --chart-shade-3: rgba(123, 63, 160, 0.14);
-  --chart-bar-3: #7b3fa0;
-  --chart-shade-4: rgba(128, 99, 0, 0.16);
-  --chart-bar-4: #806300;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,22 +43,6 @@
     --chart-line: #5fd3a8;
     --chart-band: rgba(95, 211, 168, 0.18);
     --chart-grid: rgba(232, 238, 235, 0.1);
-    --chart-1: #5fd3a8;
-    --chart-2: #8ab8ff;
-    --chart-3: #ff9e7a;
-    --chart-4: #d0a4f5;
-    --chart-5: #f2d35b;
-    --chart-6: #ff8fc0;
-    --chart-7: #d7b9a6;
-    --chart-8: #6fdde8;
-    --chart-shade-1: rgba(138, 184, 255, 0.2);
-    --chart-bar-1: #8ab8ff;
-    --chart-shade-2: rgba(255, 158, 122, 0.18);
-    --chart-bar-2: #ff9e7a;
-    --chart-shade-3: rgba(208, 164, 245, 0.18);
-    --chart-bar-3: #d0a4f5;
-    --chart-shade-4: rgba(242, 211, 91, 0.16);
-    --chart-bar-4: #f2d35b;
   }
 }
 

@@ -4,6 +4,7 @@
   import DeviceLocation from '../components/DeviceLocation.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
+  import { DESIGNATION_TYPES } from '../designations/registry';
   import { ApiError, get, send } from '../lib/api';
   import {
     ago,
@@ -249,13 +250,9 @@
         {#if device.description}<dt>Description</dt>
           <dd>{device.description}</dd>{/if}
         {#if device.designation}
-          {@const d = device.designation}
-          {@const p = device.properties.find((x) => x.property === d.property)}
-          <dt>Appliance</dt>
-          <dd>
-            {d.name}, running while {label(p, d.property).toLowerCase()} is above
-            {formatValue(p, d.above, app.tempUnit)}
-          </dd>
+          {@const type = DESIGNATION_TYPES[device.designation.kind]!}
+          <dt>{type.term}</dt>
+          <dd>{type.describe(device, device.designation, app.tempUnit)}</dd>
         {/if}
       </dl>
       {#if app.has('admin') && device.in_catalog && app.site?.locations_source === 'database'}

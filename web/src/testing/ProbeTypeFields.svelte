@@ -13,3 +13,4 @@
 <input id="probe-name" bind:value={working.name} aria-describedby={describedby} />
 <label for="probe-source">Probe source</label>
 <input id="probe-source" bind:value={working.source} />
+<p class="small">Probes {working.source || 'nothing'}</p>

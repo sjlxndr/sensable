@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Panels on locations: grouping and ordering (docs/specs/location-panels.md).
-import type { ChartSettings, Device, Location, Panel } from './types';
+import type { Device, Location, Panel } from './types';
 
-/** A panel with an available line, so its data can be drawn. */
-export type ShownPanel = Panel & { available: true; settings: ChartSettings };
+/** An available panel of an installed kind, so its kind can draw it from its settings. */
+export type ShownPanel = Panel & { available: true; installed: true };
 
 export function isShown(p: Panel): p is ShownPanel {
-  return p.available && p.settings !== null;
+  return p.installed && p.available && p.settings !== null;
 }
 
 /** The panels of `location`, in the order the API listed them. */

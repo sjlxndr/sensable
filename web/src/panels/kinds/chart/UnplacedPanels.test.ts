@@ -6,6 +6,9 @@ import UnplacedPanels from '../../../components/UnplacedPanels.svelte';
 import { app } from '../../../lib/state.svelte';
 import type { Panel, Site } from '../../../lib/types';
 
+// jsdom has no canvas: uPlot, which the registry's chart kind imports, is replaced by a stand-in.
+vi.mock('uplot', () => ({ default: class {} }));
+
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
 vi.mock('../../../lib/api', async (actual) => ({
   ...(await actual<typeof import('../../../lib/api')>()),

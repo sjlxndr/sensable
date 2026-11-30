@@ -6,6 +6,9 @@ import PanelEditor from '../../../components/PanelEditor.svelte';
 import { app } from '../../../lib/state.svelte';
 import type { Designation, Device, Location, Panel, Property, Site } from '../../../lib/types';
 
+// jsdom has no canvas: uPlot, which the registry's chart kind imports, is replaced by a stand-in.
+vi.mock('uplot', () => ({ default: class {} }));
+
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
 const refuse = vi.hoisted(() => ({ next: null as Error | null }));
 vi.mock('../../../lib/api', async (actual) => ({

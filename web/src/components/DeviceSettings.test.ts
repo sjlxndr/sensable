@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
 import type { Device, Property, Site } from '../lib/types';
-import { probeType, type ProbeDesignation } from '../testing/probes';
+import { probeType, probeTypeOther, type ProbeDesignation } from '../testing/probes';
 import DeviceSettings from './DeviceSettings.svelte';
 
 const types = vi.hoisted(() => ({}) as Record<string, DesignationType>);
@@ -112,6 +112,24 @@ describe('designation', () => {
       method: 'PATCH',
       path: '/devices/0xplug/settings',
       body: { designation: null },
+    });
+  });
+
+  test('a type picked in the editor starts from its own empty value', async () => {
+    types.probe_type_other = probeTypeOther;
+    render(DeviceSettings, { device: plug(null) });
+    await fireEvent.change(screen.getByLabelText('Designation kind'), {
+      target: { value: 'probe_type_other' },
+    });
+    expect(field('Probe source').value).toBe('other');
+    await fireEvent.input(field('Probe source'), { target: { value: 'power' } });
+    expect(screen.getByText('Probes power')).toBeTruthy();
+    await fireEvent.input(field('Probe name'), { target: { value: 'Pump' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save designation' }));
+    await settle();
+
+    expect(sent.at(-1)?.body).toEqual({
+      designation: { kind: 'probe_type_other', name: 'Pump', source: 'power' },
     });
   });
 
