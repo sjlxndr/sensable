@@ -21,13 +21,15 @@ vi.mock('uplot', () => {
 
 // Every history request waits until the test answers it, so the test decides the order in which
 // responses arrive.
-const pending = vi.hoisted(() => [] as { path: string; resolve: (v: unknown) => void }[]);
+const pending = vi.hoisted(
+  () => [] as { path: string; resolve: (v: unknown) => void; reject: (e: Error) => void }[],
+);
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
   get: (path: string) =>
     path.startsWith('/alert-events')
       ? Promise.resolve({ items: [] })
-      : new Promise((resolve) => pending.push({ path, resolve })),
+      : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
 }));
 
 class NoResize {
@@ -72,17 +74,23 @@ function device(id: string): Device {
     ],
     state: {},
     stale_after: null,
-    panels: [],
   };
 }
 
 const T0 = '2026-11-29T10:00:00Z';
 
-/** Answers the oldest pending request for `property` with one raw reading of `value`. */
-async function answer(property: string, value: number, unit: string): Promise<void> {
+/** Takes the oldest pending request for `property` off the queue. */
+function take(property: string): (typeof pending)[number] {
   const i = pending.findIndex((r) => r.path.includes(`/properties/${property}/readings`));
   expect(i, `no pending request for ${property}`).toBeGreaterThanOrEqual(0);
-  const [r] = pending.splice(i, 1);
+  return pending.splice(i, 1)[0]!;
+}
+
+const settle = () => new Promise((done) => setTimeout(done));
+
+/** Answers the oldest pending request for `property` with one raw reading of `value`. */
+async function answer(property: string, value: number, unit: string): Promise<void> {
+  const r = take(property);
   const s: Series = {
     device_id: 'a',
     property,
@@ -92,8 +100,14 @@ async function answer(property: string, value: number, unit: string): Promise<vo
     to: '2026-11-30T00:00:00Z',
     items: [{ ts: T0, value }],
   };
-  r!.resolve(s);
-  await new Promise((done) => setTimeout(done));
+  r.resolve(s);
+  await settle();
+}
+
+/** Fails the oldest pending request for `property`. */
+async function fail(property: string): Promise<void> {
+  take(property).reject(new Error('network error'));
+  await settle();
 }
 
 const measure = () => screen.getByRole('group', { name: 'Humidity measure' });
@@ -127,6 +141,13 @@ describe('humidity measure toggle', () => {
     expect(chart('Absolute humidity')).toBeTruthy();
     expect(screen.queryByRole('figure', { name: 'Dew point' })).toBeNull();
     expect(pending.some((r) => r.path.includes('/properties/absolute_humidity/'))).toBe(true);
+
+    await fireEvent.click(within(measure()).getByRole('button', { name: 'Dew point' }));
+
+    expect(pressed('Dew point')).toBe('true');
+    expect(pressed('Absolute humidity')).toBe('false');
+    expect(chart('Dew point')).toBeTruthy();
+    expect(screen.queryByRole('figure', { name: 'Absolute humidity' })).toBeNull();
   });
 
   test('goes back to dew point on another device', async () => {
@@ -164,10 +185,31 @@ describe('the shared chart after a switch', () => {
     expect(text).not.toContain('9.3');
   });
 
-  test('appends a live reading of the measure it shows, not the other one', async () => {
+  test('shows no error from a failed request for the measure switched away from', async () => {
+    render(DevicePage, { id: 'a' });
+    await fireEvent.click(within(measure()).getByRole('button', { name: 'Absolute humidity' }));
+
+    await answer('absolute_humidity', 8.62, 'g/m³');
+    await fail('dew_point');
+
+    const text = chart('Absolute humidity').textContent;
+    expect(text).toContain('latest 8.62');
+    expect(text).not.toContain('Could not load history');
+  });
+
+  test('appends a live reading from this device of the measure it shows only', async () => {
     render(DevicePage, { id: 'a' });
     await fireEvent.click(within(measure()).getByRole('button', { name: 'Absolute humidity' }));
     await answer('absolute_humidity', 8.62, 'g/m³');
+    expect(chart('Absolute humidity').textContent).toContain('1 readings');
+
+    app.lastEvent = {
+      device: 'b',
+      ts: '2026-11-29T10:01:00Z',
+      state: { temperature: 21, humidity: 55, dew_point: 11.6, absolute_humidity: 9.41 },
+    };
+    app.tick++;
+    await settle();
     expect(chart('Absolute humidity').textContent).toContain('1 readings');
 
     app.lastEvent = {
@@ -176,7 +218,7 @@ describe('the shared chart after a switch', () => {
       state: { temperature: 21, humidity: 55, dew_point: 11.6, absolute_humidity: 9.41 },
     };
     app.tick++;
-    await new Promise((done) => setTimeout(done));
+    await settle();
 
     const text = chart('Absolute humidity').textContent;
     expect(text).toContain('2 readings');

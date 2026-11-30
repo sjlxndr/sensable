@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [
     svelte(),
-    // Under vitest only: each test's rendered components are removed after it.
+    // Sets up @testing-library/svelte when vitest runs; build and dev are untouched.
     svelteTesting(),
     VitePWA({
       // Custom service worker (push + notificationclick); Workbox injects the precache list.
