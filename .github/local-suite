@@ -44,11 +44,11 @@ for dep in .venv web/node_modules; do
 done
 
 # main decides whether the head is docs-only, and merge-queue's depth-1 clone holds neither it
-# nor the head's history, which the history scan reads. Into a shallow clone the fetch names
-# the head too, after main so that FETCH_HEAD's first line is main's, and unshallows both.
+# nor the head's history, which the history scan reads. --unshallow deepens every shallow
+# commit the clone holds, the head's included, not only main's.
 fetch=(main)
 if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-  fetch=(--unshallow main "$(git rev-parse HEAD)")
+  fetch=(--unshallow main)
 fi
 # No prompt of any kind, since merge-queue runs the suite unattended: an empty GIT_ASKPASS also
 # stops core.askPass and SSH_ASKPASS.
