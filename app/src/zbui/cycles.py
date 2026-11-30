@@ -19,7 +19,6 @@ STATE_WINDOW = timedelta(days=7)  # stale-after when neither the device nor the 
 class Cycle:
     start: datetime
     end: datetime | None  # None: still running
-    carried: bool = False  # already running at the window's start; began before it
 
 
 def build(
@@ -29,19 +28,18 @@ def build(
     out: list[Cycle] = []
     state = carried_on
     opened: datetime | None = start if carried_on else None
-    carried = carried_on
     for ts, on in changes:
         if on == state:
             continue
         state = on
         if on:
-            opened, carried = ts, False
+            opened = ts
         else:
             assert opened is not None
-            out.append(Cycle(opened, ts, carried))
+            out.append(Cycle(opened, ts))
             opened = None
     if opened is not None:
-        out.append(Cycle(opened, None, carried))
+        out.append(Cycle(opened, None))
     return out
 
 

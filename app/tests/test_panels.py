@@ -663,6 +663,29 @@ def test_chart_answers_lines_and_shading(settings: Settings, now: list[datetime]
         ]
 
 
+def test_each_shade_entry_answers_its_own_periods_in_order(
+    settings: Settings, now: list[datetime]
+) -> None:
+    damp = {"kind": "powered_appliance", "name": "Mister", "property": "humidity", "above": 80}
+    th = {"location": "greenhouse", "label": "Greenhouse sensor", "designation": damp}
+    shaded = temps(settings={"shade": ["greenhouse_th", "greenhouse_plug"]})
+    with stack(settings, config([shaded], devices={"greenhouse_th": th})) as c:
+        handle(c, "greenhouse_th", {"humidity": 90}, NOW - timedelta(hours=3))
+        handle(c, "greenhouse_th", {"humidity": 60}, NOW - timedelta(hours=2))
+        handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=90))
+        handle(c, "greenhouse_plug", {"power": 0}, NOW - timedelta(minutes=30))
+        j = chart(c, headers=VIEWER)
+        got = [(x["device_id"], x["name"], x["intervals"]) for x in j["shade"]]
+
+        def period(a: timedelta, b: timedelta) -> dict[str, Any]:
+            return {"start": iso(NOW - a), "end": iso(NOW - b), "ongoing": False}
+
+        assert got == [
+            (TH, "Mister", [period(timedelta(hours=3), timedelta(hours=2))]),
+            (PLUG, "Heater", [period(timedelta(minutes=90), timedelta(minutes=30))]),
+        ]
+
+
 def test_an_unlabeled_line_takes_the_device_label(settings: Settings) -> None:
     with stack(settings) as c:
         assert [x["label"] for x in chart(c)["lines"]] == ["Greenhouse sensor", "Outdoors"]
@@ -917,7 +940,7 @@ def test_titles_labels_and_names_keep_markup_verbatim(settings: Settings) -> Non
         (body(kind="gauge"), "kind"),
         (body(kind="cycles"), "kind"),
         (body(settings={"lines": []}), "settings.lines"),
-        (body(settings={"lines": [line(TH, f"p{i}") for i in range(17)]}), "settings.lines"),
+        (body(settings={"lines": [line(TH, "humidity")] * 17}), "settings.lines"),
         (body(settings={"lines": [line(TH, "humidity")] * 2}), "settings.lines.1"),
         (body(settings={"lines": [line("greenhouse_th")]}), "settings.lines.0.device"),
         (body(settings={"lines": [line(NOBODY)]}), "settings.lines.0.device"),
@@ -937,7 +960,7 @@ def test_titles_labels_and_names_keep_markup_verbatim(settings: Settings) -> Non
         (body(settings={"lines": [line(TH, "humidity", label="a\x07")]}), "settings.lines.0.label"),
         (body(settings={"lines": [line(TH, "humidity", x=1)]}), "settings.lines.0.x"),
         (body(settings={"shade": [PLUG, PLUG]}), "settings.shade.1"),
-        (body(settings={"shade": [f"0x{i:016x}" for i in range(9)]}), "settings.shade"),
+        (body(settings={"shade": [PLUG] * 9}), "settings.shade"),
         (body(settings={"shade": [OUTDOOR]}), "settings.shade.0"),
         (body(settings={"shade": [NOBODY]}), "settings.shade.0"),
         (body(settings={"shade": ["greenhouse_plug"]}), "settings.shade.0"),
@@ -947,18 +970,37 @@ def test_titles_labels_and_names_keep_markup_verbatim(settings: Settings) -> Non
     ],
 )
 def test_write_refusals(settings: Settings, b: dict[str, Any], field: str) -> None:
+    # The field itself, not one inside it: 17 copies of a line are refused for their number,
+    # not as a repeat at settings.lines.1.
+    def names_field(r: Any) -> bool:
+        n = named(r)
+        return n == field or n.startswith((f"{field}:", f"{field} "))
+
     with stack(settings) as c:
         switch(c)
         r = add(c, b)
         assert r.status_code == 422, r.text
-        assert named(r).startswith(field), r.text
+        assert names_field(r), r.text
         if field != "kind":
             pb = {k: v for k, v in b.items() if k != "kind"}
             r = put(c, "temps", pb)
             assert r.status_code == 422, r.text
-            assert named(r).startswith(field), r.text
+            assert names_field(r), r.text
         assert ids(c) == ["temps"]
         assert panel(c, "temps")["settings"] == SETTINGS_OUT
+
+
+def test_shade_may_be_left_out(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        b = body()
+        del b["settings"]["shade"]
+        r = add(c, b)
+        assert r.status_code == 201, r.text
+        assert r.json()["settings"]["shade"] == []
+        r = put(c, "temps", put_body() | {"settings": {"lines": [line(TH, "humidity")]}})
+        assert r.status_code == 200, r.text
+        assert r.json()["settings"]["shade"] == []
 
 
 @pytest.mark.parametrize("ref", ["line", "shade"])
@@ -1006,6 +1048,20 @@ def test_order_must_list_every_panel_of_the_location_once(
 
 
 # ---------------------------------------------------------------- designations (criterion 2)
+def stored_designation_is_null(settings: Settings, device_id: str) -> bool:
+    """Whether the row's designation is SQL NULL, as migration 0007 leaves it, not JSON null."""
+
+    async def go() -> bool:
+        eng = create_async_engine(settings.database_url)
+        async with eng.connect() as conn:
+            q = sa.text("SELECT designation IS NULL FROM device_settings WHERE device_id = :d")
+            got = (await conn.execute(q, {"d": device_id})).scalar_one()
+        await eng.dispose()
+        return bool(got)
+
+    return asyncio.run(go())
+
+
 def test_designation_set_replace_remove(settings: Settings) -> None:
     with stack(settings) as c:
         assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] == {**HEATER, "above": 50.0}
@@ -1021,6 +1077,7 @@ def test_designation_set_replace_remove(settings: Settings) -> None:
         r = patch(c, PLUG, {"designation": None})
         assert r.status_code == 200 and r.json()["designation"] is None
         assert chart(c)["shade"] == []
+        assert stored_designation_is_null(settings, PLUG)
         state = {"kind": "powered_appliance", "name": "Plug", "property": "state", "above": 0}
         assert patch(c, PLUG, {"designation": state}).status_code == 200
 

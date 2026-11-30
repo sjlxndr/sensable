@@ -82,9 +82,8 @@ All notable changes to this project are documented here. The format follows
   `settings`, including the device it reads. Each location has a page showing its panels before
   its devices. The device page shows no panels. `devices.<name>.panels` and the
   `/devices/{id}/panels...` routes are removed, with no compatibility path; panel routes are
-  under `/api/v1/panels`. A
-  `config/zbui.yaml` that still has `devices.<name>.panels` fails to load, even after the device
-  settings switch: move each entry to `panels:` before upgrading.
+  under `/api/v1/panels`. A `config/zbui.yaml` that still has `devices.<name>.panels` fails to
+  load, even after the device settings switch: move each entry to `panels:` before upgrading.
 - Every check runs locally (ADR-0019): `.github/local-suite` runs lint, tests, the storage tests
   on PostgreSQL and TimescaleDB, the dependency audits, gitleaks, the image build,
   grype and both e2e runs, and `merge-queue` runs it before each merge. GitHub Actions runs only

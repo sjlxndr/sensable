@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -94,12 +93,6 @@ def check_property(dev: Device, prop: str, types: tuple[str, ...], field: str) -
     if spec is None or spec.type not in types:
         kinds = " or ".join(types)
         raise ValueError(f"{field}: {prop!r} is not a {kinds} property of the device")
-
-
-def check_above(above: float, field: str) -> float:
-    if not math.isfinite(above):
-        raise ValueError(f"{field} must be a finite number")
-    return above
 
 
 class ChartRules:
@@ -430,8 +423,9 @@ class DeviceSettingsAdmin:
         except ValueError as exc:
             raise ValueError(f"designation.name: {exc}") from None
         check_property(dev, raw["property"], DESIGNATION_TYPES, "designation.property")
-        above = check_above(raw["above"], "designation.above")
-        return Designation(kind=raw["kind"], name=name, property=raw["property"], above=above)
+        return Designation(
+            kind=raw["kind"], name=name, property=raw["property"], above=raw["above"]
+        )
 
     def _settings(self, raw: dict[str, Any], old: ChartSettings | None = None) -> ChartSettings:
         """Chart settings from a write. An entry equal to one ``old`` holds is kept even while

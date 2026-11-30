@@ -138,6 +138,7 @@ class ChartSettingsIn(_Forbid):
         description="Each a different device and property, with at most two units among them.",
     )
     shade: list[str] = Field(
+        default_factory=list,
         max_length=8,
         description="IEEE addresses of visible devices carrying a designation, each once.",
     )

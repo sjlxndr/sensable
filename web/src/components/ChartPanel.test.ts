@@ -128,6 +128,17 @@ describe('the chart panel', () => {
     expect(caption).toContain('Shaded: Heater running');
   });
 
+  test('says in text what it draws: the latest reading and the running periods', async () => {
+    render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    const alt = screen.getByRole('figure').querySelector('.sr-only')!.textContent!;
+    const text = alt.replace(/\s+/g, ' ');
+    expect(text).toMatch(/Greenhouse sensor: latest 10 °C at .*\d/);
+    expect(text).toMatch(/Greenhouse sensor humidity: latest 80 % at /);
+    expect(text).toMatch(/Heater: running from .+ to .+/);
+    expect(text).not.toMatch(/minimum|maximum|time|in all/);
+  });
+
   test("names temperatures in the viewer's unit", async () => {
     app.me = { prefs: { units: 'fahrenheit' } } as Me;
     render(ChartPanel, { panel: PANEL, hours: 24 });

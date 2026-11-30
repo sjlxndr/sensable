@@ -1,6 +1,6 @@
 # Spec: a chart panel that compares devices, and designations on devices
 
-Status: spec, in review. Feature branch `feature/chart-panel`. Follows
+Status: implemented (PR #89). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md) and builds on
 [location-panels.md](location-panels.md), whose core (placement, order, the editor shell, the
 switch, panel-addressed routes) this keeps.
@@ -447,6 +447,15 @@ Nothing yet.
   property they offer, changes; not on every reload of the device list, so a `site` event or
   reconnect leaves an edit in progress. The Stale after field still resets on every reload
   (#93).
+- The chart's text alternative, for screen readers, says what it draws and computes nothing
+  (decision 2): each line's latest reading and its time, and each appliance's running periods
+  as start and end times.
+- Two lines "share a device" when both are in the answer, so a line that is unavailable to the
+  reader does not add the property to its neighbor's name; counting it would show that a
+  hidden line exists.
+- `settings.shade` may be left out of `POST` and `PUT`, meaning none, as in the config.
+- A designation removed after the switch is stored as SQL NULL, as migration 0007 leaves rows
+  that never had one, not as JSON `null`.
 
 ## Threat model
 

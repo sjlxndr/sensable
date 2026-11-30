@@ -3413,8 +3413,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "lines",
-          "shade"
+          "lines"
         ],
         "title": "ChartSettingsIn"
       },

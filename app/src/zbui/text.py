@@ -5,16 +5,16 @@ from __future__ import annotations
 
 import re
 
-CONTROL = re.compile("[\x00-\x1f\x7f-\x9f﷐-﷯￾￿]")
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\ufdd0-\ufdef\ufffe\uffff]")
 MAX_TEXT = 60
 
 
 def trim(s: str) -> str:
     """Strip what Python's ``str.strip()`` strips plus U+FEFF, a superset of JS ``trim()``."""
     i, j = 0, len(s)
-    while i < j and (s[i].isspace() or s[i] == "﻿"):
+    while i < j and (s[i].isspace() or s[i] == "\ufeff"):
         i += 1
-    while j > i and (s[j - 1].isspace() or s[j - 1] == "﻿"):
+    while j > i and (s[j - 1].isspace() or s[j - 1] == "\ufeff"):
         j -= 1
     return s[i:j]
 

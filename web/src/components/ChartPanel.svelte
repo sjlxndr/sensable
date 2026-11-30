@@ -6,7 +6,7 @@
   import { get } from '../lib/api';
   import { axisLabels, axisSize, windowRange } from '../lib/chart';
   import { align, chartDevices, lineStyle, shadeStyle, shadeText } from '../lib/chartPanel';
-  import { convert, displayUnit, duration, formatNumber } from '../lib/format';
+  import { convert, dateTime, displayUnit, formatNumber } from '../lib/format';
   import type { ShownPanel } from '../lib/locationPanels';
   import { app } from '../lib/state.svelte';
   import type { ChartData } from '../lib/types';
@@ -180,12 +180,26 @@
     plot?.destroy();
   });
 
-  function stats(values: (number | null)[], unit: string | null): string | null {
-    const vals = values.filter((v): v is number => v !== null);
-    if (!vals.length) return null;
-    const u = displayUnit(unit, temp);
-    const c = (v: number) => `${formatNumber(convert(v, unit, temp).value, u)} ${u}`.trim();
-    return `latest ${c(vals.at(-1)!)}, minimum ${c(Math.min(...vals))}, maximum ${c(Math.max(...vals))}`;
+  // The text alternative (`latest`, `periods`) says what the chart draws and nothing it does not
+  // (no statistics).
+  function latest(line: ChartData['lines'][number]): string {
+    const last = line.items.findLast((p) => p.value !== null);
+    if (!last) return 'no readings';
+    const u = displayUnit(line.unit, temp);
+    const v = `${formatNumber(convert(last.value!, line.unit, temp).value, u)} ${u}`.trim();
+    return `latest ${v} at ${dateTime(last.ts, app.site?.timezone)}`;
+  }
+
+  function periods(s: ChartData['shade'][number]): string {
+    if (!s.intervals.length) return 'not running in this period';
+    const tz = app.site?.timezone;
+    return s.intervals
+      .map((iv) =>
+        iv.ongoing
+          ? `running since ${dateTime(iv.start, tz)}, and now`
+          : `running from ${dateTime(iv.start, tz)} to ${dateTime(iv.end, tz)}`,
+      )
+      .join('; ');
   }
 </script>
 
@@ -239,23 +253,10 @@
         <p>Over the last {hours} hours:</p>
         <ul>
           {#each data.lines as l (`${l.device_id} ${l.property}`)}
-            <li>
-              {l.label}: {stats(
-                l.items.map((p) => p.value),
-                l.unit,
-              ) ?? 'no readings'}
-            </li>
+            <li>{l.label}: {latest(l)}</li>
           {/each}
           {#each data.shade as s (s.device_id)}
-            {@const secs = s.intervals.reduce(
-              (t, iv) => t + (Date.parse(iv.end) - Date.parse(iv.start)) / 1000,
-              0,
-            )}
-            <li>
-              {s.name} ran {s.intervals.length} time{s.intervals.length === 1 ? '' : 's'}, {duration(
-                secs,
-              )} in all{s.intervals.at(-1)?.ongoing ? ', and is running now' : ''}
-            </li>
+            <li>{s.name}: {periods(s)}</li>
           {/each}
         </ul>
       </div>

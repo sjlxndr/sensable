@@ -44,6 +44,8 @@ class UTCDateTime(TypeDecorator[datetime]):
 
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
+# For a column that may hold no value: Python None is written as SQL NULL, not JSON null.
+NullableJSONType = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 
 metadata = MetaData(
     naming_convention={
@@ -189,7 +191,7 @@ device_settings = Table(
     Column("device_id", String(64), primary_key=True),
     Column("hidden", Boolean, nullable=False),
     Column("stale_after_seconds", Integer),
-    Column("designation", JSONType),
+    Column("designation", NullableJSONType),
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign
