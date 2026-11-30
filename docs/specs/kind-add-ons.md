@@ -73,8 +73,9 @@ Everything a viewer, admin or operator sees stays as [chart-panel.md](chart-pane
 [location-panels.md](location-panels.md) describe it, with the same routes, request and
 response bodies, refusal texts, 422 `errors[].loc` paths and pages, except where this section
 says otherwise. What changes: a panel or designation of a kind that is not installed (below);
-`PanelOut` gains `installed`; the precedence of a 404 over a malformed `settings` on
-`PUT /panels/{id}` ("Validation"); and two texts ("Pages").
+`PanelOut` gains `installed`; the unknown-kind 422 text, the settings errors of a body whose
+`kind` is unknown, and two orderings on `PUT /panels/{id}` ("Validation"); and two texts
+("Pages").
 
 ### Where a kind lives
 
@@ -87,15 +88,19 @@ The folder name is the kind's `kind` value (`chart`) or the type's (`powered_app
 folder holds the kind's code, its tests, and anything else only it uses. The chart's folders
 hold its settings models, its route, its colors and its editor fields; the powered-appliance
 type's hold its model, its editor fields, and the running periods with their queries
-(`cycles.py` and the "running periods" section of `storage/repo.py`), since a designation type
-answers its own periods and the chart only draws them.
+(`cycles.py`, and `Storage.on_before`, `on_changes`, `first_off_from` and `last_reading`, which
+leave `storage/repo.py` and become functions over `Storage.engine` and `readings` in the type's
+folder), since a designation type answers its own periods and the chart only draws them.
+`rollup` and `prune`, under the same header in `repo.py`, are core and stay.
 
 The backend finds kinds with `pkgutil.iter_modules` over the `kinds` and `types` packages; the
 web with `import.meta.glob('./kinds/*/index.ts', { eager: true })` and the same for types. The
 set of folders found is the registry. `discover(package)` imports each folder and fails with
 the folder's name if it exports no `KIND` (or `TYPE`) or one whose name differs from the
-folder's. Discovery runs on first use, not when `zbui.config` is imported, so a kind may import
-`zbui.config`, `zbui.registry` and the other core modules without a cycle.
+folder's. It lives in `zbui.discovery`, which imports nothing from `zbui`, and runs on first
+use, not when `zbui.config` is imported, so a kind may import `zbui.config`, `zbui.registry`
+and the other core modules without a cycle. On the web, a core test checks that each
+registered kind's `kind` equals its folder name.
 
 ### Contracts
 
@@ -143,10 +148,11 @@ folder's. Discovery runs on first use, not when `zbui.config` is imported, so a 
 
 A kind imports from core only `zbui.panels.kind`, `zbui.designations.kind`, `zbui.api.deps`
 (new: `svc`, `principal`, `require`, `Viewer`, `Admin` and `query_window` move there from
-`api/routes.py`), `zbui.api.problems` (`ApiError`), `zbui.api.schemas` (`PointOut`,
-`IntervalOut`, shared with the device page's series), `zbui.config` (`_Strict` and the text
-validators), `zbui.text`, `zbui.registry` (`Device`, and `check_property` and `NUMERIC`, which
-move there), `zbui.storage.repo` (`utcnow`, `Storage`) and `zbui.storage.tables` (`readings`).
+`api/routes.py`), `zbui.api.problems` (`ApiError`), `zbui.api.schemas` (`PointOut`, shared
+with the device page's series; `IntervalOut` moves to the chart's folder, its only user),
+`zbui.config` (`_Strict` and the text validators), `zbui.text`, `zbui.registry` (`Device`,
+and `check_property` and `NUMERIC`, which move there), `zbui.storage.repo` (`utcnow`,
+`Storage`) and `zbui.storage.tables` (`readings`).
 Constants a kind's tests patch, such as `CHART_RAW_LIMIT`, live in the kind's module.
 
 #### Backend designation type
@@ -196,30 +202,62 @@ value from the stored designation's JSON text and handing it to `edit`.
 
 ### Validation
 
-Core request and config models hold `kind` as a string and `settings` (or a designation) as
-plain data, and validate them against the installed kind after the common fields:
+Core request, response and config models hold a panel's `kind` as a string and its `settings`,
+and a designation, as plain data (`Any`); the kind's own models validate them. Request bodies
+are validated before the route handler runs, as FastAPI's own validation is today, by a core
+dependency that raises `RequestValidationError`:
 
-- An unknown `kind` answers 422 at `['body', 'kind']`, as today's literal check does, with
-  "Input should be one of the installed kinds: 'chart'" (or "no panel kind is installed").
-- `settings` is validated with the kind's `SettingsIn`, and its errors are answered at
-  `['body', 'settings', ...]`, the same paths as today. A designation's errors are answered at
-  `['body', 'designation', ...]`.
-- `PUT /panels/{id}` checks, in order: the body's common fields (422), the panel exists (404),
-  its kind is installed (409 "panel kind `<kind>` is not installed"), then `settings` (422).
-  Today a malformed `settings` answers 422 before a 404; that is the one precedence change.
+- The body is validated with the core model; when its `kind` is installed, `settings` is also
+  validated with the kind's `SettingsIn`, whether or not the core fields passed, and the errors
+  of both are answered together. Settings errors keep today's `loc`, `type` and `msg`
+  (`['body', 'settings', 'lines', 0, ...]`, and the error for a `settings` that is not an
+  object), because core validates `settings` with the kind's model in the same mode FastAPI
+  validates the field in today.
+- An unknown `kind` answers 422 at `['body', 'kind']` with "Input should be one of the installed
+  panel kinds: 'chart'", or "No panel kind is installed", and `settings` is not validated, so its
+  errors are not listed. Today the text is "Input should be 'chart'" and settings errors are
+  listed beside it; these are the two changes to a 422 body.
+- A designation is validated the same way at `['body', 'designation', ...]`; an unknown
+  designation `kind` answers 422 at `['body', 'designation', 'kind']` with "Input should be one
+  of the installed designation types: 'powered_appliance'" (or "No designation type is
+  installed"), where today it answers "Input should be 'powered_appliance'".
+- `POST /panels` keeps today's order: 422, then 409 "switch first" in config mode, then the
+  handler's checks.
+- `PUT /panels/{id}` has no `kind`, so its `settings` are validated with the stored panel's
+  kind: the body's common fields (422), then 409 "switch first" in config mode, then the panel
+  exists (404), then its kind is installed (409 "This panel's kind, `<kind>`, is not
+  installed."), then `settings` (422). Today a malformed `settings` answers 422 before the 409
+  "switch first" and before a 404; those are the two ordering changes.
 - In the config file, the same applies at `panels.<n>.settings` and
-  `devices.<key>.designation`.
+  `devices.<key>.designation`, with the same texts.
 
-`SiteConfig` keeps its class and its imports; the kinds it accepts come from discovery, or from
-the `kinds` and `types` that `create_app` and `load_site_config` are given, so a test passes
-its own. `create_app` mounts each kind's router on the app it builds. With no kind installed,
-every module imports and every route answers; any panel entry is refused.
+`SiteConfig` and the config-reading code take the installed kinds from a pydantic validation
+context: `SiteConfig.model_validate(data, context={"kinds": ..., "types": ...})`, discovery's
+when the context is absent. `load_site_config(path, kinds=None, types=None)` passes them on;
+the tests' `site_config(...)` helper takes `kinds` and `types` and passes them the same way.
+`create_app(settings, cfg, kinds=None, types=None)` takes the same lists, discovery's when
+None; it refuses a `cfg` holding a panel or designation of a kind not in them, and mounts each
+kind's router on the app it builds. With no kind installed, every module imports, every route
+answers, and any panel or designation entry is refused.
 
-`config/zbui.schema.json` and `docs/api/openapi.json` still describe each installed kind's
-settings: core injects a `oneOf` over the kinds' models, keyed by `kind`, into the generated
-schemas. `PanelOut.kind` becomes a string, `PanelOut.settings` is one of the kinds'
-`SettingsOut` or null, and `PanelOut` gains `installed`. `DeviceSettingsImportOut`'s
-descriptions stop naming chart paths.
+Stored rows keep their settings and designations as raw JSON: `panel_rows`, `panel_of_row`
+and `Entry` hold the raw value and the kind name, and validate with the kind's model only when
+the kind is installed, so a row of an uninstalled kind is read, listed and written back
+unchanged.
+
+`config/zbui.schema.json` (`zbui.config.site_config_schema(kinds, types)`, which
+`python -m zbui schema` calls with discovery's kinds) and `docs/api/openapi.json` (core's
+`app.openapi`, post-processing FastAPI's) still describe each installed kind's settings. Core
+adds each kind's models under their own names to `$defs` (`components/schemas` in OpenAPI),
+and gives each panel object a `oneOf` with one variant per installed kind:
+`{"properties": {"kind": {"const": "<kind>"}, "settings": {"$ref": ".../<Name>"}}}`, so the
+variant is chosen by the sibling `kind`. Designations get the same over the types' models.
+With none installed, the `kind` property is `{"not": {}}` (no value matches) and no `oneOf` is
+added, since an empty `oneOf` is not valid JSON Schema. `PanelOut.kind` becomes a string,
+`PanelOut.settings` is one of the kinds' `SettingsOut` or null, and `PanelOut` gains
+`installed`; `DeviceOut.designation`, `DeviceSettingsOut` and `DeviceSettingsIn` describe the
+designation the same way, and the web types are `kind: string` with `unknown` data.
+`DeviceSettingsImportOut`'s descriptions stop naming chart paths.
 
 ### A kind that is not installed
 
@@ -228,19 +266,21 @@ descriptions stop naming chart paths.
   and `settings: null`, to admins as well. Its location shows "This panel's kind, `<kind>`, is
   not installed." An admin can remove it and reorder it, and it counts toward its location's 20
   panels and keeps its location from being deleted, as any panel does. `PUT` answers 409, and
-  its kind's route 404. Every installed panel answers `installed: true`.
+  its kind's route 404. Every installed panel answers `installed: true`. Reinstalling the kind
+  brings the panel back as it was stored.
 - **A stored designation of a type not installed** is kept as stored and answered as
-  `designation: null`; a chart shading that device lists it unavailable. A `PATCH` that sets or
-  removes the designation replaces it; one that changes only `hidden` or `stale_after` keeps
-  it.
+  `designation: null`; a chart shading that device lists it unavailable. A `PATCH` that sets
+  the designation replaces it, one that sets `designation: null` removes it, and one that
+  changes only `hidden` or `stale_after` keeps it.
 - **A config panel or designation of a kind not installed** fails config validation at startup,
   as an unknown kind does today.
 
 ### Pages
 
 - The editor offers the installed kinds, the first by default; with none installed, it hides
-  "Add panel" and says "No panel kind is installed." A panel of a kind not installed shows with
-  Remove and reorder only, in the editor and in Settings' unplaced panels (no Edit, no Move).
+  "Add panel" and says "No panel kind is installed." A panel of a kind not installed offers
+  only Remove and reorder in the editor, and only Remove in Settings' unplaced panels (no Edit,
+  no Move; an unplaced panel has no location to be ordered in).
 - The editor's "(no line available)" becomes "(unavailable)", and the switch's "These panels are
   copied without their compare series, because its device is unknown or hidden:" becomes
   "These panels are copied without these entries, because their device is unknown or hidden:".
@@ -252,11 +292,17 @@ descriptions stop naming chart paths.
   (`__init__.py`, `conftest.py`, `test_*.py`); web tests sit beside the code (`*.test.ts`).
   `app/pyproject.toml` adds `src/zbui/panels/kinds` and `src/zbui/designations/types` to
   `testpaths`, sets `pythonpath = ["."]`, and gives `src/zbui/**/tests/**` the same ruff
-  ignores as `tests/**`; mypy checks them with the rest of `src`. A kind's `conftest.py` imports
-  the fixtures and helpers it needs from `tests.conftest`.
-- `.dockerignore` keeps `app/src/zbui/**/tests` out of the app image's build context.
+  ignores as `tests/**`. mypy leaves them out (`[tool.mypy] exclude`), as `make lint`'s
+  `mypy src` leaves out `app/tests` today, since a kind's tests import `tests.conftest`, which is
+  not type-clean. A kind's `conftest.py` imports the fixtures and helpers it needs from
+  `tests.conftest`.
+- The wheel leaves them out: `[tool.hatch.build.targets.wheel]` gains
+  `exclude = ["src/zbui/**/tests"]`, which holds for the image's `pip wheel .` and any other
+  build.
 - The storage legs in `.github/local-suite` run the two kind directories as well as the listed
   core files, so a kind's storage tests run on PostgreSQL and TimescaleDB with no file named.
+  `app/tests/test_migrations.py` joins the listed files, in `local-suite` and AGENTS.md, so
+  migration 0007's test keeps running on both legs.
 - Core tests use `probe` and `probe_other`, throwaway panel kinds, and `probe_type`, a throwaway
   designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests.
   `test_migration_0007_keeps_settings_and_drops_the_other_kind` moves to
@@ -268,9 +314,10 @@ descriptions stop naming chart paths.
   out the tests that compare against files naming installed kinds:
   `test_example_config_is_valid`, the `test_setup.py` tests that copy the example config,
   `test_openapi_in_sync` and `test_json_schema_in_sync`. A test that asserts what the example
-  config holds for a kind, such as
-  `test_example_config_designates_the_heater_and_charts_the_greenhouse`, moves into that kind's
-  folder. `.github/local-suite` runs it.
+  config holds for a kind moves into that kind's folder:
+  `test_example_config_designates_the_heater_and_charts_the_greenhouse` splits into a
+  designation half in the type's folder and a chart half in the chart's, each finding the
+  example config from the repository root. `.github/local-suite` runs `kind-removal`.
 
 ## Scope
 
@@ -288,53 +335,71 @@ Acceptance criteria. Each is a test unless it says otherwise.
    a moved test keeps its assertions. `make e2e` passes with `tests/e2e/test_e2e.py` unchanged.
 3. **Discovery.** `discover` imports a kind folder written to a temporary directory; a folder
    with no `KIND` (or `TYPE`), or a mismatched name, fails naming the folder. The web registry
-   holds exactly the folders under `web/src/panels/kinds/` and `web/src/designations/types/`.
+   holds exactly the folders under `web/src/panels/kinds/` and `web/src/designations/types/`,
+   and each registered kind's and type's `kind` equals its folder name.
 4. **A kind plugs in with no core change.** With `probe`, `probe_other` and `probe_type` given
    to `create_app`: a `probe` panel goes through `POST`, `PUT`, `GET /panels`,
    `GET /panels/{id}`, reorder, `DELETE`, its own route, the switch's import of a config
    `probe` panel, and the rename warning's paths; a `probe_other` panel's id on `probe`'s route
    answers 404 "panel not found"; a `probe_type` designation goes through `PATCH`, the device
-   and settings responses, and the switch. 422 paths for a bad `kind` and a bad `settings`
-   match today's.
-5. **The chart and the type together.** In the chart's folder: a `probe_type` designation is
+   and settings responses, and the switch. The tests' `site_config(kinds=..., types=...)`
+   builds the config these run on, and `create_app` refuses a config holding a kind it was not
+   given.
+5. **Validation**, as "Validation" specifies, through `probe` and `probe_type`: an unknown panel
+   or designation `kind` answers 422 at its path with the new text and no settings errors; a
+   body with a bad common field and bad `settings` answers both errors, with today's `loc`,
+   `type` and `msg` for the settings ones, including a string `settings`; `POST` answers 422
+   before the config-mode 409; `PUT` answers, in order, the common-field 422, the config-mode
+   409, the 404, the not-installed 409 and the settings 422. The same holds in the config file
+   at `panels.<n>.settings` and `devices.<key>.designation`.
+6. **The chart and the type together.** In the chart's folder: a `probe_type` designation is
    shaded by a chart, using only its `name` and `periods`; a chart route given another kind's
-   panel id answers 404.
-6. **A kind that is not installed**, as specified above: listed with `installed: false` to
+   panel id answers 404; a shade entry whose device holds a designation of an uninstalled type
+   is listed unavailable.
+7. **A kind that is not installed**, as specified above: listed with `installed: false` to
    viewers and admins; removable and reorderable; counted toward the location's limit and
    keeping the location; `PUT` 409; its stored settings unchanged after other panels are
-   written and reordered; config validation fails for one in the file. A stored designation of
-   an uninstalled type answers null, survives a `hidden` or `stale_after` `PATCH`, and is
-   replaced by a `designation` `PATCH`. On the web, its location shows the "not installed" text,
-   and the editor and the unplaced list offer only Remove and reorder for it.
-7. **No kind installed.** With `kinds=[]` and `types=[]`, the app starts, `GET /panels`
-   answers, and `POST /panels` answers 422 at `['body', 'kind']`; the editor says "No panel
-   kind is installed."
-8. **Both sides hold the same kinds.** A backend test compares the discovered kinds and types
+   written and reordered, and the panel listed as stored once its kind is given again; config
+   validation fails for a panel, and for a designation, of a kind not given. A stored
+   designation of an uninstalled type answers null, survives a `hidden` or `stale_after`
+   `PATCH`, is replaced by a `designation` `PATCH` and removed by a `designation: null` one. On
+   the web, its location shows the "not installed" text, the editor offers only Remove and
+   reorder for it, and the unplaced list only Remove.
+8. **No kind installed.** With `kinds=[]` and `types=[]`, the app starts, `GET /panels`
+   answers, `POST /panels` answers 422 at `['body', 'kind']`, and the generated OpenAPI and
+   config schema hold no `oneOf` and pass a JSON Schema meta-schema check; the editor hides
+   "Add panel" and says "No panel kind is installed."
+9. **Both sides hold the same kinds.** A backend test compares the discovered kinds and types
    with the folder names under `web/src/panels/kinds/` and `web/src/designations/types/`.
-9. **Core names no kind.** A source test (textual by nature: the property is what core files
-   say) finds, in every file under `app/src/zbui`, `app/tests` and `web/src` outside the kind and
-   type folders, `app/src/zbui/storage/migrations/` and `app/tests/test_migrations.py`, no
-   import of a kind or type folder and no quoted literal equal to an installed kind or type
-   name. It fails when either is added.
-10. **Removal.** `.github/kind-removal` passes. `tests/ci` tests its mechanics against fakes: it
+10. **Core names no kind.** A source test (textual by nature: the property is what core files
+    say) finds, in every file under `app/src/zbui`, `app/tests` and `web/src` outside the kind
+    and type folders, `app/src/zbui/storage/migrations/` and `app/tests/test_migrations.py`, no
+    import of a kind or type folder and no quoted literal equal to an installed kind or type
+    name. It fails when either is added.
+11. **Removal.** `.github/kind-removal` passes. `tests/ci` tests its mechanics against fakes: it
     deletes exactly the kind and type folders, runs the listed commands, and refuses when `zbui`
     resolves outside the copy. A core file importing from a kind folder makes it fail (shown
     once in the PR, red then green).
-11. **Viewers.** Through `probe`: a viewer reads `settings: null` for an unavailable panel and
-    no unavailable entry; a kind route answers 401 without an identity. Through the chart's
-    folder: a viewer reads no unavailable line or shade entry (today's tests, moved).
-12. **Pages.** The two text changes and the "no kind installed" editor state, as specified.
-13. **Image.** The app image holds no `tests` folder under the installed `zbui` package
-    (checked once against the e2e image and stated in the PR).
-14. **Checks wired.** `.github/local-suite` runs `kind-removal`, and its storage legs run the
-    kind and type directories. AGENTS.md's layout table, check table, storage test list and
-    test-doubles rule say so.
-15. **Generated files.** `docs/api/openapi.json` and `config/zbui.schema.json` are regenerated;
-    the PR lists every difference from `main`, each tracing to this spec.
-16. **Docs.** ADR-0014's rule records decision 3 and its Confirmation points here;
-    `docs/architecture.md` describes the folders and the two registries; chart-panel.md,
-    location-panels.md and panels.md point here where they say #76 moves the code or list
-    what a second kind needs; CHANGELOG gains a line for the "not installed" listing.
+12. **Viewers.** Through `probe`: a viewer reads `settings: null` for an unavailable panel and
+    no unavailable entry; a kind route answers 401 without an identity, and 404 for a
+    `probe_other` or uninstalled panel's id. Through the chart's folder: a viewer reads no
+    unavailable line or shade entry (today's tests, moved).
+13. **Pages.** The two text changes and the "no kind installed" editor state, as specified;
+    an edit in progress on a `probe_type` designation survives a device-list reload.
+14. **Image.** A wheel built from `app/` holds no `tests` folder under `zbui`, and neither does
+    the e2e image's installed package (checked once and stated in the PR).
+15. **Checks wired.** `.github/local-suite` runs `kind-removal`, and its storage legs run the
+    kind and type directories and `test_migrations.py`. AGENTS.md's layout table, check table,
+    storage test list and test-doubles rule say so.
+16. **Generated files.** `docs/api/openapi.json` and `config/zbui.schema.json` are regenerated;
+    a test in the chart's folder validates a chart panel and a `probe` panel against a schema
+    generated with both kinds, and refuses a chart panel carrying `probe`'s settings; the PR
+    lists every difference from `main`, each tracing to this spec.
+17. **Docs.** ADR-0014's rule records decision 3 and its Confirmation points here (done in
+    the spec commits); `docs/architecture.md` describes the folders and the two registries;
+    chart-panel.md, location-panels.md and panels.md point here where they say #76 moves the
+    code or list what a second kind needs; CHANGELOG gains a line for the "not installed"
+    listing.
 
 ### Out of scope
 
@@ -357,7 +422,12 @@ Nothing yet.
 - Running periods belong to the powered-appliance type: a designation type answers its own
   periods, and the chart only draws them.
 - A panel kind may read any installed designation's `name` and `periods`, never its other
-  fields, so a second type works with the chart unchanged.
+  fields, so a second type works with the chart unchanged. This is a convention a kind's review
+  holds it to, not something core enforces.
+- Validation runs before the handler and reports core and settings errors together, rather
+  than in two stages after the handler starts: that keeps today's 422 bodies and today's
+  422-before-409 order everywhere a body names its `kind`, leaving only the changes listed in
+  "Validation".
 - A designation of an uninstalled type answers null rather than a placeholder; the device page
   then offers no Remove for it, and a `PATCH` still replaces or removes it.
 - A stored panel or designation of an uninstalled kind keeps its stored data untouched, so
@@ -368,21 +438,26 @@ Nothing yet.
 - `PYTHONPATH` takes precedence over the editable install of `zbui` (a `.pth` path entry), so
   the removal check runs the copy's source; checked on this host before the spec was written.
 - A kind's `tests/conftest.py` can import fixtures from `tests.conftest` with `pythonpath`
-  set, whether the whole suite or only the kind directories run; checked in a scratch project.
+  set, whether the whole suite or only the kind directories run; checked in a scratch project
+  (`pytest`, `pytest <kind dir>`, and a kind file with a core file).
 - `import.meta.glob` with no match builds and passes `svelte-check` (checked by the spec gate).
-- The spec grew after its first gate to fill what that gate found unspecified: validation, the
-  contract members the chart already uses, the no-kind case, and viewer redaction.
+- The spec grew after each of its first two gates to fill what the gate found unspecified:
+  validation and its ordering, how tests pass their own kinds, the generated schemas, stored
+  rows of an uninstalled kind, the contract members the chart already uses, the no-kind case,
+  and viewer redaction.
 
 ## Threat model
 
 Viewers are the other party: they read panels and kind routes, and must not learn what an
 admin sees. What crosses: `GET /panels`, `GET /panels/{id}` and each kind's routes. What must
-be refused, each a criterion (11, 4, 6):
+be refused, each a criterion (12, 4, 7):
 
 - A viewer reading an unavailable panel's settings: core answers `settings: null`, whatever the
   kind.
 - A viewer reading an unavailable entry (a hidden device's IEEE address or property): each
-  kind's `out` leaves them out for non-admins, and each kind's tests show it.
+  kind's `out` leaves them out for non-admins, and each kind's tests show it. Core cannot
+  check what a kind's `out` returns, so this holds by review: each kind's spec carries a
+  viewer criterion, as chart-panel.md does and criterion 12 keeps.
 - A kind route reached without an identity, or with another kind's or an uninstalled kind's
   panel id: core's viewer dependency and panel resolution refuse it before the kind's code
   runs.
