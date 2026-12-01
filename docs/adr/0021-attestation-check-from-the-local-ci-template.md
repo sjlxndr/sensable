@@ -141,8 +141,8 @@ Acceptance:
   scans the head's commits as well as its files.
 * A `.github/local-lint`: ADR-0019, Out of scope, still holds.
 * Disabling squash and rebase merges on the repository, which claude-config's adoption
-  checklist suggests. ADR-0019's Assumptions already record that they are enabled and fail the
-  check.
+  checklist suggests. Done by the owner on 2026-11-30, outside this change; ADR-0019's
+  Assumptions record it.
 * A test of `attested.yml`'s text: claude-config's `tests/local-ci.sh` tests the template's.
 * A test that zbui's copies match the template: claude-config is private, and a fresh clone of
   zbui cannot read it.
