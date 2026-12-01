@@ -413,7 +413,8 @@ None.
 ### Assumptions
 
 * `merge-queue` merges with its default method, `merge`, which keeps the head as the second
-  parent. Squash and rebase merges are enabled on the repository and fail the check.
+  parent. Squash and rebase merges, which would fail the check, are disabled on the
+  repository (owner, 2026-11-30).
 * A Dependabot PR merged on its own, outside a bundle, fails the check like any unattested
   merge.
 * Each scanner's and audit's failure stops the suite through `set -e`; the acceptance shows
