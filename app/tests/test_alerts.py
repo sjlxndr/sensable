@@ -222,6 +222,32 @@ def test_a_restart_returns_a_rule_alert_to_ok_when_the_rule_no_longer_matches(
         assert svc.alerts.states[f"greenhouse-too-cold|{GH}"].state == "ok"
 
 
+def _defaults(**defaults: Any) -> SiteConfig:
+    cfg = _devices()
+    d = cfg.alerts.defaults.model_copy(update=defaults)
+    return cfg.model_copy(update={"alerts": cfg.alerts.model_copy(update={"defaults": d})})
+
+
+def test_a_restart_returns_to_ok_the_alerts_of_a_built_in_rule_turned_off(
+    settings: Settings,
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
+        _handle(c, "outdoor_th/availability", b'{"state": "offline"}', T0)
+        c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
+        for rule in ["battery-low", "offline", "stale"]:
+            assert svc.alerts.states[f"{rule}|{OUTDOOR}"].state == "firing", rule
+    with _stack(settings, _defaults(offline=False, battery_low=None)) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert [(a["rule_id"], a["device_id"]) for a in svc.alerts.active()] == [("stale", OUTDOOR)]
+        resolved = [("battery-low", "resolved"), ("offline", "resolved")]
+        assert [e for e in _stored(c, OUTDOOR) if e[1] == "resolved"] == resolved
+    with _stack(settings, _defaults(stale_after=None)) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
+
+
 def test_state_survives_restart(client: TestClient) -> None:
     svc, events = _setup(client)
     _temp(client, svc, 2.0, T0)
