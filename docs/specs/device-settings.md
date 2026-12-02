@@ -290,8 +290,8 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
 
 * A hidden battery device raised battery-low alerts
   ([#73](https://github.com/sjlxndr/zbui/issues/73)); fixed by
-  [alert-rescope-at-start.md](alert-rescope-at-start.md), which also returns a device hidden in
-  the config to ok at startup.
+  [alert-rescope-at-start.md](alert-rescope-at-start.md), which also returns the open alerts of
+  a device hidden in the config to ok at startup.
 
 ### Assumptions
 
