@@ -92,7 +92,6 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
 
 
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-TH = "0xa4c1380000000001"  # greenhouse_th
 H = {"X-Requested-With": "zbui"}
 
 
@@ -159,8 +158,8 @@ def test_a_restart_returns_a_config_hidden_devices_alerts_to_ok(
         states = {k: st.state for k, st in svc.alerts.states.items()}
         for rule in ["battery-low", "offline", "stale"]:
             assert states[f"{rule}|{OUTDOOR}"] == "firing", rule
-        assert states[f"greenhouse-too-cold|{TH}"] == "pending"
-        assert f"stale|{TH}" not in states
+        assert states[f"greenhouse-too-cold|{GH}"] == "pending"
+        assert f"stale|{GH}" not in states
 
     notified: list[Any] = []
 
@@ -175,7 +174,7 @@ def test_a_restart_returns_a_config_hidden_devices_alerts_to_ok(
         resolved = [("battery-low", "resolved"), ("offline", "resolved"), ("stale", "resolved")]
         fired = [("battery-low", "fired"), ("offline", "fired"), ("stale", "fired")]
         assert _stored(c, OUTDOOR) == sorted([*fired, *resolved])
-        assert _stored(c, TH) == []
+        assert _stored(c, GH) == []
         assert sorted((e.rule.id, e.kind) for e in notified) == resolved
         later: list[Any] = []
 
@@ -184,7 +183,7 @@ def test_a_restart_returns_a_config_hidden_devices_alerts_to_ok(
 
         svc.alerts.listeners = [capture]
         c.portal.call(svc.alerts.tick, datetime.now(UTC) + timedelta(hours=2))
-        assert [e for e in later if e.device.id in (OUTDOOR, TH)] == []
+        assert [e for e in later if e.device.id in (OUTDOOR, GH)] == []
 
 
 def test_a_restart_returns_a_database_hidden_devices_alert_to_ok(settings: Settings) -> None:
@@ -216,11 +215,11 @@ def test_a_restart_returns_a_rule_alert_to_ok_when_the_rule_no_longer_matches(
         svc, _ = _setup(c)
         _handle(c, "greenhouse_th", b'{"temperature": 3}', T0)
         c.portal.call(svc.alerts.tick, T0 + timedelta(minutes=11))
-        assert svc.alerts.states[f"greenhouse-too-cold|{TH}"].state == "firing"
+        assert svc.alerts.states[f"greenhouse-too-cold|{GH}"].state == "firing"
     with _stack(settings, _devices(greenhouse_th={"location": "porch"})) as c:
         svc = c.app.state.svc  # type: ignore[attr-defined]
         assert svc.alerts.active() == []
-        assert svc.alerts.states[f"greenhouse-too-cold|{TH}"].state == "ok"
+        assert svc.alerts.states[f"greenhouse-too-cold|{GH}"].state == "ok"
 
 
 def test_state_survives_restart(client: TestClient) -> None:

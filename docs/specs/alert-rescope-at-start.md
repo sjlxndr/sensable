@@ -90,7 +90,9 @@ Nothing.
   is each alert left open this way, hidden device or rule that no longer matches. Each user
   gets a push for it as their push preferences allow, and pushes beyond
   `alerts.max_notifications_per_hour` are suppressed and summarized, as for any alert.
-- Startup waits for those pushes: `build_services` is awaited before the app serves, and each
-  push waits up to 10 seconds for its endpoint. Hiding through the UI waits the same way inside
-  its request. This happens only when a restart finds such alerts open.
-- A CHANGELOG line under Fixed says a restart now resolves these alerts, with their pushes.
+- Startup waits for those pushes: `build_services` is awaited before the app serves, and pushes
+  go one at a time, each with a 10-second timeout on connecting to its endpoint and another on
+  reading its answer. Hiding through the UI waits the same way inside its request. This happens
+  only when a restart finds such alerts open.
+- A CHANGELOG line under Fixed says a restart now resolves these alerts, pushed as each user's
+  push settings allow.
