@@ -127,6 +127,12 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- `./zbui setup` no longer puts `ZBUI_HTTPS_PORT` into `ZBUI_PUBLIC_URL`
+  ([#82](https://github.com/sjlxndr/zbui/issues/82)). The port is only the host port Pomerium is
+  published on, and browsers always use 443. Behind a router forwarding the public 443 to
+  another host port, the app refused every change made in the UI, since the browser's origin
+  carried no port. Browsing to the host port directly is not supported: sign-in already failed
+  there.
 - `config/zbui.yaml` refuses an alert rule whose id is `offline`, `stale` or `battery-low`,
   given as `id` or as the slug of its name, such as "Battery low"
   ([#117](https://github.com/sjlxndr/zbui/issues/117)). Such a rule shared each device's alert

@@ -205,6 +205,29 @@ def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, ca
     assert not (root / "data/certs/ca.crt").exists()
 
 
+@pytest.mark.parametrize(
+    ("tls", "domain", "extra"),
+    [
+        ("local", "zbui.localhost", ""),
+        ("acme", "zbui.example.org", ""),
+        ("tunnel", "zbui.example.org", "ZBUI_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"),
+    ],
+)
+@pytest.mark.example_config
+def test_the_public_url_has_no_port_whatever_the_host_port(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, tls: str, domain: str, extra: str
+) -> None:
+    env = (
+        f"ZBUI_DOMAIN={domain}\nZBUI_TLS={tls}\nZBUI_HTTPS_PORT=8443\nZBUI_IDP_PROVIDER=google\n"
+        f"ZBUI_IDP_CLIENT_ID=abc\nZBUI_IDP_CLIENT_SECRET=s3cret\n{extra}"
+    )
+    root = _repo(tmp_path, env)
+    assert run(root) == 0
+    app = _app_env(root)
+    assert app["ZBUI_PUBLIC_URL"] == app["ZBUI_VAPID_SUBJECT"] == f"https://{domain}"
+    assert f"setup ok: https://{domain} (tls={tls}," in capsys.readouterr().out
+
+
 @pytest.mark.example_config
 def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     # Only .env counts: ./zbui passes Compose the COMPOSE_FILE from .env, never the shell's.
