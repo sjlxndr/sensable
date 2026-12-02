@@ -88,7 +88,6 @@ class Plan:
     auth_domain: str
     tls: str
     acme_email: str
-    https_port: str
     verifier: str
     idp_provider: str
     idp_client_id: str
@@ -177,8 +176,6 @@ def build_plan(root: Path) -> Plan:
         auth_domain=env.get("ZBUI_AUTH_DOMAIN", f"auth.{domain}"),
         tls=tls,
         acme_email=env.get("ZBUI_ACME_EMAIL", ""),
-        # Behind a proxy the public port is the proxy's, which must be 443.
-        https_port="443" if tls == "proxy" else env.get("ZBUI_HTTPS_PORT", "443"),
         verifier=verifier,
         idp_provider=provider,
         idp_client_id=env.get("ZBUI_IDP_CLIENT_ID"),
@@ -602,7 +599,7 @@ def render_app(p: Plan, sec: Path) -> None:
         print("generated secrets/vapid_private.pem")
     (p.root / "data" / "app").mkdir(parents=True, exist_ok=True)
     (p.root / "data" / "certs").mkdir(parents=True, exist_ok=True)
-    public = f"https://{p.domain}" + (f":{p.https_port}" if p.https_port != "443" else "")
+    public = f"https://{p.domain}"
     env = {
         "ZBUI_PUBLIC_URL": public,
         "ZBUI_AUTH_VERIFIER": p.verifier,
@@ -653,9 +650,7 @@ def run(root: Path) -> int:
     for n in notes:
         print(f"• {n}")
     print(
-        f"setup ok: https://{plan.domain}"
-        + (f":{plan.https_port}" if plan.https_port != "443" else "")
-        + f" (tls={plan.tls}, auth={plan.verifier}/{plan.idp_provider}, "
-        f"simulator={'on' if plan.simulator else 'off'})"
+        f"setup ok: https://{plan.domain} (tls={plan.tls}, "
+        f"auth={plan.verifier}/{plan.idp_provider}, simulator={'on' if plan.simulator else 'off'})"
     )
     return 0

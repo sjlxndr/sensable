@@ -10,7 +10,9 @@ Needs a public IPv4 address (not CGNAT) or IPv6 reachability.
 1. DNS: point `<domain>` and `auth.<domain>` (A/AAAA records) at your public IP. If your IP
    changes, use your registrar's or router's dynamic DNS.
 2. Router: forward TCP **443** and **80** to the zbui host. Port 80 serves only Let's Encrypt
-   challenges and redirects to HTTPS.
+   challenges and redirects to HTTPS. Where the host's 443 or 80 is taken, set `ZBUI_HTTPS_PORT`
+   or `ZBUI_HTTP_PORT` in `.env` and forward the router's 443 or 80 to it; browsers still use
+   443.
 3. `.env`: `ZBUI_TLS=acme`, `ZBUI_DOMAIN=<domain>`, `ZBUI_ACME_EMAIL=<you>`, then `./zbui up`.
    Pomerium gets and renews certificates itself (`data/pomerium/autocert`).
 
