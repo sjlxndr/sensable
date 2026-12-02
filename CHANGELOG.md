@@ -127,6 +127,10 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The device page's 1-year chart now covers the whole year
+  ([#88](https://github.com/sjlxndr/zbui/issues/88)). It showed only the last 5,000 hours, about
+  208 days. Charts now ask for up to 20,000 points, so a 24-hour chart stops short of now only
+  for a sensor reporting more often than about every 4.3 seconds, rather than every 17.3.
 - `./zbui setup` no longer puts `ZBUI_HTTPS_PORT` into `ZBUI_PUBLIC_URL`
   ([#82](https://github.com/sjlxndr/zbui/issues/82)). The port is only the host port Pomerium is
   published on, and browsers always use 443. Behind a router forwarding the public 443 to

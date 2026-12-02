@@ -29,6 +29,10 @@
     actions?: Snippet;
   } = $props();
 
+  // The readings route's maximum (`le=20000` on `readings` in app/src/zbui/api/routes.py). Its
+  // default of 5,000 falls short of a year's 8,760 hourly points.
+  const LIMIT = 20000;
+
   const hid = $derived(`chart-${uid ?? property}`);
   // The load and live-append effects read these rather than the props, so an equal copy of the
   // device from a reloaded device list neither refetches nor appends the last reading again.
@@ -128,7 +132,9 @@
       shown = null;
     }
     try {
-      const s = await get<Series>(`${src}?from=${from.toISOString()}&to=${to.toISOString()}`);
+      const s = await get<Series>(
+        `${src}?from=${from.toISOString()}&to=${to.toISOString()}&limit=${LIMIT}`,
+      );
       if (req !== requests) return;
       series = s;
       shown = src;

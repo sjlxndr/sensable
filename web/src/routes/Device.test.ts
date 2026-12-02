@@ -235,6 +235,23 @@ describe('the shared chart after a switch', () => {
   });
 });
 
+// Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
+// a limit over 20,000.
+describe('history request', () => {
+  test('asks for every hourly point of the 1-year window', async () => {
+    render(DevicePage, { id: 'a' });
+    const ranges = screen.getByRole('group', { name: 'Time range' });
+    await fireEvent.click(within(ranges).getByRole('button', { name: '1 year' }));
+
+    const r = pending.filter((q) => q.path.includes('/properties/temperature/readings')).at(-1)!;
+    const q = new URL(r.path, 'http://zbui.test').searchParams;
+    const hours = (Date.parse(q.get('to')!) - Date.parse(q.get('from')!)) / 3600_000;
+    expect(hours).toBe(24 * 365);
+    expect(Number(q.get('limit'))).toBeGreaterThan(hours);
+    expect(Number(q.get('limit'))).toBeLessThanOrEqual(20000);
+  });
+});
+
 // docs/specs/kind-add-ons.md, Web designation type: the row is the type's term and text.
 describe('designation', () => {
   test("shows the type's term and its description of the designation", () => {
