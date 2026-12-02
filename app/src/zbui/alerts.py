@@ -383,7 +383,7 @@ class AlertEngine:
             if (
                 self.settings.hidden(dev)
                 or (st.rule_id in self.rules and rule not in self.rules_for(dev))
-                or (rule is self.builtin.get(st.rule_id) and not self._builtin_on(st.rule_id, dev))
+                or (st.rule_id in self.builtin and not self._builtin_on(st.rule_id, dev))
             ):
                 await self._transition(rule, dev, st, "ok", now, st.value)
 

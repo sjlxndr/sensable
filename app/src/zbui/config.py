@@ -217,8 +217,16 @@ class Match(_Strict):
     location: str | None = None
 
 
+BUILTIN_RULE_IDS = ("offline", "stale", "battery-low")
+
+
 class ThresholdRule(_Strict):
-    id: str | None = Field(None, pattern=_ID_RE, description="Defaults to a slug of name.")
+    id: str | None = Field(
+        None,
+        pattern=_ID_RE,
+        description="Defaults to a slug of name. The built-in rules hold `offline`, `stale` and"
+        " `battery-low`.",
+    )
     name: str
     match: Match = Field(default_factory=Match)
     property: str = Field(description="Any numeric property the device exposes.")
@@ -260,11 +268,17 @@ class Alerts(_Strict):
 
     @field_validator("rules")
     @classmethod
-    def _unique(cls, rules: list[ThresholdRule]) -> list[ThresholdRule]:
+    def _check_ids(cls, rules: list[ThresholdRule]) -> list[ThresholdRule]:
         ids = [r.id or "" for r in rules]
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:
             raise ValueError(f"duplicate rule ids: {sorted(dup)}")
+        taken = sorted(set(ids) & set(BUILTIN_RULE_IDS))
+        if taken:
+            raise ValueError(
+                f"rule ids {taken} are reserved for the built-in rules"
+                f" {list(BUILTIN_RULE_IDS)}; give the rule another id or name"
+            )
         return rules
 
 

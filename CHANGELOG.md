@@ -127,6 +127,12 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- `config/zbui.yaml` refuses an alert rule whose id is `offline`, `stale` or `battery-low`,
+  given as `id` or as the slug of its name, such as "Battery low"
+  ([#117](https://github.com/sjlxndr/zbui/issues/117)). Such a rule shared each device's alert
+  with the built-in rule of that id, so the two could resolve each other's alerts. A site
+  config holding one now fails to load, with a message naming the reserved ids; rename the
+  rule.
 - Turning off a built-in alert in `config/zbui.yaml` returns its open alerts to ok at the next
   start, rather than leaving them firing with reminders
   ([#115](https://github.com/sjlxndr/zbui/issues/115)): offline alerts with

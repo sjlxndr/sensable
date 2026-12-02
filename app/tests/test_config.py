@@ -26,6 +26,19 @@ def test_rule_needs_one_bound() -> None:
         site_config(alerts={"rules": [{"name": "x", "property": "temperature"}]})
 
 
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"id": "offline", "name": "Gone"},
+        {"id": "stale", "name": "Quiet"},
+        {"name": "Battery low"},
+    ],
+)
+def test_a_rule_may_not_take_a_built_in_rules_id(rule: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="reserved for the built-in rules"):
+        site_config(alerts={"rules": [{**rule, "property": "battery", "below": 30}]})
+
+
 def test_unknown_location_rejected() -> None:
     with pytest.raises(ValidationError, match="unknown location"):
         site_config(devices={"a": {"location": "nowhere"}})

@@ -362,7 +362,7 @@
             }
           ],
           "default": null,
-          "description": "Defaults to a slug of name.",
+          "description": "Defaults to a slug of name. The built-in rules hold `offline`, `stale` and `battery-low`.",
           "title": "Id"
         },
         "name": {
