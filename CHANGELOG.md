@@ -131,7 +131,9 @@ All notable changes to this project are documented here. The format follows
   start, rather than leaving them firing with reminders
   ([#115](https://github.com/sjlxndr/zbui/issues/115)): offline alerts with
   `alerts.defaults.offline: false`, battery-low alerts with `battery_low: null`, and the stale
-  alerts of devices with no stale-after of their own with `stale_after: null`.
+  alerts of devices with no stale-after of their own with `stale_after: null` or `0s`. Removing
+  a device's own stale-after on its page, on a site with no default, now returns its stale
+  alert to ok at once.
 - A hidden battery device no longer raises battery-low alerts
   ([#73](https://github.com/sjlxndr/zbui/issues/73)). A start now returns to ok the open alerts
   of a device hidden in `config/zbui.yaml`, and each alert of a rule that no longer matches its

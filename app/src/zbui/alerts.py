@@ -300,7 +300,7 @@ class AlertEngine:
         if self.settings.hidden(dev):
             return
         rules = self.rules_for(dev)
-        if self._builtin_on("battery-low", dev):
+        if dev.battery_powered and self._builtin_on("battery-low", dev):
             rules = [*rules, self.builtin["battery-low"]]
         for rule in rules:
             if rule.property in values:
@@ -360,19 +360,20 @@ class AlertEngine:
         return self.settings.of(dev).stale_after or self.cfg.alerts.defaults.stale_after
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
-        """Whether the built-in rule `offline`, `battery-low` or `stale` applies to the device,
-        hidden or not."""
+        """Whether the config turns the built-in rule `offline`, `battery-low` or `stale` on for
+        the device. Not whether the device has a battery: a device Zigbee2MQTT does not list
+        learns that only from its own messages, which a restart forgets."""
         d = self.cfg.alerts.defaults
         if rule_id == "offline":
             return d.offline
         if rule_id == "battery-low":
-            return dev.battery_powered and d.battery_low is not None
-        return self._stale_after(dev) is not None
+            return d.battery_low is not None
+        return bool(self._stale_after(dev))
 
     async def rescope(self, now: datetime | None = None) -> None:
         """Return to ok every pending or firing alert of a hidden device, every config-rule
-        alert whose device the rule no longer matches, and every built-in alert whose rule no
-        longer applies to its device."""
+        alert whose device the rule no longer matches, and every built-in alert whose rule the
+        config turns off for its device."""
         now = now or utcnow()
         for st in list(self.states.values()):
             rule = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
@@ -382,7 +383,7 @@ class AlertEngine:
             if (
                 self.settings.hidden(dev)
                 or (st.rule_id in self.rules and rule not in self.rules_for(dev))
-                or (st.rule_id in self.builtin and not self._builtin_on(st.rule_id, dev))
+                or (rule is self.builtin.get(st.rule_id) and not self._builtin_on(st.rule_id, dev))
             ):
                 await self._transition(rule, dev, st, "ok", now, st.value)
 
