@@ -235,7 +235,8 @@ describe('the shared chart after a switch', () => {
   });
 });
 
-// Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked.
+// Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
+// a limit over 20,000.
 describe('history request', () => {
   test('asks for every hourly point of the 1-year window', async () => {
     render(DevicePage, { id: 'a' });
@@ -247,6 +248,7 @@ describe('history request', () => {
     const hours = (Date.parse(q.get('to')!) - Date.parse(q.get('from')!)) / 3600_000;
     expect(hours).toBe(24 * 365);
     expect(Number(q.get('limit'))).toBeGreaterThan(hours);
+    expect(Number(q.get('limit'))).toBeLessThanOrEqual(20000);
   });
 });
 

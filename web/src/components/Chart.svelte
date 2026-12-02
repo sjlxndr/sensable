@@ -29,8 +29,8 @@
     actions?: Snippet;
   } = $props();
 
-  // The route's maximum. Without it the route keeps 5,000 points: the last of a year's 8,760 hours,
-  // or the first of a 24-hour window from a sensor reporting more often than every 17 seconds.
+  // The readings route's maximum (`le=20000` on `readings` in app/src/zbui/api/routes.py). Its
+  // default of 5,000 falls short of a year's 8,760 hourly points.
   const LIMIT = 20000;
 
   const hid = $derived(`chart-${uid ?? property}`);
