@@ -95,7 +95,7 @@ Both answer:
   answers as null today in both cases.
 * `invalid`: config paths whose value the edit routes would refuse (criteria 6 and 12, apart
   from a hidden compare device, which goes in `unresolved_compare`), with the reason, for
-  example `devices.greenhouse_plug.panels.heater.property: "pwer" is not a numeric or binary
+  example `devices.greenhouse_plug.designation.property: 'pwer' is not a numeric or binary
   property of the device`. The preview lists them; `POST` answers 422 with the same body and
   writes nothing while the list is not empty. The operator fixes the YAML, runs `./zbui up`,
   and switches. So the database never holds a setting the edit routes would refuse.

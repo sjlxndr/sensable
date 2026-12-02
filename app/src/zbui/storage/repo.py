@@ -287,22 +287,7 @@ class Storage:
                 )
         return out
 
-    # ------------------------------------------------- latest values, rollup and retention
-    async def latest_values(self, device_id: str) -> dict[str, tuple[datetime, float]]:
-        sub = (
-            select(readings.c.property, func.max(readings.c.ts).label("ts"))
-            .where(readings.c.device_id == device_id)
-            .group_by(readings.c.property)
-            .subquery()
-        )
-        q = (
-            select(readings.c.property, readings.c.ts, readings.c.value)
-            .join(sub, and_(readings.c.property == sub.c.property, readings.c.ts == sub.c.ts))
-            .where(readings.c.device_id == device_id)
-        )
-        async with self.engine.connect() as conn:
-            return {r.property: (r.ts, r.value) for r in await conn.execute(q)}
-
+    # ---------------------------------------------------------------- rollup and retention
     async def rollup(self, now: datetime | None = None) -> int:
         """Aggregate completed hours into ``readings_hourly``. Idempotent."""
         now = now or utcnow()
