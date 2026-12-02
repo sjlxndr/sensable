@@ -268,7 +268,7 @@ class Alerts(_Strict):
 
     @field_validator("rules")
     @classmethod
-    def _unique(cls, rules: list[ThresholdRule]) -> list[ThresholdRule]:
+    def _check_ids(cls, rules: list[ThresholdRule]) -> list[ThresholdRule]:
         ids = [r.id or "" for r in rules]
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:
