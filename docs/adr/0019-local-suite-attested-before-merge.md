@@ -63,11 +63,12 @@ there is no attestation; all tests run locally and are attested.
   `https://zbui.localhost`. On the owner's host another stack holds both ports, and the
   published ports also exposed a stack signing in through the TEST-ONLY mock IdP on every
   interface. Settled by the owner on 2026-11-29: the e2e stack publishes Pomerium on 127.0.0.1
-  only, at a free port. The public URL cannot carry that port: setup renders a non-443 port
-  into the app's public URL but not into Pomerium's routes or sign-in redirect (issue #82), so
-  a browser sent to `https://zbui.localhost:<port>` is redirected to `https://auth.zbui.localhost`
-  on 443. So the public URL keeps 443, and Chromium maps the two hosts' port 443 to the free
-  port. Superseded on the same day by the next item: Pomerium publishes no port, and Chromium
+  only, at a free port. The public URL could not carry that port: setup then rendered a non-443
+  port into the app's public URL but not into Pomerium's routes or sign-in redirect (issue #82,
+  since settled by keeping every port out of setup's URLs), so a browser sent to
+  `https://zbui.localhost:<port>` was redirected to `https://auth.zbui.localhost` on 443. So
+  the public URL keeps 443, and Chromium maps the two hosts' port 443 to the free port.
+  Superseded on the same day by the next item: Pomerium publishes no port, and Chromium
   maps the stack's names to their containers from inside the stack's network.
 * **Chromium on the owner's host loses requests when another project's Docker networks
   change.** On Linux, Chromium takes a change to the host's network interfaces, such as a new
@@ -422,8 +423,8 @@ None.
 * The storage test files are listed in AGENTS.md and the local suite. A pytest marker would
   make that one list; left as it is here.
 * The e2e browser reaches Pomerium through Chromium's `--host-resolver-rules`, so the test
-  keeps the 443 origin it had; making setup render a non-443 port into Pomerium's config instead
-  is issue #82.
+  keeps the 443 origin it had. Issue #82 settled that browsers always use 443, so setup renders
+  no host port into any URL ([https-port.md](../specs/https-port.md)).
 * The browser image stays on the host between runs, one tag per Playwright version. `run.sh`
   rebuilds it every run, from the layer cache unless its files changed; a new Playwright
   release costs a full build, which downloads Chromium and its libraries, and nothing removes

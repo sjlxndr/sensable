@@ -94,13 +94,19 @@ None.
 ### Assumptions
 
 - An install that set `ZBUI_HTTPS_PORT` to something other than 443 outside proxy mode gets a
-  `ZBUI_PUBLIC_URL` without the port at its next `./zbui setup`. Nothing that works today stops
-  working. Browsers reach the app only through Pomerium, the one service publishing a port for
-  them (the app publishes none), and setup renders Pomerium's routes only for
-  `ZBUI_AUTH_VERIFIER=pomerium`, the default. A browser on `https://<domain>:<port>` already
-  fails at sign-in there, since Pomerium sends it to the authenticate service on 443, and
-  without a session it reaches no API route: the unauthenticated routes are the manifest, the
-  icons and the favicon. `SecurityMiddleware` would now also refuse that browser's writes, since
-  its `Origin` carries the port, but only after the sign-in that already fails. A browser coming
-  through a forward of public 443 sends no port, and its writes are accepted for the first time.
+  `ZBUI_PUBLIC_URL` without the port at its next `./zbui setup`. Nothing documented that works
+  today stops working. With `ZBUI_AUTH_VERIFIER=pomerium`, the default and the only verifier setup
+  renders Pomerium's routes for, browsers reach the app only through Pomerium, the one service
+  publishing a port for the app's browsers (the app publishes none). A browser on
+  `https://<domain>:<port>` already fails at sign-in there, since Pomerium sends it to the
+  authenticate service on 443, and without a session it reaches no API route: the unauthenticated
+  routes are the manifest, the icons and the favicon. `SecurityMiddleware` would now also refuse
+  that browser's writes, since its `Origin` carries the port, but only after the sign-in that
+  already fails. A browser coming through a forward of public 443 sends no port, and its writes
+  are accepted for the first time.
+- With `ZBUI_AUTH_VERIFIER=jwt-header` or `lan-only`, setup renders no Pomerium routes, and in an
+  install that `./zbui setup` configures, the proxy in front of the app is the operator's own.
+  Nothing in the tree documents one serving browsers on a port other than 443; one that did, with
+  `ZBUI_HTTPS_PORT` set to match, now has its writes refused, and is left unsupported like any
+  other non-443 public port.
 - The owner chose this over rendering the port into Pomerium's config (decided 2026-12-02).
