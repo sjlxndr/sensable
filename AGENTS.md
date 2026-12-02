@@ -185,7 +185,10 @@ every table before each test, and drops the `public` schema before a test marked
 - `overrides` in `web/package.json` pins `workbox-build`'s `glob` to 15.0.0, which brings a
   patched `minimatch` with it (GHSA-3g3m-2fjr-6pw4, GHSA-c859-jr93-m5j4). `workbox-build`
   7.4.1 asks for `glob` 11, which no patched release covers; it calls only `globSync`, and the
-  service worker's precache list built the same with 15.0.0. Drop the override once a
-  `workbox-build` release depends on a patched `glob`.
+  service worker's precache list built the same with 15.0.0, in another order. Dependabot leaves
+  a nested override alone, so the pin moves only by hand. When a bundle bumps `workbox-build`,
+  remove the override and run `npm ls glob minimatch` and `npm audit`: leave it out if neither
+  advisory covers what resolves. When an advisory names the pinned `glob`, move the pin to a
+  patched release and rebuild to check that `web/dist/sw.js` precaches the same files.
 - TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
   (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.
