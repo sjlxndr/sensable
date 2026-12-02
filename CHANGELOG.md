@@ -128,7 +128,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - A hidden battery device no longer raises battery-low alerts
-  ([#73](https://github.com/sjlxndr/zbui/issues/73)).
+  ([#73](https://github.com/sjlxndr/zbui/issues/73)). A start now returns to ok the open alerts
+  of a device hidden in `config/zbui.yaml`, and each alert of a rule that no longer matches its
+  device, as the same change made in the UI does, with a "Resolved" push for each firing one.
+  The first start after upgrading sends those for any alerts left open this way.
 - The device-settings switch names a chart line's or a designation's property it refuses with
   one `property:` rather than two
   ([#104](https://github.com/sjlxndr/zbui/issues/104)).

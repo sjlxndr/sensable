@@ -92,6 +92,7 @@ async def build_services(
     await alerts.load()
     notifier = Notifier(settings, cfg, storage)
     alerts.listeners.append(notifier.on_alert)
+    await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
     ingest = Ingest(settings, registry, storage, alerts, bus)
     return Services(
         settings,

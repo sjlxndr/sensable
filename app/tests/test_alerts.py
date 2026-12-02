@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from zbui.api.app import create_app
-from zbui.config import Settings
+from zbui.config import Settings, SiteConfig
+from zbui.push import Notifier
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -87,19 +91,136 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
     assert ("battery-low", "resolved") not in kinds  # 22 < 20 + 5 hysteresis
 
 
-def test_a_hidden_battery_device_raises_no_battery_low(settings: Settings) -> None:
-    devices = {
+OUTDOOR = "0xa4c1380000000002"  # outdoor_th
+TH = "0xa4c1380000000001"  # greenhouse_th
+H = {"X-Requested-With": "zbui"}
+
+
+def _devices(**over: dict[str, Any]) -> SiteConfig:
+    devices: dict[str, dict[str, Any]] = {
         "greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
-        "outdoor_th": {"location": "porch", "label": "Outdoor", "hidden": True},
+        "outdoor_th": {"location": "porch", "label": "Outdoor"},
         "greenhouse_plug": {"location": "greenhouse"},
     }
-    cfg = site_config(devices=devices)
+    for name, fields in over.items():
+        devices[name] = {**devices[name], **fields}
+    return site_config(devices=devices)
+
+
+@contextmanager
+def _stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
     with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        yield c
+
+
+def _handle(c: TestClient, topic: str, payload: bytes, at: datetime) -> None:
+    svc = c.app.state.svc  # type: ignore[attr-defined]
+    c.portal.call(svc.ingest.handle, f"{T}/{topic}", payload, at)
+
+
+def _stored(c: TestClient, dev: str) -> list[tuple[str, str]]:
+    svc = c.app.state.svc  # type: ignore[attr-defined]
+    rows = c.portal.call(svc.storage.list_alert_events, 100, None, dev)
+    return sorted((r["rule_id"], r["kind"]) for r in rows)
+
+
+def test_a_hidden_battery_device_raises_no_battery_low(settings: Settings) -> None:
+    with _stack(settings, _devices(outdoor_th={"hidden": True})) as c:
         svc, events = _setup(c)
         c.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
         assert events == []
         assert svc.alerts.active() == []
+
+
+def test_a_battery_device_hidden_in_the_database_raises_no_battery_low(
+    settings: Settings,
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, events = _setup(c)
+        assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
+        r = c.patch(f"/api/v1/devices/{OUTDOOR}/settings", json={"hidden": True}, headers=H)
+        assert r.status_code == 200, r.text
+        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
+        assert events == []
+        assert svc.alerts.active() == []
+
+
+def test_a_restart_returns_a_config_hidden_devices_alerts_to_ok(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
+        _handle(c, "outdoor_th/availability", b'{"state": "offline"}', T0)
+        c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
+        _handle(c, "greenhouse_th", b'{"temperature": 3}', T0 + timedelta(hours=3, minutes=1))
+        states = {k: st.state for k, st in svc.alerts.states.items()}
+        for rule in ["battery-low", "offline", "stale"]:
+            assert states[f"{rule}|{OUTDOOR}"] == "firing", rule
+        assert states[f"greenhouse-too-cold|{TH}"] == "pending"
+        assert f"stale|{TH}" not in states
+
+    notified: list[Any] = []
+
+    async def record(self: Notifier, ev: Any) -> None:
+        notified.append(ev)
+
+    monkeypatch.setattr(Notifier, "on_alert", record)
+    hidden = _devices(outdoor_th={"hidden": True}, greenhouse_th={"hidden": True})
+    with _stack(settings, hidden) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
+        resolved = [("battery-low", "resolved"), ("offline", "resolved"), ("stale", "resolved")]
+        fired = [("battery-low", "fired"), ("offline", "fired"), ("stale", "fired")]
+        assert _stored(c, OUTDOOR) == sorted([*fired, *resolved])
+        assert _stored(c, TH) == []
+        assert sorted((e.rule.id, e.kind) for e in notified) == resolved
+        later: list[Any] = []
+
+        async def capture(ev: Any) -> None:
+            later.append(ev)
+
+        svc.alerts.listeners = [capture]
+        c.portal.call(svc.alerts.tick, datetime.now(UTC) + timedelta(hours=2))
+        assert [e for e in later if e.device.id in (OUTDOOR, TH)] == []
+
+
+def test_a_restart_returns_a_database_hidden_devices_alert_to_ok(settings: Settings) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
+        r = c.patch(f"/api/v1/devices/{OUTDOOR}/settings", json={"hidden": True}, headers=H)
+        assert r.status_code == 200, r.text
+        row = {
+            "key": f"battery-low|{OUTDOOR}",
+            "rule_id": "battery-low",
+            "device_id": OUTDOOR,
+            "state": "firing",
+            "since": T0,
+            "value": 15.0,
+            "last_notified_at": T0,
+        }
+        c.portal.call(svc.storage.save_alert_state, row)
+    with _stack(settings, _devices()) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
+        assert _stored(c, OUTDOOR) == [("battery-low", "resolved")]
+
+
+def test_a_restart_returns_a_rule_alert_to_ok_when_the_rule_no_longer_matches(
+    settings: Settings,
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        _handle(c, "greenhouse_th", b'{"temperature": 3}', T0)
+        c.portal.call(svc.alerts.tick, T0 + timedelta(minutes=11))
+        assert svc.alerts.states[f"greenhouse-too-cold|{TH}"].state == "firing"
+    with _stack(settings, _devices(greenhouse_th={"location": "porch"})) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
+        assert svc.alerts.states[f"greenhouse-too-cold|{TH}"].state == "ok"
 
 
 def test_state_survives_restart(client: TestClient) -> None:

@@ -1,6 +1,6 @@
 # Spec: hidden devices raise no alerts, and a restart applies that to open alerts
 
-Status: spec, in review (issue #73).
+Status: implemented (PR #114).
 
 **Audience:** whoever reviews PR #114, and later whoever changes how alert state is restored
 at startup or how hiding a device reaches its alerts.
