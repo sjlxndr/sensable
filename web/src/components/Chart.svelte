@@ -29,6 +29,10 @@
     actions?: Snippet;
   } = $props();
 
+  // The route's maximum. Without it the route keeps 5,000 points: the last of a year's 8,760 hours,
+  // or the first of a 24-hour window from a sensor reporting more often than every 17 seconds.
+  const LIMIT = 20000;
+
   const hid = $derived(`chart-${uid ?? property}`);
   // The load and live-append effects read these rather than the props, so an equal copy of the
   // device from a reloaded device list neither refetches nor appends the last reading again.
@@ -128,7 +132,9 @@
       shown = null;
     }
     try {
-      const s = await get<Series>(`${src}?from=${from.toISOString()}&to=${to.toISOString()}`);
+      const s = await get<Series>(
+        `${src}?from=${from.toISOString()}&to=${to.toISOString()}&limit=${LIMIT}`,
+      );
       if (req !== requests) return;
       series = s;
       shown = src;
