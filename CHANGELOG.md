@@ -127,6 +127,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A hidden battery device no longer raises battery-low alerts
+  ([#73](https://github.com/sjlxndr/zbui/issues/73)).
 - The device-settings switch names a chart line's or a designation's property it refuses with
   one `property:` rather than two
   ([#104](https://github.com/sjlxndr/zbui/issues/104)).

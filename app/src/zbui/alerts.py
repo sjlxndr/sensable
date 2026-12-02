@@ -297,6 +297,8 @@ class AlertEngine:
         st = self.states.get(f"{stale.id}|{dev.id}")
         if st and st.state != "ok":
             await self._transition(stale, dev, st, "ok", now, None)
+        if self.settings.hidden(dev):
+            return
         rules = self.rules_for(dev)
         if dev.battery_powered and self.cfg.alerts.defaults.battery_low is not None:
             rules = [*rules, self.builtin["battery-low"]]

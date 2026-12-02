@@ -4,7 +4,10 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from .conftest import bridge_devices, feed
+from zbui.api.app import create_app
+from zbui.config import Settings
+
+from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
 T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
@@ -82,6 +85,21 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
     kinds = [(e.rule.id, e.kind) for e in events]
     assert ("stale", "resolved") in kinds
     assert ("battery-low", "resolved") not in kinds  # 22 < 20 + 5 hysteresis
+
+
+def test_a_hidden_battery_device_raises_no_battery_low(settings: Settings) -> None:
+    devices = {
+        "greenhouse_th": {"location": "greenhouse", "label": "Greenhouse sensor"},
+        "outdoor_th": {"location": "porch", "label": "Outdoor", "hidden": True},
+        "greenhouse_plug": {"location": "greenhouse"},
+    }
+    cfg = site_config(devices=devices)
+    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        svc, events = _setup(c)
+        c.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+        assert events == []
+        assert svc.alerts.active() == []
 
 
 def test_state_survives_restart(client: TestClient) -> None:
