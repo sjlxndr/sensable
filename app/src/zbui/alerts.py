@@ -300,14 +300,14 @@ class AlertEngine:
         if self.settings.hidden(dev):
             return
         rules = self.rules_for(dev)
-        if dev.battery_powered and self.cfg.alerts.defaults.battery_low is not None:
+        if dev.battery_powered and self._builtin_on("battery-low", dev):
             rules = [*rules, self.builtin["battery-low"]]
         for rule in rules:
             if rule.property in values:
                 await self._eval_value(rule, dev, values[rule.property], now)
 
     async def on_availability(self, dev: Device, state: str, now: datetime) -> None:
-        if not self.cfg.alerts.defaults.offline or self.settings.hidden(dev):
+        if not self._builtin_on("offline", dev) or self.settings.hidden(dev):
             return
         rule = self.builtin["offline"]
         st = self._state(rule, dev)
@@ -319,12 +319,10 @@ class AlertEngine:
     async def tick(self, now: datetime | None = None) -> None:
         """Periodic: pending→firing after hold, stale detection, reminders."""
         now = now or utcnow()
-        default_stale = self.cfg.alerts.defaults.stale_after
         for dev in list(self.registry.by_id.values()):
-            ov = self.settings.of(dev)
-            if ov.hidden or dev.removed:
+            if self.settings.hidden(dev) or dev.removed:
                 continue
-            stale_after = ov.stale_after or default_stale
+            stale_after = self._stale_after(dev)
             if stale_after and dev.last_seen and now - dev.last_seen > stale_after:
                 rule = self.builtin["stale"]
                 st = self._state(rule, dev)
@@ -358,17 +356,34 @@ class AlertEngine:
                 )
                 await self._emit("reminder", rule, dev, now, st.value)
 
+    def _stale_after(self, dev: Device) -> timedelta | None:
+        return self.settings.of(dev).stale_after or self.cfg.alerts.defaults.stale_after
+
+    def _builtin_on(self, rule_id: str, dev: Device) -> bool:
+        """Whether the config turns the built-in rule `offline`, `battery-low` or `stale` on for
+        the device. Not whether the device has a battery: a device Zigbee2MQTT does not list
+        learns that only from its own messages, which a restart forgets."""
+        d = self.cfg.alerts.defaults
+        if rule_id == "offline":
+            return d.offline
+        if rule_id == "battery-low":
+            return d.battery_low is not None
+        return bool(self._stale_after(dev))
+
     async def rescope(self, now: datetime | None = None) -> None:
-        """Return to ok every pending or firing alert of a hidden device, and every config-rule
-        alert whose device the rule no longer matches."""
+        """Return to ok every pending or firing alert of a hidden device, every config-rule
+        alert whose device the rule no longer matches, and every built-in alert whose rule the
+        config turns off for its device."""
         now = now or utcnow()
         for st in list(self.states.values()):
             rule = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
             dev = self.registry.by_id.get(st.device_id)
             if st.state == "ok" or rule is None or dev is None:
                 continue
-            if self.settings.hidden(dev) or (
-                st.rule_id in self.rules and rule not in self.rules_for(dev)
+            if (
+                self.settings.hidden(dev)
+                or (st.rule_id in self.rules and rule not in self.rules_for(dev))
+                or (rule is self.builtin.get(st.rule_id) and not self._builtin_on(st.rule_id, dev))
             ):
                 await self._transition(rule, dev, st, "ok", now, st.value)
 

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
+from zbui.config import Settings, SiteConfig, ThresholdRule
 from zbui.push import Notifier
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
@@ -220,6 +220,64 @@ def test_a_restart_returns_a_rule_alert_to_ok_when_the_rule_no_longer_matches(
         svc = c.app.state.svc  # type: ignore[attr-defined]
         assert svc.alerts.active() == []
         assert svc.alerts.states[f"greenhouse-too-cold|{GH}"].state == "ok"
+
+
+def _defaults(**defaults: Any) -> SiteConfig:
+    cfg = _devices()
+    d = cfg.alerts.defaults.model_copy(update=defaults)
+    return cfg.model_copy(update={"alerts": cfg.alerts.model_copy(update={"defaults": d})})
+
+
+@pytest.mark.parametrize("stale_off", [None, timedelta(0)])
+def test_a_restart_returns_to_ok_the_alerts_of_a_built_in_rule_turned_off(
+    settings: Settings, stale_off: timedelta | None
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
+        _handle(c, "outdoor_th/availability", b'{"state": "offline"}', T0)
+        c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
+        for rule in ["battery-low", "offline", "stale"]:
+            assert svc.alerts.states[f"{rule}|{OUTDOOR}"].state == "firing", rule
+    with _stack(settings, _defaults(offline=False, battery_low=None)) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert [(a["rule_id"], a["device_id"]) for a in svc.alerts.active()] == [("stale", OUTDOOR)]
+        resolved = [("battery-low", "resolved"), ("offline", "resolved")]
+        assert [e for e in _stored(c, OUTDOOR) if e[1] == "resolved"] == resolved
+    with _stack(settings, _defaults(stale_after=stale_off)) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
+
+
+def test_a_restart_keeps_the_battery_alert_of_a_device_zigbee2mqtt_does_not_list(
+    settings: Settings,
+) -> None:
+    with _stack(settings, _devices()) as c:
+        svc, _ = _setup(c)
+        _handle(c, "mystery", b'{"battery": 10}', T0)
+        assert [a["rule_id"] for a in svc.alerts.active()] == ["battery-low"]
+    with _stack(settings, _devices()) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert [a["rule_id"] for a in svc.alerts.active()] == ["battery-low"]
+
+
+def test_a_restart_keeps_a_config_rule_alert_that_has_a_built_in_rules_id(
+    settings: Settings,
+) -> None:
+    cfg = _devices()
+    rule = {"name": "Battery low", "match": {"location": "porch"}, "property": "battery"}
+    rules = [*cfg.alerts.rules, ThresholdRule.model_validate({**rule, "below": 30})]
+    alerts = cfg.alerts.model_copy(update={"rules": rules})
+    with _stack(settings, cfg.model_copy(update={"alerts": alerts})) as c:
+        svc, _ = _setup(c)
+        _handle(c, "outdoor_th", b'{"battery": 10}', T0)
+        assert svc.alerts.states[f"battery-low|{OUTDOOR}"].state == "firing"
+    off = alerts.model_copy(
+        update={"defaults": alerts.defaults.model_copy(update={"battery_low": None})}
+    )
+    with _stack(settings, cfg.model_copy(update={"alerts": off})) as c:
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.states[f"battery-low|{OUTDOOR}"].state == "firing"
 
 
 def test_state_survives_restart(client: TestClient) -> None:
