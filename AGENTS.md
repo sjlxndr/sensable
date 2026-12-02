@@ -182,5 +182,10 @@ every table before each test, and drops the `public` schema before a test marked
   `.venv/bin/pip-audit --skip-editable` in a dev checkout can flag a package the suite never
   sees.
 - `web/package.json` pins exact versions; keep it that way (`npm install --save-exact`).
+- `overrides` in `web/package.json` pins `workbox-build`'s `glob` to 15.0.0, which brings a
+  patched `minimatch` with it (GHSA-3g3m-2fjr-6pw4, GHSA-c859-jr93-m5j4). `workbox-build`
+  7.4.1 asks for `glob` 11, which no patched release covers; it calls only `globSync`, and the
+  service worker's precache list built the same with 15.0.0. Drop the override once a
+  `workbox-build` release depends on a patched `glob`.
 - TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
   (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.
