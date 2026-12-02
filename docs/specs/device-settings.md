@@ -288,11 +288,10 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
 
 ### Deferred
 
-* A hidden battery device still raises battery-low alerts, because `AlertEngine.on_values`
-  adds the built-in rule without checking `hidden`
-  ([#73](https://github.com/sjlxndr/zbui/issues/73)). Until it is fixed, a battery-low alert
-  that hiding returned to ok fires again on the device's next reading. The same is true of a
-  device hidden in the config today.
+* A hidden battery device raised battery-low alerts
+  ([#73](https://github.com/sjlxndr/zbui/issues/73)); fixed by
+  [alert-rescope-at-start.md](alert-rescope-at-start.md), which also returns a device hidden in
+  the config to ok at startup.
 
 ### Assumptions
 
