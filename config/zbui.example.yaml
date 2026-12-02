@@ -94,6 +94,7 @@ alerts:
 
   # Threshold rules work on any numeric property a device reports.
   # match: {device: <name>} or {location: <id>}; omit match to apply to all devices.
+  # id: defaults to a slug of name; offline, stale and battery-low belong to the defaults above.
   rules:
     - name: Greenhouse too cold
       match: {location: greenhouse}
