@@ -187,8 +187,10 @@ every table before each test, and drops the `public` schema before a test marked
   7.4.1 asks for `glob` 11, which no patched release covers; it calls only `globSync`, and the
   service worker's precache list built the same with 15.0.0, in another order. Dependabot leaves
   a nested override alone, so the pin moves only by hand. When a bundle bumps `workbox-build`,
-  remove the override and run `npm ls glob minimatch` and `npm audit`: leave it out if neither
-  advisory covers what resolves. When an advisory names the pinned `glob`, move the pin to a
+  remove the override, run `npm install` to re-resolve the lockfile, then `npm ls glob
+  minimatch` and `npm audit`: leave it out if neither advisory covers what resolves. The local
+  suite's `npm audit --audit-level=high` does not fail on these moderate advisories, so only
+  that manual run shows them. When an advisory names the pinned `glob`, move the pin to a
   patched release and rebuild to check that `web/dist/sw.js` precaches the same files.
 - TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
   (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.
