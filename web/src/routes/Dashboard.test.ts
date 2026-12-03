@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
 import type { Device, Location, Panel, Site } from '../lib/types';
@@ -125,6 +125,31 @@ describe('the home page', () => {
     ]);
     expect(screen.getByText("None of this panel's devices are available.")).toBeTruthy();
     expect(screen.queryByText('Greenhouse sensor')).toBeNull();
+  });
+
+  test('draws a home panel that cannot be drawn as a note under h2', () => {
+    app.panels = [panel('cmp', 'Compare', null, { available: false, settings: null })];
+    render(Dashboard);
+    expect(outline().slice(0, 2)).toEqual(['h1 Test Site: home', 'h2 Compare']);
+    expect(screen.getByText("None of this panel's devices are available.")).toBeTruthy();
+  });
+
+  test('offers the time range for a note in a location group, and applies the pick', async () => {
+    app.panels = [
+      panel('off', 'Off one', 'greenhouse', { available: false, settings: null }),
+      panel('cmp', 'Compare', null),
+      panel('temps', 'Temperatures', 'porch'),
+    ];
+    const { unmount } = render(Dashboard);
+    await fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+    expect(screen.getByRole('region', { name: 'Compare' }).textContent).toContain('over 168 hours');
+    expect(screen.getByRole('region', { name: 'Temperatures' }).textContent).toContain(
+      'over 168 hours',
+    );
+    unmount();
+    app.panels = [panel('off', 'Off one', 'greenhouse', { available: false, settings: null })];
+    render(Dashboard);
+    expect(screen.getByRole('group', { name: 'Time range' })).toBeTruthy();
   });
 
   test('offers the time range only when it draws a panel', () => {

@@ -1,6 +1,6 @@
 # Spec: panels on the home page
 
-Status: draft. Builds on [location-panels.md](location-panels.md),
+Status: implemented (PR #130). Builds on [location-panels.md](location-panels.md),
 [chart-panel.md](chart-panel.md) and [admin-page.md](admin-page.md), and supersedes their
 dashboard bullets and the editor's location rules where this says so.
 
