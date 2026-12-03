@@ -149,7 +149,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - A device chart's 24-hour range now reaches the present for a sensor that reports more often
   than every 4 seconds: when a raw window holds more readings than the chart asks for, it is
-  drawn hourly, as a chart panel already did (#122).
+  drawn hourly, as a chart panel already did (#122). Drawn hourly, it no longer extends with
+  each live reading, as the 7-day range already did not.
 - **Sign in** on the "Your session has expired." banner signs in again from the home page. The
   app's service worker answered its reload with the page it had saved, so the banner
   came back until a force reload.
