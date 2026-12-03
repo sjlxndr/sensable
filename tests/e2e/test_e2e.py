@@ -185,6 +185,28 @@ def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     assert scope == f"{BASE}/"
 
 
+def test_sign_in_after_expiry_from_home(browser: Browser) -> None:
+    # On /, the service worker's precache holds the page itself, so Sign in's reload must
+    # still reach the proxy rather than the cached copy.
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.evaluate(
+        "navigator.serviceWorker.controller || new Promise(r =>"
+        " navigator.serviceWorker.addEventListener('controllerchange', r))"
+    )
+    page.context.clear_cookies()
+    nav = page.get_by_role("navigation")
+    nav.get_by_role("link", name="Alerts").click()
+    banner = page.get_by_role("alert").filter(has_text="Your session has expired.")
+    expect(banner).to_be_visible()
+    nav.get_by_role("link", name="Home").click()
+    expect(page).to_have_url(f"{BASE}/")
+    banner.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    expect(banner).to_have_count(0)
+    expect(page).to_have_url(f"{BASE}/")
+
+
 def test_not_on_allowlist_is_denied(browser: Browser) -> None:
     page = login(browser, "stranger@example.com")
     body = page.content().lower()
