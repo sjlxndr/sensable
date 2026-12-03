@@ -195,13 +195,14 @@ device_settings = Table(
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign
-# key on location_id, so a panel can outlive its location; position orders a location's panels.
+# key on location_id, so a panel can outlive its location; null puts it on the home page
+# (docs/specs/home-panels.md); position orders a location's panels, or the home page's.
 panels = Table(
     "panels",
     metadata,
     Column("id", String(63), primary_key=True),
     Column("kind", String(63), nullable=False),
-    Column("location_id", String(63), nullable=False),
+    Column("location_id", String(63), nullable=True),
     Column("position", Integer, nullable=False),
     Column("title", String(255), nullable=False),
     Column("settings", JSONType, nullable=False),

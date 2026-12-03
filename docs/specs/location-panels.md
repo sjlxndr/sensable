@@ -4,6 +4,10 @@ Status: implemented (PR #75). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown", and
 prepares the shape its rule "A kind is an add-on; panel support is core" needs (#76).
 
+Superseded in part by [home-panels.md](home-panels.md): a panel may have no location, and is
+then shown at the top of the home page; the home page draws each location's panels in place of
+its device cards.
+
 Superseded in part by [chart-panel.md](chart-panel.md): the `cycles` kind is replaced by
 `chart`, whose settings are `lines` and `shade` rather than one `device`; a chart panel is
 available when at least one of its lines is. The dashboard shows no panel summaries, and

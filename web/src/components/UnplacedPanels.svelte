@@ -69,7 +69,7 @@
 </script>
 
 <section class="card" aria-labelledby="unplaced-heading">
-  <h2 id="unplaced-heading" tabindex="-1" bind:this={heading}>Panels without a location</h2>
+  <h2 id="unplaced-heading" tabindex="-1" bind:this={heading}>Panels with a missing location</h2>
   {#if unplaced.length}
     <p class="small muted">
       These panels name a location that does not exist, so no page shows them.

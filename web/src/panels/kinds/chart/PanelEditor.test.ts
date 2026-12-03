@@ -113,7 +113,7 @@ beforeEach(() => {
 describe('editing a chart panel', () => {
   test('shows unavailable entries and sends them back unchanged', async () => {
     app.panels = [PANEL];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
     const f = form();
     const text = f.textContent!.replace(/\s+/g, ' ');
@@ -142,7 +142,7 @@ describe('editing a chart panel', () => {
 
   test('removes an unavailable line and an unavailable shade entry', async () => {
     app.panels = [PANEL];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Remove line 2' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Remove shaded 0xgone' }));
@@ -158,7 +158,7 @@ describe('editing a chart panel', () => {
 
   test('offers only devices that carry a designation to shade', async () => {
     app.panels = [PANEL];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
     const shade = screen.getByRole('group', { name: 'Shade while running' });
     const boxes = within(shade).getAllByRole('checkbox') as HTMLInputElement[];
@@ -173,7 +173,7 @@ describe('editing a chart panel', () => {
 describe('adding a chart panel', () => {
   test('sends the kind, the lines with their labels and the shaded appliances', async () => {
     app.panels = [];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     expect((screen.getByLabelText('Kind') as HTMLSelectElement).value).toBe('chart');
     await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Climate' } });
@@ -212,7 +212,7 @@ describe('adding a chart panel', () => {
 
   test('a new device gets its first numeric property when it lacks the one chosen', async () => {
     app.panels = [];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     await fireEvent.change(screen.getByLabelText('Line 1 device'), { target: { value: '0xplug' } });
     expect((screen.getByLabelText('Line 1 property') as HTMLSelectElement).value).toBe('power');
@@ -220,7 +220,7 @@ describe('adding a chart panel', () => {
 
   test('removing a line moves focus to the next line, or to Add line', async () => {
     app.panels = [];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Remove line 1' }));

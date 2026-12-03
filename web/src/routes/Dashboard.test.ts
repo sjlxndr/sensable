@@ -70,10 +70,7 @@ describe('the home page', () => {
   });
 
   test('draws home panels first, then panels in place of a location’s devices', () => {
-    app.panels = [
-      panel('cmp', 'Compare', null),
-      panel('temps', 'Temperatures', 'greenhouse'),
-    ];
+    app.panels = [panel('cmp', 'Compare', null), panel('temps', 'Temperatures', 'greenhouse')];
     render(Dashboard);
     expect(outline()).toEqual([
       'h1 Test Site: home',

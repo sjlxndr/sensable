@@ -5,6 +5,10 @@ Status: implemented (PR #89). Follows
 [location-panels.md](location-panels.md), whose core (placement, order, the editor shell, the
 switch, panel-addressed routes) this keeps.
 
+Superseded in part by [home-panels.md](home-panels.md): the dashboard (now the home page) draws
+each location's chart panels in place of its device cards, and panels with no location at its
+top.
+
 ## Audience
 
 The owner, who settles the decisions below, and whoever builds the change, who takes the
