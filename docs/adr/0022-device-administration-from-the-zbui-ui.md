@@ -47,14 +47,14 @@ Each phase gets its own spec, branch and PR, in this order:
 
 ## Where these conflict
 
-* **Phase 3 against ADR-0015 and ADR-0007.** ADR-0015 grants the `zbui` MQTT user exactly
-  three `bridge/request/` topics and keeps OTA, bindings, groups, reconfigure and re-interview
-  in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by default. Each function phase 3
-  adds widens that grant and puts it behind the public route. Settled per function in phase 3's
-  spec, with its own threat model.
+* **Phase 3 against ADR-0015 and ADR-0007.** ADR-0015 and ADR-0016 together grant the `zbui`
+  MQTT user exactly three `bridge/request/` topics, and ADR-0015 keeps OTA, bindings, groups,
+  reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by
+  default. Each function phase 3 adds widens that grant and puts it behind the public route.
+  Settled per function in phase 3's spec, with its own threat model.
 * **Editing a panel away from where it is drawn.** On the location page an admin sees the
   panel change as they save it. On the Administration page they do not, so the editor needs a
-  way back to the panel it saved.
+  way to the location page that draws it.
 * **Bottom navigation on a phone.** A fourth item for admins narrows every item on a small
   screen; viewers and operators keep three.
 * **Docs that give a path to a section.** `docs/hardware-day.md` and `docs/architecture.md`
