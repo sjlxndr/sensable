@@ -84,7 +84,7 @@ The two share how a pending item is kept, how a client learns of it on page load
 * **Sending again against the maintenance functions.** The requirement says to send again.
   A second reconfigure while one runs answers ok and does nothing; a second re-interview while
   one runs fails. Settled for phase 2: no resend, and a second request for a device while one
-  is tracked is refused (Decided, Assumptions).
+  is still pending is refused (Decided, Assumptions).
 * **Waiting for an answer against an answer that never comes.** Zigbee2MQTT answers a request
   only once, and a restart of Zigbee2MQTT mid-request loses the answer. Settled: a tracked
   request ends as unknown after a limit (Assumptions).
