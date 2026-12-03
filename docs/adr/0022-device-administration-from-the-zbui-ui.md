@@ -1,0 +1,76 @@
+---
+status: proposed
+date: 2026-12-03
+---
+
+# Device administration from the zbui UI, on an Administration page
+
+Will amend [ADR-0015](0015-pairing-from-the-zbui-ui.md) and [ADR-0007](0007-z2m-frontend-lan-only.md)
+once phase 3 is decided; phases 1 and 2 amend neither.
+
+## Audience
+
+The owner, who settles the open decisions below, and whoever writes each phase's spec, who takes
+the goal, the phase order and the conflicts from here.
+
+## Context and Problem Statement
+
+The requirement as stated by the owner (2026-12-03): the device functions an admin otherwise
+reaches from the command line should be available in the web UI for admins, on a new
+administration page. "Command line" here means device work, such as adopting a device; it does
+not mean the `./zbui` script's Docker commands (`up`, `down`, `logs`, `backup` and the rest),
+which stay on the host. A second requirement from the same day: panel configuration moves to
+the administration page and off the location page.
+
+"Adopting a device" covers both of:
+
+* **Setting up a device that has joined**: its name, location and device settings, which today
+  sit in separate places on the device page, while the pairing card only lists what joined.
+* **Zigbee2MQTT's network functions**, which today need its frontend or a `mosquitto_pub` to
+  `bridge/request/...`: re-interview, reconfigure, OTA firmware, bindings, groups, block.
+  ADR-0015 kept these out of the zbui UI.
+
+Admin-only work is scattered today: pairing, locations, the device settings switch with the
+hidden devices list, and panels without a location sit on Settings among each user's own
+preferences; the panel editor sits at the end of each location page.
+
+## Phases
+
+Each phase gets its own spec, branch and PR, in this order:
+
+1. **The Administration page**: a new page for admins holding pairing, locations, device
+   settings and panels without a location, moved from Settings, and the panel editor, moved
+   from the location page ([docs/specs/admin-page.md](../specs/admin-page.md)).
+2. **Adoption**: set up a joined device (name, location, device settings) in one step from the
+   Administration page.
+3. **Zigbee2MQTT network functions**: which of them, behind which grants and flags.
+
+## Where these conflict
+
+* **Phase 3 against ADR-0015 and ADR-0007.** ADR-0015 and ADR-0016 together grant the `zbui`
+  MQTT user exactly three `bridge/request/` topics, and ADR-0015 keeps OTA, bindings, groups,
+  reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by
+  default. Each function phase 3 adds widens that grant and puts it behind the public route.
+  Settled per function in phase 3's spec, with its own threat model.
+* **Editing a panel away from where it is drawn.** On the location page an admin sees the
+  panel change as they save it. On the Administration page they do not, so the editor needs a
+  way to the location page that draws it.
+* **Bottom navigation on a phone.** A fourth item for admins narrows every item on a small
+  screen; viewers and operators keep three.
+* **Docs that give a path to a section.** `docs/hardware-day.md` and `docs/architecture.md`
+  send operators to **Settings → Pair devices**, **Settings → Locations** and **Settings →
+  Device settings**; each path changes with phase 1.
+
+## Decided
+
+* One page, `/admin`, for every admin-only function, so Settings holds only what each user
+  sets for themselves and what the site reports about itself (About).
+* The API's role checks do not change: the page is a place in the UI, not a new permission.
+
+## Open decisions
+
+Settled in the spec of the phase that first needs them:
+
+* What counts as a device not yet adopted (phase 2).
+* Which Zigbee2MQTT functions move at all, and whether each gets its own feature flag as
+  ADR-0015's pairing did (phase 3).

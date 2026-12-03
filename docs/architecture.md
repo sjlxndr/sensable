@@ -151,18 +151,18 @@ The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes 
 Mosquitto configs from these values, renders Pomerium policy from `auth.users`, and validates
 everything against a JSON Schema, failing fast with a line-numbered error.
 
-Locations and each device's `location` come from this file until an admin chooses **Settings →
+Locations and each device's `location` come from this file until an admin chooses **Admin →
 Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
 database, which sets them from then on; the file's `locations` ids still say which ids alert
 rules may name.
 
 Each device's `hidden`, `stale_after` and `designation`, and the top-level `panels`, follow the
-same pattern with a switch of their own, **Settings → Device settings → Manage device settings
+same pattern with a switch of their own, **Admin → Device settings → Manage device settings
 in zbui** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it, admins set hidden,
-stale-after and the designation from each device's page, edit panels on each location's page
-([spec](specs/location-panels.md), [chart panels](specs/chart-panel.md)), and unhide devices
-from Settings; the file's values for those keys are ignored. `label` and `location` are
-unaffected by it.
+stale-after and the designation from each device's page, and edit panels and unhide devices
+on the Administration page ([spec](specs/admin-page.md), [panels](specs/location-panels.md),
+[chart panels](specs/chart-panel.md)); the file's values for those keys are ignored. `label`
+and `location` are unaffected by it.
 
 A panel `kind` and a designation `kind` are add-ons ([spec](specs/kind-add-ons.md)). Each lives
 in a folder of its own on both sides: `app/src/zbui/panels/kinds/<kind>/` and

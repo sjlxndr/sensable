@@ -76,8 +76,8 @@
   <h2 id="device-settings-heading" tabindex="-1" bind:this={heading}>Device settings</h2>
   {#if managed}
     <p class="small muted">
-      Hidden devices and stale-after are managed here and on each device's page, and panels on each
-      location's page. The <code>panels</code> list and the <code>hidden</code> and
+      Hidden devices and stale-after are managed here and on each device's page, and panels under
+      Edit panels on this page. The <code>panels</code> list and the <code>hidden</code> and
       <code>stale_after</code> keys under <code>devices</code> in config/zbui.yaml no longer set them.
     </p>
     <h3>Hidden devices</h3>
@@ -96,8 +96,8 @@
   {:else}
     <p class="small muted">
       Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in zbui instead
-      to add and edit panels on each location's page, and to hide devices and set stale-after from
-      each device's page.
+      to manage panels here, under Edit panels, and to hide devices and set stale-after from each
+      device's page.
     </p>
     <p>
       <button disabled={busy} onclick={openSwitch}>Manage device settings in zbui</button>
