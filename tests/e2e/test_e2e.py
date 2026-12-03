@@ -98,7 +98,8 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
     # Fault injection → alert banner (offline fires immediately).
     sim("offline", "greenhouse_plug")
     expect(page.get_by_text("active alert")).to_be_visible(timeout=15000)
-    expect(page.get_by_text("Offline", exact=True).first).to_be_visible()
+    # The plug's card, with its Offline badge, is on the greenhouse page, not the home page.
+    expect(page.get_by_text("Device offline (Greenhouse outlet)")).to_be_visible()
     page.screenshot(path=SHOTS / "dashboard-alert-mobile.png", full_page=True)
     sim("online", "greenhouse_plug")
 
@@ -389,7 +390,7 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.goto(f"{BASE}/admin")
     expect(editor.get_by_label("Show panels of")).to_have_value("")
     page.get_by_role("button", name="Add panel").click()
-    expect(page.get_by_label("Location")).to_have_value("")
+    expect(page.get_by_label("Location", exact=True)).to_have_value("")
     page.get_by_label("Title").fill("Inside and out")
     page.get_by_label("Line 1 device").select_option(label="Greenhouse sensor")
     page.get_by_label("Line 1 property").select_option("temperature")
