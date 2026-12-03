@@ -4,6 +4,10 @@
 # in through the TEST-ONLY mock IdP, probed with curl from a container on the shared network.
 # Publishes no host port. Uses its own throwaway copy of the repo, like run.sh.
 set -euo pipefail
+# One e2e run at a time on this host: every checkout's run.sh and proxy.sh build the zbui:e2e and
+# zbsim:local tags, and each runs a fixed compose project (#135).
+exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
+flock -n 9 || { echo "e2e: waiting for another e2e run on this host" >&2; flock 9; }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it
