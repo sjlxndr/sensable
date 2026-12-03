@@ -50,6 +50,7 @@ const GONE: Panel = {
 };
 
 const IN_SHED: Panel = { ...PROBE, id: 's1', location_id: 'shed', title: 'Shed probe' };
+const HOME: Panel = { ...PROBE, id: 'h1', location_id: null, title: 'Home probe' };
 
 const settle = () => new Promise((done) => setTimeout(done));
 const last = () => sent.at(-1)!;
@@ -72,26 +73,49 @@ beforeEach(() => {
 });
 
 describe('the location select', () => {
-  test("lists every location in the site's order and starts on the first", () => {
+  test("lists Home page, then every location in the site's order, and starts on Home page", () => {
     render(PanelEditor, { start: null });
     expect([...picker().options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'Home page'],
       ['greenhouse', 'Greenhouse'],
       ['shed', 'Shed'],
     ]);
-    expect(picker().value).toBe('greenhouse');
+    expect(picker().value).toBe('');
   });
 
-  test('starts on a known location it is given, and on the first for an unknown one', () => {
+  test('starts on a known location it is given, and on Home page for an unknown one', () => {
     const { unmount } = render(PanelEditor, { start: 'shed' });
     expect(picker().value).toBe('shed');
     unmount();
     render(PanelEditor, { start: 'nowhere' });
-    expect(picker().value).toBe('greenhouse');
+    expect(picker().value).toBe('');
+  });
+
+  test('on Home page, lists the home panels, and Add panel defaults to no location', async () => {
+    app.panels = [PROBE, HOME];
+    render(PanelEditor, { start: null });
+    expect(rows()).toEqual([expect.stringContaining('Home probe')]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
+    const where = screen.getByLabelText('Location') as HTMLSelectElement;
+    expect([...where.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'None (home page)'],
+      ['greenhouse', 'Greenhouse'],
+      ['shed', 'Shed'],
+    ]);
+    expect(where.value).toBe('');
+    await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Compare' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
+    await settle();
+    expect(last()).toEqual({
+      method: 'POST',
+      path: '/panels',
+      body: { kind: 'probe', location_id: null, title: 'Compare', settings: { value: '' } },
+    });
   });
 
   test("lists the picked location's panels, and Add panel defaults to it", async () => {
     app.panels = [PROBE, IN_SHED];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     expect(rows()).toEqual([expect.stringContaining('Probe one')]);
     await fireEvent.change(picker(), { target: { value: 'shed' } });
     expect(rows()).toEqual([expect.stringContaining('Shed probe')]);
@@ -99,8 +123,10 @@ describe('the location select', () => {
     expect((screen.getByLabelText('Location') as HTMLSelectElement).value).toBe('shed');
   });
 
-  test('links to the picked location', async () => {
+  test('links to the picked location, and to / for Home page', async () => {
     render(PanelEditor, { start: null });
+    expect(screen.getByRole('link', { name: 'View Home page' }).getAttribute('href')).toBe('/');
+    await fireEvent.change(picker(), { target: { value: 'greenhouse' } });
     expect(screen.getByRole('link', { name: 'View Greenhouse' }).getAttribute('href')).toBe(
       '/locations/greenhouse',
     );
@@ -112,30 +138,32 @@ describe('the location select', () => {
 
   test('is disabled while the form is open', async () => {
     app.panels = [PROBE];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Probe one' }));
     expect(picker().disabled).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(picker().disabled).toBe(false);
   });
 
-  test('moves to the first location when the picked one is deleted', async () => {
+  test('moves to Home page when the picked location is deleted', async () => {
     render(PanelEditor, { start: 'shed' });
     app.site = site([greenhouse]);
     await settle();
-    expect(picker().value).toBe('greenhouse');
-    expect(screen.getByRole('link', { name: 'View Greenhouse' })).toBeTruthy();
+    expect(picker().value).toBe('');
+    expect(screen.getByRole('link', { name: 'View Home page' })).toBeTruthy();
   });
 
-  test('says when the last location is deleted, and appears on one added', async () => {
-    render(PanelEditor, { start: null });
+  test('keeps Home page alone when the last location is deleted, and lists one added', async () => {
+    render(PanelEditor, { start: 'greenhouse' });
     app.site = site([]);
     await settle();
-    expect(screen.getByText('No locations yet.')).toBeTruthy();
-    expect(screen.queryByLabelText('Show panels of')).toBeNull();
+    expect(screen.queryByText('No locations yet.')).toBeNull();
+    expect([...picker().options].map((o) => o.value)).toEqual(['']);
+    expect(picker().value).toBe('');
     app.site = site([shed]);
     await settle();
-    expect(picker().value).toBe('shed');
+    expect([...picker().options].map((o) => o.value)).toEqual(['', 'shed']);
+    expect(picker().value).toBe('');
   });
 });
 
@@ -169,7 +197,7 @@ describe('with nothing to edit', () => {
   test('in config mode, says where panels are set and offers nothing', () => {
     app.site = site([greenhouse], 'config');
     app.panels = [PROBE];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     expect(
       screen.getByText(
         'Panels are set in config/zbui.yaml until device settings are managed in zbui.',
@@ -181,21 +209,22 @@ describe('with nothing to edit', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  test('with no locations, says so and offers nothing', () => {
+  test('with no locations, edits the home panels', () => {
     app.site = site([]);
+    app.panels = [HOME];
     render(PanelEditor, { start: null });
-    expect(screen.getByText('No locations yet.')).toBeTruthy();
-    expect(screen.queryByLabelText('Show panels of')).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
-    expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('No locations yet.')).toBeNull();
+    expect([...picker().options].map((o) => o.textContent)).toEqual(['Home page']);
+    expect(screen.getByRole('link', { name: 'View Home page' })).toBeTruthy();
+    expect(rows()).toEqual([expect.stringContaining('Home probe')]);
+    expect(screen.getByRole('button', { name: 'Add panel' })).toBeTruthy();
   });
 });
 
 describe('the panel list', () => {
   test('marks an unavailable panel', () => {
     app.panels = [{ ...PROBE, available: false }];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     const row = screen.getByRole('listitem');
     expect(row.textContent!.replace(/\s+/g, ' ')).toContain('Probe one (unavailable)');
   });
@@ -204,7 +233,7 @@ describe('the panel list', () => {
 describe('editing a panel', () => {
   test("fills the kind's fields from the panel and sends what the kind writes", async () => {
     app.panels = [PROBE];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Probe one' }));
     const f = screen.getByRole('form');
     expect(within(f).queryByLabelText('Kind')).toBeNull();
@@ -226,7 +255,7 @@ describe('editing a panel', () => {
     vi.spyOn(app, 'reloadSite').mockImplementation(async () => {
       app.panels = [{ ...PROBE, location_id: 'shed' }];
     });
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Probe one' }));
     await fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'shed' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
@@ -237,11 +266,48 @@ describe('editing a panel', () => {
     expect(screen.getByRole('status').textContent).toBe('Saved Probe one on Shed.');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Probe one' }));
   });
+
+  test('saved onto the home page, says so, and the select and focus follow it', async () => {
+    app.panels = [PROBE];
+    vi.spyOn(app, 'reloadSite').mockImplementation(async () => {
+      app.panels = [{ ...PROBE, location_id: null }];
+    });
+    render(PanelEditor, { start: 'greenhouse' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Probe one' }));
+    await fireEvent.change(screen.getByLabelText('Location'), { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
+    await settle();
+
+    expect(last().body).toMatchObject({ location_id: null });
+    expect(picker().value).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('Saved Probe one on Home page.');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Probe one' }));
+  });
+
+  test("a home panel's form starts on no location", async () => {
+    app.panels = [HOME];
+    render(PanelEditor, { start: null });
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Home probe' }));
+    expect((screen.getByLabelText('Location') as HTMLSelectElement).value).toBe('');
+    await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
+    await settle();
+    expect(last().body).toMatchObject({ location_id: null });
+  });
+});
+
+describe('ordering home panels', () => {
+  test('sends the home page order', async () => {
+    app.panels = [HOME, { ...HOME, id: 'h2', title: 'Second home' }];
+    render(PanelEditor, { start: null });
+    await fireEvent.click(screen.getByRole('button', { name: 'Move Second home up' }));
+    await settle();
+    expect(last()).toEqual({ method: 'PUT', path: '/panel-order', body: { ids: ['h2', 'h1'] } });
+  });
 });
 
 describe('adding a panel', () => {
   test('offers the installed kinds, the first by default, and sends its kind', async () => {
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     const kind = screen.getByLabelText('Kind') as HTMLSelectElement;
     expect([...kind.options].map((o) => [o.value, o.textContent])).toEqual([
@@ -261,7 +327,7 @@ describe('adding a panel', () => {
   });
 
   test('a kind picked while adding starts from its own empty fields', async () => {
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     await fireEvent.input(screen.getByLabelText('Probe value'), { target: { value: 'typed' } });
     await fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'probe_other' } });
@@ -280,7 +346,7 @@ describe('adding a panel', () => {
 
   test('announces a refusal', async () => {
     refuse.next = new ApiError(422, 'settings.value: a probe holds at most two units');
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
     await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Climate' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
@@ -291,7 +357,7 @@ describe('adding a panel', () => {
   test('with no kind installed, hides Add panel and says so', () => {
     for (const k of Object.keys(kinds)) delete kinds[k];
     app.panels = [GONE];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     expect(screen.queryByRole('button', { name: 'Add panel' })).toBeNull();
     expect(screen.getByText('No panel kind is installed.')).toBeTruthy();
   });
@@ -300,7 +366,7 @@ describe('adding a panel', () => {
 describe('a panel of a kind not installed', () => {
   test('offers only Remove and reorder', async () => {
     app.panels = [PROBE, GONE];
-    render(PanelEditor, { start: null });
+    render(PanelEditor, { start: 'greenhouse' });
     const row = screen.getAllByRole('listitem')[1]!;
     expect(
       within(row)

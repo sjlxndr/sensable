@@ -41,7 +41,7 @@ describe('the Administration page', () => {
     expect(sections()).toEqual([
       'Pair devices',
       'Edit panels',
-      'Panels without a location',
+      'Panels with a missing location',
       'Device settings',
       'Locations',
     ]);
@@ -71,7 +71,7 @@ describe('the Administration page', () => {
     render(AdminPage);
     expect(sections()).toEqual([
       'Edit panels',
-      'Panels without a location',
+      'Panels with a missing location',
       'Device settings',
       'Locations',
     ]);

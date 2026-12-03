@@ -4,17 +4,20 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from zbui.api.app import create_app
 from zbui.config import Settings, SiteConfig
+from zbui.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
@@ -522,3 +525,154 @@ def test_a_kind_route_needs_an_identity_and_an_installed_panel_of_its_kind(
         assert c.get("/api/v1/panels/note/probe", headers=VIEWER).status_code == 404
     with stack(settings, config(panels=[], kinds=[PROBE_OTHER]), kinds=[PROBE_OTHER]) as c:
         assert c.get("/api/v1/panels/temps/probe", headers=VIEWER).status_code == 404
+
+
+# ---------------------------------------------------------------- home panels (home-panels.md)
+HOME: dict[str, Any] = {**TEMPS, "id": "compare", "location": None, "title": "Compare"}
+HOME_ORDER = "/api/v1/panel-order"
+
+
+def audits(c: TestClient, action: str) -> list[dict[str, Any]]:
+    async def go() -> list[dict[str, Any]]:
+        async with c.app.state.svc.storage.engine.connect() as conn:  # type: ignore[attr-defined]
+            q = sa.select(audit_log).where(audit_log.c.action == action).order_by(audit_log.c.id)
+            return [dict(r) for r in (await conn.execute(q)).mappings().all()]
+
+    return c.portal.call(go)  # type: ignore[union-attr]
+
+
+def home_body(**over: Any) -> dict[str, Any]:
+    return body(location_id=None, **over)
+
+
+def test_a_config_panel_with_a_null_location_is_a_home_panel_listed_first(
+    settings: Settings,
+) -> None:
+    gone = {**NOTE, "id": "gone", "location": "barn"}
+    with stack(settings, config(panels=[TEMPS, gone, HOME])) as c:
+        listed = listing(c)
+        assert [p["id"] for p in listed] == ["compare", "temps", "gone"]
+        home = listed[0]
+        assert (home["location_id"], home["placed"], home["available"]) == (None, True, True)
+        assert by_id(c)["gone"]["placed"] is False
+
+
+def test_a_config_panel_with_no_location_key_is_refused() -> None:
+    with pytest.raises(ValidationError) as e:
+        config(panels=[{k: v for k, v in TEMPS.items() if k != "location"}])
+    assert [(x["loc"], x["type"]) for x in e.value.errors()] == [
+        (("panels", 0, "location"), "missing")
+    ]
+
+
+def test_a_home_panel_is_never_in_the_unplaced_start_warning(
+    settings: Settings, caplog: Any
+) -> None:
+    gone = {**NOTE, "id": "gone", "location": "barn"}
+    with caplog.at_level(logging.WARNING), stack(settings, config(panels=[HOME, gone])):
+        pass
+    msgs = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("gone" in m and "barn" in m for m in msgs), msgs
+    assert not any("compare" in m for m in msgs), msgs
+
+
+def test_home_panels_are_added_moved_and_ordered(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        r = add(c, home_body(title="One"))
+        assert r.status_code == 201, r.text
+        assert (r.json()["location_id"], r.json()["placed"]) == (None, True)
+        assert add(c, home_body(title="Two")).status_code == 201
+        assert [p["id"] for p in listing(c)] == ["one", "two", "temps"]
+        # temps moves to the end of the home page, then back to the end of the greenhouse.
+        moved = {k: v for k, v in home_body(title="Temperatures").items() if k != "kind"}
+        moved["settings"] = TEMPS_IN
+        r = put(c, "temps", moved)
+        assert r.status_code == 200, r.text
+        assert [p["id"] for p in listing(c)] == ["one", "two", "temps"]
+        assert by_id(c)["temps"]["location_id"] is None
+        r = c.put(HOME_ORDER, json={"ids": ["temps", "two", "one"]}, headers=H)
+        assert r.status_code == 204, r.text
+        assert [p["id"] for p in listing(c)] == ["temps", "two", "one"]
+        (row,) = audits(c, "panel.order")
+        assert (row["target"], row["detail"]) == (None, {"ids": ["temps", "two", "one"]})
+        r = put(c, "temps", {**moved, "location_id": "greenhouse"})
+        assert r.status_code == 200, r.text
+        assert [p["id"] for p in listing(c)] == ["two", "one", "temps"]
+        assert by_id(c)["temps"]["location_id"] == "greenhouse"
+    with stack(settings) as c:  # stored as written
+        assert [p["id"] for p in listing(c)] == ["two", "one", "temps"]
+
+
+TEMPS_IN: dict[str, Any] = {
+    "lines": [
+        {"device": TH, "property": "temperature"},
+        {"device": OUTDOOR, "property": "temperature"},
+    ],
+    "shade": [PLUG],
+}
+
+
+def test_a_21st_home_panel_is_refused(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        for n in range(20):
+            assert add(c, home_body(title=f"P{n}")).status_code == 201
+        r = add(c, home_body(title="P20"))
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"].startswith("location_id:")
+        moved = {k: v for k, v in home_body(title="Temperatures").items() if k != "kind"}
+        r = put(c, "temps", {**moved, "settings": TEMPS_IN})
+        assert r.status_code == 422 and r.json()["detail"].startswith("location_id:")
+
+
+def test_a_body_with_no_location_id_is_refused(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        b = {k: v for k, v in body().items() if k != "location_id"}
+        (e,) = errors(add(c, b))
+        assert (e[0], e[1]) == (["body", "location_id"], "missing")
+        pb = {k: v for k, v in b.items() if k != "kind"}
+        (e,) = errors(put(c, "temps", pb))
+        assert (e[0], e[1]) == (["body", "location_id"], "missing")
+        assert by_id(c)["temps"]["location_id"] == "greenhouse"
+
+
+def test_home_order_refusals(settings: Settings) -> None:
+    with stack(settings, config(panels=[TEMPS, HOME])) as c:
+        order = {"ids": ["compare"]}
+        assert c.put(HOME_ORDER, json=order, headers=H).status_code == 409
+        assert switch(c).status_code == 200
+        r = c.put(HOME_ORDER, json=order, headers={**H, "X-Test-User": ""})
+        assert r.status_code == 401
+        for who in (VIEWER, {**H, "X-Test-User": "op@example.com"}):
+            assert c.put(HOME_ORDER, json=order, headers=who).status_code == 403
+        assert c.put(HOME_ORDER, json=order).status_code == 403  # no CSRF header
+        for ids in ([], ["compare", "compare"], ["temps"], ["compare", "temps"]):
+            r = c.put(HOME_ORDER, json={"ids": ids}, headers=H)
+            assert r.status_code == 422, (ids, r.text)
+        r = c.put(HOME_ORDER, json={**order, "extra": 1}, headers=H)
+        assert r.status_code == 422
+        assert c.put(HOME_ORDER, json=order, headers=H).status_code == 204
+        assert len(audits(c, "panel.order")) == 1
+
+
+def test_a_viewer_reads_no_settings_of_an_unavailable_home_panel(settings: Settings) -> None:
+    with stack(settings, config(panels=[HOME])) as c:
+        assert switch(c).status_code == 200
+        for dev in (TH, OUTDOOR):
+            assert patch(c, dev, {"hidden": True}).status_code == 200
+        home = by_id(c, VIEWER)["compare"]
+        assert (home["available"], home["settings"]) == (False, None)
+        assert by_id(c)["compare"]["settings"] is not None
+
+
+def test_the_switch_copies_home_panels_and_refuses_more_than_20(settings: Settings) -> None:
+    many = [{**HOME, "id": f"h{n}", "title": f"H{n}"} for n in range(21)]
+    with stack(settings, config(panels=many)) as c:
+        invalid = preview(c).json()["invalid"]
+        assert [x.split(":")[0] for x in invalid] == [f"panels.h{n}.location" for n in range(21)]
+        assert switch(c).status_code == 422
+    with stack(settings, config(panels=[TEMPS, HOME])) as c:
+        assert switch(c).status_code == 200
+        assert by_id(c)["compare"]["location_id"] is None
