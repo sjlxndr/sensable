@@ -63,6 +63,26 @@ def test_readings_validation(client: TestClient) -> None:
     assert r.json()["resolution"] == "hour"
 
 
+def test_auto_answers_hourly_when_a_raw_window_holds_more_than_limit(
+    client: TestClient,
+) -> None:
+    # issue #122: a raw answer of the first `limit` readings would stop short of now.
+    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    for v in (20.0, 20.5, 21.0, 21.5, 22.0):
+        feed(client, "zigbee2mqtt/greenhouse_th", {"temperature": v})
+    url = "/api/v1/devices/greenhouse_th/properties/temperature/readings"
+    within = client.get(url, params={"limit": 5}).json()
+    assert within["resolution"] == "raw"
+    assert [p["value"] for p in within["items"]] == [20.0, 20.5, 21.0, 21.5, 22.0]
+    over = client.get(url, params={"limit": 4}).json()
+    assert over["resolution"] == "hour"
+    assert sum(p["count"] for p in over["items"]) == 5
+    assert max(p["max"] for p in over["items"]) == 22.0
+    raw = client.get(url, params={"limit": 4, "resolution": "raw"}).json()
+    assert raw["resolution"] == "raw"
+    assert [p["value"] for p in raw["items"]] == [20.0, 20.5, 21.0, 21.5]
+
+
 def test_roles_messages_and_control(client: TestClient) -> None:
     feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
     feed(client, "zigbee2mqtt/greenhouse_plug", {"state": "ON"})

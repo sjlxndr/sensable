@@ -1316,6 +1316,7 @@
           "devices"
         ],
         "summary": "Readings",
+        "description": "`auto` answers raw readings for a window of up to 2 days, and hourly for a longer one or for a window holding more than `limit` raw readings. `raw` answers the first `limit` readings of the window; `hour` the last `limit` hours.",
         "operationId": "readings_api_v1_devices__device_id__properties__prop__readings_get",
         "parameters": [
           {

@@ -519,7 +519,12 @@ async def update_device_settings(
 
 
 @router.get(
-    "/devices/{device_id}/properties/{prop}/readings", response_model=SeriesOut, tags=["devices"]
+    "/devices/{device_id}/properties/{prop}/readings",
+    response_model=SeriesOut,
+    tags=["devices"],
+    description="`auto` answers raw readings for a window of up to 2 days, and hourly for a "
+    "longer one or for a window holding more than `limit` raw readings. `raw` answers the "
+    "first `limit` readings of the window; `hour` the last `limit` hours.",
 )
 async def readings(
     device_id: str,
@@ -536,9 +541,13 @@ async def readings(
     res = resolution
     if res == "auto":
         res = "raw" if end - start <= timedelta(days=2) else "hour"
-    if res == "raw":
+        if res == "raw":
+            pts = await s.storage.readings_raw(d.id, prop, start, end, limit + 1)
+            if len(pts) > limit:
+                res = "hour"
+    elif res == "raw":
         pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
-    else:
+    if res == "hour":
         pts = (await s.storage.readings_hourly(d.id, prop, start, end))[-limit:]
     spec = d.properties.get(prop)
     return SeriesOut(
