@@ -251,7 +251,8 @@ that holds rows.
   (24 h, 7 days, 30 days, 1 year, as on the device page) handed to every panel; its panels in
   order, each under its title as a heading; then its devices as cards. An unknown location
   shows "Location not found".
-* **Editor**, on the location page, for an admin in database mode: each panel has "Edit
+* **Editor**, on the location page, for an admin in database mode (superseded: the editor moved
+  to the Administration page, [admin-page.md](admin-page.md)): each panel has "Edit
   <title>", "Remove <title>" (with a confirmation), "Move <title> up" and "Move <title> down"
   buttons; an Add panel button opens a form for Add and Edit alike: Title; Location; Device, a
   list of the visible devices in the device list; then the cycles fields as the device page's
@@ -398,7 +399,8 @@ Nothing yet.
   location has panels, and an unavailable panel shows its title and "This panel's device is
   unavailable." The 24 h to 1 year ranges live in `web/src/lib/ranges.ts`, shared with the
   device page.
-* The editor is an "Edit panels" card at the end of the location page. Removing a panel moves
+* The editor is an "Edit panels" card at the end of the location page (superseded: it moved to
+  the Administration page, [admin-page.md](admin-page.md)). Removing a panel moves
   focus to the card's heading, and so does saving a panel into another location, which
   announces "Saved <title> on <location>."
 * The editor's device list offers only devices with a numeric or binary property. Picking a new
