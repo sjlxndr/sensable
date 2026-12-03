@@ -184,14 +184,14 @@ Acceptance criteria:
     simulator, and sees each status line, with focus back on the pressed button; then takes the
     device offline and sees the re-interview's error.
 11. `docs/api/openapi.json` regenerated. ADR-0015 and ADR-0007 record the amendment, ADR-0015's
-    Out of scope, criterion 7 and threat model point here, and ADR-0022 is accepted and links
-    this spec. `docs/architecture.md` (the data-flow diagram, the Mosquitto ACL baseline and a
-    decision row for ADR-0022), ADR-0010's ACL line and `docs/specs/device-adoption.md`'s panel
-    contents name the new grants and controls, and `test_setup.py`'s ACL test is renamed for
-    five bridge requests. `docs/hardware-day.md` says when to use each button and has a step
-    timing a real re-interview of a mains and of a battery device against the 25 s. The
-    CHANGELOG has an Added line for the buttons, including the `./zbui build` then `./zbui up`
-    upgrade step, and its pairing entry says **Admin → Pair devices** (#129).
+    Out of scope, criterion 7 and threat model point to ADR-0022, and ADR-0022 is accepted and
+    links this spec. `docs/architecture.md` (the data-flow diagram, the Mosquitto ACL baseline and
+    a decision row for ADR-0022), ADR-0010's ACL line and `docs/specs/device-adoption.md`'s panel
+    contents name the new grants and controls, and `test_setup.py`'s ACL test is renamed for five
+    bridge requests. `docs/hardware-day.md` says when to use each button and has a step timing a
+    real re-interview of a mains and of a battery device against the 25 s. The CHANGELOG has an
+    Added line for the buttons, including the `./zbui build` then `./zbui up` upgrade step, and
+    its pairing entry says **Admin → Pair devices** (#129).
 
 ### Out of scope
 

@@ -261,7 +261,8 @@
       {/if}
       {#if app.has('admin') && device.in_catalog}
         <RenameDevice {device} />
-        <DeviceMaintenance {device} />
+        <!-- A fresh instance per device: a running request stays with the device it was sent for. -->
+        {#key device.id}<DeviceMaintenance {device} />{/key}
       {/if}
       {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
         <!-- A fresh instance per device: its fields keep an edit across reloads of this device. -->

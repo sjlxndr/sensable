@@ -52,13 +52,14 @@ Each phase gets its own spec, branch and PR, in this order:
 
 ## Where these conflict
 
-* **Phase 3 against ADR-0015 and ADR-0007.** ADR-0015 and ADR-0016 together grant the `zbui`
-  MQTT user exactly three `bridge/request/` topics, and ADR-0015 keeps OTA, bindings, groups,
-  reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by
-  default. Each function phase 3 adds widens that grant and puts it behind the public route.
-  Settled per function in phase 3's spec, with its own threat model
+* **Phase 3 against ADR-0015 and ADR-0007.** Before phase 3, ADR-0015 and ADR-0016 together
+  granted the `zbui` MQTT user exactly three `bridge/request/` topics, and ADR-0015 kept OTA,
+  bindings, groups, reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007
+  keeps LAN-only by default. Each function phase 3 adds widens that grant and puts it behind the
+  public route. Settled per function in phase 3's spec, with its own threat model
   ([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)): two more grants,
-  `device/interview` and `device/configure`.
+  `device/interview` and `device/configure`, making five; OTA, bindings and groups stay in the
+  Zigbee2MQTT frontend.
 * **Editing a panel away from where it is drawn.** On the location page an admin sees the
   panel change as they save it. On the Administration page they do not, so the editor needs a
   way to the location page that draws it.
