@@ -49,6 +49,8 @@ const site = (locations: 'config' | 'database', settings: 'config' | 'database')
     locations_source: locations,
     device_settings_source: settings,
     stale_after_default: '2h',
+    // z2m-maintenance.md criterion 7: the maintenance controls do not depend on pairing.
+    features: { control: false, pairing: false, push: false },
   }) as unknown as Site;
 
 const setDevices = (...ds: Device[]) => {

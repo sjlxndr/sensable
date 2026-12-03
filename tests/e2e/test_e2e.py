@@ -486,6 +486,9 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     status = page.get_by_role("status").filter(has_text=re.compile("interview|configur", re.I))
     reinterview = page.get_by_role("button", name="Re-interview")
     reinterview.click()
+    # The simulator takes 2 s to interview; its configure answers at once.
+    expect(page.get_by_role("button", name="Interviewing…")).to_be_disabled()
+    expect(page.get_by_text(re.compile(r"^Re-interviewing .+…$"))).to_be_visible()
     expect(page.get_by_text(re.compile(r"^Re-interviewed .+\.$"))).to_be_visible(timeout=20000)
     expect(reinterview).to_be_focused()
 
