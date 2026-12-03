@@ -345,7 +345,8 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.get_by_role("button", name="Remove Greenhouse humidity").click()
     page.get_by_role("dialog").get_by_role("button", name="Remove").click()
     expect(page.get_by_role("heading", name="Edit panels")).to_be_focused()
-    expect(editor.get_by_text("Greenhouse humidity")).to_have_count(0)
+    expect(editor.get_by_role("status")).to_have_text("Removed Greenhouse humidity.")
+    expect(editor.get_by_role("listitem").filter(has_text="Greenhouse humidity")).to_have_count(0)
 
 
 def test_manage_locations_last(browser: Browser) -> None:

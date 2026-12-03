@@ -209,7 +209,7 @@ The page is then at `https://z2m.<domain>`, for users with the `admin` role, and
 the token after sign-in.
 
 With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up`), admins can pair from
-zbui itself instead: **Settings → Pair devices** opens joining with a countdown and lists devices
+zbui itself instead: **Admin → Pair devices** opens joining with a countdown and lists devices
 as they join and finish their interview, and **Remove device** on a device's page unpairs it
 ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Renaming still happens in the Z2M frontend.
 
@@ -217,7 +217,7 @@ as they join and finish their interview, and **Remove device** on a device's pag
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
 
 1. **Plug** (`greenhouse_plug`): plug it in under the porch near the greenhouse.
-   - Permit join: `./zbui pair 180`, **Settings → Pair devices** in zbui, or "Permit join (All)"
+   - Permit join: `./zbui pair 180`, **Admin → Pair devices** in zbui, or "Permit join (All)"
      in the Z2M frontend.
    - Factory-reset the plug into pairing mode (THIRDREALITY: hold the button until the LED blinks;
      check the leaflet for the exact time).
@@ -229,7 +229,7 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
 
 Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
 show up in the UI, just without your labels. Once an admin has moved locations into zbui
-(**Settings → Locations**), set a device's location from its page instead.
+(**Admin → Locations**), set a device's location from its page instead.
 
 ## 6. Check the mesh
 

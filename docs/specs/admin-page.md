@@ -1,6 +1,6 @@
 # Spec: the Administration page
 
-Status: draft. Phase 1 of
+Status: implemented (PR #125). Phase 1 of
 [ADR-0022](../adr/0022-device-administration-from-the-zbui-ui.md). Supersedes the editor's
 place in [location-panels.md](location-panels.md) ("Pages" and the editor bullet under
 "Assumptions"): the panel editor moves from the location page to this page.

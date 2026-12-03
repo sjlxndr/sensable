@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import DeviceCard from '../components/DeviceCard.svelte';
-  import PanelEditor from '../components/PanelEditor.svelte';
   import { isShown, panelsOf } from '../lib/locationPanels';
   import { RANGES } from '../lib/ranges';
   import { app } from '../lib/state.svelte';
@@ -74,7 +73,7 @@
   </section>
 
   {#if editor}
-    <PanelEditor location={loc} {panels} />
+    <p><a href="/admin?location={encodeURIComponent(loc.id)}">Edit panels</a></p>
   {/if}
 {/if}
 

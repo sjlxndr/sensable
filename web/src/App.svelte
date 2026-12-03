@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import { reauthenticate } from './lib/api';
+  import { navItems } from './lib/nav';
   import { router } from './lib/router.svelte';
   import { app } from './lib/state.svelte';
+  import Admin from './routes/Admin.svelte';
   import Alerts from './routes/Alerts.svelte';
   import Dashboard from './routes/Dashboard.svelte';
   import Device from './routes/Device.svelte';
@@ -18,11 +20,7 @@
     offline: 'Offline',
     expired: 'Signed out',
   };
-  const nav = [
-    { href: '/', label: 'Home' },
-    { href: '/alerts', label: 'Alerts' },
-    { href: '/settings', label: 'Settings' },
-  ];
+  const nav = $derived(navItems(app.has('admin')));
 
   $effect(() => {
     const n = firing.length;
@@ -92,6 +90,8 @@
     <Alerts />
   {:else if router.path === '/settings'}
     <Settings />
+  {:else if router.path === '/admin'}
+    <Admin />
   {:else}
     <Dashboard />
   {/if}

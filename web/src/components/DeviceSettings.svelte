@@ -78,7 +78,7 @@
     );
     if (!ok) return;
     router.go('/');
-    app.notice = { path: '/', text: `${name} is hidden. Unhide it from Settings.` };
+    app.notice = { path: '/', text: `${name} is hidden. Unhide it from Administration.` };
     await tick();
     document.getElementById('content')?.focus();
   }
@@ -174,7 +174,7 @@
     action="Hide"
     onconfirm={hide}
   >
-    <p>It leaves the dashboard and raises no alerts while hidden. Unhide it from Settings.</p>
+    <p>It leaves the dashboard and raises no alerts while hidden. Unhide it from Administration.</p>
   </Confirm>
 </div>
 
