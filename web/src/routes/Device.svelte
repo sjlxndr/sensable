@@ -2,6 +2,7 @@
 <script lang="ts">
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
+  import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
@@ -260,6 +261,8 @@
       {/if}
       {#if app.has('admin') && device.in_catalog}
         <RenameDevice {device} />
+        <!-- A fresh instance per device: a running request stays with the device it was sent for. -->
+        {#key device.id}<DeviceMaintenance {device} />{/key}
       {/if}
       {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
         <!-- A fresh instance per device: its fields keep an edit across reloads of this device. -->

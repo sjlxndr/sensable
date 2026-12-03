@@ -548,3 +548,43 @@ def test_adopt_a_joined_device(browser: Browser) -> None:
     page.goto(f"{BASE}/locations/greenhouse")
     greenhouse = page.get_by_role("region", name="Devices", exact=True)
     expect(greenhouse.get_by_text("potting_th")).to_be_visible(timeout=20000)
+
+
+def test_reinterview_and_reconfigure(browser: Browser) -> None:
+    """z2m-maintenance.md criterion 10: an admin re-interviews and reconfigures the plug on its
+    page against the simulator, then sees the re-interview's error once the plug is offline.
+    Leaves the plug online.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    page.goto(f"{BASE}/devices/{plug['id']}")
+
+    status = page.get_by_role("status").filter(has_text=re.compile("interview|configur", re.I))
+    reinterview = page.get_by_role("button", name="Re-interview")
+    reinterview.click()
+    # The simulator takes 2 s to interview; its configure answers at once.
+    expect(page.get_by_role("button", name="Interviewing…")).to_be_disabled()
+    expect(page.get_by_text(re.compile(r"^Re-interviewing .+…$"))).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Re-interviewed .+\.$"))).to_be_visible(timeout=20000)
+    expect(reinterview).to_be_focused()
+
+    reconfigure = page.get_by_role("button", name="Reconfigure")
+    reconfigure.click()
+    expect(page.get_by_text(re.compile(r"^Reconfigured .+\.$"))).to_be_visible(timeout=20000)
+    expect(reconfigure).to_be_focused()
+    expect(status).to_have_count(1)
+
+    sim("offline", "greenhouse_plug")
+    try:
+        reinterview.click()
+        alert = page.get_by_role("alert")
+        expect(alert).to_contain_text(
+            f"Zigbee2MQTT: Interview of 'greenhouse_plug' ({plug['id']}) failed:", timeout=20000
+        )
+        expect(reinterview).to_be_focused()
+    finally:
+        sim("online", "greenhouse_plug")

@@ -767,16 +767,22 @@ async def bridge_call(
     request: str,
     payload: dict[str, Any],
     detail: dict[str, Any],
+    *,
+    wait: float | None = None,
+    timeout_message: str = "Zigbee2MQTT did not answer in time",
 ) -> None:
-    """Send a bridge request and audit its outcome; raise ApiError unless it succeeded."""
+    """Send a bridge request and audit its outcome; raise ApiError unless it succeeded.
+
+    Waits ``wait`` seconds, ``request_timeout`` when None.
+    """
     try:
-        async with asyncio.timeout(s.ingest.request_timeout):
+        async with asyncio.timeout(s.ingest.request_timeout if wait is None else wait):
             resp = await s.ingest.bridge_request(request, payload)
     except RuntimeError as exc:
         raise ApiError(503, str(exc)) from exc
     except TimeoutError as exc:
         await s.storage.audit(p.email, action, target, {**detail, "result": "timeout"})
-        raise ApiError(504, "Zigbee2MQTT did not answer in time") from exc
+        raise ApiError(504, timeout_message) from exc
     ok = resp.get("status") == "ok"
     await s.storage.audit(p.email, action, target, {**detail, "result": "ok" if ok else "error"})
     if not ok:
@@ -842,6 +848,51 @@ async def remove_device(
         s, p, "device.remove", d.id, "device/remove", {"id": d.id, "force": force}, {"force": force}
     )
     return Response(status_code=204)
+
+
+async def maintain(s: Any, p: Principal, device_id: str, what: str) -> Response:
+    """Send `device/<what>` for the device and wait ``maintenance_timeout`` for the answer."""
+    d = get_device(s, device_id)
+    if not d.in_catalog:
+        raise ApiError(409, "the device is not in Zigbee2MQTT's device list")
+    t = s.ingest.maintenance_timeout
+    await bridge_call(
+        s,
+        p,
+        f"device.{what}",
+        d.id,
+        f"device/{what}",
+        {"id": d.id},
+        {},
+        wait=t,
+        timeout_message=f"Zigbee2MQTT did not answer within {t:g} s and may still be working on "
+        "it: wait for it to finish before trying again. A battery device may be asleep. After "
+        "upgrading zbui, run ./zbui build then ./zbui up so the broker allows the request.",
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/devices/{device_id}/interview",
+    status_code=204,
+    tags=["devices"],
+    description="Ask Zigbee2MQTT to interview the device again, as when it joined, and answer "
+    "once it has. Answers 504 if that takes longer than 25 s; Zigbee2MQTT may still be "
+    "interviewing it. Requires the admin role.",
+)
+async def interview_device(device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    return await maintain(s, p, device_id, "interview")
+
+
+@router.post(
+    "/devices/{device_id}/configure",
+    status_code=204,
+    tags=["devices"],
+    description="Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as "
+    "when it joined. Answers once it has, or 504 after 25 s. Requires the admin role.",
+)
+async def configure_device(device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    return await maintain(s, p, device_id, "configure")
 
 
 # ---------------------------------------------------------------- alerts

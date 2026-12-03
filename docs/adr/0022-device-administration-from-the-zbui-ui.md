@@ -1,16 +1,17 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-03
 ---
 
 # Device administration from the zbui UI, on an Administration page
 
-Will amend [ADR-0015](0015-pairing-from-the-zbui-ui.md) and [ADR-0007](0007-z2m-frontend-lan-only.md)
-once phase 3 is decided; phases 1 and 2 amend neither.
+Amends [ADR-0015](0015-pairing-from-the-zbui-ui.md) and [ADR-0007](0007-z2m-frontend-lan-only.md)
+in phase 3, which brings re-interview and reconfigure into the zbui UI; phases 1 and 2 amend
+neither.
 
 ## Audience
 
-The owner, who settles the open decisions below, and whoever writes each phase's spec, who takes
+The owner, who settled the decisions below, and whoever writes each phase's spec, who takes
 the goal, the phase order and the conflicts from here.
 
 ## Context and Problem Statement
@@ -45,15 +46,20 @@ Each phase gets its own spec, branch and PR, in this order:
    Administration page ([docs/specs/device-adoption.md](../specs/device-adoption.md)). The
    owner chose one place, with the device page's controls each saving on its own, over one form
    with one Save (2026-12-03).
-3. **Zigbee2MQTT network functions**: which of them, behind which grants and flags.
+3. **Zigbee2MQTT network functions**: re-interview and reconfigure, with no feature flag
+   (Decided, below), and the two `bridge/request/` grants they need
+   ([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)).
 
 ## Where these conflict
 
-* **Phase 3 against ADR-0015 and ADR-0007.** ADR-0015 and ADR-0016 together grant the `zbui`
-  MQTT user exactly three `bridge/request/` topics, and ADR-0015 keeps OTA, bindings, groups,
-  reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by
-  default. Each function phase 3 adds widens that grant and puts it behind the public route.
-  Settled per function in phase 3's spec, with its own threat model.
+* **Phase 3 against ADR-0015 and ADR-0007.** Before phase 3, ADR-0015 and ADR-0016 together
+  granted the `zbui` MQTT user exactly three `bridge/request/` topics, and ADR-0015 kept OTA,
+  bindings, groups, reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007
+  keeps LAN-only by default. Each function phase 3 adds widens that grant and puts it behind the
+  public route. Settled per function in phase 3's spec, with its own threat model
+  ([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)): two more grants,
+  `device/interview` and `device/configure`, making five; OTA, bindings and groups stay in the
+  Zigbee2MQTT frontend.
 * **Editing a panel away from where it is drawn.** On the location page an admin sees the
   panel change as they save it. On the Administration page they do not, so the editor needs a
   way to the location page that draws it.
@@ -71,10 +77,12 @@ Each phase gets its own spec, branch and PR, in this order:
 * A device is not yet adopted while its friendly name is still its IEEE address, or while it has
   no location and locations are managed in zbui; hidden devices are not counted, and nothing
   is stored (owner, 2026-12-03; phase 2's spec).
+* Phase 3 brings two Zigbee2MQTT functions into zbui: re-interview and reconfigure. OTA
+  firmware, bindings, groups and blocking on remove stay in the Zigbee2MQTT frontend (owner,
+  2026-12-03).
+* Neither has a feature flag: like rename (ADR-0016), they need only the `admin` role, and the
+  `zbui` user's grant for them does not depend on the config (owner, 2026-12-03).
 
 ## Open decisions
 
-Settled in the spec of the phase that first needs them:
-
-* Which Zigbee2MQTT functions move at all, and whether each gets its own feature flag as
-  ADR-0015's pairing did (phase 3).
+None.

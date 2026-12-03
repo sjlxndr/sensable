@@ -55,7 +55,8 @@ describe('join progress', () => {
   });
 
   test('records a failed interview and a device that left', () => {
-    let list = applyPairingEvent([], {
+    let list = applyPairingEvent([], { type: 'device_joined', ieee_address: ieee });
+    list = applyPairingEvent(list, {
       type: 'device_interview',
       ieee_address: ieee,
       status: 'failed',
@@ -80,4 +81,17 @@ describe('join progress', () => {
   test('ignores a leave for a device that did not join this session', () => {
     expect(applyPairingEvent([], { type: 'device_leave', ieee_address: ieee })).toEqual([]);
   });
+
+  // A re-interview from the device page or Zigbee2MQTT sends the same events as a join's.
+  test.each(['started', 'successful', 'failed'])(
+    'ignores an interview (%s) of a device that did not join this session',
+    (status) => {
+      const list = applyPairingEvent([], { type: 'device_interview', ieee_address: ieee, status });
+      expect(list).toEqual([]);
+      const other: JoinEntry[] = [{ ieee: 'b', status: 'joined' }];
+      expect(
+        applyPairingEvent(other, { type: 'device_interview', ieee_address: ieee, status }),
+      ).toBe(other);
+    },
+  );
 });

@@ -245,6 +245,87 @@ def test_rename_refuses_a_name_in_use_and_an_unknown_device() -> None:
     assert c.out[-1][1]["error"] == "Device 'nope' does not exist"
 
 
+def _request(sim: Simulator, req: str, body: dict[str, Any]) -> FakeClient:
+    async def go() -> FakeClient:
+        c = FakeClient()
+        await sim.on_request(c, req, body)
+        return c
+
+    return asyncio.run(go())
+
+
+def test_interview_of_an_online_device_by_either_name() -> None:
+    sim = _sim()
+    th = sim.devices["th"]
+    for key in ("th", th.ieee):
+        c = _request(sim, "device/interview", {"id": key, "transaction": "t1"})
+        assert [t for t, _ in c.out] == [
+            "z2m/bridge/event",
+            "z2m/bridge/event",
+            "z2m/bridge/devices",
+            "z2m/bridge/response/device/interview",
+        ]
+        ident = {"friendly_name": "th", "ieee_address": th.ieee}
+        assert c.out[0][1] == {"type": "device_interview", "data": {**ident, "status": "started"}}
+        done = c.out[1][1]["data"]
+        assert done["status"] == "successful" and done["supported"] is True
+        assert done["definition"]["model"] == "SNZB-02WD"
+        assert c.out[3][1] == {"data": {"id": key}, "status": "ok", "transaction": "t1"}
+
+
+def test_interview_of_an_offline_device_fails() -> None:
+    sim = _sim()
+    th = sim.devices["th"]
+    th.online = False
+    c = _request(sim, "device/interview", {"id": "th", "transaction": "t2"})
+    assert [t for t, _ in c.out] == [
+        "z2m/bridge/event",
+        "z2m/bridge/event",
+        "z2m/bridge/response/device/interview",
+    ]
+    assert [p["data"]["status"] for _, p in c.out[:2]] == ["started", "failed"]
+    assert c.out[2][1] == {
+        "data": {},
+        "status": "error",
+        "error": f"Interview of 'th' ({th.ieee}) failed: Error: device did not respond",
+        "transaction": "t2",
+    }
+
+
+def test_configure_answers_for_an_online_device_and_fails_offline() -> None:
+    sim = _sim()
+    c = _request(sim, "device/configure", {"id": "plug", "transaction": "t3"})
+    assert c.out == [
+        (
+            "z2m/bridge/response/device/configure",
+            {"data": {"id": "plug"}, "status": "ok", "transaction": "t3"},
+        )
+    ]
+    sim.devices["plug"].online = False
+    c = _request(sim, "device/configure", {"id": sim.devices["plug"].ieee})
+    assert c.out == [
+        (
+            "z2m/bridge/response/device/configure",
+            {
+                "data": {},
+                "status": "error",
+                "error": "Failed to configure (device did not respond)",
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize("req", ["device/interview", "device/configure"])
+def test_maintenance_of_an_unknown_device(req: str) -> None:
+    c = _request(_sim(), req, {"id": "nope"})
+    assert c.out == [
+        (
+            f"z2m/bridge/response/{req}",
+            {"data": {}, "status": "error", "error": "Device 'nope' does not exist"},
+        )
+    ]
+
+
 def test_devices_can_join_and_leave_while_reporting() -> None:
     class PausingClient(FakeClient):
         """Holds the first device report until released, so the loop is mid-iteration."""

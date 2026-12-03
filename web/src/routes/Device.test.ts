@@ -43,6 +43,8 @@ vi.mock('../lib/api', async (actual) => ({
     path.startsWith('/alert-events')
       ? Promise.resolve({ items: [] })
       : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
+  // No write answers: a test sees its control while the request is still running.
+  send: () => new Promise(() => {}),
 }));
 
 class NoResize {
@@ -271,6 +273,79 @@ describe('color scheme', () => {
     app.scheme++;
     await settle();
     expect(plots.made).toBeGreaterThan(before);
+  });
+});
+
+// docs/specs/z2m-maintenance.md, The controls: admins only, for a device Zigbee2MQTT lists,
+// whatever `features.pairing` says.
+describe('re-interview and reconfigure', () => {
+  const site = (pairing: boolean) =>
+    ({
+      device_settings_source: 'config',
+      locations_source: 'config',
+      features: { control: false, pairing, push: false },
+    }) as unknown as Site;
+  const shown = () =>
+    screen.queryByRole('button', { name: 'Re-interview' }) !== null &&
+    screen.queryByRole('button', { name: 'Reconfigure' }) !== null;
+
+  test('sit after Rename and before Device settings', () => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = { ...site(true), device_settings_source: 'database' } as unknown as Site;
+    render(DevicePage, { id: 'a' });
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    const rename = screen.getByRole('button', { name: 'Rename' });
+    const reinterview = screen.getByRole('button', { name: 'Re-interview' });
+    expect(rename.compareDocumentPosition(reinterview) & follows).toBeTruthy();
+    expect(
+      reinterview.compareDocumentPosition(screen.getByLabelText('Stale after')) & follows,
+    ).toBeTruthy();
+  });
+
+  test('start over on another device, though a request on the first is still running', async () => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(true);
+    const { rerender } = render(DevicePage, { id: 'a' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Re-interview' }));
+    await settle();
+    expect(screen.getByRole('button', { name: 'Interviewing…' })).toBeTruthy();
+
+    await rerender({ id: 'b' });
+
+    expect(
+      (screen.getByRole('button', { name: 'Re-interview' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(screen.queryByText(/Re-interviewing/)).toBeNull();
+  });
+
+  test.each([true, false])('are shown to an admin with pairing %s', (pairing) => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(pairing);
+    render(DevicePage, { id: 'a' });
+    expect(shown()).toBe(true);
+    // After Rename.
+    const rename = screen.getByRole('button', { name: 'Rename' });
+    const reinterview = screen.getByRole('button', { name: 'Re-interview' });
+    expect(
+      rename.compareDocumentPosition(reinterview) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test.each(['operator', 'viewer'])('are not shown to an %s', (role) => {
+    app.me = { roles: [role], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(true);
+    render(DevicePage, { id: 'a' });
+    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
+  });
+
+  test('are not shown for a device Zigbee2MQTT no longer lists', () => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(true);
+    app.devices = { a: { ...device('a'), in_catalog: false } };
+    render(DevicePage, { id: 'a' });
+    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
   });
 });
 

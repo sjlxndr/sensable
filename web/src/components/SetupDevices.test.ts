@@ -49,6 +49,8 @@ const site = (locations: 'config' | 'database', settings: 'config' | 'database')
     locations_source: locations,
     device_settings_source: settings,
     stale_after_default: '2h',
+    // z2m-maintenance.md criterion 7: the maintenance controls do not depend on pairing.
+    features: { control: false, pairing: false, push: false },
   }) as unknown as Site;
 
 const setDevices = (...ds: Device[]) => {
@@ -117,8 +119,14 @@ describe("a device's panel", () => {
     const p = panel(NEW)!;
     expect(document.activeElement).toBe(within(p).getByRole('heading', { name: `Set up ${NEW}` }));
     expect(within(p).getByLabelText('Location')).toBeTruthy();
-    expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
-    expect(within(p).getByLabelText('Stale after')).toBeTruthy();
+    const rename = within(p).getByRole('button', { name: 'Rename' });
+    const reinterview = within(p).getByRole('button', { name: 'Re-interview' });
+    const stale = within(p).getByLabelText('Stale after');
+    expect(within(p).getByRole('button', { name: 'Reconfigure' })).toBeTruthy();
+    // docs/specs/z2m-maintenance.md: after the rename, before the settings.
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(rename.compareDocumentPosition(reinterview) & follows).toBeTruthy();
+    expect(reinterview.compareDocumentPosition(stale) & follows).toBeTruthy();
     const link = within(p).getByRole('link', { name: `Open ${NEW}'s page` });
     expect(link.getAttribute('href')).toBe(`/devices/${encodeURIComponent(NEW)}`);
     expect(within(p).getByRole('button', { name: 'Done' })).toBeTruthy();
@@ -132,6 +140,8 @@ describe("a device's panel", () => {
     expect(within(p).queryByLabelText('Location')).toBeNull();
     expect(within(p).queryByLabelText('Stale after')).toBeNull();
     expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Re-interview' })).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Reconfigure' })).toBeTruthy();
   });
 
   test.each([

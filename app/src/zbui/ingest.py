@@ -44,6 +44,9 @@ MQTT_MESSAGES = Counter("zbui_mqtt_messages_total", "MQTT messages received", ["
 REQUEST_TIMEOUT = 30.0
 # A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
 RENAME_TIMEOUT = 10.0
+# A re-interview or reconfigure answers only once the device has. Under Pomerium's 30 s
+# default route timeout, so zbui answers before the proxy does (z2m-maintenance.md).
+MAINTENANCE_TIMEOUT = 25.0
 _PAIRING_EVENTS = ("device_joined", "device_interview", "device_leave")
 
 _IGNORED_SUFFIXES = ("/set", "/get")
@@ -92,6 +95,7 @@ class Ingest:
         self.client: aiomqtt.Client | None = None
         self.request_timeout = REQUEST_TIMEOUT
         self.rename_timeout = RENAME_TIMEOUT
+        self.maintenance_timeout = MAINTENANCE_TIMEOUT
         self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------ dispatch
@@ -265,7 +269,7 @@ class Ingest:
         The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
         ``transaction``. Raises ``RuntimeError`` when MQTT is down or the publish fails. It waits
         until cancelled, so callers bound it with ``asyncio.timeout`` (``request_timeout``,
-        ``rename_timeout``).
+        ``rename_timeout``, ``maintenance_timeout``).
         """
         if self.client is None:
             raise RuntimeError("MQTT not connected")

@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Re-interview** and **Reconfigure** for admins, on a device's page and in its **Set up**
+  panel ([spec](docs/specs/z2m-maintenance.md), phase 3 of ADR-0022), with or without
+  `features.pairing`. Each asks Zigbee2MQTT to interview or configure the device again and
+  reports when it has, or after 25 s that it may still be working on it. **Pair devices** now
+  lists only devices that join, not every device that is interviewed. The `zbui` MQTT user may
+  now write `bridge/request/device/interview` and `bridge/request/device/configure`; after
+  upgrading, run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL. The simulator
+  answers both requests.
 - **Set up devices** on the Administration page ([spec](docs/specs/device-adoption.md), phase 2
   of ADR-0022) lists each device Zigbee2MQTT still names by its IEEE address and, while
   locations are managed in zbui, each device without a location. Its **Set up** button opens a
@@ -35,7 +43,7 @@ All notable changes to this project are documented here. The format follows
   longer sets them, and alert rules still name location ids from it. Push muting now matches
   a location by id, so renaming a location keeps it muted.
 - Pairing from the UI (ADR-0015), off by default: with `features.pairing: true`, admins open
-  permit join from **Settings → Pair devices** (up to 254 s, optionally through one router), see
+  permit join from **Admin → Pair devices** (up to 254 s, optionally through one router), see
   devices join and finish their interview, and remove a device from its page, with a force
   remove for one that does not answer. The `zbui` MQTT user may now write
   `bridge/request/permit_join` and `bridge/request/device/remove`; after upgrading, `./zbui build`
