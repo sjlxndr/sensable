@@ -255,6 +255,50 @@ describe('device settings', () => {
   });
 });
 
+// docs/specs/z2m-maintenance.md, The controls: admins only, for a device Zigbee2MQTT lists,
+// whatever `features.pairing` says.
+describe('re-interview and reconfigure', () => {
+  const site = (pairing: boolean) =>
+    ({
+      device_settings_source: 'config',
+      locations_source: 'config',
+      features: { control: false, pairing, push: false },
+    }) as unknown as Site;
+  const shown = () =>
+    screen.queryByRole('button', { name: 'Re-interview' }) !== null &&
+    screen.queryByRole('button', { name: 'Reconfigure' }) !== null;
+
+  test.each([true, false])('are shown to an admin with pairing %s', (pairing) => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(pairing);
+    render(DevicePage, { id: 'a' });
+    expect(shown()).toBe(true);
+    // After Rename.
+    const rename = screen.getByRole('button', { name: 'Rename' });
+    const reinterview = screen.getByRole('button', { name: 'Re-interview' });
+    expect(
+      rename.compareDocumentPosition(reinterview) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test.each(['operator', 'viewer'])('are not shown to an %s', (role) => {
+    app.me = { roles: [role], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(true);
+    render(DevicePage, { id: 'a' });
+    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
+  });
+
+  test('are not shown for a device Zigbee2MQTT no longer lists', () => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = site(true);
+    app.devices = { a: { ...device('a'), in_catalog: false } };
+    render(DevicePage, { id: 'a' });
+    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
+  });
+});
+
 // Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
 // a limit over 20,000.
 describe('history request', () => {
