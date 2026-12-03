@@ -211,7 +211,11 @@ the token after sign-in.
 With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up`), admins can pair from
 zbui itself instead: **Admin → Pair devices** opens joining with a countdown and lists devices
 as they join and finish their interview, and **Remove device** on a device's page unpairs it
-([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Renaming still happens in the Z2M frontend.
+([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Admin → Set up
+devices** lists it until it is renamed and, once locations are managed in zbui, given a
+location; its **Set up** button renames it in Zigbee2MQTT and, while each is managed in zbui,
+sets its location and settings, in one place ([spec](specs/device-adoption.md)). The Z2M
+frontend can still rename it too.
 
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
@@ -221,15 +225,19 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
      in the Z2M frontend.
    - Factory-reset the plug into pairing mode (THIRDREALITY: hold the button until the LED blinks;
      check the leaflet for the exact time).
-   - When it shows up in the Z2M frontend, **rename** it to `greenhouse_plug`.
+   - When it shows up, **rename** it to `greenhouse_plug`: **Admin → Set up devices** in zbui,
+     or the Z2M frontend.
 2. **Greenhouse sensor** (`greenhouse_th`): permit join again, then press and hold the SNZB-02WD's
    pairing button (about 5 s, until its LED/screen indicates pairing). Do this **inside the
-   greenhouse** so it joins through the plug. Rename to `greenhouse_th`.
-3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`.
+   greenhouse** so it joins through the plug. Rename to `greenhouse_th` under **Admin → Set up
+   devices** or in the Z2M frontend.
+3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`, the
+   same way.
 
 Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
 show up in the UI, just without your labels. Once an admin has moved locations into zbui
-(**Admin → Locations**), set a device's location from its page instead.
+(**Admin → Locations**), set a new device's location under **Admin → Set up devices**, and any
+device's from its page.
 
 ## 6. Check the mesh
 

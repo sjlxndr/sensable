@@ -22,7 +22,8 @@ the gate reviewer. Operators land here to learn where the admin sections went.
 * `/admin`, headed "Administration" (`h1`). The bottom navigation shows a fourth item, "Admin",
   to a principal with the `admin` role, after Settings; viewers and operators see the three
   they see today.
-* For an admin, in this order:
+* For an admin, in this order (superseded: Set up devices now comes second,
+  [device-adoption.md](device-adoption.md)):
   1. **Pair devices**, while `features.pairing` is on (`Pairing.svelte`, unchanged).
   2. **Edit panels**, below.
   3. **Panels without a location** (`UnplacedPanels.svelte`, unchanged).
@@ -148,7 +149,8 @@ Acceptance criteria:
 
 * Adoption and Zigbee2MQTT network functions: ADR-0022's phases 2 and 3.
 * The device page's own admin controls (rename, location, hidden, stale-after, designation):
-  they stay on the device page until phase 2 decides where adoption sets them.
+  they stay on the device page until phase 2 decides where adoption sets them (it did:
+  [device-adoption.md](device-adoption.md) adds them to Set up devices as well).
 * Any API change. No route, role check or response shape changes.
 * The `./zbui` script's Docker commands, which stay on the host (ADR-0022).
 * Rewriting implemented specs and accepted ADRs that name Settings, as under "Text that names

@@ -4,6 +4,7 @@
   import Locations from '../components/Locations.svelte';
   import Pairing from '../components/Pairing.svelte';
   import PanelEditor from '../components/PanelEditor.svelte';
+  import SetupDevices from '../components/SetupDevices.svelte';
   import UnplacedPanels from '../components/UnplacedPanels.svelte';
   import { app } from '../lib/state.svelte';
 
@@ -18,6 +19,7 @@
 {:else if app.me}
   <div class="sections">
     {#if app.site?.features.pairing}<Pairing />{/if}
+    <SetupDevices />
     <PanelEditor {start} />
     <UnplacedPanels />
     <DeviceSettingsSwitch />

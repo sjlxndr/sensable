@@ -423,7 +423,7 @@ def test_manage_device_settings(browser: Browser) -> None:
 
 def test_manage_locations_last(browser: Browser) -> None:
     """ADR-0017 criteria 15 and 16, with Locations on the Administration page (admin-page.md
-    criterion 12). The switch is one-way, so this runs last in the file.
+    criterion 12). The switch is one-way, so only the adoption test, which needs it, follows.
 
     Puts greenhouse_th back in Greenhouse before it ends, so the dashboard reads as it did.
     """
@@ -476,3 +476,45 @@ def test_manage_locations_last(browser: Browser) -> None:
     page.goto(f"{BASE}/admin")
     page.get_by_role("button", name="Delete Potting shed").click()
     expect(section.get_by_text("potting-shed", exact=True)).to_have_count(0)
+
+
+def test_adopt_a_joined_device(browser: Browser) -> None:
+    """device-adoption.md criterion 11, and #56: a device that joins is set up from the
+    Administration page, renamed in Zigbee2MQTT (the simulator) and placed. Runs after
+    test_manage_locations_last, which puts locations in zbui.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/admin")
+    pair = page.get_by_role("region", name="Pair devices")
+    pair.get_by_role("button", name="Open joining").click()
+    expect(pair.get_by_text("Joining open")).to_be_visible()
+
+    sim("join", "potting", "SNZB-02WD")
+    section = page.get_by_role("region", name="Set up devices")
+    row = section.get_by_role("listitem").filter(has_text="SONOFF SNZB-02WD")
+    expect(row).to_contain_text("Named by its address", timeout=20000)
+    expect(row).to_contain_text("No location")
+    ieee = re.search(r"0x[0-9a-f]{16}", row.inner_text())
+    assert ieee, row.inner_text()
+    pair.get_by_role("button", name="Close now").click()
+
+    row.get_by_role("button", name=f"Set up {ieee[0]}").click()
+    panel = section.get_by_role("region", name=f"Set up {ieee[0]}")
+    expect(panel.get_by_role("heading", name=f"Set up {ieee[0]}")).to_be_focused()
+    panel.get_by_label("Location").select_option(label="Greenhouse")
+    expect(panel.get_by_role("status").filter(has_text="Greenhouse")).to_be_visible()
+    panel.get_by_role("button", name="Rename", exact=True).click()
+    panel.get_by_label("New name").fill("potting_th")
+    panel.get_by_role("button", name="Rename", exact=True).click()
+    panel = section.get_by_role("region", name="Set up potting_th")
+    expect(panel).to_be_visible(timeout=20000)
+
+    panel.get_by_role("button", name="Done").click()
+    expect(section.get_by_role("status")).to_have_text("potting_th is set up.")
+    expect(section.get_by_role("button", name="Set up potting_th")).to_have_count(0)
+    expect(section.get_by_role("heading", name="Set up devices")).to_be_focused()
+
+    page.goto(f"{BASE}/")
+    greenhouse = page.get_by_role("region", name="Greenhouse", exact=True)
+    expect(greenhouse.get_by_text("potting_th")).to_be_visible(timeout=20000)

@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -85,6 +86,10 @@ class Simulator:
     async def pub(self, c: aiomqtt.Client, topic: str, payload: Any, retain: bool = False) -> None:
         await c.publish(f"{self.base}/{topic}", z2m_json(payload), qos=1, retain=retain)
 
+    async def clear(self, c: aiomqtt.Client, topic: str) -> None:
+        """Delete a retained message: a zero-byte payload, which `pub` cannot send."""
+        await c.publish(f"{self.base}/{topic}", b"", qos=1, retain=True)
+
     async def announce(self, c: aiomqtt.Client) -> None:
         await self.pub(c, "bridge/state", {"state": "online"}, retain=True)
         await self.pub_info(c)
@@ -112,7 +117,7 @@ class Simulator:
         )
 
     async def on_request(self, c: aiomqtt.Client, req: str, body: dict[str, Any]) -> None:
-        """Emulate Zigbee2MQTT's permit_join and device/remove bridge requests."""
+        """Emulate Zigbee2MQTT's permit_join, device/remove and device/rename bridge requests."""
         try:
             data = await self.handle_request(c, req, body)
             resp: dict[str, Any] = {"data": data, "status": "ok"}
@@ -164,22 +169,57 @@ class Simulator:
                 await self.pub(c, "bridge/event", {"type": "device_leave", "data": leave})
             await self.pub_devices(c)
             return data
+        if req == "device/rename":
+            return await self.rename(c, body)
         raise ValueError(f"Unknown request '{req}'")
+
+    async def rename(self, c: aiomqtt.Client, body: dict[str, Any]) -> dict[str, Any]:
+        """Zigbee2MQTT 2.14.3's rename, as ADR-0016's Context records it."""
+        key = body.get("from")
+        to = str(body.get("to", "")).strip()
+        d = self.resolve(key) if isinstance(key, str) else None
+        if d is None:
+            raise ValueError(f"Device '{key}' does not exist")
+        if not to:
+            raise ValueError("friendly_name must be at least 1 char long")
+        if to.startswith("/") or to.endswith("/"):
+            raise ValueError("friendly_name is not allowed to start or end with /")
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in to):
+            raise ValueError("friendly_name is not allowed to contain control char")
+        if re.search(r"/\d*$", to):
+            raise ValueError('Friendly name cannot end with a "/DIGIT" string')
+        if "+" in to or "#" in to:
+            raise ValueError(f"MQTT wildcard (+ and #) not allowed in friendly_name ('{to}')")
+        if any(to in (o.name, o.ieee) for o in self.devices.values()):
+            raise ValueError(f"friendly_name '{to}' is already in use")
+        old = d.name
+        await self.clear(c, old)
+        await self.clear(c, f"{old}/availability")
+        d.name = to
+        self.devices = {o.name: o for o in self.devices.values()}
+        await self.pub_devices(c)
+        if d.last_reported:
+            await self.pub(c, to, d.last_reported)
+        state = "online" if d.online else "offline"
+        await self.pub(c, f"{to}/availability", {"state": state}, retain=True)
+        return {"from": old, "to": to, "homeassistant_rename": False}
 
     async def close_join(self, c: aiomqtt.Client) -> None:
         self.permit_join_end = None
         self._permit_timer = None
         await self.pub_info(c)
 
-    async def join(self, c: aiomqtt.Client, name: str, model: str) -> None:
-        """A new device joins and is interviewed, if permit join is open."""
-        if self.permit_join_end is None or name in self.devices or model not in MODELS:
-            log.warning(
-                "join %s %s refused (permit join closed, name taken or bad model)", name, model
-            )
+    async def join(self, c: aiomqtt.Client, seed: str, model: str) -> None:
+        """A new device joins and is interviewed, if permit join is open.
+
+        Named by its IEEE address, as Zigbee2MQTT names a joined device; `seed` only seeds it.
+        """
+        if self.permit_join_end is None or model not in MODELS:
+            log.warning("join %s %s refused (permit join closed or bad model)", seed, model)
             return
         self._joined += 1
-        d = make_device(name, model, "indoor", 0x100 + self._joined)
+        d = make_device(seed, model, "indoor", 0x100 + self._joined)
+        d.name = d.ieee
         ident = {"friendly_name": d.ieee, "ieee_address": d.ieee}
         await self.pub(c, "bridge/event", {"type": "device_joined", "data": ident})
         started = {**ident, "status": "started"}
@@ -201,7 +241,7 @@ class Simulator:
         if action == "join":
             await self.join(c, name or "", msg.get("property") or "")
             return
-        d = self.devices.get(name or "")
+        d = self.resolve(name or "")
         if d is None:
             log.warning("unknown device %s", name)
             return
@@ -317,7 +357,11 @@ def main(argv: list[str] | None = None) -> int:
     ctl.add_argument(
         "action", choices=["offline", "online", "stale", "resume", "set", "clear", "join"]
     )
-    ctl.add_argument("device", help="for 'join': the new device's name")
+    ctl.add_argument(
+        "device",
+        help="a device's friendly name or IEEE address; for 'join': a seed for the new "
+        "device's IEEE address, which Zigbee2MQTT names it by",
+    )
     ctl.add_argument(
         "property",
         nargs="?",

@@ -267,8 +267,9 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
       sees it back.
 
     The switch is one-way, so the test runs after every test that reads device settings from
-    the config, and before `test_manage_locations_last`, which stays last. It leaves the plug
-    visible with only its Heater panel.
+    the config, and before `test_manage_locations_last` (which only the adoption test of
+    [device-adoption.md](device-adoption.md) follows). It leaves the plug visible with only its
+    Heater panel.
 24. **Docs.** `config/zbui.example.yaml`'s `panels`, `hidden` and `stale_after` comments,
     `docs/architecture.md` and `CHANGELOG.md` say the switch exists and what it stops.
     `docs/api/openapi.json` is regenerated (`make openapi`). A note in each of

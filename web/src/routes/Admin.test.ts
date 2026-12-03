@@ -40,6 +40,7 @@ describe('the Administration page', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Administration');
     expect(sections()).toEqual([
       'Pair devices',
+      'Set up devices',
       'Edit panels',
       'Panels with a missing location',
       'Device settings',
@@ -70,6 +71,7 @@ describe('the Administration page', () => {
     app.me = me(['admin']);
     render(AdminPage);
     expect(sections()).toEqual([
+      'Set up devices',
       'Edit panels',
       'Panels with a missing location',
       'Device settings',

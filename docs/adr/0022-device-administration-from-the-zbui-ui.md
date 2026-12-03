@@ -41,8 +41,10 @@ Each phase gets its own spec, branch and PR, in this order:
 1. **The Administration page**: a new page for admins holding pairing, locations, device
    settings and panels without a location, moved from Settings, and the panel editor, moved
    from the location page ([docs/specs/admin-page.md](../specs/admin-page.md)).
-2. **Adoption**: set up a joined device (name, location, device settings) in one step from the
-   Administration page.
+2. **Adoption**: set up a joined device (name, location, device settings) in one place on the
+   Administration page ([docs/specs/device-adoption.md](../specs/device-adoption.md)). The
+   owner chose one place, with the device page's controls each saving on its own, over one form
+   with one Save (2026-12-03).
 3. **Zigbee2MQTT network functions**: which of them, behind which grants and flags.
 
 ## Where these conflict
@@ -66,11 +68,13 @@ Each phase gets its own spec, branch and PR, in this order:
 * One page, `/admin`, for every admin-only function, so Settings holds only what each user
   sets for themselves and what the site reports about itself (About).
 * The API's role checks do not change: the page is a place in the UI, not a new permission.
+* A device is not yet adopted while its friendly name is still its IEEE address, or while it has
+  no location and locations are managed in zbui; hidden devices are not counted, and nothing
+  is stored (owner, 2026-12-03; phase 2's spec).
 
 ## Open decisions
 
 Settled in the spec of the phase that first needs them:
 
-* What counts as a device not yet adopted (phase 2).
 * Which Zigbee2MQTT functions move at all, and whether each gets its own feature flag as
   ADR-0015's pairing did (phase 3).
