@@ -165,16 +165,17 @@ Decided while writing this record, below the bar for the owner's decision:
   admin-only endpoint.
 * **Recovering a missed end.** Every pending item carries its deadline. A client reads tracked
   items on page load and on reconnect, and stops showing an item as pending once its deadline
-  passes, reading again then. An item stays in that read, with its outcome and any error text,
-  for a few minutes after it ends, so a client that missed the end still learns it; the spec
-  sets how long. After a restart of zbui every item is gone from that read.
+  passes, reading again then. An item stays in that read, with its outcome, for a few minutes
+  after it ends, so a client that missed the end still learns it; the spec sets how long. The
+  error text is in that read for admins only. After a restart of zbui every item is gone from
+  that read.
 * **Phase 2's requests are held in memory only**, as intents are: a restart of zbui loses their
   outcome, which is the same loss as a restart of Zigbee2MQTT mid-request.
 * **Wording.** The page calls a matched intent "applied", not "confirmed by the device": with
   `optimistic` on, the match may be Zigbee2MQTT's assumed state.
-* **Phase 2 refuses a second request** for a device while one is tracked, reversing
-  z2m-maintenance.md's "out of scope" for it: otherwise a second reconfigure would report
-  Zigbee2MQTT's empty `ok` as success.
+* **Phase 2 refuses a second request** for a device while one is still pending (an ended one
+  kept in the read does not count), reversing z2m-maintenance.md's "out of scope" for it:
+  otherwise a second reconfigure would report Zigbee2MQTT's empty `ok` as success.
 * **Phase 2's limit** for an unanswered request is minutes, not seconds: nothing has yet timed a
   real interview past zbui's 25 s, so the spec sets it generously. The request then ends as
   unknown.
