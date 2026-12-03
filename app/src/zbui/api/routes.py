@@ -539,17 +539,15 @@ async def readings(
     d = get_device(s, device_id)
     start, end = query_window(from_, to, utcnow())
     res = resolution
-    pts = None
     if res == "auto":
         res = "raw" if end - start <= timedelta(days=2) else "hour"
         if res == "raw":
             pts = await s.storage.readings_raw(d.id, prop, start, end, limit + 1)
             if len(pts) > limit:
-                res, pts = "hour", None
-    if res == "raw":
-        if pts is None:
-            pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
-    else:
+                res = "hour"
+    elif res == "raw":
+        pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
+    if res == "hour":
         pts = (await s.storage.readings_hourly(d.id, prop, start, end))[-limit:]
     spec = d.properties.get(prop)
     return SeriesOut(
