@@ -73,12 +73,12 @@ the `events` stream, and how the page shows it.
 * **Intended state against a person at the device.** If zbui holds the intended state for good,
   it would turn a plug back on after someone switched it off at the plug. If it holds it only
   until it is applied once, it never fights a person, but it does not keep the device in that
-  state either. Open decision 1.
+  state either. Settled: an intent ends once applied (Decided).
 * **"Applied" against Zigbee2MQTT's assumed state.** With `optimistic` on, the state Zigbee2MQTT
   publishes means the device accepted the command, not that it reported the new value. With
   `optimistic` off, nothing may be published until the device reports, which a sleeping device
   may not do for an hour. A rule that waits for a match needs a limit, or it resends for ever.
-  Open decision 2.
+  Open decision 1.
 * **Sending again against zigbee-herdsman's own queue.** For a sleeping device whose check-in
   interval herdsman knows, zbui's resends queue behind the first send and all of them arrive
   when the device wakes. Harmless for an absolute value (`ON`), harmful for a relative one (a
@@ -86,7 +86,7 @@ the `events` stream, and how the page shows it.
   `web/src/routes/Device.svelte` sends `value_on` or `value_off`).
 * **Keeping intent across a restart against acting late.** An intent kept in the database
   survives a restart, but sending a stale one hours later could switch a heater on when nobody
-  expects it. Open decision 2.
+  expects it. Open decision 1.
 * **Two people at once.** Two operators may ask for different values. One intent per device and
   property, the newest replacing the older, unless decided otherwise in the spec.
 * **ADR-0010's flag.** Commands stay behind `features.control` and the operator role; tracking
@@ -98,10 +98,11 @@ the `events` stream, and how the page shows it.
   2026-12-03).
 * Phase 2 sends nothing twice: a re-interview or reconfigure is tracked until Zigbee2MQTT
   answers, and only reported.
+* An intent ends once the device's state matches it. zbui makes sure a command got through; it
+  does not hold the device in that state afterwards, so a person who changes it at the device
+  is never overridden (owner, 2026-12-03).
 
 ## Open decisions
 
-1. Does an intent stay after it is applied (zbui keeps the device in that state), or end once
-   applied (zbui only makes sure the command got through)?
-2. How long zbui keeps trying, how often it sends again, and whether an intent survives a
+1. How long zbui keeps trying, how often it sends again, and whether an intent survives a
    restart of zbui.
