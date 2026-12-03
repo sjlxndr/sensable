@@ -127,6 +127,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A device's **Stale after** field keeps what an admin has typed but not yet saved when the
+  device list reloads, as after a setting is saved in another tab
+  ([#93](https://github.com/sjlxndr/zbui/issues/93)). It went back to the stored value.
 - The device page's 1-year chart now covers the whole year
   ([#88](https://github.com/sjlxndr/zbui/issues/88)). It showed only the last 5,000 hours, about
   208 days. Charts now ask for up to 20,000 points, so a 24-hour chart stops short of now only
