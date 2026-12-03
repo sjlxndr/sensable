@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The e2e runners build their images every run, under a tag of their own (issue #94), and wait
-for any other e2e run by the same user, whose compose project and image tags they share (issue #135).
+for any other e2e run by the same user, whose compose project and image tags they share
+(issue #135).
 
 Each runner runs against a fake `docker` that reports every image as present, which is the case
 where only a forced build picks up the working tree, and that stops the run at the first
