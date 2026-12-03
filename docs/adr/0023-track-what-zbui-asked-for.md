@@ -6,13 +6,16 @@ date: 2026-12-03
 # zbui tracks what it asked a device for, until it is done
 
 Takes up [ADR-0010](0010-device-control-feature-flag.md)'s "state verification after
-commands", which was never built, and in its phase 2 replaces the 25 s wait in
-[docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md) (ADR-0022 phase 3).
+commands", which was never built. Its phase 2 amends
+[docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md) and
+[ADR-0022](0022-device-administration-from-the-zbui-ui.md) phase 3, whose requests wait at most
+25 s for Zigbee2MQTT's answer.
 
 ## Audience
 
-The owner, who settled the decisions below, and whoever writes each phase's spec, who
-takes the requirement, the phase order and the conflicts from here.
+The owner, who settled the decisions below, and whoever writes each phase's spec, who takes
+the requirement, the phase order, the conflicts and the list under "Left to the phase specs"
+from here.
 
 ## Context and Problem Statement
 
@@ -25,9 +28,9 @@ What zbui does today:
 
 * **Commands.** The `command` route in `app/src/zbui/api/routes.py` publishes
   `<base>/<name>/set` through `Ingest.publish_set` and answers 202 with `status: "sent"`.
-  Nothing records it. The device page then shows "Command sent; waiting for the device to
-  confirm.", and nothing ever confirms: a later report arrives through `Ingest._state` and the
-  `state` event, but nothing ties it to the command.
+  Nothing records it beyond the audit log. The device page then shows "Command sent; waiting
+  for the device to confirm.", and nothing ever confirms: a later report arrives through
+  `Ingest._state` and the `state` event, but nothing ties it to the command.
 * **Re-interview and reconfigure.** Each route holds the browser's request open until
   Zigbee2MQTT answers, at most 25 s, because Pomerium ends a request at 30 s. A slower answer is
   lost: zbui says Zigbee2MQTT may still be working, and never learns the outcome.
@@ -36,17 +39,17 @@ What Zigbee2MQTT 2.14.3 gives back, read from its source and zigbee-herdsman 11.
 
 * **A set has no acknowledgement.** No response topic, no transaction id
   (`onMQTTMessage` in `lib/extension/publish.ts`). When the device accepts the command (a ZCL
-  default response, within 10 s), Zigbee2MQTT publishes the value it sent as the device's state
-  on `<base>/<name>`. That is an assumed value, not a reading, and it is published only while
-  the device's `optimistic` setting is on, which is the default. The device's own reports arrive
-  later on the same topic.
+  default response; herdsman waits up to 10 s for each command it sends), Zigbee2MQTT publishes
+  the converter's idea of the new state on `<base>/<name>`. That is an assumed value, not a
+  reading, and it is published only while the device's `optimistic` setting is on, which is the
+  default. It need not equal what was sent: a converter may publish under another key or a
+  rounded value, or nothing at all. The device's own reports arrive later on the same topic.
 * **A failed set publishes no state.** It logs `Publish 'set' '<key>' to '<name>' failed: ...`,
   which reaches `<base>/bridge/logging` as a log line.
-* **`<name>/get`** asks the device to read an attribute; the answer arrives as an ordinary state
-  report.
 * **Sleeping devices.** zigbee-herdsman queues a command that fails to send, and sends it when
-  the device next talks, but only for a device whose check-in interval it knows
-  (`Device.resetPendingRequestTimeout`, `RequestQueue`); for any other, the send fails.
+  the device next talks, but only for a device it treats as sleepy: one whose check-in interval
+  it knows, or one with the Poll Control cluster (`Device.resetPendingRequestTimeout`,
+  `Device.fromDatabaseRecord`, `RequestQueue`). For any other, the send fails.
 * **Interview and configure** answer on `bridge/response/...` with the request's
   `transaction`. An interview also leaves `interview_state` in `bridge/devices`. A configure
   leaves no lasting mark zbui can read: its marker (`meta.configured`) stays in Zigbee2MQTT's
@@ -57,51 +60,66 @@ What Zigbee2MQTT 2.14.3 gives back, read from its source and zigbee-herdsman 11.
 
 Each phase gets its own spec, branch and PR, in this order:
 
-1. **Commands.** zbui records each command as an intent, shows it as pending to every client,
-   marks it applied when the device's state matches, and sends it again when it is not applied
-   in time.
+1. **Commands.** zbui records each command that sets an absolute value as an intent, shows it
+   as pending, marks it applied when a state message for the device matches it, and sends it
+   again when it is not applied in time.
 2. **Maintenance in the background.** A re-interview or reconfigure answers at once; zbui keeps
-   the request and tells every client its outcome when Zigbee2MQTT answers, however long that
-   takes. Nothing is sent twice (Decided, below).
+   the request and tells clients its outcome when Zigbee2MQTT answers, or when a limit passes.
+   Nothing is sent twice (Decided, below). The phase 2 spec amends z2m-maintenance.md's 204,
+   502 and 504 answers and its audit results, and adds an "Amended by" line to ADR-0022.
 
-The two share how a pending item is stored, how a client learns of it on page load and over
-the `events` stream, and how the page shows it.
+The two share how a pending item is kept, how a client learns of it on page load and over the
+`events` stream, and how the page shows it.
+
+## Out of scope
+
+* Device functions this record does not track: OTA, bindings, groups (including a group's
+  `set` topic, which zbui does not send).
+* ADR-0010's `features.control` flag and the roles that may send commands, re-interview or
+  reconfigure: tracking changes neither.
+* Holding a device in a state after it is applied (Decided).
 
 ## Where these conflict
 
 * **Sending again against the maintenance functions.** The requirement says to send again.
   A second reconfigure while one runs answers ok and does nothing; a second re-interview while
-  one runs fails. Settled for phase 2: no resend (Decided).
-* **"However long that takes" against an answer that never comes.** Zigbee2MQTT answers a
-  request only once, and a restart of Zigbee2MQTT mid-request loses the answer, so a tracked
-  re-interview or reconfigure would stay pending for good. Phase 2's spec sets a limit well past
-  any real interview, after which zbui reports the outcome as unknown.
+  one runs fails. Settled for phase 2: no resend, and a second request for a device while one
+  is tracked is refused (Decided, Assumptions).
+* **Waiting for an answer against an answer that never comes.** Zigbee2MQTT answers a request
+  only once, and a restart of Zigbee2MQTT mid-request loses the answer. Settled: a tracked
+  request ends as unknown after a limit (Assumptions).
 * **Intended state against a person at the device.** If zbui holds the intended state for good,
-  it would turn a plug back on after someone switched it off at the plug. If it holds it only
-  until it is applied once, it never fights a person, but it does not keep the device in that
-  state either. Settled: an intent ends once applied (Decided).
+  it would turn a plug back on after someone switched it off at the plug. Settled: an intent
+  ends once applied (Decided). Until then, a resend can still undo a change made at the device
+  in the few seconds before the match.
 * **"Applied" against Zigbee2MQTT's assumed state.** With `optimistic` on, the state Zigbee2MQTT
-  publishes means the device accepted the command, not that it reported the new value. With
+  publishes means the device accepted the command, not that it reported the new value, and a
+  device report that contradicts it later is not checked against the ended intent. With
   `optimistic` off, nothing may be published until the device reports, which a sleeping device
-  may not do for an hour. A rule that waits for a match needs a limit, or it resends for ever.
-  Settled: a short limit, after which the intent is shown as not confirmed (Decided).
-* **Sending again against zigbee-herdsman's own queue.** For a sleeping device whose check-in
-  interval herdsman knows, herdsman decides per command whether to queue it
-  (`Request.defaultSendPolicy`, read from source, not tested): an on/off `on` is sent at once
-  and fails while the device sleeps; an `off` that fails to send is queued, and a repeat merges
-  into it; a `toggle` is queued the same way, but repeats stack, so every resend would flip the
-  device once more when it wakes. A queued command expires after a timeout herdsman derives from
-  the check-in interval. The device page sends only absolute values (`toggle` in
-  `web/src/routes/Device.svelte` sends `value_on` or `value_off`), but the API also accepts
-  `TOGGLE` for a binary property (`_validate_command` in `app/src/zbui/api/routes.py`).
-  Settled: a relative value is never sent again (Assumptions).
+  may not do for an hour, and a rounded report may never equal the value sent. Settled: a short
+  limit, after which the intent is shown as not confirmed (Decided); the page words a match as
+  "applied", not "confirmed by the device" (Assumptions).
+* **Sending again against zigbee-herdsman's own queue.** For a sleeping device, herdsman decides
+  per command whether to queue it (`Request.defaultSendPolicy`, read from source, not tested):
+  an on/off `on` is sent at once and fails while the device sleeps; an `off` that fails to send
+  is queued, and a repeat merges into it; a `toggle` is queued the same way, but repeats stack,
+  so every resend would flip the device once more when it wakes. A queued command expires after
+  a timeout herdsman derives from the check-in interval, up to a day, so a queued `off` can still
+  arrive after zbui has shown the intent as not confirmed. zbui cannot withdraw it. The device
+  page sends only absolute values (`toggle` in `web/src/routes/Device.svelte` sends `value_on`
+  or `value_off`), but the API also accepts `TOGGLE` for a binary property
+  (`_validate_command` in `app/src/zbui/api/routes.py`). Settled: a relative value is never
+  sent again (Assumptions).
 * **Keeping intent across a restart against acting late.** An intent kept in the database
   survives a restart, but sending a stale one hours later could switch a heater on when nobody
-  expects it. Settled: intents are held in memory only (Decided).
+  expects it. Settled: everything tracked is held in memory only (Decided).
+* **Telling every client against what each may see.** The `events` stream reaches every
+  signed-in user, viewers included, and the bus drops an event for a client that falls behind.
+  A Zigbee2MQTT error text names the device and the Zigbee stack's message, which today only the
+  admin who asked sees. Settled: what the stream carries, and how a client that missed the end
+  recovers (Assumptions).
 * **Two people at once.** Two operators may ask for different values. Settled: one intent per
   device and property, the newer replacing the older (Assumptions).
-* **ADR-0010's flag.** Commands stay behind `features.control` and the operator role; tracking
-  them changes neither.
 
 ## Decided
 
@@ -109,26 +127,56 @@ the `events` stream, and how the page shows it.
   2026-12-03).
 * Phase 2 sends nothing twice: a re-interview or reconfigure is tracked until Zigbee2MQTT
   answers, and only reported.
-* An intent ends once the device's state matches it. zbui makes sure a command got through; it
-  does not hold the device in that state afterwards, so a person who changes it at the device
-  is never overridden (owner, 2026-12-03).
-* zbui sends a command again when the device's state does not match it 15 s after the last
-  send, three sends in all, about 45 s. After the third, the intent ends as not confirmed, every
-  client is told, and nothing more is sent. Zigbee2MQTT waits up to 10 s for a device to accept
-  a command, so 15 s is past its own answer. The spec makes both numbers settings (owner,
-  2026-12-03).
-* Intents are held in memory only: a restart of zbui drops any still pending, so zbui never
-  sends a command long after it was asked for (owner, 2026-12-03).
+* An intent ends once a state message matches it. zbui makes sure a command got through; it
+  does not hold the device in that state afterwards, so once applied, a person who changes it at
+  the device is never overridden (owner, 2026-12-03).
+* zbui sends a command again when no state message has matched it 15 s after the last send,
+  three sends in all, about 45 s. After the third, the intent ends as not confirmed and nothing
+  more is sent. 15 s is past herdsman's 10 s wait for a single command. The spec makes both
+  numbers settings (owner, 2026-12-03).
+* Everything tracked is held in memory only: a restart of zbui drops any intent or request
+  still pending, so zbui never sends a command long after it was asked for (owner, 2026-12-03).
 
 ## Assumptions
 
 Decided while writing this record, below the bar for the owner's decision:
 
-* A relative value (`TOGGLE`) is sent once and never again: with no target value there is no
+* **What matches.** Only a state message for the device that arrives after the send counts,
+  never the state zbui already held, so a stale stored value cannot end an intent. It is checked
+  on every such message, including one `Ingest._state` skips as a republish. Values compare
+  through the property's `to_value` (`app/src/zbui/catalog.py`) where it gives a number, so a
+  binary `ON` and a number sent as `1.0` match what Zigbee2MQTT publishes for them, and as
+  equal JSON values otherwise.
+* **Relative values.** A `TOGGLE` is sent once and never again: with no target value there is no
   match to wait for, and a resend could flip the device twice. It is shown as sent, not as
-  pending.
-* One intent per device and property; a new command replaces any intent still pending for it.
-* Phase 2's spec sets the limit on a request Zigbee2MQTT never answers.
+  pending, and it ends any intent still pending for that property, as any new command does.
+* **One intent per device and property.** A new command replaces any intent still pending for
+  it.
+* **Each resend is checked again** against what the first send needed: `features.control` on,
+  the device still in the catalog and not hidden, MQTT connected. A resend that fails one ends
+  the intent as not confirmed. Resends are audited as one `device.command` entry, not one each.
+* **What the stream carries.** Each pending item, applied, not confirmed or finished event
+  carries the device, the property or action, the value and the outcome, and goes to the users
+  who could see the device. It carries no requester identity and no Zigbee2MQTT error text; the
+  error text of a re-interview or reconfigure is read from an admin-only endpoint.
+* **Recovering a missed end.** Every pending item carries its deadline. A client reads pending
+  items on page load and on reconnect, and stops showing an item as pending once its deadline
+  passes, reading again then. After a restart of zbui the item is gone from that read.
+* **Phase 2 refuses a second request** for a device while one is tracked, reversing
+  z2m-maintenance.md's "out of scope" for it: otherwise a second reconfigure would report
+  Zigbee2MQTT's empty `ok` as success.
+* **Phase 2's limit** for an unanswered request is set from hardware timings (the step in
+  `docs/hardware-day.md`), well past the slowest interview seen; the request then ends as
+  unknown.
+* **The site runs** the Zigbee2MQTT version `compose.yaml` pins, with `optimistic` at its
+  default. A device with `optimistic: false` still works, but needs its own report to match.
+
+## Left to the phase specs
+
+* Phase 1: a command to a device reported offline; a device renamed mid-pending (resends use
+  the current friendly name); how the page shows pending, applied and not confirmed.
+* Phase 2: whether the 25 s wait and its 504 survive at all, and how the device page and the
+  Set up devices panel show a tracked request.
 
 ## Open decisions
 
