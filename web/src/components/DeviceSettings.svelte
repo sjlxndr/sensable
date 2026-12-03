@@ -20,9 +20,9 @@
   let designationError = $state<string | null>(null);
   let hideConfirm = $state<Confirm>();
 
-  // Every reload of the device list replaces `device`. Each field follows it through a string,
-  // which only changes when the stored value does, so a reload that keeps the stored value leaves
-  // an edit in progress, and one that changes it, such as after a save, resets the field.
+  // Every reload of the device list replaces `device`. The stale-after and designation fields
+  // follow it through a string, which only changes when the stored value does, so a reload that
+  // keeps the stored value leaves an edit in progress, and one that changes it resets the field.
   const storedStale = $derived(device.stale_after ?? '');
   let stale = $derived(storedStale);
   const types = Object.values(DESIGNATION_TYPES);

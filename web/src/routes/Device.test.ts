@@ -4,7 +4,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
-import type { Device, Property, Series } from '../lib/types';
+import type { Device, Me, Property, Series, Site } from '../lib/types';
 import type { ProbeDesignation } from '../testing/probes';
 import DevicePage from './Device.svelte';
 
@@ -133,6 +133,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  app.me = null;
+  app.site = null;
 });
 
 // docs/specs/derived-humidity.md, Device page (issue #83)
@@ -232,6 +234,24 @@ describe('the shared chart after a switch', () => {
     const text = chart('Absolute humidity').textContent;
     expect(text).toContain('2 readings');
     expect(text).toContain('latest 9.41');
+  });
+});
+
+// Issue #93: the settings follow a reload of the same device, and start over on another.
+describe('device settings', () => {
+  test('an unsaved edit stays with the device it was made on', async () => {
+    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.site = {
+      device_settings_source: 'database',
+      features: { control: false, pairing: false, push: false },
+    } as unknown as Site;
+    const { rerender } = render(DevicePage, { id: 'a' });
+    const stale = () => screen.getByLabelText('Stale after') as HTMLInputElement;
+    await fireEvent.input(stale(), { target: { value: '6h' } });
+
+    await rerender({ id: 'b' });
+
+    expect(stale().value).toBe('');
   });
 });
 
