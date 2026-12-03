@@ -17,10 +17,10 @@ rather than left standing:
   [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md), "Where a panel is shown". The
   accepted ADR stays as written, as a record of what was decided then; this spec is where the
   current rule is stated.
-* chart-panel.md's "Dashboard: no panel summaries" and its decision 6 removed panels from the
-  dashboard; this puts each panel back there, drawn in full rather than as a summary.
-* location-panels.md's dashboard bullet, where a location's panels sat above its device cards;
-  now they replace them.
+* chart-panel.md's "Dashboard: no panel summaries", after which the dashboard drew no panel
+  at all; this draws each panel there in full.
+* location-panels.md's dashboard bullet, where a location's panel summaries sat above its
+  device cards; now its panels replace the cards.
 * admin-page.md's "Edit panels" rules about where the select goes when locations are deleted,
   and its "No locations yet." text (see "Panel editor").
 
@@ -89,8 +89,9 @@ purpose, the other names one that is gone or never existed.
   string must name a location in the layout (422 otherwise, as today); `null` makes a home
   panel.
 * `PanelOut.location_id` is `string | null`; `placed` is true for a home panel. The
-  descriptions of `placed`, `PanelOrderIn.ids`, and the `GET /panels`, `POST /panels` and
-  `PUT /panels/{id}` routes say how a home panel fits.
+  descriptions of `PanelIn.location_id`, `PanelPutIn.location_id`, `placed`,
+  `PanelOrderIn.ids`, and the `GET /panels`, `POST /panels`, `PUT /panels/{id}` and
+  `PUT /locations/{id}/panel-order` routes say how a home panel fits.
 * What a viewer reads of a home panel follows location-panels.md's "What a panel may read":
   an unavailable home panel answers `settings: null` to anyone but an admin.
 * Nothing else in the panel routes changes. `Locations.delete` is unaffected: a home panel
@@ -115,8 +116,9 @@ The page's visually hidden `h1` reads "<site name>: home" rather than "<site nam
 Then, from the top:
 
 1. **Time range.** The 24 h, 7 days, 30 days and 1 year group from `web/src/lib/ranges.ts`,
-   shown when the page draws at least one panel, and applied to every panel on the page. It
-   starts on 24 h.
+   shown when the page draws at least one panel, a "not installed" or "unavailable" note
+   included, as on the location page, and applied to every panel on the page. It starts on
+   24 h.
 2. **Home panels**, in order, each drawn through `PanelView` (below), with its title as an
    `h2`. No location heading.
 3. **Locations**, in layout order, each under its linked `h2` heading as today. A location
@@ -168,7 +170,9 @@ admin-page.md rule it names; the rest of admin-page.md's "Edit panels" stands.
 * **No locations** (replaces admin-page.md's "No locations"): the card shows the select with
   "Home page" alone, its list, form and View link, so home panels can be edited on a site with
   no locations.
-* **Config mode** is unchanged: the config sentence and nothing else.
+* **Config mode** shows the config sentence and nothing else, with or without locations
+  (admin-page.md criterion 11's "No locations yet." in config mode never showed, since the
+  config sentence takes precedence, and does not show now).
 * **Form.** The form's Location field gains a first option, "None (home page)". It defaults to
   the select's choice, as today. The option values distinguish the home page from every
   location id, so a location named "Home page" is not mistaken for it.
@@ -189,6 +193,8 @@ or that the config never defined. Its explanation and controls are unchanged.
 ### In scope
 
 Acceptance criteria:
+
+Criteria 1, 2, 5 and 6 are tested in `app/tests/test_panels.py`, with the throwaway kinds.
 
 1. **Config.** A panel with `location: null` loads as a home panel; one with no `location`
    key is refused. `config/zbui.schema.json` is regenerated and allows `null`.
@@ -228,8 +234,9 @@ Acceptance criteria:
     greenhouse's chart on the home page instead of the Greenhouse sensor card, and the first
     reaches the sensor through the greenhouse page; `test_manage_device_settings`'s dashboard
     step expects the Greenhouse temperatures panel in the greenhouse group and no device card
-    there, adds a home panel from the editor, sees it at the top of the home page with no
-    location heading, and removes it; `test_pages_load_each_series_once` also checks that the
+    there, checks the plug's card hidden and shown again on the greenhouse page rather than on
+    the home page, adds a home panel from the editor, sees it at the top of the home page with
+    no location heading, and removes it; `test_pages_load_each_series_once` also checks that the
     home page requests each panel's chart once.
 13. **Docs.** `docs/api/openapi.json` regenerated; `config/zbui.example.yaml` comments that
     `location: null` puts a panel on the home page; a `CHANGELOG.md` *Unreleased* line;
