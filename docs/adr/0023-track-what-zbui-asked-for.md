@@ -104,7 +104,8 @@ The two share how a pending item is kept, how a client learns of it on page load
   an on/off `on` is sent at once and fails while the device sleeps; an `off` that fails to send
   is queued, and a repeat merges into it; a `toggle` is queued the same way, but repeats stack,
   so every resend would flip the device once more when it wakes. A queued command expires after
-  a timeout herdsman derives from the check-in interval, up to a day, so a queued `off` can still
+  a timeout herdsman derives from the check-in interval (a day when that is unknown, and it can be
+  longer), so a queued `off` can still
   arrive after zbui has shown the intent as not confirmed. zbui cannot withdraw it. The device
   page sends only absolute values (`toggle` in `web/src/routes/Device.svelte` sends `value_on`
   or `value_off`), but the API also accepts `TOGGLE` for a binary property
@@ -112,7 +113,8 @@ The two share how a pending item is kept, how a client learns of it on page load
   sent again (Assumptions).
 * **Keeping intent across a restart against acting late.** An intent kept in the database
   survives a restart, but sending a stale one hours later could switch a heater on when nobody
-  expects it. Settled: everything tracked is held in memory only (Decided).
+  expects it. Settled: intents are held in memory only (Decided), and so are phase 2's requests
+  (Assumptions).
 * **Telling every client against what each may see.** The `events` stream reaches every
   signed-in user, viewers included, and the bus drops an event for a client that falls behind.
   A Zigbee2MQTT error text names the device and the Zigbee stack's message, which today only the
@@ -132,10 +134,10 @@ The two share how a pending item is kept, how a client learns of it on page load
   the device is never overridden (owner, 2026-12-03).
 * zbui sends a command again when no state message has matched it 15 s after the last send,
   three sends in all, about 45 s. After the third, the intent ends as not confirmed and nothing
-  more is sent. 15 s is past herdsman's 10 s wait for a single command. The spec makes both
-  numbers settings (owner, 2026-12-03).
-* Everything tracked is held in memory only: a restart of zbui drops any intent or request
-  still pending, so zbui never sends a command long after it was asked for (owner, 2026-12-03).
+  more is sent (owner, 2026-12-03). 15 s is past herdsman's 10 s wait for a single command. The
+  spec makes both numbers settings.
+* Intents are held in memory only: a restart of zbui drops any still pending, so zbui never
+  sends a command long after it was asked for (owner, 2026-12-03).
 
 ## Assumptions
 
@@ -152,21 +154,28 @@ Decided while writing this record, below the bar for the owner's decision:
   pending, and it ends any intent still pending for that property, as any new command does.
 * **One intent per device and property.** A new command replaces any intent still pending for
   it.
-* **Each resend is checked again** against what the first send needed: `features.control` on,
-  the device still in the catalog and not hidden, MQTT connected. A resend that fails one ends
+* **Each resend is checked again** as the `command` route checks the first send:
+  `features.control` on, the device still known to zbui and not hidden, MQTT connected. A resend that fails one ends
   the intent as not confirmed. Resends are audited as one `device.command` entry, not one each.
 * **What the stream carries.** Each pending item, applied, not confirmed or finished event
-  carries the device, the property or action, the value and the outcome, and goes to the users
-  who could see the device. It carries no requester identity and no Zigbee2MQTT error text; the
-  error text of a re-interview or reconfigure is read from an admin-only endpoint.
-* **Recovering a missed end.** Every pending item carries its deadline. A client reads pending
+  carries the device, the property or action, the value and the outcome, and goes to every
+  signed-in user, as the `state` event does today. It carries no requester identity and no
+  Zigbee2MQTT error text; the error text of a re-interview or reconfigure is read from an
+  admin-only endpoint.
+* **Recovering a missed end.** Every pending item carries its deadline. A client reads tracked
   items on page load and on reconnect, and stops showing an item as pending once its deadline
-  passes, reading again then. After a restart of zbui the item is gone from that read.
+  passes, reading again then. An item stays in that read, with its outcome and any error text,
+  for a few minutes after it ends, so a client that missed the end still learns it; the spec
+  sets how long. After a restart of zbui every item is gone from that read.
+* **Phase 2's requests are held in memory only**, as intents are: a restart of zbui loses their
+  outcome, which is the same loss as a restart of Zigbee2MQTT mid-request.
+* **Wording.** The page calls a matched intent "applied", not "confirmed by the device": with
+  `optimistic` on, the match may be Zigbee2MQTT's assumed state.
 * **Phase 2 refuses a second request** for a device while one is tracked, reversing
   z2m-maintenance.md's "out of scope" for it: otherwise a second reconfigure would report
   Zigbee2MQTT's empty `ok` as success.
-* **Phase 2's limit** for an unanswered request is set from hardware timings (the step in
-  `docs/hardware-day.md`), well past the slowest interview seen; the request then ends as
+* **Phase 2's limit** for an unanswered request is minutes, not seconds: nothing has yet timed a
+  real interview past zbui's 25 s, so the spec sets it generously. The request then ends as
   unknown.
 * **The site runs** the Zigbee2MQTT version `compose.yaml` pins, with `optimistic` at its
   default. A device with `optimistic: false` still works, but needs its own report to match.
@@ -175,8 +184,7 @@ Decided while writing this record, below the bar for the owner's decision:
 
 * Phase 1: a command to a device reported offline; a device renamed mid-pending (resends use
   the current friendly name); how the page shows pending, applied and not confirmed.
-* Phase 2: whether the 25 s wait and its 504 survive at all, and how the device page and the
-  Set up devices panel show a tracked request.
+* Phase 2: how the device page and the Set up devices panel show a tracked request.
 
 ## Open decisions
 
