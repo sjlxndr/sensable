@@ -100,8 +100,9 @@ Unchanged: the location's panels, then all its devices.
 * The "Show panels of" select gains a first option, "Home page", listing the home panels. It
   is the select's start when `?location=` is absent or unknown. Arriving with a known
   `?location=` starts on that location, as admin-page.md has it.
-* With no locations the card no longer stops at "No locations yet.": it shows the select with
-  "Home page" alone, so home panels can be edited on a site with no locations.
+* With no locations the card shows the select with "Home page" alone, so home panels can be
+  edited on a site with no locations. "No locations yet." is no longer shown anywhere in the
+  card.
 * The form's Location field gains a first option, "None (home page)". It defaults to the
   select's choice, as today.
 * With "Home page" picked, the View link reads "View Home page" and goes to `/`.
@@ -113,14 +114,20 @@ Unchanged: the location's panels, then all its devices.
 ### Panels whose location is gone
 
 The Administration section that lists unplaced panels (`UnplacedPanels.svelte`) is renamed
-from "Panels without a location" to "Panels on a deleted location", since a panel with no
-location is now a normal, shown panel. Its explanation and controls are unchanged.
+from "Panels without a location" to "Panels with a missing location", since a panel with no
+location is now a normal, shown panel, while an unplaced one names a location that was deleted
+or that the config never defined. Its explanation and controls are unchanged.
 
 ### The kind's view
 
 A kind's `Full` component gains a `level` prop, `2 | 3`, the heading level of its title,
 defaulting to 2. The home page passes 3 for a panel inside a location group; the location page
 and the home panels pass nothing. kind-add-ons.md's description of `Full` says so.
+
+What the location page draws for one panel (the kind's `Full`, or the "not installed" or
+"unavailable" note) moves into one core component, `web/src/components/PanelView.svelte`, with
+the same `level` prop, which it passes to `Full` and uses for the notes' headings. The location
+page and the home page both draw panels through it.
 
 ## Scope
 
@@ -147,12 +154,14 @@ Acceptance criteria:
    cover: home panels first with no location heading; a location with panels shows panels and
    no device cards; a location without panels shows its cards; "No devices yet" only when
    nothing else shows; the time range group only when a panel is drawn; heading levels as in
-   "Home page".
+   "Home page", for a drawn panel and for the "not installed" and "unavailable" notes alike.
 8. **Editor.** `PanelEditor.test.ts` covers "Home page" as the first option and default start,
    a known `?location=` still winning, the form's "None (home page)", saving onto the home
    page with its announcement and focus, ordering through `PUT /panel-order`, the View link,
-   and a site with no locations.
-9. **Unplaced section** heading reads "Panels on a deleted location".
+   and a site with no locations, which shows the select with "Home page" alone and no "No
+   locations yet.".
+9. **Unplaced section** heading reads "Panels with a missing location";
+   `UnplacedPanels.test.ts` and `web/src/routes/Admin.test.ts` assert the new text.
 10. **e2e.** The dashboard test no longer expects the Greenhouse sensor card on the home page
     while the greenhouse has a panel; it finds the greenhouse's chart there instead, and
     reaches the sensor through the greenhouse page. `test_manage_device_settings` adds a home
