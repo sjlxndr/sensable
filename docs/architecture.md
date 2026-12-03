@@ -17,7 +17,7 @@ example in the docs. Nothing domain-specific lives in code:
 | Location / group | User-defined, hierarchical labels | "Greenhouse", "Porch (ambient)" |
 | Property | Any Z2M `exposes` entry (numeric, binary, enum, …) | `temperature`, `humidity`, `state`, `power` |
 | Alert rule | Generic: threshold + hysteresis on any numeric property; stale/offline; low battery | Greenhouse < 4 °C |
-| Dashboard | Rendered from locations + device capabilities | Greenhouse vs outdoor card pair |
+| Dashboard | Rendered from locations + device capabilities; a location's panels in place of its cards, and panels with no location at the top | Greenhouse vs outdoor chart |
 
 Name: **zbui** ([ADR-0013](adr/0013-project-name-zbui.md)).
 
@@ -123,7 +123,7 @@ devices:                       # optional overrides; undeclared devices still ap
     label: "Heater outlet"
     designation: { kind: powered_appliance, name: Heater, property: power, above: 50 }
 
-panels:                        # views on a location's page (ADR-0014)
+panels:                        # views on a location's page and the home page (ADR-0014)
   - kind: chart
     location: greenhouse
     title: Greenhouse temperatures
@@ -192,9 +192,10 @@ folder deleted.
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 - `device_settings` (device, hidden, stale_after_seconds, designation JSON) and `panels` (id,
-  kind, location, position, title, settings JSON): empty until an admin moves device settings
-  into zbui
-  ([spec](specs/device-settings.md), [panels](specs/location-panels.md))
+  kind, location or null for the home page, position, title, settings JSON): empty until an
+  admin moves device settings into zbui
+  ([spec](specs/device-settings.md), [panels](specs/location-panels.md),
+  [home page](specs/home-panels.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

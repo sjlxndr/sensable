@@ -129,7 +129,9 @@ class PanelIn(_Forbid):
     """``settings`` is validated with the kind's ``SettingsIn`` (docs/specs/kind-add-ons.md)."""
 
     kind: str = Field(description="One of the installed panel kinds.")
-    location_id: str = Field(description="An existing location.")
+    location_id: str | None = Field(
+        description="An existing location, or null for the top of the home page."
+    )
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
     settings: Any = Field(description="The kind's settings.")
 
@@ -138,7 +140,10 @@ class PanelIn(_Forbid):
 
 
 class PanelPutIn(_Forbid):
-    location_id: str = Field(description="An existing location; a new one moves it to the end.")
+    location_id: str | None = Field(
+        description="An existing location, or null for the top of the home page; a new one "
+        "moves it to the end there."
+    )
     title: str = Field(description="Trimmed; 1 to 60 characters with no control characters.")
     settings: Any = Field(
         description="The panel's kind's settings. An entry equal to one the panel holds is kept "
@@ -148,7 +153,8 @@ class PanelPutIn(_Forbid):
 
 class PanelOrderIn(_Forbid):
     ids: list[str] = Field(
-        description="Every panel id of the location exactly once, in the new order."
+        description="Every panel id of the location, or of the home page, exactly once, in the "
+        "new order."
     )
 
 
@@ -209,12 +215,15 @@ class PanelOut(BaseModel):
         "and `settings` null."
     )
     id: str
-    location_id: str
+    location_id: str | None = Field(description="Null for a panel at the top of the home page.")
     title: str
     available: bool = Field(
         description="Whether at least one line's device is in the device list and not hidden."
     )
-    placed: bool = Field(description="Whether `location_id` names a location that exists.")
+    placed: bool = Field(
+        description="Whether the panel has a place on a page: `location_id` is null or names a "
+        "location that exists."
+    )
     settings: Any = Field(
         description="The kind's settings. Null for an unavailable panel unless the reader is an "
         "admin, and for a panel whose kind is not installed."

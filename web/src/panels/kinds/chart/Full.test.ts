@@ -111,6 +111,16 @@ afterEach(() => {
 });
 
 describe('the chart panel', () => {
+  test('titles itself with an h2, or with an h3 at level 3', async () => {
+    const { unmount } = render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Greenhouse temperatures' }).tagName).toBe('H2');
+    unmount();
+    render(ChartPanel, { panel: PANEL, hours: 24, level: 3 });
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Greenhouse temperatures' }).tagName).toBe('H3');
+  });
+
   test('loads its chart once over the time range', async () => {
     render(ChartPanel, { panel: PANEL, hours: 24 });
     await settle();

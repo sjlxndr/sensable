@@ -74,7 +74,7 @@ devices:
 panels:
   - kind: chart                 # lines from any devices on one time axis, with shading
     # id: greenhouse-temps      # default: a slug of the title; unique across the site
-    location: greenhouse        # a location id
+    location: greenhouse        # a location id, or null for the top of the home page
     title: Greenhouse temperatures  # heading
     settings:
       lines:                    # 1 to 16; numeric properties with at most two units

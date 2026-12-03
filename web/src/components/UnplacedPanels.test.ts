@@ -56,6 +56,13 @@ beforeEach(() => {
   vi.spyOn(app, 'reloadSite').mockResolvedValue();
 });
 
+test('is headed as panels with a missing location', () => {
+  render(UnplacedPanels);
+  expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
+    'Panels with a missing location',
+  );
+});
+
 test('moves an unplaced panel, sending back the settings its kind reads', async () => {
   render(UnplacedPanels);
   expect(screen.getByRole('listitem').textContent).toContain('Shed probe (names shed)');

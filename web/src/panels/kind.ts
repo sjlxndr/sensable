@@ -22,8 +22,11 @@ export interface PanelKindOf<W> {
   kind: string;
   /** The editor's kind option. */
   label: string;
-  /** What a location draws for an available panel of this kind. */
-  Full: Component<{ panel: ShownPanel; hours: number }>;
+  /**
+   * What a location or the home page draws for an available panel of this kind; `level` is
+   * its title's heading level, 2 when not given.
+   */
+  Full: Component<{ panel: ShownPanel; hours: number; level?: 2 | 3 }>;
   /** The editor's kind-specific fields; core renders title, location, kind, save and errors. */
   Fields: Component<FieldsProps<W>, Record<string, never>, 'working'>;
   /** Working settings for a new panel. */

@@ -519,7 +519,12 @@ async def update_device_settings(
 
 
 @router.get(
-    "/devices/{device_id}/properties/{prop}/readings", response_model=SeriesOut, tags=["devices"]
+    "/devices/{device_id}/properties/{prop}/readings",
+    response_model=SeriesOut,
+    tags=["devices"],
+    description="`auto` answers raw readings for a window of up to 2 days, and hourly for a "
+    "longer one or for a window holding more than `limit` raw readings. `raw` answers the "
+    "first `limit` readings of the window; `hour` the last `limit` hours.",
 )
 async def readings(
     device_id: str,
@@ -536,9 +541,13 @@ async def readings(
     res = resolution
     if res == "auto":
         res = "raw" if end - start <= timedelta(days=2) else "hour"
-    if res == "raw":
+        if res == "raw":
+            pts = await s.storage.readings_raw(d.id, prop, start, end, limit + 1)
+            if len(pts) > limit:
+                res = "hour"
+    elif res == "raw":
         pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
-    else:
+    if res == "hour":
         pts = (await s.storage.readings_hourly(d.id, prop, start, end))[-limit:]
     spec = d.properties.get(prop)
     return SeriesOut(
@@ -557,8 +566,9 @@ async def readings(
     "/panels",
     response_model=list[PanelOut],
     tags=["panels"],
-    description="Panels in order: location by location as the layout orders them, then those "
-    "whose location does not exist, by id. `location` limits it to one location's.",
+    description="Panels in order: those with no location (the home page's), then location by "
+    "location as the layout orders them, then those whose location does not exist, by id. "
+    "`location` limits it to one location's.",
 )
 async def list_panels(
     p: Viewer,
@@ -585,8 +595,9 @@ async def read_panel(panel_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]) 
     response_model=PanelOut,
     status_code=201,
     tags=["panels"],
-    description="Add a panel at the end of its location; its id derives from the title and is "
-    "unique across the site. Requires the admin role and device settings managed in zbui.",
+    description="Add a panel at the end of its location, or of the home page for a null "
+    "`location_id`; its id derives from the title and is unique across the site. Requires the "
+    "admin role and device settings managed in zbui.",
     openapi_extra=_body(PanelIn),
 )
 async def create_panel(
@@ -604,7 +615,8 @@ async def create_panel(
     response_model=PanelOut,
     tags=["panels"],
     description="Replace a panel's location, title and settings, keeping its id and kind; a "
-    "new `location_id` moves it to the end of that location; an entry equal to one the panel "
+    "new `location_id` moves it to the end of that location, or of the home page for null; an "
+    "entry equal to one the panel "
     "holds is kept even while it is unavailable. Requires the admin role and device settings "
     "managed in zbui. 409 for a panel whose kind is not installed.",
     openapi_extra=_body(PanelPutIn),
@@ -640,14 +652,32 @@ async def delete_panel(panel_id: str, p: Admin, s: Annotated[Any, Depends(svc)])
     "/locations/{location_id}/panel-order",
     status_code=204,
     tags=["panels"],
-    description="Set the order of every panel of the location. Requires the admin role and "
-    "device settings managed in zbui.",
+    description="Set the order of every panel of the location. Panels with no location are "
+    "ordered with `PUT /panel-order`. Requires the admin role and device settings managed in "
+    "zbui.",
 )
 async def order_panels(
     location_id: str, body: PanelOrderIn, p: Admin, s: Annotated[Any, Depends(svc)]
 ) -> Response:
     try:
         await s.device_settings_admin.order_panels(p.email, location_id, body.ids)
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return Response(status_code=204)
+
+
+@router.put(
+    "/panel-order",
+    status_code=204,
+    tags=["panels"],
+    description="Set the order of every panel with no location, the top of the home page. "
+    "Requires the admin role and device settings managed in zbui.",
+)
+async def order_home_panels(
+    body: PanelOrderIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> Response:
+    try:
+        await s.device_settings_admin.order_panels(p.email, None, body.ids)
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return Response(status_code=204)

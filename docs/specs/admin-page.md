@@ -5,6 +5,11 @@ Status: implemented (PR #125). Phase 1 of
 place in [location-panels.md](location-panels.md) ("Pages" and the editor bullet under
 "Assumptions"): the panel editor moves from the location page to this page.
 
+Superseded in part by [home-panels.md](home-panels.md): the "Show panels of" select starts on
+"Home page", moves there when the picked location is deleted, and with no locations offers the
+home page alone rather than "No locations yet."; "Panels without a location" is now "Panels
+with a missing location".
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and
