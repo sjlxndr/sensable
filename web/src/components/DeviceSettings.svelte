@@ -9,7 +9,14 @@
   import type { Designation, Device } from '../lib/types';
   import Confirm from './Confirm.svelte';
 
-  let { device }: { device: Device } = $props();
+  let {
+    device,
+    onhidden,
+  }: {
+    device: Device;
+    /** Called with the device's label after hiding it, in place of going home. */
+    onhidden?: (label: string) => void;
+  } = $props();
 
   const base = $derived(`/devices/${encodeURIComponent(device.id)}`);
 
@@ -77,6 +84,10 @@
       (m) => (hideError = m),
     );
     if (!ok) return;
+    if (onhidden) {
+      onhidden(name);
+      return;
+    }
     router.go('/');
     app.notice = { path: '/', text: `${name} is hidden. Unhide it from Administration.` };
     await tick();

@@ -8,6 +8,8 @@ class AppState {
   site = $state<Site | null>(null);
   me = $state<Me | null>(null);
   devices = $state<Record<string, Device>>({});
+  /** Whether the device list has loaded since the page opened: `devices` is empty until then. */
+  devicesLoaded = $state(false);
   /** Every panel on the site, in order; replaced on each reload, so watchers see a `site` event. */
   panels = $state<Panel[]>([]);
   alerts = $state<Alert[]>([]);
@@ -77,6 +79,7 @@ class AppState {
       cursor = page.next_cursor;
     } while (cursor);
     this.devices = all;
+    this.devicesLoaded = true;
   }
 
   /** Locations or panels changed: the site, each device's location, panels, rescoped alerts. */
