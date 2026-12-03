@@ -62,8 +62,8 @@ if ! err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' git -c credential.helper= \
 fi
 base="$(git rev-parse FETCH_HEAD)"
 
-# One run per host: the e2e compose projects and the zbsim:local and zbui-e2e-browser tags are
-# shared.
+# One run at a time for this user: the e2e compose projects and the zbsim:local and
+# zbui-e2e-browser tags are shared.
 exec 9>"$XDG_RUNTIME_DIR/zbui-local-suite.lock"
 flock 9
 
@@ -135,8 +135,14 @@ port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
   src/zbui/designations/types)
 docker rm -f "$db" >/dev/null
 
-# The host's architecture only, the one production runs (ADR-0019, Out of scope).
-docker compose build app simulator
+# The host's architecture only, the one production runs (ADR-0019, Out of scope). It builds
+# zbsim:local, which a by-hand e2e run may be using: wait for it, under the lock the e2e runners
+# take, released before they take it.
+(
+  exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
+  flock -n 9 || { echo "local-suite: waiting for another e2e run to finish" >&2; flock 9; }
+  docker compose build app simulator
+)
 docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
 docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
   "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high --only-fixed

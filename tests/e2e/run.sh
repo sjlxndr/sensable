@@ -5,6 +5,11 @@
 # change in place.
 # Uses its own throwaway copy of the repo so your .env, config and data are untouched.
 set -euo pipefail
+# One e2e run at a time for this user, across checkouts (#135): every run builds zbsim:local, a
+# by-hand run zbui:e2e, and run.sh zbui-e2e-browser, and each runner has a fixed compose project.
+# The local suite takes the same lock around its own build of zbsim:local.
+exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
+flock -n 9 || { echo "e2e: waiting for another e2e run to finish" >&2; flock 9; }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 chmod 755 "$WORK"  # containers run as ZBUI_UID and must be able to enter it

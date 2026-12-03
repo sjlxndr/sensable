@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The e2e runners build their images every run, under a tag of their own (issue #94).
+"""The e2e runners build their images every run, under a tag of their own (issue #94), and wait
+for any other e2e run by the same user, whose compose project and image tags they share
+(issue #135).
 
 Each runner runs against a fake `docker` that reports every image as present, which is the case
 where only a forced build picks up the working tree, and that stops the run at the first
@@ -7,6 +9,7 @@ container it would start. run.sh first reads the Playwright version from `.venv`
 the `playwright` package there, as the local suite and `make dev-setup` install it.
 """
 
+import fcntl
 import os
 import subprocess
 from pathlib import Path
@@ -41,6 +44,7 @@ def test_runner_builds_its_images_before_starting_a_container(
             **{k: v for k, v in os.environ.items() if k not in ("ZBUI_IMAGE", "ZBUI_VERSION")},
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "FAKE_DOCKER_LOG": str(log),
+            "XDG_RUNTIME_DIR": str(tmp_path),
         },
         capture_output=True,
         text=True,
@@ -53,3 +57,40 @@ def test_runner_builds_its_images_before_starting_a_container(
     assert any(images <= set(b) for b in builds), calls
     # A by-hand run neither runs nor replaces the operator's zbui:local.
     assert not [c for c in calls if "zbui:local" in c], calls
+
+
+@pytest.mark.parametrize("runner", ["run.sh", "proxy.sh"])
+def test_runner_waits_for_another_e2e_run_by_the_same_user(tmp_path: Path, runner: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(FAKE_DOCKER)
+    (bin_dir / "docker").chmod(0o755)
+    log = tmp_path / "docker.log"
+    env = {
+        **{k: v for k, v in os.environ.items() if k not in ("ZBUI_IMAGE", "ZBUI_VERSION")},
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "FAKE_DOCKER_LOG": str(log),
+        "XDG_RUNTIME_DIR": str(tmp_path),
+    }
+    with (tmp_path / "zbui-e2e.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        p = subprocess.Popen(
+            ["bash", str(ROOT / "tests" / "e2e" / runner)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            with pytest.raises(subprocess.TimeoutExpired):
+                p.wait(timeout=3)
+            assert not log.exists(), log.read_text()
+        except BaseException:
+            p.kill()
+            raise
+    try:
+        out, err = p.communicate(timeout=60)
+    finally:
+        p.kill()
+    assert "waiting for another e2e run" in err, err
+    assert log.read_text().splitlines(), (out, err)
