@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The e2e runners build their images every run, under a tag of their own (issue #94), and wait
-for any other e2e run on the host, whose compose project and image tags they share (issue #135).
+for any other e2e run by the same user, whose compose project and image tags they share (issue #135).
 
 Each runner runs against a fake `docker` that reports every image as present, which is the case
 where only a forced build picks up the working tree, and that stops the run at the first
@@ -59,7 +59,7 @@ def test_runner_builds_its_images_before_starting_a_container(
 
 
 @pytest.mark.parametrize("runner", ["run.sh", "proxy.sh"])
-def test_runner_waits_for_another_e2e_run_on_the_host(tmp_path: Path, runner: str) -> None:
+def test_runner_waits_for_another_e2e_run_by_the_same_user(tmp_path: Path, runner: str) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "docker").write_text(FAKE_DOCKER)
@@ -80,9 +80,16 @@ def test_runner_waits_for_another_e2e_run_on_the_host(tmp_path: Path, runner: st
             stderr=subprocess.PIPE,
             text=True,
         )
-        with pytest.raises(subprocess.TimeoutExpired):
-            p.wait(timeout=3)
-        assert not log.exists(), log.read_text()
-    out, err = p.communicate(timeout=60)
+        try:
+            with pytest.raises(subprocess.TimeoutExpired):
+                p.wait(timeout=3)
+            assert not log.exists(), log.read_text()
+        except BaseException:
+            p.kill()
+            raise
+    try:
+        out, err = p.communicate(timeout=60)
+    finally:
+        p.kill()
     assert "waiting for another e2e run" in err, err
     assert log.read_text().splitlines(), (out, err)
