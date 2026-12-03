@@ -63,6 +63,18 @@ beforeEach(() => {
   vi.spyOn(app, 'reloadSite').mockResolvedValue();
 });
 
+// Issue #93: every reload of the device list replaces `device`.
+describe('stale after', () => {
+  test('a reload that keeps the stored value leaves an edit in progress', async () => {
+    const { rerender } = render(DeviceSettings, { device: plug(null) });
+    await fireEvent.input(field('Stale after'), { target: { value: '6h' } });
+    await rerender({ device: plug(null) });
+    expect(field('Stale after').value).toBe('6h');
+    await rerender({ device: { ...plug(null), stale_after: '3h' } });
+    expect(field('Stale after').value).toBe('3h');
+  });
+});
+
 describe('designation', () => {
   test('sets a designation from a device without one', async () => {
     render(DeviceSettings, { device: plug(null) });

@@ -262,7 +262,8 @@
         <RenameDevice {device} />
       {/if}
       {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
-        <DeviceSettings {device} />
+        <!-- A fresh instance per device: its fields keep an edit across reloads of this device. -->
+        {#key device.id}<DeviceSettings {device} />{/key}
       {/if}
       {#if app.has('admin')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>
