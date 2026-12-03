@@ -96,7 +96,7 @@ cmd_pair() {
 }
 
 cmd_sim() {
-  [[ $# -gt 0 ]] || die "usage: ./zbui sim <offline|online|stale|resume|set|clear|join> <device> [property value | model]"
+  [[ $# -gt 0 ]] || die "usage: ./zbui sim <offline|online|stale|resume|set|clear> <name or IEEE address> [property value], or ./zbui sim join <address seed> <model>"
   dc exec simulator zbsim ctl "$@"
 }
 
