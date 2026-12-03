@@ -104,9 +104,9 @@ The two share how a pending item is kept, how a client learns of it on page load
   an on/off `on` is sent at once and fails while the device sleeps; an `off` that fails to send
   is queued, and a repeat merges into it; a `toggle` is queued the same way, but repeats stack,
   so every resend would flip the device once more when it wakes. A queued command expires after
-  a timeout herdsman derives from the check-in interval (a day when that is unknown, and it can be
-  longer), so a queued `off` can still
-  arrive after zbui has shown the intent as not confirmed. zbui cannot withdraw it. The device
+  a timeout herdsman derives from the check-in interval (a day when that is unknown, and it can
+  be longer), so a queued `off` can still arrive after zbui has shown the intent as not
+  confirmed. zbui cannot withdraw it. The device
   page sends only absolute values (`toggle` in `web/src/routes/Device.svelte` sends `value_on`
   or `value_off`), but the API also accepts `TOGGLE` for a binary property
   (`_validate_command` in `app/src/zbui/api/routes.py`). Settled: a relative value is never
@@ -155,8 +155,8 @@ Decided while writing this record, below the bar for the owner's decision:
 * **One intent per device and property.** A new command replaces any intent still pending for
   it.
 * **Each resend is checked again** as the `command` route checks the first send:
-  `features.control` on, the device still known to zbui and not hidden, MQTT connected. A resend that fails one ends
-  the intent as not confirmed. Resends are audited as one `device.command` entry, not one each.
+  `features.control` on, the device still known to zbui and not hidden, MQTT connected. A
+  resend that fails one ends the intent as not confirmed. Resends are audited as one `device.command` entry, not one each.
 * **What the stream carries.** Each pending item, applied, not confirmed or finished event
   carries the device, the property or action, the value and the outcome, and goes to every
   signed-in user, as the `state` event does today. It carries no requester identity and no
