@@ -70,13 +70,15 @@ too.
   holding, for that device:
   1. its location (`DeviceLocation.svelte`), while locations are managed in zbui;
   2. its rename (`RenameDevice.svelte`);
-  3. its settings (`DeviceSettings.svelte`), while device settings are managed in zbui;
-  4. a link "Open <label>'s page" to `/devices/<id>`;
-  5. a "Done" button.
+  3. its re-interview and reconfigure (`DeviceMaintenance.svelte`), added by
+     [z2m-maintenance.md](z2m-maintenance.md);
+  4. its settings (`DeviceSettings.svelte`), while device settings are managed in zbui;
+  5. a link "Open <label>'s page" to `/devices/<id>`;
+  6. a "Done" button.
 
-  The three controls behave as on the device page, each saving on its own, except for hiding
-  (below), and keep their own headings: the region is what ties them to the device. Focus moves
-  to the panel's heading when it opens.
+  The location, rename and settings controls behave as on the device page, each saving on its
+  own, except for hiding (below), and keep their own headings: the region is what ties them to
+  the device. Focus moves to the panel's heading when it opens.
 * Each row owns its panel, so the controls start fresh for each device. One panel is open at a
   time: opening another closes the first, and closing a panel by either way drops any edit not
   yet saved in it, as leaving the device page does.

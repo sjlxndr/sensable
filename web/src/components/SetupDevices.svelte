@@ -4,6 +4,7 @@
   import { setupReasons } from '../lib/setup';
   import { app } from '../lib/state.svelte';
   import DeviceLocation from './DeviceLocation.svelte';
+  import DeviceMaintenance from './DeviceMaintenance.svelte';
   import DeviceSettings from './DeviceSettings.svelte';
   import RenameDevice from './RenameDevice.svelte';
 
@@ -89,6 +90,7 @@
                 </h3>
                 {#if locationsManaged}<DeviceLocation device={d} />{/if}
                 <RenameDevice device={d} />
+                <DeviceMaintenance device={d} />
                 {#if settingsManaged}<DeviceSettings device={d} onhidden={hidden} />{/if}
                 <p class="row">
                   <a href="/devices/{encodeURIComponent(d.id)}">Open {d.label}'s page</a>

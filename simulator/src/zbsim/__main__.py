@@ -117,7 +117,8 @@ class Simulator:
         )
 
     async def on_request(self, c: aiomqtt.Client, req: str, body: dict[str, Any]) -> None:
-        """Emulate Zigbee2MQTT's permit_join, device/remove and device/rename bridge requests."""
+        """Emulate Zigbee2MQTT's permit_join and device/remove, rename, interview and configure
+        bridge requests."""
         try:
             data = await self.handle_request(c, req, body)
             resp: dict[str, Any] = {"data": data, "status": "ok"}
@@ -171,7 +172,40 @@ class Simulator:
             return data
         if req == "device/rename":
             return await self.rename(c, body)
+        if req in ("device/interview", "device/configure"):
+            key = body.get("id")
+            d = self.resolve(key) if isinstance(key, str) else None
+            if d is None:
+                raise ValueError(f"Device '{key}' does not exist")
+            if req == "device/interview":
+                await self.interview(c, d)
+                await self.pub_devices(c)
+            elif not d.online:
+                raise ValueError("Failed to configure (device did not respond)")
+            return {"id": key}
         raise ValueError(f"Unknown request '{req}'")
+
+    async def interview(self, c: aiomqtt.Client, d: SimDevice) -> None:
+        """An interview's events, as Zigbee2MQTT 2.14.3 sends them for a join and for
+        `device/interview`. Runs inline, holding up other requests."""
+        ident = {"friendly_name": d.name, "ieee_address": d.ieee}
+        await self.pub(
+            c, "bridge/event", {"type": "device_interview", "data": {**ident, "status": "started"}}
+        )
+        if not d.online:
+            failed = {**ident, "status": "failed"}
+            await self.pub(c, "bridge/event", {"type": "device_interview", "data": failed})
+            raise ValueError(
+                f"Interview of '{d.name}' ({d.ieee}) failed: Error: device did not respond"
+            )
+        await asyncio.sleep(self.interview_s)
+        done = {
+            **ident,
+            "status": "successful",
+            "supported": True,
+            "definition": {k: d.spec["definition"][k] for k in ("model", "vendor", "description")},
+        }
+        await self.pub(c, "bridge/event", {"type": "device_interview", "data": done})
 
     async def rename(self, c: aiomqtt.Client, body: dict[str, Any]) -> dict[str, Any]:
         """Zigbee2MQTT 2.14.3's rename, as ADR-0016's Context records it."""
@@ -222,16 +256,7 @@ class Simulator:
         d.name = d.ieee
         ident = {"friendly_name": d.ieee, "ieee_address": d.ieee}
         await self.pub(c, "bridge/event", {"type": "device_joined", "data": ident})
-        started = {**ident, "status": "started"}
-        await self.pub(c, "bridge/event", {"type": "device_interview", "data": started})
-        await asyncio.sleep(self.interview_s)
-        done = {
-            **ident,
-            "status": "successful",
-            "supported": True,
-            "definition": {k: d.spec["definition"][k] for k in ("model", "vendor", "description")},
-        }
-        await self.pub(c, "bridge/event", {"type": "device_interview", "data": done})
+        await self.interview(c, d)
         self.devices[d.name] = d
         await self.pub_devices(c)
         await self.pub(c, f"{d.name}/availability", {"state": "online"}, retain=True)

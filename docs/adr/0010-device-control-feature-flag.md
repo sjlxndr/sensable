@@ -22,4 +22,4 @@ Chosen option: "Built, off by default (`features.control: true` enables it)". Ge
 ### Consequences
 
 * `operator` role; confirmation for risky actions; audit log; CSRF protection; state verification after commands.
-* Mosquitto ACL grants the app write to device commands only: `<base>/+/set`, `<base>/+/+/set` and `<base>/+/+/+/set`, which cover names with up to two `/`. [ADR-0015](0015-pairing-from-the-zbui-ui.md) adds two bridge request topics and [ADR-0016](0016-rename-devices-from-the-zbui-ui.md) a third.
+* Mosquitto ACL grants the app write to device commands only: `<base>/+/set`, `<base>/+/+/set` and `<base>/+/+/+/set`, which cover names with up to two `/`. [ADR-0015](0015-pairing-from-the-zbui-ui.md) adds two bridge request topics, [ADR-0016](0016-rename-devices-from-the-zbui-ui.md) a third and [ADR-0022](0022-device-administration-from-the-zbui-ui.md) two more.
