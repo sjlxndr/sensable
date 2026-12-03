@@ -72,7 +72,8 @@ All notable changes to this project are documented here. The format follows
   ([spec](docs/specs/admin-page.md), phase 1 of ADR-0022). Pair devices, Panels without a
   location, Device settings and Locations move there from Settings, and the panel editor moves
   there from each location page, with a "Show panels of" select; while device settings are
-  managed in zbui, a location page links an admin to its panels there. Settings keeps each user's own settings and About.
+  managed in zbui, a location page links an admin to its panels there. Settings keeps each
+  user's own settings and About.
 - Panel kinds and designation types are add-ons, each in a folder of its own
   ([spec](docs/specs/kind-add-ons.md)); the chart and the powered appliance are the two there
   are. A stored panel whose kind is not installed is kept and listed with `installed: false`
