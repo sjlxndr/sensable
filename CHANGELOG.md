@@ -9,10 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **Set up devices** on the Administration page ([spec](docs/specs/device-adoption.md), phase 2
   of ADR-0022) lists each device Zigbee2MQTT still names by its IEEE address and, while
-  locations are managed in zbui, each device without a location. Its **Set up** button opens
-  the device's rename control in one place with, while each is managed in zbui, its location
-  and its settings; hiding a device there stays on the page. The simulator names a joined device by its IEEE address, takes either name
-  in `./zbui sim`, and answers a rename (#56).
+  locations are managed in zbui, each device without a location. Its **Set up** button opens a
+  panel with the device's rename and, while each is managed in zbui, its location and settings;
+  hiding a device there stays on the page. The simulator names a joined device by its IEEE
+  address, takes either name in `./zbui sim`, and answers a rename (#56).
 - Dew point and absolute humidity (ADR-0020): every device whose Zigbee2MQTT definition reports
   temperature in °C and humidity in % gets an extra chart on its page, showing dew point and
   switchable to absolute humidity. Both are computed as readings arrive and stored, and a

@@ -144,7 +144,8 @@ Acceptance criteria:
 
 * Adoption and Zigbee2MQTT network functions: ADR-0022's phases 2 and 3.
 * The device page's own admin controls (rename, location, hidden, stale-after, designation):
-  they stay on the device page until phase 2 decides where adoption sets them.
+  they stay on the device page until phase 2 decides where adoption sets them (it did:
+  [device-adoption.md](device-adoption.md) adds them to Set up devices as well).
 * Any API change. No route, role check or response shape changes.
 * The `./zbui` script's Docker commands, which stay on the host (ADR-0022).
 * Rewriting implemented specs and accepted ADRs that name Settings, as under "Text that names

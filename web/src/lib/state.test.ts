@@ -100,6 +100,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the device list', () => {
+  test('records that it has loaded once it arrives', async () => {
+    const { app } = await import('./state.svelte');
+    const held = deferred();
+    pending['/devices?limit=500'] = () => held.promise.then(() => responses['/devices?limit=500']);
+    const loading = app.loadDevices();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.devicesLoaded).toBe(false);
+    held.resolve();
+    await loading;
+    expect(app.devicesLoaded).toBe(true);
+  });
+});
+
 describe('the live stream', () => {
   test('opens one stream on start', async () => {
     await started();

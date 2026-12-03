@@ -170,7 +170,7 @@ describe("a device's panel", () => {
     const p = panel('Potting sensor')!;
     expect(p).toBeTruthy();
     await fireEvent.click(within(p).getByRole('button', { name: 'Done' }));
-    await tick();
+    await settle();
     expect(panel('Potting sensor')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Set up Potting sensor' })).toBeNull();
     expect(document.activeElement).toBe(heading());

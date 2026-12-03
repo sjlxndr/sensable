@@ -119,7 +119,8 @@ with `bridge/request/device/rename`; where this section goes further, it says wh
   device keeps reporting under the new name.
 * The simulator's state carries no `last_seen`, so zbui takes the republished state as a fresh
   report ([republished-state.md](republished-state.md)); its values are the device's own, so
-  nothing changes but the time it was last seen.
+  its readings are unchanged, but it counts as seen, which moves its last-seen time and clears a
+  stale alert it had.
 
 ## Scope
 
@@ -181,7 +182,10 @@ Acceptance criteria:
 
 ### Deferred
 
-None yet.
+* A rename can reorder the device list (`Registry.visible` sorts by label), and the keyed list
+  then moves the open row in the page, which a browser may answer by dropping focus from the
+  control the admin used. jsdom cannot show it and the e2e test has one row. Issue:
+  [#128](https://github.com/sjlxndr/zbui/issues/128).
 
 ### Assumptions
 

@@ -236,8 +236,8 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
 
 Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
 show up in the UI, just without your labels. Once an admin has moved locations into zbui
-(**Admin → Locations**), set a device's location under **Admin → Set up devices** or from its
-page instead.
+(**Admin → Locations**), set a new device's location under **Admin → Set up devices**, and any
+device's from its page.
 
 ## 6. Check the mesh
 

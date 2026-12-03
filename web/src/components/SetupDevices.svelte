@@ -44,16 +44,22 @@
       openers[d.id]!.focus();
       return;
     }
-    status = `${d.label} is set up.`;
-    await tick();
+    await announce(`${d.label} is set up.`);
     heading!.focus();
   }
 
   async function hidden(label: string): Promise<void> {
     openId = null;
-    status = `${label} is hidden. Unhide it under Device settings.`;
-    await tick();
+    await announce(`${label} is hidden. Unhide it under Device settings.`);
     heading!.focus();
+  }
+
+  /** A repeated message must change the live region's text to be announced again. */
+  async function announce(text: string): Promise<void> {
+    status = '';
+    await tick();
+    status = text;
+    await tick();
   }
 </script>
 
