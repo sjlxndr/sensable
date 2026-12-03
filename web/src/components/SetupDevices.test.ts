@@ -134,6 +134,22 @@ describe("a device's panel", () => {
     expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
   });
 
+  test.each([
+    ['database', 'config'],
+    ['config', 'database'],
+  ] as const)(
+    'with locations from %s and settings from %s, holds what each allows',
+    async (l, s) => {
+      app.site = site(l, s);
+      render(SetupDevices);
+      await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+      const p = panel(NEW)!;
+      expect(within(p).queryByLabelText('Location') !== null).toBe(l === 'database');
+      expect(within(p).queryByLabelText('Stale after') !== null).toBe(s === 'database');
+      expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
+    },
+  );
+
   test('opening another closes the first', async () => {
     setDevices(device({}), device({ id: OTHER, friendly_name: 'shed_th', label: 'Shed' }));
     render(SetupDevices);

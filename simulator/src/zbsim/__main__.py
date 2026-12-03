@@ -219,9 +219,6 @@ class Simulator:
             return
         self._joined += 1
         d = make_device(seed, model, "indoor", 0x100 + self._joined)
-        if self.resolve(d.ieee) is not None:
-            log.warning("join %s %s refused (address %s taken)", seed, model, d.ieee)
-            return
         d.name = d.ieee
         ident = {"friendly_name": d.ieee, "ieee_address": d.ieee}
         await self.pub(c, "bridge/event", {"type": "device_joined", "data": ident})

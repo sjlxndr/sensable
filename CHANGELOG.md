@@ -10,8 +10,8 @@ All notable changes to this project are documented here. The format follows
 - **Set up devices** on the Administration page ([spec](docs/specs/device-adoption.md), phase 2
   of ADR-0022) lists each device Zigbee2MQTT still names by its IEEE address and, while
   locations are managed in zbui, each device without a location. Its **Set up** button opens
-  the device's location, rename and settings controls in one place; hiding a device there
-  stays on the page. The simulator names a joined device by its IEEE address, takes either name
+  the device's rename control in one place with, while each is managed in zbui, its location
+  and its settings; hiding a device there stays on the page. The simulator names a joined device by its IEEE address, takes either name
   in `./zbui sim`, and answers a rename (#56).
 - Dew point and absolute humidity (ADR-0020): every device whose Zigbee2MQTT definition reports
   temperature in °C and humidity in % gets an extra chart on its page, showing dew point and
@@ -40,7 +40,7 @@ All notable changes to this project are documented here. The format follows
   remove for one that does not answer. The `zbui` MQTT user may now write
   `bridge/request/permit_join` and `bridge/request/device/remove`; after upgrading, `./zbui build`
   then `./zbui up` regenerates the ACL and recreates Mosquitto with it. The simulator answers both
-  requests, and `./zbui sim join NAME MODEL` fakes a device joining.
+  requests, and `./zbui sim join SEED MODEL` fakes a device joining.
 - `ZBUI_TLS=proxy`: run behind a reverse proxy container that already serves 80/443 on the host,
   over a shared Docker network, with the `compose.proxy.yaml` overlay. `./zbui` now ignores a
   `COMPOSE_FILE` set in the shell; `.env` decides.
