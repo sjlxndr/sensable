@@ -118,9 +118,9 @@ with `bridge/request/device/rename`; where this section goes further, it says wh
   (`homeassistant_rename` is false because the simulator has no Home Assistant integration). The
   device keeps reporting under the new name.
 * The simulator's state carries no `last_seen`, so zbui takes the republished state as a fresh
-  report ([republished-state.md](republished-state.md)); its values are the device's own, so
-  its readings are unchanged, but it counts as seen, which moves its last-seen time and clears a
-  stale alert it had.
+  report ([republished-state.md](republished-state.md)): zbui stores its values again, the same
+  values the device last reported, and counts it as seen, which moves its last-seen time and
+  clears a stale alert it had.
 
 ## Scope
 

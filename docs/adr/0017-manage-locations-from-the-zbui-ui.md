@@ -198,7 +198,7 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
     stays on the moved row's button after a move. A Playwright test in `tests/e2e/test_e2e.py`
     switches, creates a location, moves it with the keyboard and checks focus and the announced
     status, and moves a device from its page. Since the switch is one-way and changes the
-    shared stack, it runs after every test that needs locations from the file (only the
+    shared stack, it runs after every test that needs locations from the config file (only the
     adoption test of [device-adoption.md](../specs/device-adoption.md) follows it) and moves the
     device back to its original location before it ends.
 17. **Storage.** Alembic migration `0003` adds `locations` (`id` primary key, `name`, `parent`,
