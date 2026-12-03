@@ -515,6 +515,8 @@ def test_adopt_a_joined_device(browser: Browser) -> None:
     expect(section.get_by_role("button", name="Set up potting_th")).to_have_count(0)
     expect(section.get_by_role("heading", name="Set up devices")).to_be_focused()
 
-    page.goto(f"{BASE}/")
-    greenhouse = page.get_by_role("region", name="Greenhouse", exact=True)
+    # The greenhouse has a panel, so its devices are listed on its page rather than on the home
+    # page (docs/specs/home-panels.md).
+    page.goto(f"{BASE}/locations/greenhouse")
+    greenhouse = page.get_by_role("region", name="Devices", exact=True)
     expect(greenhouse.get_by_text("potting_th")).to_be_visible(timeout=20000)
