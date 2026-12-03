@@ -10,6 +10,10 @@ Amends [ADR-0007](0007-z2m-frontend-lan-only.md).
 Amended by [ADR-0016](0016-rename-devices-from-the-zbui-ui.md): renaming devices is also available
 in the zbui UI, with a third `bridge/request/` grant.
 
+Amended by [ADR-0022](0022-device-administration-from-the-zbui-ui.md): re-interview and
+reconfigure are also available in the zbui UI, with two more `bridge/request/` grants
+([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)).
+
 ## Audience
 
 Whoever implements this feature, who uses it as the spec, and operators deciding whether to turn
