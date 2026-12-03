@@ -74,6 +74,14 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- The home page draws each location's panels in place of its device cards; a location with no
+  panels still shows its cards, and its page still lists every device. A panel may have no
+  location (`location: null` in `config/zbui.yaml`, or "None (home page)" in the panel
+  editor), and is then drawn at the top of the home page with no location heading. The
+  editor's "Show panels of" select offers "Home page" first and starts there unless a location
+  page's Edit panels link named a location, and the section for panels naming a
+  location that does not exist is now "Panels with a missing location"
+  ([spec](docs/specs/home-panels.md)).
 - An Administration page for admins, **Admin** in the bottom navigation
   ([spec](docs/specs/admin-page.md), phase 1 of ADR-0022). Pair devices, Panels without a
   location, Device settings and Locations move there from Settings, and the panel editor moves

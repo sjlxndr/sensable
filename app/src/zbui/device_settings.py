@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MAX_PANELS = 20  # in one location
+MAX_PANELS = 20  # in one location, or on the home page
 MIN_STALE = timedelta(minutes=1)
 MAX_STALE = timedelta(days=365)
 SWITCH_FIRST = (
@@ -262,7 +262,8 @@ class DeviceSettingsAdmin:
             except ValueError as exc:
                 invalid.append(f"{at}.title: {exc}")
             if per_location[p.location] > MAX_PANELS:
-                invalid.append(f"{at}.location: a location holds at most {MAX_PANELS} panels")
+                where = "the home page" if p.location is None else "a location"
+                invalid.append(f"{at}.location: {where} holds at most {MAX_PANELS} panels")
             got = self.panels.kinds[p.kind].copy(self.ctx, p.settings, at)
             unresolved += got.unresolved
             unresolved_optional += got.unresolved_optional
@@ -347,15 +348,16 @@ class DeviceSettingsAdmin:
             return e
 
     # ------------------------------------------------------------ panels
-    def _location(self, loc_id: str) -> str:
-        if self.layout.find(loc_id) is None:
+    def _location(self, loc_id: str | None) -> str | None:
+        if loc_id is not None and self.layout.find(loc_id) is None:
             raise DeviceSettingsError(422, f"location_id: unknown location {loc_id!r}")
         return loc_id
 
-    def _room(self, loc_id: str) -> None:
+    def _room(self, loc_id: str | None) -> None:
         if len(self.panels.of(loc_id)) >= MAX_PANELS:
+            where = "the home page" if loc_id is None else "a location"
             raise DeviceSettingsError(
-                422, f"location_id: a location holds at most {MAX_PANELS} panels"
+                422, f"location_id: {where} holds at most {MAX_PANELS} panels"
             )
 
     def _write(self, kind: PanelKind, given: Any, old: Any) -> Any:
@@ -414,16 +416,16 @@ class DeviceSettingsAdmin:
             await self._commit([x for x in self.panels.stored if x.id != pid])
             await self.storage.audit(actor, "panel.delete", pid, None)
 
-    async def order_panels(self, actor: str, loc_id: str, ids: list[str]) -> None:
+    async def order_panels(self, actor: str, loc_id: str | None, ids: list[str]) -> None:
+        """Orders a location's panels, or the home page's for ``loc_id`` None."""
         async with self.locations.lock, self.lock:
             self._need_database()
-            if self.layout.find(loc_id) is None:
+            if loc_id is not None and self.layout.find(loc_id) is None:
                 raise DeviceSettingsError(404, "location not found")
             by_id = {p.id: p for p in self.panels.of(loc_id)}
             if len(ids) != len(by_id) or set(ids) != set(by_id):
-                raise DeviceSettingsError(
-                    422, "ids must list every panel of the location exactly once"
-                )
+                where = "the home page" if loc_id is None else "the location"
+                raise DeviceSettingsError(422, f"ids must list every panel of {where} exactly once")
             others = [x for x in self.panels.stored if x.location != loc_id]
             await self._commit([*others, *(by_id[i] for i in ids)])
             await self.storage.audit(actor, "panel.order", loc_id, {"ids": ids})

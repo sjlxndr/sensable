@@ -113,16 +113,20 @@ export interface Designation {
   name: string;
 }
 
-/** A panel on a location (docs/specs/location-panels.md, docs/specs/kind-add-ons.md). */
+/**
+ * A panel on a location, or on the home page (docs/specs/location-panels.md,
+ * docs/specs/home-panels.md, docs/specs/kind-add-ons.md).
+ */
 export interface Panel {
   /** The panel's kind, the name of its folder under web/src/panels/kinds/. */
   kind: string;
   id: string;
-  location_id: string;
+  /** Null for a panel at the top of the home page. */
+  location_id: string | null;
   title: string;
   /** Whether the panel has something to draw; false while its kind is not installed. */
   available: boolean;
-  /** Whether `location_id` names a location that exists. */
+  /** Whether the panel has a place on a page: `location_id` is null or names a real location. */
   placed: boolean;
   /** Whether the panel's kind is installed. */
   installed: boolean;

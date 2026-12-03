@@ -11,7 +11,7 @@
   import { align, chartDevices, lineStyle, shadeStyle, shadeText } from './chartPanel';
   import type { ChartData, ChartSettings } from './types';
 
-  let { panel, hours }: { panel: ShownPanel; hours: number } = $props();
+  let { panel, hours, level = 2 }: { panel: ShownPanel; hours: number; level?: 2 | 3 } = $props();
 
   const RELOAD_MS = 30_000;
   const HEIGHT = 260;
@@ -204,7 +204,7 @@
 </script>
 
 <section aria-labelledby="{ids}-heading">
-  <h2 id="{ids}-heading">{panel.title}</h2>
+  <svelte:element this={`h${level}`} id="{ids}-heading">{panel.title}</svelte:element>
   {#if error}
     <p class="muted" role="status">Could not load the chart: {error}</p>
   {/if}

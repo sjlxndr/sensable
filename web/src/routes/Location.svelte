@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import DeviceCard from '../components/DeviceCard.svelte';
-  import { isShown, panelsOf } from '../lib/locationPanels';
-  import { RANGES } from '../lib/ranges';
+  import PanelView from '../components/PanelView.svelte';
+  import TimeRange from '../components/TimeRange.svelte';
+  import { panelsOf } from '../lib/locationPanels';
   import { app } from '../lib/state.svelte';
-  import { PANEL_KINDS } from '../panels/registry';
 
   let { id }: { id: string } = $props();
 
@@ -27,36 +27,11 @@
   <h1>{loc.name}</h1>
 
   {#if panels.length}
-    <div class="row" role="group" aria-label="Time range">
-      {#each RANGES as r (r.h)}
-        <button
-          aria-pressed={hours === r.h}
-          class:primary={hours === r.h}
-          onclick={() => (hours = r.h)}
-        >
-          {r.label}
-        </button>
-      {/each}
-    </div>
+    <TimeRange bind:hours />
   {/if}
 
   {#each panels as p (p.id)}
-    <div id="panel-{p.id}" class="panel">
-      {#if !p.installed}
-        <section aria-labelledby="unavailable-{p.id}">
-          <h2 id="unavailable-{p.id}">{p.title}</h2>
-          <p class="muted">This panel's kind, <code>{p.kind}</code>, is not installed.</p>
-        </section>
-      {:else if isShown(p)}
-        {@const Kind = PANEL_KINDS[p.kind]!.Full}
-        <Kind panel={p} {hours} />
-      {:else}
-        <section aria-labelledby="unavailable-{p.id}">
-          <h2 id="unavailable-{p.id}">{p.title}</h2>
-          <p class="muted">None of this panel's devices are available.</p>
-        </section>
-      {/if}
-    </div>
+    <PanelView panel={p} {hours} />
   {/each}
 
   <section aria-labelledby="devices-heading">
@@ -76,9 +51,3 @@
     <p><a href="/admin?location={encodeURIComponent(loc.id)}">Edit panels</a></p>
   {/if}
 {/if}
-
-<style>
-  .panel {
-    margin-bottom: var(--gap);
-  }
-</style>

@@ -1462,7 +1462,7 @@
           "panels"
         ],
         "summary": "List Panels",
-        "description": "Panels in order: location by location as the layout orders them, then those whose location does not exist, by id. `location` limits it to one location's.",
+        "description": "Panels in order: those with no location (the home page's), then location by location as the layout orders them, then those whose location does not exist, by id. `location` limits it to one location's.",
         "operationId": "list_panels_api_v1_panels_get",
         "parameters": [
           {
@@ -1550,7 +1550,7 @@
           "panels"
         ],
         "summary": "Create Panel",
-        "description": "Add a panel at the end of its location; its id derives from the title and is unique across the site. Requires the admin role and device settings managed in zbui.",
+        "description": "Add a panel at the end of its location, or of the home page for a null `location_id`; its id derives from the title and is unique across the site. Requires the admin role and device settings managed in zbui.",
         "operationId": "create_panel_api_v1_panels_post",
         "requestBody": {
           "required": true,
@@ -1700,7 +1700,7 @@
           "panels"
         ],
         "summary": "Update Panel",
-        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui. 409 for a panel whose kind is not installed.",
+        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location, or of the home page for null; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui. 409 for a panel whose kind is not installed.",
         "operationId": "update_panel_api_v1_panels__panel_id__put",
         "parameters": [
           {
@@ -1855,7 +1855,7 @@
           "panels"
         ],
         "summary": "Order Panels",
-        "description": "Set the order of every panel of the location. Requires the admin role and device settings managed in zbui.",
+        "description": "Set the order of every panel of the location. Panels with no location are ordered with `PUT /panel-order`. Requires the admin role and device settings managed in zbui.",
         "operationId": "order_panels_api_v1_locations__location_id__panel_order_put",
         "parameters": [
           {
@@ -1925,6 +1925,75 @@
               }
             },
             "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/panel-order": {
+      "put": {
+        "tags": [
+          "panels"
+        ],
+        "summary": "Order Home Panels",
+        "description": "Set the order of every panel with no location, the top of the home page. Requires the admin role and device settings managed in zbui.",
+        "operationId": "order_home_panels_api_v1_panel_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4053,7 +4122,7 @@
             },
             "type": "array",
             "title": "Ids",
-            "description": "Every panel id of the location exactly once, in the new order."
+            "description": "Every panel id of the location, or of the home page, exactly once, in the new order."
           }
         },
         "additionalProperties": false,
@@ -4079,8 +4148,16 @@
             "title": "Id"
           },
           "location_id": {
-            "type": "string",
-            "title": "Location Id"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id",
+            "description": "Null for a panel at the top of the home page."
           },
           "title": {
             "type": "string",
@@ -4094,7 +4171,7 @@
           "placed": {
             "type": "boolean",
             "title": "Placed",
-            "description": "Whether `location_id` names a location that exists."
+            "description": "Whether the panel has a place on a page: `location_id` is null or names a location that exists."
           },
           "settings": {
             "title": "Settings",
@@ -4829,9 +4906,16 @@
             "type": "string"
           },
           "location_id": {
-            "description": "An existing location.",
-            "title": "Location Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An existing location, or null for the top of the home page.",
+            "title": "Location Id"
           },
           "title": {
             "description": "Trimmed; 1 to 60 characters with no control characters.",
@@ -4868,9 +4952,16 @@
         "additionalProperties": false,
         "properties": {
           "location_id": {
-            "description": "An existing location; a new one moves it to the end.",
-            "title": "Location Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An existing location, or null for the top of the home page; a new one moves it to the end there.",
+            "title": "Location Id"
           },
           "title": {
             "description": "Trimmed; 1 to 60 characters with no control characters.",

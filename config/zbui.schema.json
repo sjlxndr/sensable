@@ -245,7 +245,7 @@
     },
     "Panel": {
       "additionalProperties": false,
-      "description": "A view shown on a location. ``settings`` is validated with its kind's model\n(docs/specs/kind-add-ons.md, \"Validation\").",
+      "description": "A view shown on a location, or on the home page when ``location`` is None\n(docs/specs/home-panels.md). ``settings`` is validated with its kind's model\n(docs/specs/kind-add-ons.md, \"Validation\").",
       "properties": {
         "kind": {
           "description": "One of the installed panel kinds.",
@@ -259,10 +259,17 @@
           "type": "string"
         },
         "location": {
-          "description": "Id of the location it is shown on.",
-          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
-          "title": "Location",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Id of the location it is shown on, or null for the top of the home page.",
+          "title": "Location"
         },
         "title": {
           "description": "Heading.",

@@ -81,3 +81,50 @@ def test_migration_0007_keeps_settings_and_drops_the_other_kind(settings: Settin
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0008_allows_home_panels_and_its_downgrade_deletes_them(
+    settings: Settings,
+) -> None:
+    pt = sa.table(
+        "panels",
+        sa.column("id", sa.String()),
+        sa.column("kind", sa.String()),
+        sa.column("location_id", sa.String()),
+        sa.column("position", sa.Integer()),
+        sa.column("title", sa.String()),
+        sa.column("settings", JSONType),
+    )
+
+    def row(pid: str, loc: str | None) -> dict[str, Any]:
+        return {
+            "id": pid,
+            "kind": "chart",
+            "location_id": loc,
+            "position": 0,
+            "title": pid,
+            "settings": {},
+        }
+
+    def nullable(conn: sa.Connection) -> bool:
+        (col,) = [c for c in sa.inspect(conn).get_columns("panels") if c["name"] == "location_id"]
+        return bool(col["nullable"])
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0007")
+            assert not await conn.run_sync(nullable)
+            await conn.execute(sa.insert(pt), [row("temps", "greenhouse")])
+            await conn.run_sync(migrate, command.upgrade, "0008")
+            assert await conn.run_sync(nullable)
+            await conn.execute(sa.insert(pt), [row("compare", None)])
+            ids = sa.select(pt.c.id).order_by(pt.c.id)
+            assert [r[0] for r in await conn.execute(ids)] == ["compare", "temps"]
+            await conn.run_sync(migrate, command.downgrade, "0007")
+            assert not await conn.run_sync(nullable)
+            assert [r[0] for r in await conn.execute(ids)] == ["temps"]
+        await eng.dispose()
+
+    asyncio.run(go())

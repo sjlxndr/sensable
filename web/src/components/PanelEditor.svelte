@@ -10,19 +10,25 @@
   import { PANEL_KINDS } from '../panels/registry';
   import Confirm from './Confirm.svelte';
 
-  /** `start` is the location id to open on; an unknown one opens on the first location. */
+  /** `start` is the location id to open on; an unknown one, or none, opens on the home page. */
   let { start }: { start: string | null } = $props();
 
   const MAX_PANELS = 20;
+  /** The select value for the home page, which no location id can equal. */
+  const HOME = '';
 
   const kinds = Object.values(PANEL_KINDS);
   const locations = $derived(app.site?.locations ?? []);
   const managed = $derived(app.site?.device_settings_source === 'database');
   // svelte-ignore state_referenced_locally
-  let picked = $state(start);
-  /** The picked location, or the first while the picked one is gone; none without locations. */
-  const location = $derived(locations.find((l) => l.id === picked) ?? locations[0]);
-  const panels = $derived(location ? panelsOf(app.panels, location.id) : []);
+  let picked = $state(start ?? HOME);
+  /** The picked location's id, or HOME when it is the home page or the picked one is gone. */
+  const where = $derived(locations.some((l) => l.id === picked) ? picked : HOME);
+  const panels = $derived(panelsOf(app.panels, where === HOME ? null : where));
+
+  function placeName(id: string): string {
+    return id === HOME ? 'Home page' : (locations.find((l) => l.id === id)?.name ?? id);
+  }
 
   let busy = $state(false);
   let status = $state('');
@@ -81,7 +87,7 @@
       editing: p?.id ?? null,
       kind: kind.kind,
       title: p?.title ?? '',
-      location: p?.location_id ?? location!.id,
+      location: p ? (p.location_id ?? HOME) : where,
       working: p ? kind.edit(p.settings) : kind.empty(),
     };
     await tick();
@@ -105,7 +111,7 @@
     if (!form) return;
     const f = form;
     const settings = PANEL_KINDS[f.kind]!.write(f.working);
-    const body = { location_id: f.location, title: f.title, settings };
+    const body = { location_id: f.location === HOME ? null : f.location, title: f.title, settings };
     let saved: Panel | undefined;
     const ok = await run(
       async () => {
@@ -113,9 +119,9 @@
           ? send<Panel>('PUT', `/panels/${encodeURIComponent(f.editing)}`, body)
           : send<Panel>('POST', '/panels', { kind: f.kind, ...body }));
       },
-      f.location === location!.id
+      f.location === where
         ? `Saved ${f.title.trim()}.`
-        : `Saved ${f.title.trim()} on ${locations.find((l) => l.id === f.location)?.name ?? f.location}.`,
+        : `Saved ${f.title.trim()} on ${placeName(f.location)}.`,
       (m) => (formError = m),
     );
     if (!ok || !saved) {
@@ -129,14 +135,15 @@
   }
 
   async function move(p: Panel, by: -1 | 1): Promise<void> {
-    const loc = location!.id;
+    const url =
+      where === HOME ? '/panel-order' : `/locations/${encodeURIComponent(where)}/panel-order`;
     const ids = moveBy(
       panels.map((x) => x.id),
       p.id,
       by,
     );
     await run(
-      () => send('PUT', `/locations/${encodeURIComponent(loc)}/panel-order`, { ids }),
+      () => send('PUT', url, { ids }),
       `Moved ${p.title} ${by < 0 ? 'up' : 'down'}.`,
       (m) => (listError = m),
     );
@@ -172,23 +179,26 @@
     <p class="muted">
       Panels are set in config/zbui.yaml until device settings are managed in zbui.
     </p>
-  {:else if !location}
-    <p class="muted">No locations yet.</p>
   {:else}
     <div class="row">
       <label for="panels-of">Show panels of</label>
       <select
         id="panels-of"
-        value={location.id}
+        value={where}
         disabled={form !== null}
         onchange={(e) => (picked = e.currentTarget.value)}
       >
+        <option value={HOME}>Home page</option>
         {#each locations as l (l.id)}
           <option value={l.id}>{l.name}</option>
         {/each}
       </select>
     </div>
-    <p><a href="/locations/{encodeURIComponent(location.id)}">View {location.name}</a></p>
+    <p>
+      <a href={where === HOME ? '/' : `/locations/${encodeURIComponent(where)}`}>
+        View {placeName(where)}
+      </a>
+    </p>
     <ul class="panels">
       {#each panels as p, i (p.id)}
         <li class="row spread">
@@ -252,6 +262,7 @@
         />
         <label for="panel-location">Location</label>
         <select id="panel-location" bind:value={form.location}>
+          <option value={HOME}>None (home page)</option>
           {#each locations as l (l.id)}
             <option value={l.id}>{l.name}</option>
           {/each}

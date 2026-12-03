@@ -185,7 +185,9 @@ A designation's `name` and `periods` are all a panel kind may use of it.
 `web/src/panels/kinds/<kind>/index.ts` default-exports a `PanelKind` (`web/src/panels/kind.ts`):
 
 - `kind` and `label` (the editor's kind option, `Chart`).
-- `Full`: the component a location draws, props `{ panel: ShownPanel; hours: number }`.
+- `Full`: the component a location or the home page draws, props
+  `{ panel: ShownPanel; hours: number; level?: 2 | 3 }`, where `level` is its title's heading
+  level, 2 when not given ([home-panels.md](home-panels.md)).
 - `Fields`: the editor's kind-specific fields, props `{ working: <bindable>; adding: boolean }`;
   core renders title, location, kind, save and the error banner around it.
 - `empty()`: working settings for a new panel; `edit(settings)`: working settings from a

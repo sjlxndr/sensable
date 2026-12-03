@@ -1,16 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import DeviceCard from '../components/DeviceCard.svelte';
-  import { dashboardGroups } from '../lib/locationPanels';
+  import PanelView from '../components/PanelView.svelte';
+  import TimeRange from '../components/TimeRange.svelte';
+  import { dashboardGroups, panelsOf } from '../lib/locationPanels';
   import { app } from '../lib/state.svelte';
 
-  // Locations in layout order, each with its panels and devices; devices without one go last.
+  // The home panels first; then locations in layout order, each with its panels or, when it has
+  // none, its devices; devices without a location last (docs/specs/home-panels.md).
+  const home = $derived(panelsOf(app.panels, null));
   const groups = $derived(dashboardGroups(app.site?.locations ?? [], app.deviceList, app.panels));
+  const drawsPanels = $derived(home.length > 0 || groups.some((g) => g.panels.length > 0));
+  let hours = $state(24);
 </script>
 
-<h1 class="sr-only">{app.site?.name ?? 'Dashboard'}: devices</h1>
+<h1 class="sr-only">{app.site?.name ?? 'Dashboard'}: home</h1>
 
-{#if app.site && !groups.length}
+{#if drawsPanels}
+  <TimeRange bind:hours />
+{/if}
+
+{#if app.site && !home.length && !groups.length}
   <div class="card">
     <h2>No devices yet</h2>
     <p>
@@ -19,6 +29,10 @@
     </p>
   </div>
 {/if}
+
+{#each home as p (p.id)}
+  <PanelView panel={p} {hours} />
+{/each}
 
 {#each groups as g (g.loc?.id ?? '_none')}
   <section aria-labelledby="loc-{g.loc?.id ?? 'none'}">
@@ -29,6 +43,9 @@
     {:else}
       <h2 id="loc-none">Other devices</h2>
     {/if}
+    {#each g.panels as p (p.id)}
+      <PanelView panel={p} {hours} level={3} />
+    {/each}
     {#if g.devices.length}
       <div class="grid">
         {#each g.devices as d (d.id)}

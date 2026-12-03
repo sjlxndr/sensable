@@ -161,7 +161,8 @@ def _no_schema_default(schema: dict[str, Any]) -> None:
 
 
 class Panel(_Strict):
-    """A view shown on a location. ``settings`` is validated with its kind's model
+    """A view shown on a location, or on the home page when ``location`` is None
+    (docs/specs/home-panels.md). ``settings`` is validated with its kind's model
     (docs/specs/kind-add-ons.md, "Validation")."""
 
     kind: str = Field(description="One of the installed panel kinds.")
@@ -171,7 +172,10 @@ class Panel(_Strict):
         description="Unique across the site. Default: a slug of the title, or `panel`.",
         json_schema_extra=_no_schema_default,
     )
-    location: str = Field(pattern=_ID_RE, description="Id of the location it is shown on.")
+    location: str | None = Field(
+        pattern=_ID_RE,
+        description="Id of the location it is shown on, or null for the top of the home page.",
+    )
     title: str = Field(min_length=1, max_length=60, description="Heading.")
     settings: Any = Field(description="The kind's settings.")
 

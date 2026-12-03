@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { dashboardGroups, isShown, panelsOf } from './locationPanels';
 import type { Device, Location, Panel } from './types';
 
-const panel = (id: string, location_id: string, extra: Partial<Panel> = {}): Panel => ({
+const panel = (id: string, location_id: string | null, extra: Partial<Panel> = {}): Panel => ({
   kind: 'probe',
   id,
   location_id,
@@ -61,24 +61,55 @@ describe('panelsOf', () => {
   test('leaves out an unplaced panel', () => {
     expect(panelsOf([panel('a', 'shed', { placed: false })], 'shed')).toEqual([]);
   });
+
+  test('answers the home panels for null, in their order', () => {
+    const all = [panel('b', null), panel('a', 'porch'), panel('c', null)];
+    expect(panelsOf(all, null).map((p) => p.id)).toEqual(['b', 'c']);
+  });
 });
 
 describe('dashboardGroups', () => {
-  test('orders by layout, shows a location with only panels, and ends with the rest', () => {
+  test('orders by layout, draws panels in place of devices, and ends with the rest', () => {
     const devices = [
       dev('th', 'Sensor', greenhouse),
       dev('plug', 'Outlet', greenhouse),
       dev('loose', 'Loose', null),
     ];
-    const panels = [panel('heater', 'greenhouse'), panel('lamp', 'porch')];
+    const panels = [panel('heater', 'greenhouse'), panel('lamp', 'porch'), panel('cmp', null)];
     const groups = dashboardGroups([garden, greenhouse, porch], devices, panels);
     expect(
       groups.map((g) => [g.loc?.id ?? null, g.panels.map((p) => p.id), g.devices.map((d) => d.id)]),
     ).toEqual([
-      ['greenhouse', ['heater'], ['plug', 'th']],
+      ['greenhouse', ['heater'], []],
       ['porch', ['lamp'], []],
       [null, [], ['loose']],
     ]);
+  });
+
+  test('shows the devices of a location with no panels', () => {
+    const devices = [dev('th', 'Sensor', greenhouse), dev('o', 'Outdoor', porch)];
+    const groups = dashboardGroups([greenhouse, porch], devices, [panel('lamp', 'porch')]);
+    expect(groups.map((g) => [g.loc?.id, g.panels.length, g.devices.map((d) => d.id)])).toEqual([
+      ['greenhouse', 0, ['th']],
+      ['porch', 1, []],
+    ]);
+  });
+
+  test('counts a panel that is unavailable or of a kind not installed', () => {
+    const devices = [dev('th', 'Sensor', greenhouse), dev('o', 'Outdoor', porch)];
+    const panels = [
+      panel('off', 'greenhouse', { available: false, settings: null }),
+      panel('gone', 'porch', { installed: false, available: false, settings: null }),
+    ];
+    const groups = dashboardGroups([greenhouse, porch], devices, panels);
+    expect(groups.map((g) => [g.loc?.id, g.panels.map((p) => p.id), g.devices])).toEqual([
+      ['greenhouse', ['off'], []],
+      ['porch', ['gone'], []],
+    ]);
+  });
+
+  test('leaves the home panels out of every group', () => {
+    expect(dashboardGroups([garden], [], [panel('cmp', null)])).toEqual([]);
   });
 
   test('is empty with no devices and no panels', () => {

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Panels in effect, from the config or from the database (docs/specs/location-panels.md).
 
-``Panels`` answers every panel in order, a location's panels, and one panel by id. Panels follow
+``Panels`` answers every panel in order, a location's panels (or the home page's, for a location
+of None: docs/specs/home-panels.md), and one panel by id. Panels follow
 the device settings switch: in database mode they come from an in-memory copy of the ``panels``
 table, replaced only after a committed write (``DeviceSettingsAdmin``). What a panel's settings
 mean is its kind's business (docs/specs/kind-add-ons.md); a stored panel whose kind is not
@@ -48,21 +49,23 @@ class Panels:
         return self._rows if self.database else self.cfg.panels
 
     def all(self) -> list[Panel]:
-        """Location by location in the layout's order, then the unplaced ones by id."""
-        order = {loc.id: i for i, loc in enumerate(self.layout.locations)}
+        """The home panels, then location by location in the layout's order, then the unplaced
+        ones by id."""
+        order: dict[str | None, int] = {None: -1}
+        order.update({loc.id: i for i, loc in enumerate(self.layout.locations)})
         src = self._source()
         placed = sorted((p for p in src if p.location in order), key=lambda p: order[p.location])
         unplaced = sorted((p for p in src if p.location not in order), key=lambda p: p.id)
         return placed + unplaced
 
-    def of(self, loc_id: str) -> list[Panel]:
+    def of(self, loc_id: str | None) -> list[Panel]:
         return [p for p in self._source() if p.location == loc_id]
 
     def get(self, panel_id: str) -> Panel | None:
         return next((p for p in self._source() if p.id == panel_id), None)
 
     def placed(self, p: Panel) -> bool:
-        return self.layout.find(p.location) is not None
+        return p.location is None or self.layout.find(p.location) is not None
 
     def kind(self, p: Panel) -> PanelKind | None:
         """The panel's kind, None when it is not installed."""
@@ -76,7 +79,7 @@ def raw_settings(p: Panel) -> Any:
 
 def panel_rows(panels: Sequence[Panel]) -> list[dict[str, Any]]:
     """Table rows, each panel's position counted within its location."""
-    seen: dict[str, int] = {}
+    seen: dict[str | None, int] = {}
     rows = []
     for p in panels:
         pos = seen.get(p.location, 0)
