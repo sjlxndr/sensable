@@ -1,17 +1,17 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-03
 ---
 
 # zbui tracks what it asked a device for, until it is done
 
 Takes up [ADR-0010](0010-device-control-feature-flag.md)'s "state verification after
-commands", which was never built, and replaces the wait in
+commands", which was never built, and in its phase 2 replaces the 25 s wait in
 [docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md) (ADR-0022 phase 3).
 
 ## Audience
 
-The owner, who settles the open decisions below, and whoever writes each phase's spec, who
+The owner, who settled the decisions below, and whoever writes each phase's spec, who
 takes the requirement, the phase order and the conflicts from here.
 
 ## Context and Problem Statement
@@ -70,6 +70,10 @@ the `events` stream, and how the page shows it.
 * **Sending again against the maintenance functions.** The requirement says to send again.
   A second reconfigure while one runs answers ok and does nothing; a second re-interview while
   one runs fails. Settled for phase 2: no resend (Decided).
+* **"However long that takes" against an answer that never comes.** Zigbee2MQTT answers a
+  request only once, and a restart of Zigbee2MQTT mid-request loses the answer, so a tracked
+  re-interview or reconfigure would stay pending for good. Phase 2's spec sets a limit well past
+  any real interview, after which zbui reports the outcome as unknown.
 * **Intended state against a person at the device.** If zbui holds the intended state for good,
   it would turn a plug back on after someone switched it off at the plug. If it holds it only
   until it is applied once, it never fights a person, but it does not keep the device in that
@@ -78,7 +82,7 @@ the `events` stream, and how the page shows it.
   publishes means the device accepted the command, not that it reported the new value. With
   `optimistic` off, nothing may be published until the device reports, which a sleeping device
   may not do for an hour. A rule that waits for a match needs a limit, or it resends for ever.
-  Open decision 1.
+  Settled: a short limit, after which the intent is shown as not confirmed (Decided).
 * **Sending again against zigbee-herdsman's own queue.** For a sleeping device whose check-in
   interval herdsman knows, zbui's resends queue behind the first send and all of them arrive
   when the device wakes. Harmless for an absolute value (`ON`), harmful for a relative one (a
@@ -86,7 +90,7 @@ the `events` stream, and how the page shows it.
   `web/src/routes/Device.svelte` sends `value_on` or `value_off`).
 * **Keeping intent across a restart against acting late.** An intent kept in the database
   survives a restart, but sending a stale one hours later could switch a heater on when nobody
-  expects it. Open decision 1.
+  expects it. Settled: intents are held in memory only (Decided).
 * **Two people at once.** Two operators may ask for different values. One intent per device and
   property, the newest replacing the older, unless decided otherwise in the spec.
 * **ADR-0010's flag.** Commands stay behind `features.control` and the operator role; tracking
@@ -101,8 +105,14 @@ the `events` stream, and how the page shows it.
 * An intent ends once the device's state matches it. zbui makes sure a command got through; it
   does not hold the device in that state afterwards, so a person who changes it at the device
   is never overridden (owner, 2026-12-03).
+* zbui sends a command again when the device's state does not match it 15 s after the last
+  send, three sends in all, about 45 s. After the third, the intent ends as not confirmed, every
+  client is told, and nothing more is sent. Zigbee2MQTT waits up to 10 s for a device to accept
+  a command, so 15 s is past its own answer. The spec makes both numbers settings (owner,
+  2026-12-03).
+* Intents are held in memory only: a restart of zbui drops any still pending, so zbui never
+  sends a command long after it was asked for (owner, 2026-12-03).
 
 ## Open decisions
 
-1. How long zbui keeps trying, how often it sends again, and whether an intent survives a
-   restart of zbui.
+None.
