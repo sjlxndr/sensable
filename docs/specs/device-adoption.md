@@ -79,9 +79,10 @@ too.
 * Each row owns its panel, so the controls start fresh for each device. One panel is open at a
   time: opening another closes the first, and closing a panel by either way drops any edit not
   yet saved in it, as leaving the device page does.
-* **A device that leaves the Set up list while its panel is open keeps its row and panel**
-  until the panel closes, so a device that is renamed and placed does not vanish under the
-  admin's hands. The row stays in the device list's order, so a rename can move it.
+* **A device that leaves the Set up list while its panel is open keeps its row and panel**,
+  as long as it stays in the device list and Zigbee2MQTT still lists it, until the panel
+  closes, so a device that is renamed and placed does not vanish under the admin's hands. The
+  row stays in the device list's order, so a rename can move it.
 * **Done** closes the panel. Focus returns to the row's "Set up" button, or, when the device has
   left the Set up list, to the section's heading, and the section announces "<label> is set
   up.", with the label the device has then.
@@ -105,8 +106,8 @@ with `bridge/request/device/rename`; where this section goes further, it says wh
 * **`bridge/request/device/rename`**, as ADR-0016 records: `from` is a friendly name or IEEE
   address, `to` is trimmed. It refuses a `to` that is empty, starts or ends with `/`, contains a
   control character, ends with `/` and optional digits, or contains `+` or `#`, and a `to` that
-  matches any device's friendly name or IEEE address, its own and the coordinator's included,
-  with `friendly_name '<to>' is already in use`. An unknown `from` is refused with `Device
+  matches any simulated device's friendly name or IEEE address, its own included, with
+  `friendly_name '<to>' is already in use`. An unknown `from` is refused with `Device
   '<from>' does not exist`, the wording the simulator's `device/remove` already uses.
 * On success, in this order: a zero-byte retained message to the old state topic and to the old
   availability topic; `bridge/devices`; the device's state under the new name, when it has
@@ -143,8 +144,9 @@ Acceptance criteria:
    section's heading and announces the hidden message, after the panel's controls are gone.
 7. A device leaving the device list otherwise, or no longer listed by Zigbee2MQTT, closes its
    open panel with focus on the section's heading.
-8. A component test of the section covers criteria 3 to 7, including the heading's focus and
-   each button's accessible name.
+8. A component test of the section covers criteria 3 to 7, including the heading's focus, each
+   button's accessible name, and that the announcements are in the section's live region
+   (`role="status"`).
 9. Hiding from the device page goes to `/`, shows its notice there and focuses the main content:
    a new `DeviceSettings` test, since none covers hiding today.
 10. The simulator, in `simulator/tests/test_sim.py`: a joined device is named by its IEEE
@@ -160,10 +162,11 @@ Acceptance criteria:
     the simulator succeeds.
 12. Docs: ADR-0022 says "in one place" for phase 2 and records this spec's answer to its open
     decision; admin-page.md's section order says it is superseded here. In
-    `docs/hardware-day.md`, "Renaming still happens in the Z2M frontend.", the plug's "When it
-    shows up in the Z2M frontend, **rename** it", and the closing "set a device's location from
-    its page instead" point to **Admin → Set up devices**, while keeping the Z2M frontend as the
-    way without pairing in zbui. CHANGELOG has a line under *Unreleased*.
+    `docs/hardware-day.md`, "Renaming still happens in the Z2M frontend.", the rename steps for
+    the plug ("When it shows up in the Z2M frontend, **rename** it") and the two sensors
+    ("Rename to `greenhouse_th`", "Rename to `outdoor_th`"), and the closing "set a device's
+    location from its page instead" point to **Admin → Set up devices**, while keeping the Z2M
+    frontend as the way without pairing in zbui. CHANGELOG has a line under *Unreleased*.
 
 ### Out of scope
 
@@ -200,7 +203,7 @@ None yet.
 * The e2e run enables `features.pairing` by editing its copy of the example config in
   `tests/e2e/run.sh`; no other e2e test depends on pairing being off.
 * The adoption e2e test runs after `test_manage_locations_last`, which switches locations to
-  zbui, so it can give the new device a location; that test's docstring and name stop saying
-  it runs last.
+  zbui, so it can give the new device a location. That test keeps its name, which other
+  specs and ADR-0019 cite; its docstring says the adoption test follows it.
 * No trust boundary is crossed that was not before: the section calls existing admin routes,
   and the simulator is a development and test tool. No threat model.
