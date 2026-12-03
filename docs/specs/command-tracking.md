@@ -57,15 +57,16 @@ a device page.
    before the republish return.
 4. When no state has matched it `resend_after` (15 s) after a send, zbui sends it again, up to
    `max_sends` (3) sends in all. `resend_after` after the last send, it ends as not confirmed.
-   Both are attributes of the tracker, set in tests, like Ingest's timeouts; neither is in the
-   site config.
-5. Before each resend, zbui checks what the route checked: `features.control` is on, the device
-   is known to zbui and not hidden, MQTT is connected. A resend that fails any of them ends the
-   intent as not confirmed and is not published. A resend publishes to the device's current
+   `resend_after`, `max_sends` and `keep_ended` (below) are attributes of the tracker, set in
+   tests, like Ingest's timeouts; none is in the site config.
+5. Before each resend, zbui checks what can change while it runs: the device is known to zbui
+   and not hidden, and MQTT is connected. A resend that fails either ends the intent as not
+   confirmed and is not published. A resend publishes to the device's current
    friendly name, so a rename while pending does not lose it.
 6. Resends are not audited; the route's one `device.command` audit entry covers the intent.
 7. An ended intent stays readable for `keep_ended` (5 minutes) after it ends, then is dropped.
-8. Nothing is stored. A restart of zbui drops every intent; nothing is resent after one.
+8. Nothing is stored. A restart of zbui drops every intent; nothing is resent after one. No
+   criterion tests this: it is the absence of a table, and the change adds none.
 
 ### The API
 
@@ -78,7 +79,8 @@ a device page.
     wait ends, while pending), `ended` (when it ended, or `null`). No requester, no friendly
     name. Intents for a hidden device are left out.
 11. Every change to an intent (recorded, resent, ended) publishes a `command` event on the
-    `events` stream carrying that intent, in the same shape.
+    `events` stream carrying that intent, in the same shape, except for a hidden device, whose
+    intents publish no event.
 
 ### The device page
 
@@ -111,8 +113,8 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
    (Behavior 3).
 4. With no match, zbui resends after `resend_after`, three sends in all, and ends the intent as
    not confirmed `resend_after` after the third (Behavior 4).
-5. A resend while `features.control` is off, the device is hidden or gone, or MQTT is down ends
-   the intent as not confirmed and publishes nothing (Behavior 5).
+5. A resend while the device is hidden or gone, or MQTT is down, ends the intent as not
+   confirmed and publishes nothing (Behavior 5).
 6. A resend after a rename publishes to the new friendly name (Behavior 5).
 7. A new command for the same device and property ends the pending one as replaced; a `TOGGLE`
    does too, and records no intent of its own (Behavior 2; ADR-0023).
@@ -121,7 +123,8 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
    `TOGGLE`; its existing refusals record no intent (Behavior 9).
 10. `GET /commands` refuses an unauthenticated request, leaves out a hidden device's intents and
     carries no requester (Behavior 10; Threat model).
-11. Each recorded, resent and ended intent publishes a `command` event (Behavior 11).
+11. Each recorded, resent and ended intent publishes a `command` event, and a hidden device's
+    publish none (Behavior 11).
 12. Only one `device.command` audit entry is written per command, however many sends
     (Behavior 6).
 13. The device page shows the pending, applied and not confirmed lines for a control, and
@@ -129,7 +132,7 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
 14. The page applies `command` events, reads `GET /commands` on load and reconnect, and reads it
     again when a pending intent's deadline passes with no event (Behavior 13).
 15. End to end, with control on in the e2e stack: an operator turns the simulator's plug off
-    and the page shows "Applied."
+    and the page shows "Applied." (Behavior 1, 3, 12).
 
 ### Out of scope
 
@@ -148,6 +151,9 @@ None yet.
 
 * The three numbers are tracker attributes, like Ingest's timeouts, not site config: ADR-0023
   asks for them as settings so they can change cheaply, and a constant in one place does that.
+* A resend does not check `features.control`: the site config cannot change while zbui runs
+  (nothing reassigns `cfg`), and changing it means a restart, which drops every intent. This
+  spec corrects ADR-0023's Assumptions to match.
 * A command to a device reported offline is sent and tracked like any other (Constraints).
 * `GET /commands` is open to viewers, as device state is; it is not gated on `features.control`,
   and is empty while control is off.
@@ -165,11 +171,10 @@ None yet.
 * **What must be refused.**
   * A command from anyone without the operator role, or while `features.control` is off: the
     route's existing 403s, unchanged, and no intent recorded (criterion 9).
-  * A resend once `features.control` is off or the device is hidden or gone: not published
-    (criterion 5). Turning control off stops zbui's own sends within one wait.
+  * A resend once the device is hidden or gone: not published (criterion 5).
   * `GET /commands` without a signed-in user (criterion 10).
-  * A hidden device's intents in `GET /commands` (criterion 10), as `GET /devices` leaves the
-    device out.
+  * A hidden device's intents in `GET /commands` and on the `events` stream (criteria 10 and
+    11), as `GET /devices` leaves the device out.
 * **What a device can do.** A device or a forged state message can end an intent as applied
   when it was not; the cost is a missing resend, which a person sees as the device not
   changing. It cannot make zbui send anything zbui was not asked to send.
