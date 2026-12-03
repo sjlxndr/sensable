@@ -62,7 +62,7 @@ if ! err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' git -c credential.helper= \
 fi
 base="$(git rev-parse FETCH_HEAD)"
 
-# One run per host: the e2e compose projects and the zbsim:local and zbui-e2e-browser tags are
+# One run at a time for this user: the e2e compose projects and the zbsim:local and zbui-e2e-browser tags are
 # shared.
 exec 9>"$XDG_RUNTIME_DIR/zbui-local-suite.lock"
 flock 9
