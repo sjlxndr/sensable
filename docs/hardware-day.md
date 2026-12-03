@@ -211,10 +211,10 @@ the token after sign-in.
 With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up`), admins can pair from
 zbui itself instead: **Admin → Pair devices** opens joining with a countdown and lists devices
 as they join and finish their interview, and **Remove device** on a device's page unpairs it
-([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). **Admin → Set up devices** then lists each
-new device until it is renamed and, once locations are managed in zbui, given a location; its
-**Set up** button renames it in Zigbee2MQTT and sets its location and settings in one place
-([spec](specs/device-adoption.md)). Without pairing in zbui, rename in the Z2M frontend.
+([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Admin → Set up
+devices** lists it until it is renamed and, once locations are managed in zbui, given a
+location; its **Set up** button renames it in Zigbee2MQTT and sets its location and settings in
+one place ([spec](specs/device-adoption.md)). The Z2M frontend can still rename it too.
 
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.

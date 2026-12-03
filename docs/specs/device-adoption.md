@@ -1,8 +1,9 @@
 # Spec: setting up devices on the Administration page
 
-Status: draft. Phase 2 of [ADR-0022](../adr/0022-device-administration-from-the-zbui-ui.md),
-which this spec settles "what counts as a device not yet adopted" for. Supersedes the section
-order in [admin-page.md](admin-page.md) ("The page"): Set up devices comes second. Also closes
+Status: implemented (PR #127). Phase 2 of
+[ADR-0022](../adr/0022-device-administration-from-the-zbui-ui.md), which this spec settles "what
+counts as a device not yet adopted" for. Supersedes the section order in
+[admin-page.md](admin-page.md) ("The page"): Set up devices comes second. Also closes
 [#56](https://github.com/sjlxndr/zbui/issues/56): the simulator answers
 `bridge/request/device/rename`.
 
@@ -165,8 +166,9 @@ Acceptance criteria:
     `docs/hardware-day.md`, "Renaming still happens in the Z2M frontend.", the rename steps for
     the plug ("When it shows up in the Z2M frontend, **rename** it") and the two sensors
     ("Rename to `greenhouse_th`", "Rename to `outdoor_th`"), and the closing "set a device's
-    location from its page instead" point to **Admin → Set up devices**, while keeping the Z2M
-    frontend as the way without pairing in zbui. CHANGELOG has a line under *Unreleased*.
+    location from its page instead" point to **Admin → Set up devices**, keeping the Z2M
+    frontend as the other way to rename (renaming from zbui needs only the admin role, not
+    `features.pairing`). CHANGELOG has a line under *Unreleased*.
 
 ### Out of scope
 

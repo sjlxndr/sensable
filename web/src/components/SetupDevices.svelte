@@ -26,34 +26,34 @@
   $effect(() => {
     if (openId && !app.devices[openId]?.in_catalog) {
       openId = null;
-      heading?.focus();
+      heading!.focus();
     }
   });
 
   async function open(id: string): Promise<void> {
     openId = id;
     await tick();
-    panelHeading?.focus();
+    panelHeading!.focus();
   }
 
   async function done(): Promise<void> {
-    const d = openId ? app.devices[openId] : undefined;
+    const d = app.devices[openId!]!;
     openId = null;
-    if (d && setupReasons(d, locationsManaged).length) {
+    if (setupReasons(d, locationsManaged).length) {
       await tick();
-      openers[d.id]?.focus();
+      openers[d.id]!.focus();
       return;
     }
-    if (d) status = `${d.label} is set up.`;
+    status = `${d.label} is set up.`;
     await tick();
-    heading?.focus();
+    heading!.focus();
   }
 
   async function hidden(label: string): Promise<void> {
     openId = null;
     status = `${label} is hidden. Unhide it under Device settings.`;
     await tick();
-    heading?.focus();
+    heading!.focus();
   }
 </script>
 
