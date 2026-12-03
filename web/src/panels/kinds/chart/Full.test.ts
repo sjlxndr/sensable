@@ -12,7 +12,7 @@ import type { ChartData } from './types';
 vi.mock('uplot', () => {
   class FakePlot {
     static tzDate = (d: Date) => d;
-    /** How many plots have been drawn, each with the colors read when it was made. */
+    /** How many plots have been made: each draw makes one, reading the colors as it does. */
     static made = 0;
     constructor() {
       FakePlot.made++;
