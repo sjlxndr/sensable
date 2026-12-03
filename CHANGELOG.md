@@ -134,7 +134,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - **Sign in** on the "Your session has expired." banner signs in again from the home page. The
-  installed app's service worker answered its reload with the page it had saved, so the banner
+  app's service worker answered its reload with the page it had saved, so the banner
   came back until a force reload.
 - A device's **Stale after** field keeps what an admin has typed but not yet saved when the
   device list reloads, as after a setting is saved in another tab
