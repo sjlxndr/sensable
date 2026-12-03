@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Panel, Site } from '../lib/types';
+import type { Me, Panel, Site } from '../lib/types';
 import LocationPage from './Location.svelte';
 
 vi.mock('../panels/registry', async () => ({
@@ -46,6 +46,36 @@ describe('panels on a location', () => {
     expect(section('Probe one').textContent).toContain(
       "None of this panel's devices are available.",
     );
+  });
+
+  test('shows no panel editor, even to an admin managing device settings in zbui', () => {
+    app.site = { ...app.site!, device_settings_source: 'database' };
+    app.me = { roles: ['admin'] } as unknown as Me;
+    app.panels = [panel('p1', 'Probe one')];
+    render(LocationPage, { id: 'greenhouse' });
+    expect(screen.queryByRole('region', { name: 'Edit panels' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add panel' })).toBeNull();
+  });
+
+  test('links an admin managing device settings in zbui to its panels on Administration', () => {
+    app.site = { ...app.site!, device_settings_source: 'database' };
+    app.me = { roles: ['admin'] } as unknown as Me;
+    render(LocationPage, { id: 'greenhouse' });
+    const link = screen.getByRole('link', { name: 'Edit panels' });
+    expect(link.getAttribute('href')).toBe('/admin?location=greenhouse');
+  });
+
+  test('gives the link to no admin while device settings are in the config', () => {
+    app.me = { roles: ['admin'] } as unknown as Me;
+    render(LocationPage, { id: 'greenhouse' });
+    expect(screen.queryByRole('link', { name: 'Edit panels' })).toBeNull();
+  });
+
+  test('gives the link to no operator', () => {
+    app.site = { ...app.site!, device_settings_source: 'database' };
+    app.me = { roles: ['operator'] } as unknown as Me;
+    render(LocationPage, { id: 'greenhouse' });
+    expect(screen.queryByRole('link', { name: 'Edit panels' })).toBeNull();
   });
 
   test("says when a panel's kind is not installed", () => {

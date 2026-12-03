@@ -206,7 +206,8 @@ def test_api_rejects_forged_identity_header(browser: Browser) -> None:
 
 
 def test_manage_device_settings(browser: Browser) -> None:
-    """docs/specs/chart-panel.md criteria 12 to 15, from location-panels.md's 19.
+    """docs/specs/chart-panel.md criteria 12 to 15, from location-panels.md's 19, with the
+    editor and the admin sections on the Administration page (admin-page.md criteria 1, 12).
 
     The switch is one-way, so this runs after every test that reads device settings from the
     config, and before test_manage_locations_last. Leaves greenhouse_plug visible, designated
@@ -214,7 +215,9 @@ def test_manage_device_settings(browser: Browser) -> None:
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-    page.goto(f"{BASE}/settings")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Admin").click()
+    expect(page).to_have_url(f"{BASE}/admin")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Administration")
     section = page.get_by_role("region", name="Device settings")
     section.get_by_role("button", name="Manage device settings in zbui").click()
     dialog = page.get_by_role("dialog")
@@ -264,7 +267,13 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.keyboard.press("Enter")
     expect(page.locator("main#content")).to_be_focused()
     expect(page).to_have_url(f"{BASE}/locations/greenhouse#content")
+    expect(page.get_by_role("button", name="Add panel")).to_have_count(0)
 
+    page.get_by_role("link", name="Edit panels").click()
+    expect(page).to_have_url(f"{BASE}/admin?location=greenhouse")
+    editor = page.get_by_role("region", name="Edit panels")
+    expect(editor.get_by_role("heading", name="Edit panels")).to_be_focused()
+    expect(editor.get_by_label("Show panels of")).to_have_value("greenhouse")
     page.get_by_role("button", name="Add panel").click()
     title = page.get_by_label("Title")
     expect(title).to_be_focused()
@@ -285,11 +294,15 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.get_by_label("Space heater (Greenhouse outlet)").check()
     page.get_by_role("button", name="Save panel").focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("heading", name="Greenhouse humidity", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Edit Greenhouse humidity")).to_be_focused()
+    page.get_by_role("link", name="View Greenhouse").click()
+    expect(page).to_have_url(f"{BASE}/locations/greenhouse")
+    expect(page.get_by_role("heading", name="Greenhouse humidity", exact=True)).to_be_visible()
     humid = page.get_by_role("figure", name="Greenhouse humidity").locator("figcaption")
     expect(humid).to_contain_text("Greenhouse sensor (%)", timeout=10000)
     expect(humid).to_contain_text("Shaded: Space heater running")
+
+    page.goto(f"{BASE}/admin?location=greenhouse")
 
     up = page.get_by_role("button", name="Move Greenhouse humidity up")
     expect(up).to_be_enabled()
@@ -300,7 +313,6 @@ def test_manage_device_settings(browser: Browser) -> None:
     ).to_be_visible()
     # At the top its up button is disabled, so focus stays on the panel's down button.
     expect(page.get_by_role("button", name="Move Greenhouse humidity down")).to_be_focused()
-    editor = page.get_by_role("region", name="Edit panels")
     expect(editor.get_by_role("listitem").nth(0)).to_contain_text("Greenhouse humidity")
 
     page.goto(f"{BASE}/locations/no-such-place")
@@ -321,7 +333,7 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(humid).to_contain_text("Greenhouse sensor (%)")
     expect(page.get_by_text("Space heater running")).to_have_count(0)
 
-    page.goto(f"{BASE}/settings")
+    page.goto(f"{BASE}/admin")
     section.get_by_role("button", name=f"Unhide {plug['label']}").click()
     expect(section.get_by_role("status")).to_contain_text("shown again")
     page.goto(f"{BASE}/")
@@ -329,20 +341,22 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.goto(f"{BASE}/locations/greenhouse")
     expect(temps).to_contain_text("Shaded: Space heater running", timeout=10000)
 
+    page.goto(f"{BASE}/admin?location=greenhouse")
     page.get_by_role("button", name="Remove Greenhouse humidity").click()
     page.get_by_role("dialog").get_by_role("button", name="Remove").click()
     expect(page.get_by_role("heading", name="Edit panels")).to_be_focused()
-    expect(page.get_by_role("heading", name="Greenhouse humidity", exact=True)).to_have_count(0)
+    expect(editor.get_by_text("Greenhouse humidity")).to_have_count(0)
 
 
 def test_manage_locations_last(browser: Browser) -> None:
-    """ADR-0017 criteria 15 and 16. The switch is one-way, so this runs last in the file.
+    """ADR-0017 criteria 15 and 16, with Locations on the Administration page (admin-page.md
+    criterion 12). The switch is one-way, so this runs last in the file.
 
     Puts greenhouse_th back in Greenhouse before it ends, so the dashboard reads as it did.
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-    page.goto(f"{BASE}/settings")
+    page.goto(f"{BASE}/admin")
     section = page.get_by_role("region", name="Locations")
     expect(section.get_by_text("greenhouse", exact=True)).to_be_visible()
     expect(section.get_by_role("button", name="Delete Greenhouse")).to_have_count(0)
@@ -386,6 +400,6 @@ def test_manage_locations_last(browser: Browser) -> None:
     page.goto(f"{BASE}/devices/{th}")
     page.get_by_label("Location").select_option(label="Greenhouse")
     expect(page.get_by_role("status").filter(has_text="Greenhouse")).to_be_visible()
-    page.goto(f"{BASE}/settings")
+    page.goto(f"{BASE}/admin")
     page.get_by_role("button", name="Delete Potting shed").click()
     expect(section.get_by_text("potting-shed", exact=True)).to_have_count(0)
