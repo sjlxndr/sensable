@@ -38,13 +38,16 @@ const INTERVIEW: Record<string, JoinEntry['status']> = {
   failed: 'failed',
 };
 
-/** The join list after one event: newest device first, one entry per IEEE address. */
+/**
+ * The join list after one event: newest device first, one entry per IEEE address. Only a join
+ * starts an entry; a re-interview sends the same interview events for a device already joined.
+ */
 export function applyPairingEvent(list: JoinEntry[], ev: PairingEvent): JoinEntry[] {
   const i = list.findIndex((e) => e.ieee === ev.ieee_address);
   const prev = i >= 0 ? list[i] : undefined;
   let status: JoinEntry['status'] | undefined;
   if (ev.type === 'device_joined') status = 'joined';
-  else if (ev.type === 'device_interview') status = INTERVIEW[ev.status ?? ''];
+  else if (ev.type === 'device_interview' && prev) status = INTERVIEW[ev.status ?? ''];
   else if (ev.type === 'device_leave' && prev) status = 'left';
   if (!status) return list;
   const next: JoinEntry = { ...prev, ieee: ev.ieee_address, status };

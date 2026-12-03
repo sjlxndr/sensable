@@ -279,10 +279,12 @@ def render_mosquitto(p: Plan, sec: Path) -> None:
         f"topic write {b}/+/set",
         f"topic write {b}/+/+/set",
         f"topic write {b}/+/+/+/set",
-        # Bridge requests zbui sends, and no others (ADR-0015, ADR-0016).
+        # Bridge requests zbui sends, and no others (ADR-0015, ADR-0016, ADR-0022).
         f"topic write {b}/bridge/request/permit_join",
         f"topic write {b}/bridge/request/device/remove",
         f"topic write {b}/bridge/request/device/rename",
+        f"topic write {b}/bridge/request/device/interview",
+        f"topic write {b}/bridge/request/device/configure",
         "",
         "user healthcheck",
         "topic read $SYS/broker/uptime",

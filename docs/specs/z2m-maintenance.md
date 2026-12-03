@@ -1,12 +1,12 @@
 # Spec: re-interview and reconfigure a device from zbui
 
-Status: draft. Phase 3 of [ADR-0022](../adr/0022-device-administration-from-the-zbui-ui.md),
-which settled the functions (re-interview and reconfigure, nothing else) and that neither has a
-feature flag (owner, 2026-12-03). Amends [ADR-0015](../adr/0015-pairing-from-the-zbui-ui.md),
-whose Out of scope kept both in the Zigbee2MQTT frontend, and
-[ADR-0007](../adr/0007-z2m-frontend-lan-only.md). Also closes
-[#129](https://github.com/sjlxndr/zbui/issues/129): the CHANGELOG's pairing entry still names
-**Settings → Pair devices**, which is now **Admin → Pair devices**.
+Status: implemented (PR #132). Phase 3 of
+[ADR-0022](../adr/0022-device-administration-from-the-zbui-ui.md), which settled the functions
+(re-interview and reconfigure, nothing else) and that neither has a feature flag (owner,
+2026-12-03). Amends [ADR-0015](../adr/0015-pairing-from-the-zbui-ui.md), whose Out of scope kept
+both in the Zigbee2MQTT frontend, and [ADR-0007](../adr/0007-z2m-frontend-lan-only.md). Also
+closes [#129](https://github.com/sjlxndr/zbui/issues/129): the CHANGELOG's pairing entry still
+names **Settings → Pair devices**, which is now **Admin → Pair devices**.
 
 ## Audience
 

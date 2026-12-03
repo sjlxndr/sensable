@@ -217,6 +217,14 @@ location; its **Set up** button renames it in Zigbee2MQTT and, while each is man
 sets its location and settings, in one place ([spec](specs/device-adoption.md)). The Z2M
 frontend can still rename it too.
 
+An admin's device page, and its **Set up** panel, also have **Re-interview** and
+**Reconfigure**, with or without `features.pairing` ([spec](specs/z2m-maintenance.md)).
+Re-interview asks the device what it is again: use it when its model or readings are missing,
+typically after an interview that failed while it slept. Reconfigure resends how often it
+reports: use it when it has stopped reporting. Wake a battery device first by pressing its
+button. zbui waits 25 s for an answer; past that it says Zigbee2MQTT may still be working, and
+you wait for it before trying again.
+
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
 
@@ -260,6 +268,10 @@ device's from its page.
       temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui up`.
 - [ ] Unplug the plug for ~10 minutes. You get a "Device offline" alert, then "Resolved" after you
       plug it back in. (Z2M marks routers offline after `availability.active.timeout`, default 10 min.)
+- [ ] Time a re-interview against zbui's 25 s: on the plug's page press **Re-interview**, and
+      note the seconds until "Re-interviewed …" or an error. Then the same on `greenhouse_th`,
+      pressing its button just before. Do the same with **Reconfigure**. If any takes more than
+      about 20 s, record it in an issue: zbui gives up at 25 s, and the proxy at 30 s.
 
 ## 8. Backups
 
