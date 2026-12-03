@@ -149,6 +149,7 @@
   $effect(() => {
     void temp;
     void app.site?.timezone;
+    void app.scheme;
     if (data && el) untrack(draw);
   });
 
