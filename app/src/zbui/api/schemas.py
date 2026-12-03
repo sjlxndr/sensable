@@ -221,8 +221,8 @@ class PanelOut(BaseModel):
         description="Whether at least one line's device is in the device list and not hidden."
     )
     placed: bool = Field(
-        description="Whether the panel is shown: `location_id` is null or names a location that "
-        "exists."
+        description="Whether the panel has a place on a page: `location_id` is null or names a "
+        "location that exists."
     )
     settings: Any = Field(
         description="The kind's settings. Null for an unavailable panel unless the reader is an "

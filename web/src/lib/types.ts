@@ -126,7 +126,7 @@ export interface Panel {
   title: string;
   /** Whether the panel has something to draw; false while its kind is not installed. */
   available: boolean;
-  /** Whether the panel is shown: `location_id` is null or names a location that exists. */
+  /** Whether the panel has a place on a page: `location_id` is null or names a real location. */
   placed: boolean;
   /** Whether the panel's kind is installed. */
   installed: boolean;
