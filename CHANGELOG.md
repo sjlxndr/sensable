@@ -125,8 +125,8 @@ All notable changes to this project are documented here. The format follows
   to load; if the site has not switched device settings to zbui, replace each with a
   `designation` on the plug and a `kind: chart` panel shading it
   (`config/zbui.example.yaml` shows both). A site that has switched loses its cycles panels in
-  the upgrade's migration: add a designation on the plug's page and a chart panel on the
-  location's page.
+  the upgrade's migration: add a designation on the plug's page and a chart panel under
+  **Admin → Edit panels**.
 - Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
   list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
   `settings`, including the device it reads. Each location has a page showing its panels before
