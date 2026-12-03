@@ -47,6 +47,24 @@ describe('the Administration page', () => {
     ]);
   });
 
+  test('opens the panel editor on the location its address names', () => {
+    app.site = {
+      ...site(false),
+      locations: [
+        { id: 'greenhouse', name: 'Greenhouse', parent: null },
+        { id: 'shed', name: 'Shed', parent: null },
+      ],
+    } as unknown as Site;
+    app.me = me(['admin']);
+    history.replaceState({}, '', '/admin?location=shed');
+    try {
+      render(AdminPage);
+      expect((screen.getByLabelText('Show panels of') as HTMLSelectElement).value).toBe('shed');
+    } finally {
+      history.replaceState({}, '', '/');
+    }
+  });
+
   test('leaves Pair devices out while pairing is off', () => {
     app.site = site(false);
     app.me = me(['admin']);
