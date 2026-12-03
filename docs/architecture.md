@@ -368,5 +368,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
 | D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | D18 | Device administration | One Administration page for admins; re-interview and reconfigure through Zigbee2MQTT's bridge API, no flag | [0022](adr/0022-device-administration-from-the-zbui-ui.md) |
+| D19 | Tracking what zbui asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

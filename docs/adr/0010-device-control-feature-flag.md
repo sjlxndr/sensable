@@ -5,6 +5,9 @@ date: 2026-11-26
 
 # Device control built in v1, disabled by default
 
+Its "state verification after commands" is designed in
+[ADR-0023](0023-track-what-zbui-asked-for.md).
+
 ## Context and Problem Statement
 
 Writable devices (plugs, valves) can be commanded via `<base>/<name>/set`. Control increases the impact of a bug or stolen session.
