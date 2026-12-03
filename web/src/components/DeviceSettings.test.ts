@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DesignationType } from '../designations/kind';
+import { router } from '../lib/router.svelte';
 import { app } from '../lib/state.svelte';
 import type { Device, Property, Site } from '../lib/types';
 import { probeType, probeTypeOther, type ProbeDesignation } from '../testing/probes';
@@ -56,6 +57,13 @@ const settle = () => new Promise((done) => setTimeout(done));
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 
 beforeEach(() => {
+  // jsdom has no modal dialogs; the dialog's content is in the page either way.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
   sent.length = 0;
   for (const k of Object.keys(types)) delete types[k];
   types.probe_type = probeType;
@@ -153,5 +161,55 @@ describe('designation', () => {
     expect(screen.queryByRole('form', { name: 'Designation' })).toBeNull();
     expect(screen.queryByLabelText('Designation kind')).toBeNull();
     expect(screen.getByRole('button', { name: 'Hide device' })).toBeTruthy();
+  });
+});
+
+describe('hiding', () => {
+  test('from the device page goes home with a notice and focuses the main content', async () => {
+    const main = document.body.appendChild(document.createElement('main'));
+    main.id = 'content';
+    main.tabIndex = -1;
+    const go = vi.spyOn(router, 'go').mockImplementation(() => {});
+    try {
+      render(DeviceSettings, { device: plug(null) });
+      await fireEvent.click(screen.getByRole('button', { name: 'Hide device' }));
+      await fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Hide' }),
+      );
+      await settle();
+      expect(sent.at(-1)).toEqual({
+        method: 'PATCH',
+        path: '/devices/0xplug/settings',
+        body: { hidden: true },
+      });
+      expect(go).toHaveBeenCalledWith('/');
+      expect(app.notice).toEqual({
+        path: '/',
+        text: 'Heater outlet is hidden. Unhide it from Administration.',
+      });
+      expect(document.activeElement).toBe(main);
+    } finally {
+      main.remove();
+      go.mockRestore();
+    }
+  });
+
+  test('with a callback, calls it with the label instead of leaving the page', async () => {
+    const go = vi.spyOn(router, 'go').mockImplementation(() => {});
+    const onhidden = vi.fn();
+    app.notice = null;
+    try {
+      render(DeviceSettings, { device: plug(null), onhidden });
+      await fireEvent.click(screen.getByRole('button', { name: 'Hide device' }));
+      await fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Hide' }),
+      );
+      await settle();
+      expect(onhidden).toHaveBeenCalledWith('Heater outlet');
+      expect(go).not.toHaveBeenCalled();
+      expect(app.notice).toBeNull();
+    } finally {
+      go.mockRestore();
+    }
   });
 });

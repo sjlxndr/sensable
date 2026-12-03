@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { router } from '../lib/router.svelte';
+import { app } from '../lib/state.svelte';
+import type { Device, Site } from '../lib/types';
+import SetupDevices from './SetupDevices.svelte';
+
+vi.mock('../designations/registry', () => ({ DESIGNATION_TYPES: {} }));
+vi.mock('../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../lib/api')>()),
+  get: () => Promise.resolve({ name: 'x', name_refs: [], id_label: null }),
+  send: () => Promise.resolve({}),
+}));
+
+const GREENHOUSE = { id: 'greenhouse', name: 'Greenhouse', parent: null };
+const NEW = '0x00158d0000000001';
+const OTHER = '0x00158d0000000002';
+
+const device = (over: Partial<Device>): Device =>
+  ({
+    id: NEW,
+    friendly_name: NEW,
+    label: NEW,
+    location: null,
+    type: 'EndDevice',
+    model: 'SNZB-02WD',
+    vendor: 'SONOFF',
+    in_catalog: true,
+    properties: [],
+    state: {},
+    stale_after: null,
+    designation: null,
+    ...over,
+  }) as Device;
+
+const placed = device({
+  id: '0x00158d00000000ff',
+  friendly_name: 'greenhouse_th',
+  label: 'Greenhouse sensor',
+  location: GREENHOUSE,
+});
+
+const site = (locations: 'config' | 'database', settings: 'config' | 'database') =>
+  ({
+    locations: [GREENHOUSE],
+    locations_source: locations,
+    device_settings_source: settings,
+    stale_after_default: '2h',
+  }) as unknown as Site;
+
+const setDevices = (...ds: Device[]) => {
+  app.devices = Object.fromEntries(ds.map((d) => [d.id, d]));
+};
+const section = () => screen.getByRole('region', { name: 'Set up devices' });
+const heading = () => screen.getByRole('heading', { name: 'Set up devices' });
+const panel = (label: string) => screen.queryByRole('region', { name: `Set up ${label}` });
+const settle = async () => {
+  await new Promise((done) => setTimeout(done));
+  await tick();
+};
+
+beforeEach(() => {
+  // jsdom has no modal dialogs; the dialog's content is in the page either way.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  app.site = site('database', 'database');
+  app.devicesLoaded = true;
+  setDevices(placed, device({}));
+  vi.spyOn(app, 'reloadSite').mockResolvedValue();
+  router.path = '/admin';
+});
+
+describe('the Set up devices section', () => {
+  test('shows only its heading until the device list has loaded', () => {
+    app.devicesLoaded = false;
+    setDevices();
+    render(SetupDevices);
+    expect(heading()).toBeTruthy();
+    expect(within(section()).queryByRole('list')).toBeNull();
+    expect(screen.queryByText('Every device is set up.')).toBeNull();
+  });
+
+  test('says every device is set up when none is listed', () => {
+    setDevices(placed);
+    render(SetupDevices);
+    expect(screen.getByText('Every device is set up.')).toBeTruthy();
+  });
+
+  test('lists each device not yet set up, with its reasons as text', () => {
+    setDevices(placed, device({}), device({ id: OTHER, friendly_name: 'shed_th', label: 'Shed' }));
+    render(SetupDevices);
+    const rows = within(section()).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain(NEW);
+    expect(rows[0]!.textContent).toContain('SONOFF SNZB-02WD');
+    expect(rows[0]!.textContent).toContain('Named by its address');
+    expect(rows[0]!.textContent).toContain('No location');
+    expect(rows[1]!.textContent).toContain('No location');
+    expect(rows[1]!.textContent).not.toContain('Named by its address');
+    expect(screen.getByRole('button', { name: `Set up ${NEW}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Set up Shed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Set up Greenhouse sensor' })).toBeNull();
+  });
+});
+
+describe("a device's panel", () => {
+  test('holds every control while both are managed in zbui, and takes focus', async () => {
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    const p = panel(NEW)!;
+    expect(document.activeElement).toBe(within(p).getByRole('heading', { name: `Set up ${NEW}` }));
+    expect(within(p).getByLabelText('Location')).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
+    expect(within(p).getByLabelText('Stale after')).toBeTruthy();
+    const link = within(p).getByRole('link', { name: `Open ${NEW}'s page` });
+    expect(link.getAttribute('href')).toBe(`/devices/${encodeURIComponent(NEW)}`);
+    expect(within(p).getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+
+  test('leaves out location and settings while they are read from config', async () => {
+    app.site = site('config', 'config');
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    const p = panel(NEW)!;
+    expect(within(p).queryByLabelText('Location')).toBeNull();
+    expect(within(p).queryByLabelText('Stale after')).toBeNull();
+    expect(within(p).getByRole('button', { name: 'Rename' })).toBeTruthy();
+  });
+
+  test('opening another closes the first', async () => {
+    setDevices(device({}), device({ id: OTHER, friendly_name: 'shed_th', label: 'Shed' }));
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Set up Shed' }));
+    expect(panel(NEW)).toBeNull();
+    expect(panel('Shed')).toBeTruthy();
+  });
+
+  test('stays while its device is set up, and Done announces it', async () => {
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    setDevices(
+      placed,
+      device({ friendly_name: 'potting_th', label: 'Potting sensor', location: GREENHOUSE }),
+    );
+    await tick();
+    const p = panel('Potting sensor')!;
+    expect(p).toBeTruthy();
+    await fireEvent.click(within(p).getByRole('button', { name: 'Done' }));
+    await tick();
+    expect(panel('Potting sensor')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set up Potting sensor' })).toBeNull();
+    expect(document.activeElement).toBe(heading());
+    expect(within(section()).getByRole('status').textContent).toBe('Potting sensor is set up.');
+  });
+
+  test('Done on a device still listed returns focus to its button, announcing nothing', async () => {
+    render(SetupDevices);
+    const opener = screen.getByRole('button', { name: `Set up ${NEW}` });
+    await fireEvent.click(opener);
+    await fireEvent.click(within(panel(NEW)!).getByRole('button', { name: 'Done' }));
+    await tick();
+    expect(panel(NEW)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    expect(within(section()).getByRole('status').textContent).toBe('');
+  });
+
+  test('hiding stays on the page and announces from the section', async () => {
+    vi.mocked(app.reloadSite).mockImplementation(async () => setDevices(placed));
+    const go = vi.spyOn(router, 'go');
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    await fireEvent.click(within(panel(NEW)!).getByRole('button', { name: 'Hide device' }));
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hide' }));
+    await settle();
+    expect(go).not.toHaveBeenCalled();
+    expect(panel(NEW)).toBeNull();
+    expect(screen.queryByLabelText('Stale after')).toBeNull();
+    expect(document.activeElement).toBe(heading());
+    expect(within(section()).getByRole('status').textContent).toBe(
+      `${NEW} is hidden. Unhide it under Device settings.`,
+    );
+  });
+
+  test('closes when its device leaves the device list', async () => {
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    setDevices(placed);
+    await tick();
+    expect(panel(NEW)).toBeNull();
+    expect(document.activeElement).toBe(heading());
+    expect(within(section()).getByRole('status').textContent).toBe('');
+  });
+
+  test('closes when Zigbee2MQTT stops listing its device', async () => {
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    setDevices(placed, device({ in_catalog: false }));
+    await tick();
+    expect(panel(NEW)).toBeNull();
+    expect(document.activeElement).toBe(heading());
+  });
+});

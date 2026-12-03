@@ -47,11 +47,18 @@ def test_plug_off_reports_zero_power() -> None:
 
 
 class FakeClient:
-    def __init__(self) -> None:
-        self.out: list[tuple[str, dict[str, Any]]] = []
+    """Records each publish; a zero-byte payload is recorded as None."""
 
-    async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
-        self.out.append((topic, json.loads(payload)))
+    def __init__(self) -> None:
+        self.out: list[tuple[str, Any]] = []
+        self.retained: list[str] = []
+
+    async def publish(
+        self, topic: str, payload: str | bytes, qos: int = 0, retain: bool = False
+    ) -> None:
+        self.out.append((topic, json.loads(payload) if len(payload) else None))
+        if retain:
+            self.retained.append(topic)
 
 
 DEVICES = "th:SNZB-02WD,plug:3RSP02028BZ"
@@ -105,10 +112,10 @@ def test_remove_request() -> None:
 
 
 def test_join_only_while_permitted() -> None:
-    async def go() -> tuple[Simulator, list[tuple[str, dict[str, Any]]]]:
+    async def go() -> tuple[Simulator, list[tuple[str, Any]]]:
         sim, c = _sim(), FakeClient()
         await sim.join(c, "new", "SNZB-02WD")  # closed: refused
-        assert "new" not in sim.devices
+        assert len(sim.devices) == 2
         await sim.on_request(c, "permit_join", {"time": 30})
         await sim.join(c, "new", "SNZB-02WD")
         return sim, c.out
@@ -120,7 +127,122 @@ def test_join_only_while_permitted() -> None:
         ("device_interview", "started"),
         ("device_interview", "successful"),
     ]
-    assert "new" in sim.devices
+    assert len(sim.devices) == 3
+
+
+def _joined() -> tuple[Simulator, FakeClient, str]:
+    """A simulator with one device joined through `join`, and that device's IEEE address."""
+
+    async def go() -> tuple[Simulator, FakeClient]:
+        sim, c = _sim(), FakeClient()
+        await sim.on_request(c, "permit_join", {"time": 30})
+        await sim.join(c, "new", "SNZB-02WD")
+        return sim, c
+
+    sim, c = asyncio.run(go())
+    joined = next(p for t, p in c.out if t == "z2m/bridge/event")
+    return sim, c, joined["data"]["ieee_address"]
+
+
+def test_a_joined_device_is_named_by_its_ieee_address() -> None:
+    sim, c, ieee = _joined()
+    assert sim.devices[ieee].name == ieee
+    catalog = [p for t, p in c.out if t == "z2m/bridge/devices"][-1]
+    (new,) = [d for d in catalog if d["ieee_address"] == ieee]
+    assert new["friendly_name"] == ieee
+    assert ("z2m/" + ieee + "/availability", {"state": "online"}) in c.out
+
+
+def test_control_finds_a_device_by_either_name() -> None:
+    async def go() -> list[tuple[str, Any]]:
+        sim, c = _sim(), FakeClient()
+        ieee = sim.devices["th"].ieee
+        await sim.control(c, {"action": "offline", "device": ieee})
+        await sim.control(c, {"action": "online", "device": "th"})
+        return c.out
+
+    assert asyncio.run(go()) == [
+        ("z2m/th/availability", {"state": "offline"}),
+        ("z2m/th/availability", {"state": "online"}),
+    ]
+
+
+def _rename(sim: Simulator, body: dict[str, Any]) -> FakeClient:
+    async def go() -> FakeClient:
+        c = FakeClient()
+        await sim.on_request(c, "device/rename", body)
+        return c
+
+    return asyncio.run(go())
+
+
+def test_rename_clears_the_old_topics_republishes_and_answers() -> None:
+    sim = _sim()
+    sim.devices["th"].last_reported = {"temperature": 20.5, "humidity": 60}
+    c = _rename(sim, {"from": "th", "to": "  shed_th ", "transaction": "t1"})
+    assert [t for t, _ in c.out] == [
+        "z2m/th",
+        "z2m/th/availability",
+        "z2m/bridge/devices",
+        "z2m/shed_th",
+        "z2m/shed_th/availability",
+        "z2m/bridge/response/device/rename",
+    ]
+    assert c.out[0][1] is None and c.out[1][1] is None
+    assert {"z2m/th", "z2m/th/availability"} <= set(c.retained)
+    assert [d["friendly_name"] for d in c.out[2][1][1:]] == ["shed_th", "plug"]
+    assert c.out[3][1] == {"temperature": 20.5, "humidity": 60}
+    assert c.out[4][1] == {"state": "online"}
+    assert c.out[5][1] == {
+        "data": {"from": "th", "to": "shed_th", "homeassistant_rename": False},
+        "status": "ok",
+        "transaction": "t1",
+    }
+    assert set(sim.devices) == {"shed_th", "plug"} and sim.devices["shed_th"].name == "shed_th"
+
+
+def test_rename_by_ieee_of_a_device_that_has_not_reported_republishes_no_state() -> None:
+    sim, _, ieee = _joined()
+    c = _rename(sim, {"from": ieee, "to": "potting_th"})
+    assert [t for t, _ in c.out] == [
+        f"z2m/{ieee}",
+        f"z2m/{ieee}/availability",
+        "z2m/bridge/devices",
+        "z2m/potting_th/availability",
+        "z2m/bridge/response/device/rename",
+    ]
+    assert c.out[-1][1]["status"] == "ok"
+    assert "potting_th" in sim.devices and ieee not in sim.devices
+
+
+@pytest.mark.parametrize(
+    "to",
+    ["", "   ", "/shed", "shed/", "shed\x07", "shed/12", "shed+1", "shed#"],
+    ids=["empty", "blank", "lead-slash", "trail-slash", "control", "slash-digits", "plus", "hash"],
+)
+def test_rename_refuses_a_name_zigbee2mqtt_refuses(to: str) -> None:
+    sim = _sim()
+    c = _rename(sim, {"from": "th", "to": to, "transaction": "t2"})
+    ((topic, resp),) = c.out
+    assert topic == "z2m/bridge/response/device/rename"
+    assert resp["status"] == "error" and resp["data"] == {} and resp["error"]
+    assert resp["transaction"] == "t2"
+    assert set(sim.devices) == {"th", "plug"}
+
+
+def test_rename_refuses_a_name_in_use_and_an_unknown_device() -> None:
+    sim = _sim()
+    own, other = sim.devices["th"].ieee, sim.devices["plug"].ieee
+    for to in ("th", "plug", own, other):
+        c = _rename(sim, {"from": "th", "to": to})
+        assert c.out == [
+            (
+                "z2m/bridge/response/device/rename",
+                {"data": {}, "status": "error", "error": f"friendly_name '{to}' is already in use"},
+            )
+        ]
+    c = _rename(sim, {"from": "nope", "to": "x"})
+    assert c.out[-1][1]["error"] == "Device 'nope' does not exist"
 
 
 def test_devices_can_join_and_leave_while_reporting() -> None:
