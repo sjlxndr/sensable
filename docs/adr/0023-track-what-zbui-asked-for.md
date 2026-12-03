@@ -49,7 +49,9 @@ What Zigbee2MQTT 2.14.3 gives back, read from its source and zigbee-herdsman 11.
   (`Device.resetPendingRequestTimeout`, `RequestQueue`); for any other, the send fails.
 * **Interview and configure** answer on `bridge/response/...` with the request's
   `transaction`. An interview also leaves `interview_state` in `bridge/devices`. A configure
-  leaves nothing zbui can see: Zigbee2MQTT records it in its own database only.
+  leaves no lasting mark zbui can read: its marker (`meta.configured`) stays in Zigbee2MQTT's
+  own database. A success logs `Successfully configured ...` to `bridge/logging` and
+  republishes `bridge/devices`, which differs only if the device's reporting changed.
 
 ## Phases
 
@@ -84,15 +86,20 @@ the `events` stream, and how the page shows it.
   may not do for an hour. A rule that waits for a match needs a limit, or it resends for ever.
   Settled: a short limit, after which the intent is shown as not confirmed (Decided).
 * **Sending again against zigbee-herdsman's own queue.** For a sleeping device whose check-in
-  interval herdsman knows, zbui's resends queue behind the first send and all of them arrive
-  when the device wakes. Harmless for an absolute value (`ON`), harmful for a relative one (a
-  toggle or a step). zbui sends only absolute values today (`toggle` in
-  `web/src/routes/Device.svelte` sends `value_on` or `value_off`).
+  interval herdsman knows, herdsman decides per command whether to queue it
+  (`Request.defaultSendPolicy`, read from source, not tested): an on/off `on` is sent at once
+  and fails while the device sleeps; an `off` that fails to send is queued, and a repeat merges
+  into it; a `toggle` is queued the same way, but repeats stack, so every resend would flip the
+  device once more when it wakes. A queued command expires after a timeout herdsman derives from
+  the check-in interval. The device page sends only absolute values (`toggle` in
+  `web/src/routes/Device.svelte` sends `value_on` or `value_off`), but the API also accepts
+  `TOGGLE` for a binary property (`_validate_command` in `app/src/zbui/api/routes.py`).
+  Settled: a relative value is never sent again (Assumptions).
 * **Keeping intent across a restart against acting late.** An intent kept in the database
   survives a restart, but sending a stale one hours later could switch a heater on when nobody
   expects it. Settled: intents are held in memory only (Decided).
-* **Two people at once.** Two operators may ask for different values. One intent per device and
-  property, the newest replacing the older, unless decided otherwise in the spec.
+* **Two people at once.** Two operators may ask for different values. Settled: one intent per
+  device and property, the newer replacing the older (Assumptions).
 * **ADR-0010's flag.** Commands stay behind `features.control` and the operator role; tracking
   them changes neither.
 
@@ -112,6 +119,16 @@ the `events` stream, and how the page shows it.
   2026-12-03).
 * Intents are held in memory only: a restart of zbui drops any still pending, so zbui never
   sends a command long after it was asked for (owner, 2026-12-03).
+
+## Assumptions
+
+Decided while writing this record, below the bar for the owner's decision:
+
+* A relative value (`TOGGLE`) is sent once and never again: with no target value there is no
+  match to wait for, and a resend could flip the device twice. It is shown as sent, not as
+  pending.
+* One intent per device and property; a new command replaces any intent still pending for it.
+* Phase 2's spec sets the limit on a request Zigbee2MQTT never answers.
 
 ## Open decisions
 
