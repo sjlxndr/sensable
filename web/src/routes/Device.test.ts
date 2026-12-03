@@ -19,6 +19,11 @@ vi.mock('uplot', () => {
   class FakePlot {
     static paths = { stepped: () => () => null };
     static tzDate = (d: Date) => d;
+    /** How many plots have been made: each draw makes one, reading the colors as it does. */
+    static made = 0;
+    constructor() {
+      FakePlot.made++;
+    }
     setData(): void {}
     setSize(): void {}
     redraw(): void {}
@@ -254,6 +259,20 @@ describe('device settings', () => {
     await rerender({ id: 'b' });
 
     expect(stale().value).toBe('');
+  });
+});
+
+describe('color scheme', () => {
+  // issue #97: a chart reads its colors when it draws, so a color scheme change redraws it.
+  test('redraws a drawn chart when the color scheme changes', async () => {
+    const plots = (await import('uplot')).default as unknown as { made: number };
+    render(DevicePage, { id: 'a' });
+    await answer('temperature', 20, '°C');
+    const before = plots.made;
+    expect(before).toBeGreaterThan(0);
+    app.scheme++;
+    await settle();
+    expect(plots.made).toBeGreaterThan(before);
   });
 });
 

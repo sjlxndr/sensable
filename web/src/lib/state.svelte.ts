@@ -22,6 +22,8 @@ class AppState {
   tick = $state(0);
   /** Bumped when the stream reconnects; charts and panels reload what they missed meanwhile. */
   resyncs = $state(0);
+  /** Bumped when the system color scheme changes; charts redraw with the scheme's colors. */
+  scheme = $state(0);
   lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
   /** Devices seen joining since the page loaded, newest first. */
   joins = $state<JoinEntry[]>([]);
@@ -117,6 +119,7 @@ class AppState {
       this.es?.close();
     });
     setInterval(() => (this.now = Date.now()), 30_000);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.scheme++);
     void this.load().then(() => this.connect());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.live !== 'live') void this.reconnect();

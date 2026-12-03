@@ -155,6 +155,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- Charts redraw in the new colors when the system switches between light and dark while a page
+  is open, rather than keeping the old scheme's axis and line colors until a reload (#97).
 - A device chart's 24-hour range now reaches the present for a sensor that reports more often
   than every 4 seconds: when a raw window holds more readings than the chart asks for, it is
   drawn hourly, as a chart panel already did (#122). Drawn hourly, it no longer extends with
