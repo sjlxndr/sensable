@@ -12,6 +12,11 @@ import type { ChartData } from './types';
 vi.mock('uplot', () => {
   class FakePlot {
     static tzDate = (d: Date) => d;
+    /** How many plots have been drawn, each with the colors read when it was made. */
+    static made = 0;
+    constructor() {
+      FakePlot.made++;
+    }
     setData(): void {}
     setSize(): void {}
     redraw(): void {}
@@ -111,6 +116,18 @@ afterEach(() => {
 });
 
 describe('the chart panel', () => {
+  test('redraws when the color scheme changes (issue #97)', async () => {
+    const plots = (await import('uplot')).default as unknown as { made: number };
+    render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    const before = plots.made;
+    expect(before).toBeGreaterThan(0);
+    app.scheme++;
+    await settle();
+    expect(plots.made).toBe(before + 1);
+    expect(charts()).toHaveLength(1);
+  });
+
   test('titles itself with an h2, or with an h3 at level 3', async () => {
     const { unmount } = render(ChartPanel, { panel: PANEL, hours: 24 });
     await settle();

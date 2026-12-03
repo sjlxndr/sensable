@@ -19,6 +19,11 @@ vi.mock('uplot', () => {
   class FakePlot {
     static paths = { stepped: () => () => null };
     static tzDate = (d: Date) => d;
+    /** How many plots have been drawn, each with the colors read when it was made. */
+    static made = 0;
+    constructor() {
+      FakePlot.made++;
+    }
     setData(): void {}
     setSize(): void {}
     redraw(): void {}
@@ -257,6 +262,20 @@ describe('device settings', () => {
 
 // Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
 // a limit over 20,000.
+describe('color scheme', () => {
+  // issue #97: a chart reads its colors when it draws, so a color scheme change redraws it.
+  test('redraws a drawn chart when the color scheme changes', async () => {
+    const plots = (await import('uplot')).default as unknown as { made: number };
+    render(DevicePage, { id: 'a' });
+    await answer('temperature', 20, '°C');
+    const before = plots.made;
+    expect(before).toBeGreaterThan(0);
+    app.scheme++;
+    await settle();
+    expect(plots.made).toBeGreaterThan(before);
+  });
+});
+
 describe('history request', () => {
   test('asks for every hourly point of the 1-year window', async () => {
     render(DevicePage, { id: 'a' });

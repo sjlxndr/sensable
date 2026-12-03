@@ -71,6 +71,9 @@ function deferred() {
   return { promise, resolve };
 }
 
+// The dark color scheme query's MediaQueryList: its `change` event is the system switching scheme.
+let scheme: EventTarget;
+
 // A fresh document per test: an earlier test's app would otherwise still hear its events.
 let doc: EventTarget;
 const becomeVisible = () => doc.dispatchEvent(new Event('visibilitychange'));
@@ -89,6 +92,11 @@ beforeEach(() => {
   doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('navigator', { onLine: true });
+  scheme = new EventTarget();
+  vi.stubGlobal('matchMedia', (query: string) => {
+    expect(query).toBe('(prefers-color-scheme: dark)');
+    return scheme;
+  });
   FakeEventSource.all = [];
   pending = {};
   api.listeners.clear();
@@ -111,6 +119,16 @@ describe('the device list', () => {
     held.resolve();
     await loading;
     expect(app.devicesLoaded).toBe(true);
+  });
+});
+
+describe('the color scheme', () => {
+  test('counts each change of the system color scheme (issue #97)', async () => {
+    const app = await started();
+    expect(app.scheme).toBe(0);
+    scheme.dispatchEvent(new Event('change'));
+    scheme.dispatchEvent(new Event('change'));
+    expect(app.scheme).toBe(2);
   });
 });
 
