@@ -107,17 +107,20 @@ Acceptance criteria:
    says the device keeps the network key until it is factory reset.
 5. Each action is audited (`bridge.permit_join`, `device.remove`) with the principal's email.
 6. The generated Mosquitto ACL grants the `zbui` user write to those two request topics and to no
-   other `bridge/request/` topic that Zigbee2MQTT acts on, besides `device/rename` (ADR-0016).
+   other `bridge/request/` topic that Zigbee2MQTT acts on, besides `device/rename` (ADR-0016)
+   and `device/interview` and `device/configure` (ADR-0022).
    (The existing `/set` wildcards also match a name like `bridge/request/set`, which is not a
    Zigbee2MQTT request topic.)
 7. The security baseline in `docs/architecture.md` lists the two request topics in the `zbui`
-   user's ACL, beside ADR-0016's `device/rename`.
+   user's ACL, beside ADR-0016's `device/rename` and ADR-0022's `device/interview` and
+   `device/configure`.
 
 ### Out of scope
 
 * Renaming devices, decided separately in [ADR-0016](0016-rename-devices-from-the-zbui-ui.md).
-* `block`, `keep_config` and `clear_cache` on remove; OTA, bindings, groups, reconfigure and
-  re-interview. These stay in the Z2M frontend.
+* `block`, `keep_config` and `clear_cache` on remove; OTA, bindings and groups. These stay in
+  the Z2M frontend. Reconfigure and re-interview, kept here at first, moved to the zbui UI with
+  [ADR-0022](0022-device-administration-from-the-zbui-ui.md).
 * Changes to the Z2M frontend's exposure (ADR-0007).
 
 ### Deferred
@@ -164,9 +167,9 @@ What must be refused, each with its own test:
 4. A permit join time outside 1 to 254 seconds: 422.
 5. A permit join `device` that is not a router in the catalog: 422.
 6. A remove for a device id not in the catalog: 404.
-7. A publish by the `zbui` MQTT user to any other `bridge/request/` topic than these two and
-   ADR-0016's `device/rename`, such as `bridge/request/options`: the generated ACL does not
-   allow it.
+7. A publish by the `zbui` MQTT user to any other `bridge/request/` topic than these two,
+   ADR-0016's `device/rename` and ADR-0022's `device/interview` and `device/configure`, such as
+   `bridge/request/options`: the generated ACL does not allow it.
 8. Device-supplied strings from `bridge/event` rendered as markup: they are shown as text only.
 
 CI already runs secret scanning (gitleaks) and an npm audit. The missing Python dependency audit

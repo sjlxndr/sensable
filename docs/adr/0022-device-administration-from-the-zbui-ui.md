@@ -11,7 +11,7 @@ neither.
 
 ## Audience
 
-The owner, who settles the open decisions below, and whoever writes each phase's spec, who takes
+The owner, who settled the decisions below, and whoever writes each phase's spec, who takes
 the goal, the phase order and the conflicts from here.
 
 ## Context and Problem Statement
@@ -56,7 +56,9 @@ Each phase gets its own spec, branch and PR, in this order:
   MQTT user exactly three `bridge/request/` topics, and ADR-0015 keeps OTA, bindings, groups,
   reconfigure and re-interview in the Zigbee2MQTT frontend, which ADR-0007 keeps LAN-only by
   default. Each function phase 3 adds widens that grant and puts it behind the public route.
-  Settled per function in phase 3's spec, with its own threat model.
+  Settled per function in phase 3's spec, with its own threat model
+  ([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)): two more grants,
+  `device/interview` and `device/configure`.
 * **Editing a panel away from where it is drawn.** On the location page an admin sees the
   panel change as they save it. On the Administration page they do not, so the editor needs a
   way to the location page that draws it.
@@ -82,4 +84,4 @@ Each phase gets its own spec, branch and PR, in this order:
 
 ## Open decisions
 
-None. Phase 3's spec settles the grants and its threat model.
+None.

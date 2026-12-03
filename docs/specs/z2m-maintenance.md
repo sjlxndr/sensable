@@ -32,8 +32,20 @@ gate reviewer. Operators land here to learn what the two buttons do and when to 
   appear under "Joined since this page opened". The Pairing card changes to start an entry only
   on `device_joined` (below).
 * **Reconfigure can answer success without doing anything.** Zigbee2MQTT's `configure` returns
-  without running when the same device is already being configured, and the request still
-  answers `ok`. zbui reports what Zigbee2MQTT answered.
+  without running when the same device is already being configured, and the request still answers
+  `ok`. Retrying while a run that ended in a 504 is still going is the likely way to reach it; a
+  re-interview retried that way fails instead. zbui reports what Zigbee2MQTT answered, and its 504
+  message says to wait for the first run to finish before trying again (below).
+* **A failed re-interview is recorded against a working device.** When the interview fails,
+  zigbee-herdsman stores the device's interview as failed (`Device.interview`), and Zigbee2MQTT
+  publishes that in `bridge/devices` (`interview_state`), but keeps the definition it had:
+  `Device.reInterview` picks the definition again only after a successful interview. A battery
+  device that is asleep fails this way. zbui parses only the older `interview_completed` and shows
+  it nowhere, so nothing zbui shows changes until the device next rejoins the network:
+  zigbee-herdsman then interviews it again (`Controller.onDeviceJoined`), with no `device_joined`,
+  so the Pairing card does not list that interview (below). The buttons are offered for every
+  device anyway: Reconfigure is for working devices, and the battery line (below) says to wake the
+  device first.
 * **ADR-0015 keeps both functions in the Zigbee2MQTT frontend.** This spec moves them, so
   ADR-0015 and ADR-0007 each gain an "Amended by" line, as ADR-0007 did for pairing. The
   Zigbee2MQTT frontend's exposure (ADR-0007's decision) does not change.
@@ -66,15 +78,17 @@ Each:
    (`Registry.apply_catalog` skips it), so it is refused as an unknown device.
 2. Publishes `{"id": <IEEE address>, "transaction": ...}` to
    `<base>/bridge/request/device/interview` or `.../device/configure`, through
-   `Ingest.bridge_request`, and waits for the matching response for at most 25 s
-   (`MAINTENANCE_TIMEOUT` in `app/src/zbui/ingest.py`).
+   `Ingest.bridge_request`, and waits for the matching response for at most
+   `Ingest.maintenance_timeout`: 25 s, from `MAINTENANCE_TIMEOUT` in `app/src/zbui/ingest.py`,
+   set per instance as `request_timeout` and `rename_timeout` are, so tests can shorten it.
 3. Answers 204 when Zigbee2MQTT answers `ok`.
 4. Answers 502 with `Zigbee2MQTT: <its error>` when it answers `error`. Zigbee2MQTT's own text
    is passed through, for example `Interview of 'x' (0x...) failed: ...`, `Device 'x' cannot be
    configured` or `Failed to configure (...)`.
-5. Answers 504 when no answer comes within 25 s, with: `Zigbee2MQTT did not answer within 25 s
-   and may still be working on it. After upgrading zbui, run ./zbui build then ./zbui up so the
-   broker allows the request.`
+5. Answers 504 when no answer comes in time, with: `Zigbee2MQTT did not answer within <t> s
+   and may still be working on it: wait for it to finish before trying again. A battery device
+   may be asleep. After upgrading zbui, run ./zbui build then ./zbui up so the broker allows the
+   request.`, where `<t>` is `maintenance_timeout` formatted with `:g`, as rename's is.
 6. Answers 503 when MQTT is not connected, as the pairing routes do.
 7. Writes one audit entry per attempt that reached Zigbee2MQTT: action `device.interview` or
    `device.configure`, the device's IEEE address as target, and `result` `ok`, `error` or
@@ -90,8 +104,9 @@ A new component, `web/src/components/DeviceMaintenance.svelte`, shown to admins 
 Zigbee2MQTT's device list, in two places:
 
 * on the device page, after Rename and before Device settings;
-* in the Set up devices panel on the Administration page, after Rename. A device whose
-  interview failed is one this panel exists for.
+* in the Set up devices panel on the Administration page, after Rename. A device that has
+  just joined and whose interview failed is still named by its IEEE address, so it is in the
+  Set up list. A device whose interview fails later is reached from its own page.
 
 It holds:
 
@@ -99,13 +114,20 @@ It holds:
 * One line of help: "Re-interview asks the device what it is again; use it when the model or
   readings are missing. Reconfigure resends how often it reports; use it when it stops
   reporting."
-* For a device whose power source is `Battery`, a second line: "{label} runs on a battery and
-  may be asleep: press its button just before you start."
+* For a device the API reports as `battery_powered` (its power source, or a `battery`
+  reading), a second line: "{label} runs on a battery and may be asleep: press its button just
+  before you start."
 * While a request runs, its button reads **Interviewing…** or **Reconfiguring…**, and both
   buttons are disabled.
-* On success, a `role="status"` line: "Re-interviewed {label}." or "Reconfigured {label}."
-* On failure, a `role="alert"` banner holding the API's detail, and focus stays on the button
-  that was pressed. A new attempt clears the banner and the status line.
+* One status line (`role="status"`), present whether or not it holds text, as in
+  `RenameDevice.svelte`, and set as `announce` in `SetupDevices.svelte` sets its own: a request
+  empties it, then, after a tick, sets "Re-interviewing {label}…" or "Reconfiguring {label}…";
+  success replaces that with "Re-interviewed {label}." or "Reconfigured {label}.". Emptying first
+  makes the same text announce again on a repeat.
+* On failure, the status line empties and a `role="alert"` banner holds the API's detail. A new
+  attempt removes the banner.
+* When a request ends, either way, focus returns to the button that was pressed. Disabling a
+  focused button drops its focus, so the component moves it back once the button is enabled.
 
 `{label}` is the device's label as the device list shows it, at the moment the request was sent.
 
@@ -113,7 +135,9 @@ It holds:
 
 `applyPairingEvent` starts an entry only on `device_joined`. A `device_interview` event for a
 device not in the list leaves the list unchanged; one for a device in it updates it as today.
-A `device_leave` already behaves this way.
+A `device_leave` already behaves this way. The cost is accepted: a page opened, or a live stream
+reconnected, after a device's `device_joined` but before its interview ends no longer lists
+that device; it still appears in the device list once Zigbee2MQTT lists it.
 
 ### The simulator
 
@@ -125,6 +149,9 @@ it answers a join:
   `device_interview` `failed` and answers `Interview of '<name>' (<ieee>) failed: Error: device
   did not respond`. An online one waits `interview_s`, publishes `device_interview`
   `successful` with its definition, republishes `bridge/devices`, and answers `{"id": <id>}`.
+  (Zigbee2MQTT republishes `bridge/devices` for every status, with `interview_state`. The
+  simulator always reports an interview as successful there, so it republishes only after a
+  successful one, as its join does.)
 * `device/configure`: an unknown `id` answers as above. An offline device answers `Failed to
   configure (device did not respond)`. An online one answers `{"id": <id>}`.
 
@@ -139,33 +166,39 @@ Acceptance criteria:
 
 1. Each route answers 204 when Zigbee2MQTT answers `ok`, after publishing exactly
    `{"id": <IEEE address>, "transaction": <its own>}` on the right topic.
-2. Each answers 502 with Zigbee2MQTT's error text, and 504 with the message above after
-   `MAINTENANCE_TIMEOUT`, and 503 with MQTT down.
+2. Each answers 502 with Zigbee2MQTT's error text, and 504 with the message above, its
+   timeout formatted in, after `maintenance_timeout`, and 503 with MQTT down.
 3. Each writes the audit entry above for `ok`, `error` and `timeout`.
 4. The refusals in the Threat model, each with its own test.
 5. Permit join and remove keep their timeout and timeout message.
 6. `DeviceMaintenance.svelte` behaves as described: the busy labels, both buttons disabled
-   while one runs, the status line, the alert with focus kept on the pressed button, the
-   battery line only for a battery device. Tested in vitest.
+   while one runs, the status line's texts, the alert, focus back on the pressed button, the
+   battery line only for a battery-powered device. Tested in vitest.
 7. The device page shows the controls to an admin for a device in Zigbee2MQTT's device list,
    and not to an operator or viewer, nor for a device out of the list. The Set up devices panel
-   shows them.
+   shows them. Both, and both routes, work with `features.pairing` off; a test shows each.
 8. `applyPairingEvent` ignores an interview event for a device not in the list, and still
    follows a join to its interview's result.
 9. The simulator answers both requests as described, tested in `simulator/tests/test_sim.py`.
 10. End to end: an admin re-interviews and reconfigures a device on its page, against the
-    simulator, and sees each status line; then takes the device offline and sees the
-    re-interview's error.
-11. `docs/api/openapi.json` regenerated. ADR-0015 and ADR-0007 record the amendment, and
-    ADR-0022 is accepted and links this spec. `docs/hardware-day.md` says when to use each
-    button. The CHANGELOG has an Added line for the buttons, including the `./zbui build` then
-    `./zbui up` upgrade step, and its pairing entry says **Admin → Pair devices** (#129).
+    simulator, and sees each status line, with focus back on the pressed button; then takes the
+    device offline and sees the re-interview's error.
+11. `docs/api/openapi.json` regenerated. ADR-0015 and ADR-0007 record the amendment, ADR-0015's
+    Out of scope, criterion 7 and threat model point here, and ADR-0022 is accepted and links
+    this spec. `docs/architecture.md` (the data-flow diagram, the Mosquitto ACL baseline and a
+    decision row for ADR-0022), ADR-0010's ACL line and `docs/specs/device-adoption.md`'s panel
+    contents name the new grants and controls, and `test_setup.py`'s ACL test is renamed for
+    five bridge requests. `docs/hardware-day.md` says when to use each button and has a step
+    timing a real re-interview of a mains and of a battery device against the 25 s. The
+    CHANGELOG has an Added line for the buttons, including the `./zbui build` then `./zbui up`
+    upgrade step, and its pairing entry says **Admin → Pair devices** (#129).
 
 ### Out of scope
 
 * OTA firmware, bindings, groups, and blocking a device on remove (ADR-0022, Decided).
 * A feature flag for either function (ADR-0022, Decided).
-* Showing an interview's progress beyond the button's busy label, or its result after a 504.
+* Showing an interview's progress beyond the busy label and the status line, or its result
+  after a 504.
   The device list refreshes as usual when Zigbee2MQTT republishes `bridge/devices`.
 * Raising Pomerium's route timeout.
 * Refusing a second request for a device while one is running.
@@ -180,9 +213,13 @@ None yet.
   `device/remove`, which zbui already sends that way: both resolve the id through the same
   `resolveEntity` as remove does.
 * 25 s leaves enough room under Pomerium's 30 s for the app to answer before the proxy does. In
-  proxy mode the host's own reverse proxy also has a timeout, which zbui does not set.
+  proxy mode the host's own reverse proxy also has a timeout, which zbui does not set (the test
+  nginx in `tests/e2e/` sets `proxy_read_timeout 1h`).
+* Most re-interviews and reconfigures of an awake device finish inside 25 s. Not verified
+  without hardware; the hardware-day step in criterion 11 checks it.
 * No confirmation dialog: neither function changes what the device is called, where it is, or
-  whether it stays on the network, and a re-run is the fix for a run that went wrong.
+  whether it stays on the network. A failed re-interview leaves the device working, and a
+  later one with the device awake clears it.
 * The simulator answers inline, blocking its message loop for `interview_s`, as its join
   already does; the e2e run tolerates the 2 s.
 
