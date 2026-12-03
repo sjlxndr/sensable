@@ -69,8 +69,8 @@ Each phase gets its own spec, branch and PR, in this order:
   sets for themselves and what the site reports about itself (About).
 * The API's role checks do not change: the page is a place in the UI, not a new permission.
 * A device is not yet adopted while its friendly name is still its IEEE address, or while it has
-  no location and locations are managed in zbui; hidden devices and the coordinator are not
-  counted, and nothing is stored (owner, 2026-12-03; phase 2's spec).
+  no location and locations are managed in zbui; hidden devices are not counted, and nothing
+  is stored (owner, 2026-12-03; phase 2's spec).
 
 ## Open decisions
 

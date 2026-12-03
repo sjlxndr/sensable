@@ -17,7 +17,8 @@ the gate reviewer. Operators land here to learn where the admin sections went.
 * `/admin`, headed "Administration" (`h1`). The bottom navigation shows a fourth item, "Admin",
   to a principal with the `admin` role, after Settings; viewers and operators see the three
   they see today.
-* For an admin, in this order:
+* For an admin, in this order (superseded: Set up devices now comes second,
+  [device-adoption.md](device-adoption.md)):
   1. **Pair devices**, while `features.pairing` is on (`Pairing.svelte`, unchanged).
   2. **Edit panels**, below.
   3. **Panels without a location** (`UnplacedPanels.svelte`, unchanged).
