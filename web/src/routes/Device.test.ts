@@ -260,8 +260,6 @@ describe('device settings', () => {
   });
 });
 
-// Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
-// a limit over 20,000.
 describe('color scheme', () => {
   // issue #97: a chart reads its colors when it draws, so a color scheme change redraws it.
   test('redraws a drawn chart when the color scheme changes', async () => {
@@ -276,6 +274,8 @@ describe('color scheme', () => {
   });
 });
 
+// Issue #88: the route keeps only the last `limit` hourly points, 5,000 unless asked, and refuses
+// a limit over 20,000.
 describe('history request', () => {
   test('asks for every hourly point of the 1-year window', async () => {
     render(DevicePage, { id: 'a' });

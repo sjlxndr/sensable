@@ -181,6 +181,34 @@ def check_rename_form(page: Page, base: str) -> None:
     expect(opener).to_be_focused()
 
 
+def test_charts_redraw_when_the_color_scheme_changes(browser: Browser) -> None:
+    # Issue #97: a chart reads its colors when it draws, so the system switching between light
+    # and dark redraws each chart on the open page, from the data it already holds.
+    page = login(browser, "you@example.com", color_scheme="light")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    urls: list[str] = []
+    page.on("request", lambda r: urls.append(r.url))
+
+    def redrawn(path: str) -> None:
+        page.emulate_media(color_scheme="light")
+        page.goto(BASE + path)
+        expect(page.locator(".uplot").first).to_be_visible(timeout=10000)
+        page.wait_for_timeout(1000)
+        page.evaluate("document.querySelectorAll('.uplot').forEach(e => e.dataset.drawn = 'light')")
+        urls.clear()
+        page.emulate_media(color_scheme="dark")
+        expect(page.locator(".uplot[data-drawn]")).to_have_count(0, timeout=5000)
+        expect(page.locator(".uplot").first).to_be_visible()
+        assert not [u for u in urls if "/readings" in u or "/chart" in u], urls
+
+    redrawn(f"/devices/{plug}")
+    redrawn("/locations/greenhouse")
+
+
 def test_admin_rename_form_focus_and_errors(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
