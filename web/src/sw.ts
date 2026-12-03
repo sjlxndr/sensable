@@ -10,10 +10,11 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 declare const self: ServiceWorkerGlobalScope;
 
 cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
 // Navigations go to the network first so the auth proxy can redirect to the IdP when the
 // session has expired (serving a cached shell would loop on the login check). Only when the
-// network is unreachable do we fall back to the cached shell.
+// network is unreachable do we fall back to the cached shell. Workbox answers with the first
+// route that matches, and the precache route matches a navigation to / (as /index.html), so
+// this route is registered before it.
 registerRoute(
   new NavigationRoute(
     async ({ request }) => {
@@ -26,6 +27,7 @@ registerRoute(
     { denylist: [/^\/api\//] },
   ),
 );
+precacheAndRoute(self.__WB_MANIFEST);
 
 self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

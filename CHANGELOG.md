@@ -139,6 +139,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **Sign in** on the "Your session has expired." banner signs in again from the home page. The
+  app's service worker answered its reload with the page it had saved, so the banner
+  came back until a force reload.
 - A device's **Stale after** field keeps what an admin has typed but not yet saved when the
   device list reloads, as after a setting is saved in another tab
   ([#93](https://github.com/sjlxndr/zbui/issues/93)). It went back to the stored value.
