@@ -25,6 +25,7 @@ import aiomqtt
 from prometheus_client import Counter
 
 from .catalog import parse_bridge_devices
+from .commands import CommandTracker
 from .derived import derive
 from .storage.repo import utcnow
 
@@ -97,6 +98,13 @@ class Ingest:
         self.rename_timeout = RENAME_TIMEOUT
         self.maintenance_timeout = MAINTENANCE_TIMEOUT
         self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
+        self.commands = CommandTracker(
+            registry,
+            bus,
+            lambda name, payload: self.publish_set(name, payload),
+            settings.command_resend_after,
+            settings.command_max_sends,
+        )
 
     # ------------------------------------------------------------------ dispatch
     async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
@@ -200,6 +208,9 @@ class Ingest:
     async def _state(self, name: str, payload: dict[str, Any], now: datetime) -> None:
         async with self.registry.lock:
             dev = self.registry.resolve_topic_name(name)
+            # Before the republish return: the answer to a command for the value the device
+            # already has is a republish (docs/specs/command-tracking.md).
+            self.commands.observe(dev, payload)
             if is_republish(dev.state, payload):
                 MQTT_MESSAGES.labels("republished").inc()
                 return

@@ -22,6 +22,7 @@ from .. import __version__
 from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
 from ..bus import Bus
+from ..commands import CommandTracker
 from ..config import Role, Settings, SiteConfig, load_site_config
 from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
@@ -64,6 +65,7 @@ class Services:
     device_settings_admin: DeviceSettingsAdmin
     panels: Panels
     panel_context: PanelContext
+    commands: CommandTracker
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -110,6 +112,7 @@ async def build_services(
         device_settings_admin,
         panels,
         ctx,
+        ingest.commands,
     )
 
 
@@ -185,6 +188,7 @@ def create_app(
         try:
             yield
         finally:
+            s.commands.close()
             for t in s.tasks:
                 t.cancel()
             await asyncio.gather(*s.tasks, return_exceptions=True)

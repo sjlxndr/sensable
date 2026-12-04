@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Device commands are tracked until applied** ([spec](docs/specs/command-tracking.md), phase 1
+  of ADR-0023). With `features.control` on, a command for an absolute value stays pending until
+  a state message from the device carries it; zbui sends it again every 15 s, three sends in
+  all, then reports it as not confirmed. The device page shows each control's latest command
+  ("Turning off, waiting for the device (send 2 of 3).", "Applied." or "Not confirmed: ..."),
+  replacing "Command sent; waiting for the device to confirm." `GET /api/v1/commands` lists
+  pending and recently ended commands, and the `command` event carries each change.
+  `ZBUI_COMMAND_RESEND_AFTER` and `ZBUI_COMMAND_MAX_SENDS` change the two numbers. Commands
+  live in memory: a restart of zbui forgets them.
 - **Re-interview** and **Reconfigure** for admins, on a device's page and in its **Set up**
   panel ([spec](docs/specs/z2m-maintenance.md), phase 3 of ADR-0022), with or without
   `features.pairing`. Each asks Zigbee2MQTT to interview or configure the device again and

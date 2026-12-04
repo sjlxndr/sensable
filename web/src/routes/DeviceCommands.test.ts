@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+// The device page's command status line (docs/specs/command-tracking.md, Behavior 16 to 19).
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Intent } from '../lib/commands';
+import { app } from '../lib/state.svelte';
+import type { Device, Me, Site } from '../lib/types';
+import DevicePage from './Device.svelte';
+
+vi.mock('uplot', () => {
+  class FakePlot {
+    static paths = { stepped: () => () => null };
+    static tzDate = (d: Date) => d;
+    setData(): void {}
+    setSize(): void {}
+    redraw(): void {}
+    destroy(): void {}
+  }
+  return { default: FakePlot };
+});
+
+// What `GET /commands` answers, and how many times the page asked.
+const server = vi.hoisted(() => ({ commands: [] as unknown[], reads: 0, posted: 0 }));
+vi.mock('../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../lib/api')>()),
+  get: (path: string) => {
+    if (path === '/commands') {
+      server.reads++;
+      return Promise.resolve(server.commands);
+    }
+    if (path.startsWith('/alert-events')) return Promise.resolve({ items: [] });
+    return new Promise(() => {});
+  },
+  send: () => {
+    server.posted++;
+    return Promise.resolve({ status: 'pending', intent: null });
+  },
+}));
+
+class NoResize {
+  observe(): void {}
+  disconnect(): void {}
+}
+
+const NOW = Date.parse('2026-12-03T10:00:00Z');
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function plug(): Device {
+  return {
+    id: 'plug',
+    friendly_name: 'plug',
+    label: 'Plug',
+    location: null,
+    type: 'Router',
+    model: '3RSP02028BZ',
+    vendor: 'Third Reality',
+    description: null,
+    power_source: 'Mains (single phase)',
+    battery_powered: false,
+    in_catalog: true,
+    availability: 'online',
+    last_seen: null,
+    properties: [
+      {
+        property: 'state',
+        type: 'binary',
+        name: 'state',
+        label: 'State',
+        access: 7,
+        writable: true,
+        diagnostic: false,
+        derived: false,
+        value_on: 'ON',
+        value_off: 'OFF',
+      },
+    ],
+    state: { state: 'ON' },
+    stale_after: null,
+    designation: null,
+  } as Device;
+}
+
+function intent(over: Partial<Intent> = {}): Intent {
+  return {
+    id: 'c1',
+    device: 'plug',
+    property: 'state',
+    value: 'OFF',
+    status: 'pending',
+    sends: 2,
+    max_sends: 3,
+    created: iso(NOW),
+    deadline: iso(NOW + 15_000),
+    ended: null,
+    ...over,
+  };
+}
+
+const status = () => screen.getByRole('status');
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.setSystemTime(NOW);
+  vi.stubGlobal('ResizeObserver', NoResize);
+  server.commands = [];
+  server.reads = 0;
+  server.posted = 0;
+  app.devices = { plug: plug() };
+  app.commands = {};
+  app.me = { roles: ['operator'], prefs: { units: 'celsius' } } as unknown as Me;
+  app.site = {
+    device_settings_source: 'database',
+    features: { control: true, pairing: false, push: false },
+  } as unknown as Site;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  app.me = null;
+  app.site = null;
+  app.commands = {};
+});
+
+describe('the status line', () => {
+  test('shows the pending line with sends and max_sends', () => {
+    app.commands = { c1: intent() };
+    render(DevicePage, { id: 'plug' });
+    expect(status().textContent).toBe('Turning off, waiting for the device (send 2 of 3).');
+  });
+
+  test('shows "of 5" for an intent whose max_sends is 5', () => {
+    app.commands = { c1: intent({ sends: 1, max_sends: 5 }) };
+    render(DevicePage, { id: 'plug' });
+    expect(status().textContent).toBe('Turning off, waiting for the device (send 1 of 5).');
+  });
+
+  test('shows applied and not confirmed', async () => {
+    app.commands = { c1: intent({ status: 'applied', deadline: null, ended: iso(NOW) }) };
+    render(DevicePage, { id: 'plug' });
+    expect(status().textContent).toBe('Applied.');
+    app.commands = { c1: intent({ status: 'not_confirmed', deadline: null, ended: iso(NOW) }) };
+    await settle();
+    expect(status().textContent).toMatch(/^Not confirmed: the device did not report/);
+  });
+
+  test('shows the newer intent when one is replaced', () => {
+    app.commands = {
+      c1: intent({ status: 'replaced', deadline: null, ended: iso(NOW + 1) }),
+      c2: intent({ id: 'c2', value: 'ON', sends: 1, created: iso(NOW + 1) }),
+    };
+    render(DevicePage, { id: 'plug' });
+    expect(status().textContent).toBe('Turning on, waiting for the device (send 1 of 3).');
+  });
+
+  test('no longer says "Command sent" after a command', async () => {
+    vi.stubGlobal('confirm', () => true);
+    render(DevicePage, { id: 'plug' });
+    await fireEvent.click(screen.getByRole('button', { name: /State: On/ }));
+    await settle();
+    expect(server.posted).toBe(1);
+    expect(screen.queryByText(/Command sent/)).toBeNull();
+  });
+});
+
+describe('the deadline read', () => {
+  test('reads once 5 s after the deadline, then shows "No word" if still pending', async () => {
+    const it = intent();
+    app.commands = { c1: it };
+    server.commands = [it];
+    render(DevicePage, { id: 'plug' });
+    await vi.advanceTimersByTimeAsync(15_000 + 5_000 - 1);
+    expect(server.reads).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(server.reads).toBe(1);
+    expect(status().textContent).toBe(
+      'No word from zbui on this command; reload the page to check.',
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.reads).toBe(1);
+  });
+
+  test('a stale copy from a later read still shows "No word", with no further read', async () => {
+    const it = intent();
+    app.commands = { c1: it };
+    server.commands = [it];
+    render(DevicePage, { id: 'plug' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await app.loadCommands();
+    await settle();
+    expect(status().textContent).toMatch(/^No word from zbui/);
+    expect(server.reads).toBe(2);
+  });
+
+  test('a new deadline arms a new read', async () => {
+    app.commands = { c1: intent() };
+    server.commands = [intent()];
+    render(DevicePage, { id: 'plug' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(server.reads).toBe(1);
+    app.commands = { c1: intent({ sends: 3, deadline: iso(NOW + 30_000) }) };
+    await settle();
+    expect(status().textContent).toMatch(/^Turning off/);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(server.reads).toBe(2);
+  });
+
+  test('an intent that ends cancels its read', async () => {
+    app.commands = { c1: intent() };
+    render(DevicePage, { id: 'plug' });
+    app.commands = { c1: intent({ status: 'applied', deadline: null, ended: iso(NOW + 1000) }) };
+    await settle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.reads).toBe(0);
+  });
+
+  test('leaving the page cancels its read', async () => {
+    app.commands = { c1: intent() };
+    const { unmount } = render(DevicePage, { id: 'plug' });
+    unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.reads).toBe(0);
+  });
+});

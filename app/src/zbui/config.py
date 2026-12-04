@@ -399,6 +399,11 @@ class Settings(BaseSettings):
     mqtt_password_file: Path | None = None
     mqtt_base_topic: str = "zigbee2mqtt"
 
+    # A device command is sent again this many seconds after a send no state has matched, up
+    # to this many sends in all (docs/specs/command-tracking.md).
+    command_resend_after: float = Field(default=15.0, gt=0)
+    command_max_sends: int = Field(default=3, ge=1)
+
     auth_verifier: Verifier = Verifier.pomerium
     auth_jwks_url: str | None = (
         None  # default for pomerium: <public_url>/.well-known/pomerium/jwks.json

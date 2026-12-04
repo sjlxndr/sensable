@@ -40,6 +40,7 @@ const responses: Record<string, unknown> = {
   '/alerts': [],
   '/devices?limit=500': { items: [], next_cursor: null },
   '/panels': [],
+  '/commands': [],
 };
 // Per-path overrides, so a test can hold a request in flight or make it fail.
 let pending: Record<string, () => Promise<unknown>> = {};
@@ -271,5 +272,64 @@ describe('panels', () => {
     expect(api.calls).toEqual(['/devices?limit=500', '/panels']);
     expect(app.panels[0]?.available).toBe(false);
     responses['/panels'] = [];
+  });
+});
+
+describe('tracked commands', () => {
+  const intent = (over: Record<string, unknown> = {}) => ({
+    id: 'c1',
+    device: 'plug',
+    property: 'state',
+    value: 'OFF',
+    status: 'pending',
+    sends: 1,
+    max_sends: 3,
+    created: '2026-12-03T10:00:00Z',
+    deadline: '2026-12-03T10:00:15Z',
+    ended: null,
+    ...over,
+  });
+
+  test('reads them on load, when the stream first opens, and on each reconnect', async () => {
+    await started();
+    const reads = () => api.calls.filter((c) => c === '/commands').length;
+    expect(reads()).toBe(1);
+    // A command event published before the stream opened was missed.
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(3);
+  });
+
+  test('applies command events by id, an ended copy winning over a later pending one', async () => {
+    const app = await started();
+    const es = FakeEventSource.all[0]!;
+    es.emit('command', intent());
+    expect(app.commands.c1?.status).toBe('pending');
+    es.emit('command', intent({ sends: 2 }));
+    expect(app.commands.c1?.sends).toBe(2);
+    es.emit(
+      'command',
+      intent({ status: 'applied', deadline: null, ended: '2026-12-03T10:00:20Z' }),
+    );
+    es.emit('command', intent({ sends: 3 }));
+    expect(app.commands.c1?.status).toBe('applied');
+  });
+
+  test('a read keeps an ended copy an event already brought', async () => {
+    const app = await started();
+    FakeEventSource.all[0]!.emit(
+      'command',
+      intent({ status: 'applied', deadline: null, ended: '2026-12-03T10:00:20Z' }),
+    );
+    responses['/commands'] = [intent()];
+    try {
+      await app.loadCommands();
+    } finally {
+      responses['/commands'] = [];
+    }
+    expect(app.commands.c1?.status).toBe('applied');
   });
 });
