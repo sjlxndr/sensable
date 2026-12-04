@@ -271,7 +271,7 @@ def _app_settings(env: Env, verifier: str) -> dict[str, str]:
         url = values.get("ZBUI_AUTH_JWKS_URL")
         if isinstance(url, str):
             parts = urlparse(url)
-            if parts.scheme.lower() != "https" or not parts.netloc:
+            if parts.scheme.lower() != "https" or not parts.hostname:
                 env.errors.append("ZBUI_AUTH_JWKS_URL must be an https:// URL with a host")
     model: dict[str, Any] = {k.removeprefix("ZBUI_").lower(): v for k, v in values.items()}
     try:

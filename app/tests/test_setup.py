@@ -549,6 +549,7 @@ def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> 
         ({"AUTH_JWKS_URL": "http://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
         ({"AUTH_JWKS_URL": "HTTP://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
         ({"AUTH_JWKS_URL": "https:///certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https://:443/certs"}, "ZBUI_AUTH_JWKS_URL"),
     ],
 )
 @pytest.mark.example_config
