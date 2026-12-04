@@ -9,6 +9,10 @@ Amends [ADR-0015](0015-pairing-from-the-zbui-ui.md) and [ADR-0007](0007-z2m-fron
 in phase 3, which brings re-interview and reconfigure into the zbui UI; phases 1 and 2 amend
 neither.
 
+Amended by [ADR-0023](0023-track-what-zbui-asked-for.md): phase 3's re-interview and reconfigure
+answer at once and are tracked in the background
+([docs/specs/maintenance-tracking.md](../specs/maintenance-tracking.md)).
+
 ## Audience
 
 The owner, who settled the decisions below, and whoever writes each phase's spec, who takes

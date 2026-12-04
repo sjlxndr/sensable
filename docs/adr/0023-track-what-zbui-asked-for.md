@@ -185,7 +185,9 @@ Decided while writing this record, below the bar for the owner's decision:
 * **Every pending re-interview or reconfigure is in the Set up devices panel.** The panel lists
   devices that still need setting up, and the one whose panel is open (`rows` in
   `web/src/components/SetupDevices.svelte`). Phase 2 adds a device to it while the device has a
-  pending request, including one started from the device page.
+  pending request, including one started from the device page, and its spec keeps the device
+  there until the ended request is dropped, so the outcome shows where the pending line was
+  ([maintenance-tracking.md](../specs/maintenance-tracking.md)).
 * **Phase 2's limit** for an unanswered request is minutes, not seconds: nothing has yet timed a
   real interview past zbui's 25 s, so the spec sets it generously. The request then ends as
   unknown.

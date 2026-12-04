@@ -8,6 +8,11 @@ both in the Zigbee2MQTT frontend, and [ADR-0007](../adr/0007-z2m-frontend-lan-on
 closes [#129](https://github.com/sjlxndr/zbui/issues/129): the CHANGELOG's pairing entry still
 names **Settings → Pair devices**, which is now **Admin → Pair devices**.
 
+Amended by [maintenance-tracking.md](maintenance-tracking.md): both routes answer 202 at once
+and the request is tracked until Zigbee2MQTT answers or 10 minutes pass, replacing the 204, 502
+and 504 answers, the 25 s wait and the audit entry's `result`; the controls show only an ended
+request, and the Set up devices panel shows a pending one.
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the
