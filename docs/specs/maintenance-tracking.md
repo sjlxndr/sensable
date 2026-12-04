@@ -133,7 +133,7 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
     device's name:
     * pending: "Re-interviewing…" or "Reconfiguring…";
     * pending, once the read 5 s past its `deadline` (below) returns it still pending, or for a
-      copy from a later read or reconnect that is 5 s or more past its deadline: "No word from
+      copy from any read or reconnect that is 5 s or more past its deadline: "No word from
       zbui on this request; reload the page to check.";
     * ok: "Re-interviewed." or "Reconfigured.";
     * error: "Re-interview failed: Zigbee2MQTT: {error}" or "Reconfigure failed: …", or
@@ -173,8 +173,9 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
 
 ### In scope
 
-Acceptance criteria. Each of 1 to 15 and 17 is shown by a test that fails without the behavior;
-11 and 16 by tests that already pass and must keep passing; 18 by the documents it names.
+Acceptance criteria. Each of 1 to 10, 12 to 15 and 17 is shown by a test that fails without the
+behavior; 11 and 16 by tests that already pass, some rewritten for the new answers, and must keep
+passing; 18 by the documents it names.
 
 1. Each route answers 202 with a pending request after publishing exactly
    `{"id": <IEEE address>, "transaction": <its own>}` on the right topic (Behavior 2, 10).
@@ -206,8 +207,8 @@ Acceptance criteria. Each of 1 to 15 and 17 is shown by a test that fails withou
 13. The Set up devices panel lists a set-up device with a held request, shows each line in
     Behavior 16, announces an ended request in its status line, keeps "Every device is set up."
     for when no row shows, reads once more after a pending request's deadline and then shows
-    the "No word from zbui" line, which a copy already past its deadline shows at once
-    (Behavior 15, 16).
+    the "No word from zbui" line, which a copy from any read 5 s or more past its deadline shows
+    at once (Behavior 15, 16).
 14. The device page shows nothing for a pending request, and each ended line in Behavior 17 in
     its status line, never the alert; the panel's open section shows no outcome (Behavior 17).
 15. The buttons: the busy label and both disabled while the `POST` runs, enabled again after it
