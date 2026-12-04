@@ -22,8 +22,8 @@ The requirement as stated by the owner on 2026-12-03: **make everything configur
 2. App settings that exist in code but have no route from `.env` to the running app.
 3. Values the UI hardcodes, with no setting anywhere.
 
-How far the goal reaches, and in particular whether "configurable" means "settable in the UI",
-is decision D1 below.
+How far the goal reaches is decision D1, settled below: settable in the UI wherever someone
+would plausibly change it.
 
 ## Relation to existing decisions
 
@@ -69,8 +69,7 @@ is decision D1 below.
   values are not choices at all: physical constants (`derived.py`), protocol limits (Z2M's
   254 s permit-join cap), and internal timings (`asyncio.sleep(600)` for the rollup and prune
   loop in `app/src/zbui/api/app.py`). Making those configurable adds surface without adding a
-  use. The disposition column below proposes "keep fixed" for them; D1 decides whether that
-  is allowed.
+  use. The disposition column below marks them "fixed", which D1 allows.
 * **C7. Per-user or site-wide.** Many hardcoded UI values (default time range, theme, locale)
   are naturally per-user preferences; others (site name, retention) are site-wide. The same
   value can be both, a site default with a per-user override, as `units.temperature` is today.
@@ -143,7 +142,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/zbui/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/zbui/push.py` | fixed | Delivery mechanics, C6 |
 | N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
-| N7 | Quiet hours, digests | absent | open: new feature, not a setting | Out of this plan unless D1 says otherwise |
+| N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
 | N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | |
 
 ### Display, time and units
@@ -190,14 +189,18 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 |---|---|---|---|---|
 | K1 | One panel kind (`chart`) and one designation type (`powered_appliance`) | `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/` and their `web/src/` twins | fixed: adding one takes code by design | [kind-add-ons.md](../specs/kind-add-ons.md) |
 
+## Decided
+
+* **D1. What "configurable" means** (owner, 2026-12-03): every value an operator or user would
+  plausibly change is settable in the UI. Settings stay terminal-only where C1 forces it, and
+  values that are not choices stay fixed with their reason here (C6). Rejected: "settable
+  somewhere, `.env` or the file counting", which leaves the UI gaining little, and "literally
+  every value", which adds settings with no use and pushes against C1.
+
 ## Open decisions
 
 In dependency order: earlier answers prune later questions.
 
-* **D1. What "configurable" means.** (a) Every value an operator or user would plausibly change
-  is settable in the UI, with terminal-only kept where C1 forces it and "fixed" allowed for
-  values that are not choices (C6). (b) Every value is settable somewhere, `.env` or the file
-  counting. (c) Literally every value. Proposed: (a).
 * **D2. Whether the UI gets a site settings page** that holds S1 to S3, S6, N6 and the other UI
   (site) items, under ADR-0018's switch-per-area mechanism or with one switch for the page.
 * **D3. Whether `site` moves to the UI** despite C2, with setup keeping a file value as the seed.
@@ -209,7 +212,7 @@ In dependency order: earlier answers prune later questions.
 
 ## Order of work
 
-Proposed, pending D1:
+Proposed:
 
 1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/zbui/issues/147)), E2 and X4.
    Small, and no decision depends on them.
@@ -217,10 +220,10 @@ Proposed, pending D1:
 3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
 4. **Site settings:** S1 to S3, S6, S8, N6, U7, T3, T5, after D2 and D3.
 5. **Decisions with security weight:** D4, D5, then O2, O3.
-6. **Larger features if D1 or D6 calls for them:** N7, T6, U3.
+6. **Larger features, each decided on its own:** N7, T6, U3.
 
 ## Assumptions
 
 * The inventory is from `main` at 49ec55d on 2026-12-03.
 * An item marked "fixed" stays in code with its reason here; it is not dropped from the plan,
-  so D1 can reopen it.
+  so a later need can reopen it.
