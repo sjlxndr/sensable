@@ -164,6 +164,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- Renaming a device from its **Set up** panel under **Admin → Set up devices** keeps focus on
+  its **Rename** button when the new name moves the device's row in the list (#128).
 - Charts redraw in the new colors when the system switches between light and dark while a page
   is open, rather than keeping the old scheme's axis and line colors until a reload (#97).
 - A device chart's 24-hour range now reaches the present for a sensor that reports more often

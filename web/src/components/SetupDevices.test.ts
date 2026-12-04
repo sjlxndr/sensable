@@ -160,6 +160,22 @@ describe("a device's panel", () => {
     },
   );
 
+  test('keeps focus on a control whose row a rename moves (#128)', async () => {
+    const THIRD = '0x00158d0000000003';
+    const third = device({ id: THIRD, friendly_name: THIRD, label: THIRD });
+    const other = device({ id: OTHER, friendly_name: OTHER, label: OTHER });
+    setDevices(device({}), other, third);
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
+    within(panel(NEW)!).getByRole('button', { name: 'Rename' }).focus();
+    setDevices(other, third, device({ friendly_name: 'zz_focus', label: 'zz_focus' }));
+    await tick();
+    const items = within(section()).getAllByRole('listitem');
+    expect(within(items.at(-1)!).getByRole('region', { name: 'Set up zz_focus' })).toBeTruthy();
+    const rename = within(panel('zz_focus')!).getByRole('button', { name: 'Rename' });
+    expect(document.activeElement).toBe(rename);
+  });
+
   test('opening another closes the first', async () => {
     setDevices(device({}), device({ id: OTHER, friendly_name: 'shed_th', label: 'Shed' }));
     render(SetupDevices);

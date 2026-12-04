@@ -184,10 +184,7 @@ Acceptance criteria:
 
 ### Deferred
 
-* A rename can reorder the device list (`Registry.visible` sorts by label), and the keyed list
-  then moves the open row in the page, which a browser may answer by dropping focus from the
-  control the admin used. jsdom cannot show it and the e2e test has one row. Issue:
-  [#128](https://github.com/sjlxndr/zbui/issues/128).
+None.
 
 ### Assumptions
 
