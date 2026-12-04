@@ -5,13 +5,21 @@ import { tick } from 'svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from '../lib/router.svelte';
 import { app } from '../lib/state.svelte';
-import type { Device, Site } from '../lib/types';
+import type { MaintenanceRequest } from '../lib/maintenance';
+import type { Device, Me, Site } from '../lib/types';
 import SetupDevices from './SetupDevices.svelte';
 
 vi.mock('../designations/registry', () => ({ DESIGNATION_TYPES: {} }));
+// `GET /maintenance` answers what `reads.maintenance` holds, and each read is counted.
+const reads = vi.hoisted(() => ({ maintenance: [] as unknown[], count: 0 }));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: () => Promise.resolve({ name: 'x', name_refs: [], id_label: null }),
+  get: (path: string) => {
+    if (path !== '/maintenance')
+      return Promise.resolve({ name: 'x', name_refs: [], id_label: null });
+    reads.count++;
+    return Promise.resolve(reads.maintenance);
+  },
   send: () => Promise.resolve({}),
 }));
 
@@ -77,6 +85,10 @@ beforeEach(() => {
   setDevices(placed, device({}));
   vi.spyOn(app, 'reloadSite').mockResolvedValue();
   router.path = '/admin';
+  app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+  app.maintenance = {};
+  reads.maintenance = [];
+  reads.count = 0;
 });
 
 describe('the Set up devices section', () => {
@@ -248,5 +260,131 @@ describe("a device's panel", () => {
     await tick();
     expect(panel(NEW)).toBeNull();
     expect(document.activeElement).toBe(heading());
+  });
+});
+
+// docs/specs/maintenance-tracking.md, Behavior 15 and 16.
+describe('re-interviews and reconfigures in the section', () => {
+  const request = (over: Partial<MaintenanceRequest> = {}): MaintenanceRequest => ({
+    id: 'm1',
+    device: placed.id,
+    action: 'interview',
+    status: 'pending',
+    created: new Date(Date.now() - 1_000).toISOString(),
+    deadline: new Date(Date.now() + 600_000).toISOString(),
+    ended: null,
+    error: null,
+    ...over,
+  });
+  const ended = (status: 'ok' | 'error' | 'unknown', over: Partial<MaintenanceRequest> = {}) =>
+    request({ status, deadline: null, ended: new Date().toISOString(), ...over });
+  const hold = (...rs: MaintenanceRequest[]) => {
+    app.maintenance = Object.fromEntries(rs.map((r) => [r.id, r]));
+  };
+  const row = (label: string) =>
+    screen.getByRole('button', { name: `Set up ${label}` }).closest('li') as HTMLElement;
+  const announced = () => within(section()).getAllByRole('status').at(-1)!.textContent;
+  const NO_WORD = 'No word from zbui on this request; reload the page to check.';
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+  test('lists a set-up device that has a request, and says every device is set up only when no row shows', async () => {
+    setDevices(placed);
+    render(SetupDevices);
+    expect(screen.getByText('Every device is set up.')).toBeTruthy();
+    hold(request());
+    await tick();
+    expect(within(row('Greenhouse sensor')).getByText('Re-interviewing…')).toBeTruthy();
+    expect(screen.queryByText('Every device is set up.')).toBeNull();
+  });
+
+  test.each([
+    [request({ action: 'configure' }), 'Reconfiguring…'],
+    [ended('ok'), 'Re-interviewed.'],
+    [ended('ok', { action: 'configure' }), 'Reconfigured.'],
+    [ended('error', { error: 'Boom' }), 'Re-interview failed: Zigbee2MQTT: Boom'],
+    [ended('error'), 'Re-interview failed.'],
+    [
+      ended('unknown'),
+      'No answer from Zigbee2MQTT; it may still be working on it, so wait before trying again. ' +
+        'A battery device may be asleep: press its button just before you try.',
+    ],
+  ])('the row of a request %o reads %s', (r, line) => {
+    hold(r);
+    render(SetupDevices);
+    expect(within(row('Greenhouse sensor')).getByText(line)).toBeTruthy();
+  });
+
+  test("shows the device's latest request", () => {
+    hold(
+      ended('ok', { id: 'old', created: new Date(Date.now() - 60_000).toISOString() }),
+      ended('error', { id: 'new', action: 'configure', error: 'Boom' }),
+    );
+    render(SetupDevices);
+    expect(
+      within(row('Greenhouse sensor')).getByText('Reconfigure failed: Zigbee2MQTT: Boom'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Re-interviewed.')).toBeNull();
+  });
+
+  test('announces a request it held as pending ending, once', async () => {
+    hold(request());
+    render(SetupDevices);
+    expect(announced()).toBe('');
+    hold(ended('error'));
+    await settle();
+    expect(announced()).toBe('Greenhouse sensor: Re-interview failed.');
+    // The error text filling in changes the row, and is not announced again.
+    hold(ended('error', { error: 'Boom' }));
+    await settle();
+    expect(
+      within(row('Greenhouse sensor')).getByText('Re-interview failed: Zigbee2MQTT: Boom'),
+    ).toBeTruthy();
+    expect(announced()).toBe('Greenhouse sensor: Re-interview failed.');
+  });
+
+  test('does not announce a request that arrives already ended', async () => {
+    render(SetupDevices);
+    hold(ended('ok'));
+    await settle();
+    expect(within(row('Greenhouse sensor')).getByText('Re-interviewed.')).toBeTruthy();
+    expect(announced()).toBe('');
+  });
+
+  test('reads once more 5 s after the deadline, then shows no word from zbui', async () => {
+    const r = request({ deadline: new Date(Date.now() - 5_000 + 150).toISOString() });
+    hold(r);
+    reads.maintenance = [r];
+    render(SetupDevices);
+    expect(within(row('Greenhouse sensor')).getByText('Re-interviewing…')).toBeTruthy();
+    await wait(400);
+    await settle();
+    expect(reads.count).toBe(1);
+    expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
+  });
+
+  test('shows no word from zbui at once for a copy already 5 s past its deadline', () => {
+    hold(request({ deadline: new Date(Date.now() - 6_000).toISOString() }));
+    render(SetupDevices);
+    expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
+  });
+
+  test('cancels the deadline read when it unmounts', async () => {
+    hold(request({ deadline: new Date(Date.now() - 5_000 + 150).toISOString() }));
+    const { unmount } = render(SetupDevices);
+    unmount();
+    await wait(400);
+    expect(reads.count).toBe(0);
+  });
+
+  test('keeps the row after Done, and its open section shows no outcome', async () => {
+    setDevices(placed);
+    hold(ended('ok'));
+    render(SetupDevices);
+    await fireEvent.click(screen.getByRole('button', { name: 'Set up Greenhouse sensor' }));
+    const p = panel('Greenhouse sensor')!;
+    expect(within(p).getByRole('status').textContent).toBe('');
+    await fireEvent.click(within(p).getByRole('button', { name: 'Done' }));
+    await settle();
+    expect(within(row('Greenhouse sensor')).getByText('Re-interviewed.')).toBeTruthy();
   });
 });
