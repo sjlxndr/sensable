@@ -62,7 +62,7 @@ def matches(dev: Device, prop: str, wanted: Any, reported: Any) -> bool:
     """True when ``reported`` is the value ``wanted`` asked for (the spec's Matching value).
 
     Values the property reads as numbers compare as numbers; any other pair compares by JSON
-    encoding, which never equates a number with a non-number.
+    encoding, so a number never matches a string.
     """
     spec = dev.spec(prop, reported)
     a = spec.to_value(wanted) if spec else None

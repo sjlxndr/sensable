@@ -112,7 +112,7 @@ class AppState {
     try {
       this.commands = mergeList(this.commands, await get<Intent[]>('/commands'));
     } catch {
-      /* next event or reconnect will retry */
+      /* the next reconnect or deadline read will retry */
     }
   }
 
