@@ -7,6 +7,10 @@ date: 2026-11-28
 
 Amends [ADR-0007](0007-z2m-frontend-lan-only.md).
 
+Amended by [docs/plans/configurability.md](../plans/configurability.md), decision D5:
+`features.pairing` stays off by default, but an admin turns it on from the zbui UI rather than
+in `config/zbui.yaml`.
+
 Amended by [ADR-0016](0016-rename-devices-from-the-zbui-ui.md): renaming devices is also available
 in the zbui UI, with a third `bridge/request/` grant.
 

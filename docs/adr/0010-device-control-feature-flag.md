@@ -5,6 +5,10 @@ date: 2026-11-26
 
 # Device control built in v1, disabled by default
 
+Amended by [docs/plans/configurability.md](../plans/configurability.md), decision D5: control
+stays off by default, but an admin turns it on from the zbui UI rather than in
+`config/zbui.yaml`, so turning it on no longer takes host access.
+
 Its "state verification after commands" is designed in
 [ADR-0023](0023-track-what-zbui-asked-for.md).
 

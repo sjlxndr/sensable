@@ -128,7 +128,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
-| S7 | `features.control`, `features.pairing` | file | open, D5 | C3 |
+| S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5) | C3 |
 | S8 | `devices.<x>.label` | file | UI (site) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
 
@@ -218,12 +218,19 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   keeping everyone in the file (adding a viewer needs the terminal), the app alone enforcing
   the list (the proxy would admit any account at the identity provider), and every role in the
   UI (an admin session could mint admins).
+* **D5. `features` move to the UI** (owner, 2026-12-03): admins turn `features.control` and
+  `features.pairing` on and off on the Site settings page, behind the `features` area's
+  one-way switch (D2, ADR-0018 phase 4). Both stay off by default, so a fresh install behaves
+  as today. This supersedes the host-access opt-in of ADR-0010 and ADR-0015 (C3): a stolen
+  admin session can turn on device control. The item's spec carries a Threat model for that,
+  and the UI makes a change visible to the other admins, as for D4. Rejected: keeping both in
+  the file, and removing the flags so that role alone gates the features, which leaves no off
+  switch.
 
 ## Open decisions
 
 In dependency order: earlier answers prune later questions.
 
-* **D5. Whether `features` move to the UI** (C3; ADR-0018's open phase 4 question).
 * **D6. Whether translation is in scope** (T6).
 
 ## Order of work
@@ -237,7 +244,7 @@ Proposed:
 4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 behind the `site` switch
    (D3); S3 and S6 with their ADR-0018 switch. S8 is per device, so it joins the existing
    device-settings switch rather than this page.
-5. **Security-weighted work:** S4 (D4), then D5, O2, O3.
+5. **Security-weighted work:** S4 (D4) and S7 (D5), then O2, O3.
 6. **Larger features, each decided on its own:** N7, T6, U3.
 
 ## Assumptions
