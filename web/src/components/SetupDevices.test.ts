@@ -378,6 +378,15 @@ describe('re-interviews and reconfigures in the section', () => {
     expect(reads.count).toBe(0);
   });
 
+  test('cancels the deadline read when the request ends', async () => {
+    hold(request({ deadline: new Date(Date.now() - 5_000 + 150).toISOString() }));
+    render(SetupDevices);
+    hold(ended('ok'));
+    await tick();
+    await wait(400);
+    expect(reads.count).toBe(0);
+  });
+
   test('cancels the deadline read when it unmounts', async () => {
     hold(request({ deadline: new Date(Date.now() - 5_000 + 150).toISOString() }));
     const { unmount } = render(SetupDevices);

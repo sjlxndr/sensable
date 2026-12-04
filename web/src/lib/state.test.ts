@@ -376,12 +376,15 @@ describe('maintenance requests', () => {
 
   test.each([['viewer'], ['operator']])('a %s never reads them', async (role) => {
     responses['/me'] = { roles: [role], prefs: {} };
-    await started();
+    const app = await started();
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(reads()).toBe(0);
+    // Nor holds what the stream brings.
+    FakeEventSource.all[0]!.emit('maintenance', event(request()));
+    expect(app.maintenance).toEqual({});
   });
 
   test('applies events by id, an ended copy winning over a later pending one', async () => {

@@ -47,6 +47,7 @@ class FakeMaintenanceZ2M(FakeZ2M):
         self.not_configurable: set[str] = set()
         self.foreign = False  # answer under another request's transaction
         self.hold: asyncio.Event | None = None  # the next publish waits for it
+        self.during = False  # answer before the publish returns, as a broker may
 
     async def publish(self, topic: str, payload: str, qos: int = 0) -> None:
         if self.hold is not None:
@@ -55,7 +56,14 @@ class FakeMaintenanceZ2M(FakeZ2M):
         if self.foreign:
             body = json.loads(payload)
             payload = json.dumps({**body, "transaction": "someone-else"})
-        await super().publish(topic, payload, qos)
+        if not self.during:
+            await super().publish(topic, payload, qos)
+            return
+        body = json.loads(payload)
+        self.sent.append((topic, body))
+        req = topic[len(f"{T}/bridge/request/") :]
+        resp = {**self._answer(req, body), "transaction": body["transaction"]}
+        await self.ingest.handle(f"{T}/bridge/response/{req}", json.dumps(resp).encode())
 
     def _answer(self, req: str, body: dict[str, Any]) -> dict[str, Any]:
         if req not in ("device/interview", "device/configure"):
@@ -269,6 +277,14 @@ def test_another_requests_answer_is_ignored(stack: Stack, action: str) -> None:
     stack.fake.foreign = True
     req = stack.c.post(url(PLUG, action)).json()
     assert stack.ended(req["id"])["status"] == "unknown"
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_an_answer_during_the_publish_is_not_lost(stack: Stack, action: str) -> None:
+    stack.fake.during = True
+    r = stack.c.post(url(PLUG, action))
+    assert r.status_code == 202 and r.json()["status"] == "pending"
+    assert stack.ended(r.json()["id"])["status"] == "ok"
 
 
 # ---------------------------------------------------------------- criterion 4

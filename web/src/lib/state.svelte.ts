@@ -197,6 +197,7 @@ class AppState {
       this.commands[it.id] = mergeIntent(this.commands[it.id], it);
     });
     es.addEventListener('maintenance', (ev) => {
+      if (!this.has('admin')) return;
       const r = JSON.parse((ev as MessageEvent).data) as MaintenanceRequest;
       this.maintenance[r.id] = mergeRequest(this.maintenance[r.id], r);
       // The event leaves out the error text; the list carries it.
