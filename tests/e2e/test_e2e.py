@@ -215,6 +215,22 @@ def test_admin_rename_form_focus_and_errors(browser: Browser) -> None:
     check_rename_form(page, BASE)
 
 
+def test_device_command_shows_applied(browser: Browser) -> None:
+    # docs/specs/command-tracking.md, criterion 17: the simulated plug takes the command and
+    # reports the new state, which ends the intent as applied.
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    page.goto(f"{BASE}/devices/{plug}")
+    control = page.get_by_role("region", name="Control")
+    page.once("dialog", lambda d: d.accept())
+    control.get_by_role("button", name=re.compile(r"^State: ")).click()
+    expect(control.get_by_role("status")).to_have_text("Applied.", timeout=20000)
+
+
 def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_role("figure", name="Greenhouse temperatures")).to_be_visible(timeout=20000)

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
   import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
@@ -7,6 +8,7 @@
   import RenameDevice from '../components/RenameDevice.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { ApiError, get, send } from '../lib/api';
+  import { GRACE_MS, latestFor, mergeIntent, statusLine, type Intent } from '../lib/commands';
   import {
     ago,
     dateTime,
@@ -55,6 +57,34 @@
       ? (device?.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
       : [],
   );
+  // When the page last looked at the clock for its command lines; moved by the deadline reads.
+  let clock = $state(Date.now());
+  // Each intent and deadline the page has already read again for, so it reads once per deadline.
+  const deadlinesRead = new SvelteSet<string>();
+  const shown = $derived(
+    device ? controls.map((p) => latestFor(app.commands, device.id, p.property)) : [],
+  );
+
+  // One read of `GET /commands` 5 s after each pending intent's deadline
+  // (docs/specs/command-tracking.md, Behavior 18).
+  $effect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const it of shown) {
+      if (it?.status !== 'pending' || !it.deadline) continue;
+      const key = `${it.id} ${it.deadline}`;
+      if (deadlinesRead.has(key)) continue;
+      const wait = Math.max(0, Date.parse(it.deadline) + GRACE_MS - Date.now());
+      timers.push(
+        setTimeout(() => {
+          deadlinesRead.add(key);
+          clock = Date.now();
+          void app.loadCommands();
+        }, wait),
+      );
+    }
+    return () => timers.forEach(clearTimeout);
+  });
+
   const lqi = $derived(linkQuality(device?.state.linkquality));
   const canRemove = $derived(
     !!app.site?.features.pairing && app.has('admin') && device?.in_catalog,
@@ -87,11 +117,12 @@
     busy = p.property;
     message = null;
     try {
-      await send('POST', `/devices/${encodeURIComponent(id)}/commands`, {
-        property: p.property,
-        value,
-      });
-      message = 'Command sent; waiting for the device to confirm.';
+      const r = await send<{ intent: Intent | null }>(
+        'POST',
+        `/devices/${encodeURIComponent(id)}/commands`,
+        { property: p.property, value },
+      );
+      if (r.intent) app.commands[r.intent.id] = mergeIntent(app.commands[r.intent.id], r.intent);
     } catch (e) {
       message = e instanceof ApiError ? e.detail : String(e);
     } finally {
@@ -140,8 +171,9 @@
   {#if controls.length}
     <section class="card" aria-labelledby="ctl">
       <h2 id="ctl">Control</h2>
-      {#each controls as p (p.property)}
+      {#each controls as p, i (p.property)}
         {@const on = device.state[p.property] === p.value_on}
+        {@const it = shown[i]}
         <button
           class:primary={!on}
           aria-pressed={on}
@@ -150,6 +182,7 @@
         >
           {label(p, p.property)}: {on ? 'On' : 'Off'} — turn {on ? 'off' : 'on'}
         </button>
+        <p class="small" role="status">{it ? statusLine(it, p, clock) : ''}</p>
       {/each}
       {#if message}<p class="small" role="status">{message}</p>{/if}
     </section>

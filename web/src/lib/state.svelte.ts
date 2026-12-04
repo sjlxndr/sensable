@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
+import { mergeIntent, mergeList, type Intent } from './commands';
 import type { TempUnit } from './format';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import type { Alert, Device, Me, Page, Panel, Site } from './types';
@@ -13,6 +14,8 @@ class AppState {
   /** Every panel on the site, in order; replaced on each reload, so watchers see a `site` event. */
   panels = $state<Panel[]>([]);
   alerts = $state<Alert[]>([]);
+  /** Tracked device commands by id, pending and recently ended (docs/specs/command-tracking.md). */
+  commands = $state<Record<string, Intent>>({});
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
   live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
   sessionExpired = $state(false);
@@ -64,6 +67,7 @@ class AppState {
       this.me = me;
       this.alerts = alerts;
       await this.loadDevices();
+      await this.loadCommands();
       this.error = null;
     } catch (e) {
       if (e instanceof SessionExpired) return;
@@ -99,6 +103,14 @@ class AppState {
   async loadPanels(): Promise<void> {
     try {
       this.panels = await get<Panel[]>('/panels');
+    } catch {
+      /* next event or reconnect will retry */
+    }
+  }
+
+  async loadCommands(): Promise<void> {
+    try {
+      this.commands = mergeList(this.commands, await get<Intent[]>('/commands'));
     } catch {
       /* next event or reconnect will retry */
     }
@@ -158,6 +170,10 @@ class AppState {
       const m = JSON.parse((ev as MessageEvent).data);
       const d = this.devices[m.device];
       if (d) d.availability = m.state;
+    });
+    es.addEventListener('command', (ev) => {
+      const it = JSON.parse((ev as MessageEvent).data) as Intent;
+      this.commands[it.id] = mergeIntent(this.commands[it.id], it);
     });
     es.addEventListener('alert', () => void this.refreshAlerts());
     // A device leaving or joining the device list changes which panels are available.

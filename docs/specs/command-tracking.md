@@ -119,7 +119,7 @@ a device page.
     * not confirmed: "Not confirmed: the device did not report the new state. Check that it is
       powered and in range, then try again.";
     * replaced: nothing; the newer intent shows instead;
-    * pending, more than 5 s past its deadline: the "No word from zbui" line (Behavior 18).
+    * pending, 5 s or more past its deadline: the "No word from zbui" line (Behavior 18).
 17. The page reads `GET /commands` on load and on every reconnect, and applies `command` events
     as they arrive, keeping one copy of each intent by `id`. Where a read and an event disagree,
     an ended status wins over pending, and otherwise the copy with more `sends` wins.
@@ -128,7 +128,7 @@ a device page.
     closes. It does this at most once for each `deadline` value an intent carries. If that read
     returns the intent still pending with the same deadline, the page stops showing it as pending
     and shows "No word from zbui on this command; reload the page to check." It shows that line,
-    not pending, for any copy of a pending intent whose deadline is more than 5 s past, from a
+    not pending, for any copy of a pending intent whose deadline is 5 s or more past, from a
     read or a reconnect alike, so only a newer event or deadline brings back the pending line.
 19. "Command sent; waiting for the device to confirm." goes; the status line replaces it. A
     failed POST still shows the API's error, as now.
