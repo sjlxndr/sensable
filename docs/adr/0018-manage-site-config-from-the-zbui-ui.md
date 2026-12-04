@@ -5,6 +5,10 @@ date: 2026-11-29
 
 # Manage the site config from the zbui UI
 
+Superseded in part by [docs/plans/configurability.md](../plans/configurability.md): `site`
+moves to the UI behind its own switch, because setup does not use it after all (D3), and
+`features` move to the UI in phase 4 (D5), which settles the open decision below.
+
 ## Audience
 
 The owner, who settles the open decisions below, and whoever writes each phase's spec, who
