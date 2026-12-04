@@ -164,6 +164,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A device command whose MQTT publish fails partway answers 503, as one sent while MQTT is
+  disconnected does, rather than 500. Its audit entry is written before it is sent, so a command
+  that cannot be audited is refused and never sent (#142).
 - Renaming a device from its **Set up** panel under **Admin → Set up devices** keeps focus on
   its **Rename** button when the new name moves the device's row in the list (#128).
 - Charts redraw in the new colors when the system switches between light and dark while a page

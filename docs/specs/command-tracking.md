@@ -79,6 +79,8 @@ a device page.
    intent as not confirmed. A resend publishes to the device's current friendly name, so a rename
    while pending does not lose it.
 7. Resends are not audited; the route's one `device.command` audit entry covers the intent.
+   The route writes it before the first send, so a command whose entry cannot be written is not
+   sent, and a first send whose publish then fails (503) is still audited (issue #142).
 8. An ended intent stays readable for `keep_ended` after it ends, then is dropped.
 9. Nothing is stored. A restart of zbui drops every intent; nothing is resent after one. No
    criterion tests this: it is the absence of a table, and the change adds none.

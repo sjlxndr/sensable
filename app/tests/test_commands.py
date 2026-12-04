@@ -249,6 +249,8 @@ def test_first_send_whose_publish_raises_answers_503(stack: Stack, error: Except
     stack.mqtt.fail = error
     assert stack.send("OFF").status_code == 503
     assert stack.intents() == [] and stack.events == []
+    # Audited before the publish, so the refused command still has its entry.
+    assert [r["action"] for r in audits(stack.c)].count("device.command") == 1
 
 
 def test_a_command_that_cannot_be_audited_is_not_sent(

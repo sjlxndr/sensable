@@ -270,9 +270,16 @@ class Ingest:
                 backoff = min(backoff * 2, 60)
 
     async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
+        """Publish ``<base>/<friendly_name>/set``. Raises ``RuntimeError`` when MQTT is down or the
+        publish fails."""
         if self.client is None:
             raise RuntimeError("MQTT not connected")
-        await self.client.publish(f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1)
+        try:
+            await self.client.publish(
+                f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1
+            )
+        except aiomqtt.MqttError as exc:
+            raise RuntimeError(f"MQTT publish failed: {exc}") from exc
 
     async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Publish ``<base>/bridge/request/<path>`` and return Zigbee2MQTT's response to it.
