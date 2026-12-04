@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -19,16 +20,38 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import yaml
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
-from .config import Role, load_site_config
+from .config import Role, Settings, load_site_config
 
 ADAPTERS = {"ember", "zstack", "deconz", "zigate", "zboss", "ezsp", "zoh"}
 IDPS = {"google", "github", "azure", "okta", "auth0", "cognito", "gitlab", "apple", "oidc"}
 TLS_MODES = {"acme", "local", "tunnel", "proxy"}
 PLAIN_HTTP_MODES = {"tunnel", "proxy"}  # TLS ends in front of Pomerium
 MQTT_USERS = ("zigbee2mqtt", "zbui", "healthcheck")
+# App settings an operator may set in .env, with the verifier each belongs to (None: any).
+# Setup checks them against Settings and writes them to data/app.env
+# (docs/specs/env-passthrough.md).
+PASS_THROUGH: dict[str, str | None] = {
+    "ZBUI_LOG_LEVEL": None,
+    "ZBUI_METRICS_ENABLED": None,
+    "ZBUI_API_DOCS_ENABLED": None,
+    "ZBUI_COMMAND_RESEND_AFTER": None,
+    "ZBUI_COMMAND_MAX_SENDS": None,
+    "ZBUI_AUTH_JWKS_URL": "jwt-header",
+    "ZBUI_AUTH_AUDIENCE": "jwt-header",
+    "ZBUI_AUTH_ISSUER": "jwt-header",
+    "ZBUI_AUTH_JWT_HEADER": "jwt-header",
+    "ZBUI_AUTH_EMAIL_CLAIM": "jwt-header",
+    "ZBUI_AUTH_ALGORITHMS": "jwt-header",
+    "ZBUI_AUTH_LAN_CIDRS": "lan-only",
+    "ZBUI_AUTH_LAN_EMAIL": "lan-only",
+}
+LIST_SETTINGS = {"ZBUI_AUTH_ALGORITHMS", "ZBUI_AUTH_LAN_CIDRS"}
 _HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
@@ -107,6 +130,7 @@ class Plan:
     cookie_expire: str
     users: list[dict[str, Any]]
     extra_names: list[str] = field(default_factory=list)
+    app_settings: dict[str, str] = field(default_factory=dict)  # written as-is to data/app.env
 
 
 def build_plan(root: Path) -> Plan:
@@ -167,6 +191,7 @@ def build_plan(root: Path) -> Plan:
         env.errors.append(
             "ZBUI_TLS=proxy needs COMPOSE_FILE=compose.yaml:compose.proxy.yaml in .env"
         )
+    app_settings = _app_settings(env, verifier)
     if env.errors:
         raise SetupError("invalid .env:\n  - " + "\n  - ".join(env.errors))
 
@@ -199,7 +224,65 @@ def build_plan(root: Path) -> Plan:
             for n in env.get("ZBUI_LOCAL_CERT_EXTRA_NAMES").split(",")
             if n.strip()
         ],
+        app_settings=app_settings,
     )
+
+
+class _CheckedSettings(Settings):
+    """``Settings`` from keyword arguments alone: setup checks its own values, not its environment."""
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings,)
+
+
+def _app_settings(env: Env, verifier: str) -> dict[str, str]:
+    """The PASS_THROUGH values set in .env, checked as the app will check them.
+
+    Problems go to ``env.errors``; the result maps each variable to its data/app.env value.
+    """
+    values: dict[str, str | list[str]] = {}
+    for key, only_for in PASS_THROUGH.items():
+        raw = env.get(key).strip()
+        if not raw:
+            continue
+        if only_for is not None and verifier != only_for:
+            env.errors.append(f"{key} applies only to ZBUI_AUTH_VERIFIER={only_for}")
+            continue
+        if "'" in raw or raw.endswith("\\"):
+            # data/app.env single-quotes every value; Compose cannot read either inside quotes.
+            env.errors.append(f"{key} may not contain ' or end in \\")
+            continue
+        if key in LIST_SETTINGS:
+            values[key] = [item.strip() for item in raw.split(",") if item.strip()]
+        else:
+            values[key] = raw
+    if verifier == "jwt-header":
+        for key in ("ZBUI_AUTH_JWKS_URL", "ZBUI_AUTH_AUDIENCE"):
+            if not env.get(key).strip():
+                env.errors.append(f"{key} is required for ZBUI_AUTH_VERIFIER=jwt-header")
+        url = values.get("ZBUI_AUTH_JWKS_URL")
+        if isinstance(url, str):
+            parts = urlparse(url)
+            if parts.scheme.lower() != "https" or not parts.hostname:
+                env.errors.append("ZBUI_AUTH_JWKS_URL must be an https:// URL with a host")
+    model: dict[str, Any] = {k.removeprefix("ZBUI_").lower(): v for k, v in values.items()}
+    try:
+        _CheckedSettings(auth_verifier=verifier, **model)
+    except ValidationError as exc:
+        for e in exc.errors():
+            env.errors.append(f"ZBUI_{str(e['loc'][0]).upper()}: {e['msg']}")
+    return {
+        k: json.dumps(v, separators=(",", ":")) if isinstance(v, list) else v
+        for k, v in values.items()
+    }
 
 
 # ---------------------------------------------------------------- file helpers
@@ -629,6 +712,8 @@ def render_app(p: Plan, sec: Path) -> None:
             _write(sec / name, "", 0o600)
     body = "# Generated by `zbui setup`. Do not edit; change .env and re-run setup.\n"
     body += "".join(f"{k}={v}\n" for k, v in env.items())
+    # Single quotes: Compose reads the value literally, with no $ expansion or # comment.
+    body += "".join(f"{k}='{v}'\n" for k, v in p.app_settings.items())
     _write(p.root / "data" / "app.env", body, 0o600)
 
 

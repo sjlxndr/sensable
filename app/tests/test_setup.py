@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 import base64
 import hashlib
+import ipaddress
+import os
 import shutil
 from pathlib import Path
 
 import pytest
 import yaml
 
+from zbui.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
+from zbui.config import Settings
 from zbui.setup import mosquitto_hash, parse_env, run
 
 from .conftest import REPO
@@ -457,3 +461,198 @@ def test_ca_without_key_identifier_is_replaced_with_one_note(tmp_path: Path, cap
     assert "replaced outdated local CA" in note and "./zbui restart" in note
     assert _permitted(root) == ["zbui.localhost"]
     _verify_every_name(root)
+
+
+# ---------------------------------------------------------------- app settings from .env (docs/specs/env-passthrough.md)
+JWT_ENV = """ZBUI_DOMAIN=zbui.localhost
+ZBUI_TLS=local
+ZBUI_AUTH_VERIFIER=jwt-header
+ZBUI_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
+ZBUI_AUTH_AUDIENCE=aud-tag
+"""
+LAN_ENV = """ZBUI_DOMAIN=zbui.localhost
+ZBUI_TLS=local
+ZBUI_AUTH_VERIFIER=lan-only
+"""
+GENERAL = {
+    "ZBUI_LOG_LEVEL": "debug",
+    "ZBUI_METRICS_ENABLED": "true",
+    "ZBUI_API_DOCS_ENABLED": "true",
+    "ZBUI_COMMAND_RESEND_AFTER": "7.5",
+    "ZBUI_COMMAND_MAX_SENDS": "5",
+}
+
+
+@pytest.fixture
+def no_zbui_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    for k in list(os.environ):
+        if k.startswith("ZBUI_"):
+            monkeypatch.delenv(k)
+    return monkeypatch
+
+
+def _set(env: str, **values: str) -> str:
+    """``env`` with each ``values`` key replaced or appended (key ``X`` is written ``ZBUI_X``)."""
+    lines = [
+        ln for ln in env.splitlines() if ln.split("=", 1)[0] not in {f"ZBUI_{k}" for k in values}
+    ]
+    return "\n".join(lines + [f"ZBUI_{k}={v}" for k, v in values.items()]) + "\n"
+
+
+def _load_settings(root: Path, mp: pytest.MonkeyPatch) -> Settings:
+    """Settings as the app gets them: data/app.env's values in the process environment."""
+    for k, v in parse_env(root / "data/app.env").items():
+        mp.setenv(k, v)
+    return Settings()
+
+
+def _refused(tmp_path: Path, env: str, capsys, *names: str) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, env)
+    assert run(root) == 2
+    err = capsys.readouterr().err
+    for name in names:
+        assert name in err, err
+    assert not (root / "data/app.env").exists()
+
+
+@pytest.mark.example_config
+def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+    no_zbui_env.setenv("ZBUI_MQTT_PORT", "not-a-number")  # not setup's to check
+    env = _set(
+        JWT_ENV,
+        AUTH_AUDIENCE="'a$HOME #x ${FOO}'",
+        AUTH_ISSUER="https://team.example.com",
+        AUTH_JWT_HEADER="Cf-Access-Jwt-Assertion",
+        AUTH_EMAIL_CLAIM="upn",
+        AUTH_ALGORITHMS="RS256,ES256",
+    )
+    root = _repo(tmp_path, env)
+    assert run(root) == 0
+    app = _app_env(root)
+    assert app["ZBUI_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
+    assert app["ZBUI_AUTH_JWKS_URL"] == "https://team.example.com/cdn-cgi/access/certs"
+    no_zbui_env.delenv("ZBUI_MQTT_PORT")
+    v = build_verifier(_load_settings(root, no_zbui_env))
+    assert isinstance(v, JwtHeaderVerifier)
+    assert v.header == "Cf-Access-Jwt-Assertion"
+    assert v.audience == "a$HOME #x ${FOO}"
+    assert v.issuer == "https://team.example.com"
+    assert v.algorithms == ["RS256", "ES256"]
+    assert v.email_claim == "upn"
+
+
+@pytest.mark.parametrize(
+    ("change", "name"),
+    [
+        ({"AUTH_JWKS_URL": ""}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_AUDIENCE": ""}, "ZBUI_AUTH_AUDIENCE"),
+        ({"AUTH_JWKS_URL": "http://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "HTTP://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https:///certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https://:443/certs"}, "ZBUI_AUTH_JWKS_URL"),
+    ],
+)
+@pytest.mark.example_config
+def test_jwt_header_needs_an_https_key_set_and_an_audience(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_zbui_env, change: dict[str, str], name: str
+) -> None:
+    _refused(tmp_path, _set(JWT_ENV, **change), capsys, name)
+
+
+@pytest.mark.parametrize(
+    ("base", "change", "name", "verifier"),
+    [
+        (ENV, {"AUTH_JWKS_URL": "https://x.example.com/certs"}, "ZBUI_AUTH_JWKS_URL", "jwt-header"),
+        (ENV, {"AUTH_ALGORITHMS": "RS256"}, "ZBUI_AUTH_ALGORITHMS", "jwt-header"),
+        (JWT_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/8"}, "ZBUI_AUTH_LAN_CIDRS", "lan-only"),
+        (JWT_ENV, {"AUTH_LAN_EMAIL": "me@lan.invalid"}, "ZBUI_AUTH_LAN_EMAIL", "lan-only"),
+    ],
+)
+@pytest.mark.example_config
+def test_a_setting_for_another_verifier_is_refused(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_zbui_env, base: str, change: dict[str, str], name: str, verifier: str
+) -> None:
+    _refused(tmp_path, _set(base, **change), capsys, name, verifier)
+
+
+@pytest.mark.example_config
+def test_an_empty_setting_for_another_verifier_is_unset(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV + "ZBUI_AUTH_JWKS_URL=\n")
+    assert run(root) == 0
+    assert _app_env(root)["ZBUI_AUTH_JWKS_URL"].startswith("https://zbui.localhost/")
+
+
+@pytest.mark.example_config
+def test_general_settings_pass_through_and_unset_ones_stay_out(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "set").mkdir()
+    root = _repo(tmp_path / "set", ENV + "".join(f"{k}={v}\n" for k, v in GENERAL.items()))
+    assert run(root) == 0
+    app = _app_env(root)
+    assert {k: app[k] for k in GENERAL} == GENERAL
+
+    for n, env in enumerate((ENV, ENV + "".join(f"{k}=\n" for k in GENERAL))):
+        (tmp_path / f"unset{n}").mkdir()
+        root = _repo(tmp_path / f"unset{n}", env)
+        assert run(root) == 0
+        assert not GENERAL.keys() & _app_env(root).keys()
+
+    (tmp_path / "list").mkdir()
+    root = _repo(tmp_path / "list", _set(JWT_ENV, AUTH_ALGORITHMS=" RS256 , ,ES256"))
+    assert run(root) == 0
+    assert _app_env(root)["ZBUI_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
+
+
+@pytest.mark.parametrize(
+    ("base", "change", "name"),
+    [
+        (ENV, {"LOG_LEVEL": "verbose"}, "ZBUI_LOG_LEVEL"),
+        (ENV, {"COMMAND_MAX_SENDS": "0"}, "ZBUI_COMMAND_MAX_SENDS"),
+        (ENV, {"METRICS_ENABLED": "maybe"}, "ZBUI_METRICS_ENABLED"),
+        (ENV, {"AUTH_VERIFIER": "bogus"}, "ZBUI_AUTH_VERIFIER"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": "HS256"}, "ZBUI_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": "none"}, "ZBUI_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": ","}, "ZBUI_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_AUDIENCE": '"it\'s"'}, "ZBUI_AUTH_AUDIENCE"),
+        (JWT_ENV, {"AUTH_AUDIENCE": "aud\\"}, "ZBUI_AUTH_AUDIENCE"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/33"}, "ZBUI_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "0.0.0.0/0"}, "ZBUI_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "8.8.8.0/24"}, "ZBUI_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.1/8"}, "ZBUI_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": ","}, "ZBUI_AUTH_LAN_CIDRS"),
+    ],
+)
+@pytest.mark.example_config
+def test_a_value_the_app_would_refuse_fails_setup(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_zbui_env, base: str, change: dict[str, str], name: str
+) -> None:
+    _refused(tmp_path, _set(base, **change), capsys, name)
+
+
+@pytest.mark.example_config
+def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+    env = _set(LAN_ENV, AUTH_LAN_CIDRS="192.168.1.0/24, fd00::/8", AUTH_LAN_EMAIL="me@lan.invalid")
+    root = _repo(tmp_path, env)
+    assert run(root) == 0
+    v = build_verifier(_load_settings(root, no_zbui_env))
+    assert isinstance(v, LanOnlyVerifier)
+    assert v.nets == [ipaddress.ip_network("192.168.1.0/24"), ipaddress.ip_network("fd00::/8")]
+    assert v.email == "me@lan.invalid"
+
+
+@pytest.mark.example_config
+def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
+    tmp_path: Path, no_zbui_env
+) -> None:  # type: ignore[no-untyped-def]
+    env = (
+        "ZBUI_DOMAIN=zbui.example.org\nZBUI_TLS=tunnel\nZBUI_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"
+        "ZBUI_IDP_PROVIDER=google\nZBUI_IDP_CLIENT_ID=abc\nZBUI_IDP_CLIENT_SECRET=s3cret\n"
+    )
+    root = _repo(tmp_path, env)
+    assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert pom["address"] == ":80" and pom["insecure_server"] is True
+    assert not {"autocert", "certificates", "http_redirect_addr"} & pom.keys()
+    app = _app_env(root)
+    assert app["ZBUI_AUTH_JWKS_URL"] == "http://zbui.example.org/.well-known/pomerium/jwks.json"
+    assert "ZBUI_AUTH_JWKS_CA_FILE" not in app
+    assert app["ZBUI_PUBLIC_URL"] == "https://zbui.example.org"

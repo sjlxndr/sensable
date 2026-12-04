@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError
 
-from zbui.config import SiteConfig, load_site_config, parse_duration, site_config_schema
+from zbui.config import (
+    Settings,
+    SiteConfig,
+    load_site_config,
+    parse_duration,
+    site_config_schema,
+)
 
 from .conftest import REPO, site_config
 
@@ -70,3 +77,36 @@ def test_json_schema_in_sync() -> None:
 def test_timezone_must_be_iana() -> None:
     with pytest.raises(ValidationError, match="timezone"):
         site_config(site={"name": "x", "timezone": "America/Chicagoo"})
+
+
+# ---------------------------------------------------------------- Settings checks (docs/specs/env-passthrough.md)
+@pytest.mark.parametrize(
+    ("var", "value"),
+    [
+        ("ZBUI_LOG_LEVEL", "verbose"),
+        ("ZBUI_AUTH_LAN_CIDRS", '["8.8.8.0/24"]'),
+        ("ZBUI_AUTH_LAN_CIDRS", '["0.0.0.0/0"]'),
+        ("ZBUI_AUTH_LAN_CIDRS", '["10.0.0.0/33"]'),
+        ("ZBUI_AUTH_LAN_CIDRS", "[]"),
+        ("ZBUI_AUTH_ALGORITHMS", '["HS256"]'),
+        ("ZBUI_AUTH_ALGORITHMS", '["none"]'),
+        ("ZBUI_AUTH_ALGORITHMS", "[]"),
+    ],
+)
+def test_the_app_refuses_a_bad_setting_at_start(
+    monkeypatch: pytest.MonkeyPatch, var: str, value: str
+) -> None:
+    monkeypatch.setenv(var, value)
+    with pytest.raises(ValidationError, match=var.removeprefix("ZBUI_").lower()):
+        Settings()
+
+
+def test_the_settings_defaults_pass_their_own_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in list(os.environ):
+        if k.startswith("ZBUI_"):
+            monkeypatch.delenv(k)
+    # Defaults are not validated unless passed in, so pass them in.
+    fields = Settings.model_fields
+    names = ("log_level", "auth_lan_cidrs", "auth_algorithms")
+    Settings(**{n: fields[n].default for n in names})
+    assert Settings(log_level="warning").log_level == "warning"
