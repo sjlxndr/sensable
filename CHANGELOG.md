@@ -37,15 +37,15 @@ All notable changes to this project are documented here. The format follows
   it: for each such device with a year of one-minute readings, about 15 s on SQLite and about
   110 s on TimescaleDB. If it runs past about 90 seconds, Docker shows the container unhealthy
   until it ends.
-- Device settings managed from the UI (phase 1 of ADR-0018): admins open **Settings → Device
+- Device settings managed from the UI (phase 1 of ADR-0018): admins open **Admin → Device
   settings → Manage device settings in zbui**, a one-way switch that copies each device's
   `hidden` and `stale_after`, and the top-level `panels`, from `config/zbui.yaml` into the
   database. From then on admins hide a device and set its stale-after from the device page,
-  add, edit, reorder and remove panels on each location's page, and unhide devices from
-  Settings; the file no longer sets those three keys. Hiding a device now also returns its
-  active offline, stale and battery alerts to ok, though a battery alert can fire again on the
-  hidden device's next reading (#73).
-- Locations managed from the UI (ADR-0017): admins open **Settings → Locations → Manage
+  add, edit, reorder and remove panels under **Admin → Edit panels**, and unhide devices under
+  **Admin → Device settings**; the file no longer sets those three keys. Hiding a device now
+  also returns its active offline, stale and battery alerts to ok, though a battery alert can
+  fire again on the hidden device's next reading (#73).
+- Locations managed from the UI (ADR-0017): admins open **Admin → Locations → Manage
   locations in zbui**, a one-way switch that copies `locations` and each device's `location`
   from `config/zbui.yaml` into the database. From then on admins add, rename, re-parent,
   reorder and delete locations there, and set each device's location from its page; the file no
@@ -134,8 +134,8 @@ All notable changes to this project are documented here. The format follows
   to load; if the site has not switched device settings to zbui, replace each with a
   `designation` on the plug and a `kind: chart` panel shading it
   (`config/zbui.example.yaml` shows both). A site that has switched loses its cycles panels in
-  the upgrade's migration: add a designation on the plug's page and a chart panel on the
-  location's page.
+  the upgrade's migration: add a designation on the plug's page and a chart panel under
+  **Admin → Edit panels**.
 - Panels live on locations, not devices (docs/specs/location-panels.md): a top-level `panels:`
   list in `config/zbui.yaml`, each naming its `location` and holding its kind's fields under
   `settings`, including the device it reads. Each location has a page showing its panels before
