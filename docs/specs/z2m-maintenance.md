@@ -10,8 +10,8 @@ names **Settings → Pair devices**, which is now **Admin → Pair devices**.
 
 Amended by [maintenance-tracking.md](maintenance-tracking.md): both routes answer 202 at once
 and the request is tracked until Zigbee2MQTT answers or 10 minutes pass, replacing the 204, 502
-and 504 answers, the 25 s wait and the audit entry's `result`; the controls show only an ended
-request, and the Set up devices panel shows a pending one.
+and 504 answers, the 25 s wait and the audit entry's `result`; the device page shows only an
+ended request, and the Set up devices panel's row shows a pending one and its outcome.
 
 ## Audience
 

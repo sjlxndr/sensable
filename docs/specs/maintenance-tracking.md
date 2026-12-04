@@ -1,12 +1,13 @@
 # Spec: re-interview and reconfigure tracked in the background
 
 Status: draft. Phase 2 of [ADR-0023](../adr/0023-track-what-zbui-asked-for.md), which settled
-the behavior's shape: a re-interview or reconfigure answers at once and is tracked until
-Zigbee2MQTT answers or a limit passes, nothing is sent twice, a second request for a device
-while one is pending is refused, requests are held in memory only, and a pending request shows
-only in the Set up devices panel on the Administration page while the device page shows one only
-once it has ended (owner, 2026-12-03). Amends [z2m-maintenance.md](z2m-maintenance.md) (the
-routes' answers, their audit entries, and the controls' status line) and
+the behavior's shape. Decided there: a re-interview or reconfigure is tracked until Zigbee2MQTT
+answers and nothing is sent twice; a pending request shows only in the Set up devices panel on
+the Administration page, and the device page shows one only once it has ended (owner,
+2026-12-03). Its Assumptions add that a second request for a device while one is pending is
+refused, that an unanswered request ends as unknown after a limit of minutes, and that requests
+are held in memory only. Amends [z2m-maintenance.md](z2m-maintenance.md) (the routes'
+answers, their audit entries, and the controls' status line) and
 [device-adoption.md](device-adoption.md) (which devices the Set up list shows). This spec fills
 in what ADR-0023 left to it.
 
@@ -194,9 +195,10 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
     whatever the request's state, focus back on the pressed button, the API's detail on a failed
     `POST` (Behavior 18).
 16. End to end against the simulator: an admin re-interviews and reconfigures the plug on its
-    page and sees "Re-interviewed greenhouse_plug." and "Reconfigured greenhouse_plug.", then
-    takes it offline and sees the re-interview's error; on the Administration page, a
-    re-interview of the plug shows its row with "Re-interviewing…", then "Re-interviewed."
+    page and sees "Re-interviewed Greenhouse outlet." and "Reconfigured Greenhouse outlet." (the
+    plug's label in `config/zbui.example.yaml`), then takes it offline and sees the
+    re-interview's error; on the Administration page, a re-interview of the plug shows its row
+    with "Re-interviewing…", then "Re-interviewed."
     (Behavior 16, 17).
 17. ADR-0022 and z2m-maintenance.md gain an "Amended by" line naming this spec, and
     device-adoption.md one for the Set up list; `docs/hardware-day.md`'s maintenance paragraph
@@ -218,8 +220,8 @@ None yet.
 
 ### Assumptions
 
-* `limit` is 10 minutes, ADR-0023's "minutes, set generously": nothing has timed a real
-  interview yet. It is a tracker attribute, not an environment setting: ADR-0023 asks for
+* `limit` is 10 minutes: ADR-0023 asks for minutes, set generously, since nothing has timed a
+  real interview yet. It is a tracker attribute, not an environment setting: ADR-0023 asks for
   settings only for the command numbers. The hardware-day timing step checks it.
 * `keep_ended` is 5 minutes, as for commands.
 * The audit entry carries no result (Constraints). The audit log is insert-only
