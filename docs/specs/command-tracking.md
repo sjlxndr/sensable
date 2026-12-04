@@ -81,7 +81,7 @@ a device page.
 7. Resends are not audited; the route's one `device.command` audit entry covers the intent.
    The route writes it before the first send, so a command whose entry cannot be written is not
    sent, and a first send whose publish then fails (503) is still audited (issue #142; owner,
-   2026-12-04). A rename differs: ADR-0016 audits only a published request, with its result. A
+   2026-12-03). A rename differs: ADR-0016 audits only a published request, with its result. A
    command is audited first because one that cannot be audited must not go out, and a publish
    that fails partway may still have reached the broker.
 8. An ended intent stays readable for `keep_ended` after it ends, then is dropped.
