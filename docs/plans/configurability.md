@@ -1,0 +1,226 @@
+# Plan: make everything configurable
+
+Status: planning. Items move from *open* to *decided*, then to a spec and PR, as we work through
+them.
+
+## Audience
+
+* **The owner and the session working through this plan with them.** They settle the open
+  decisions in order, mark each item's disposition, and cut items into specs.
+* **Whoever writes an item's spec.** They take the item's current location, its proposed
+  target and the conflicts it touches from here, and link the spec back.
+* **Operators** who want to know whether a setting exists yet, and where it lives.
+
+## Goal
+
+The requirement as stated by the owner on 2026-12-03: **make everything configurable.**
+
+"Everything" covers three groups, inventoried below:
+
+1. Settings that only the terminal can change: the `./zbui` commands, `.env`, and
+   `config/zbui.yaml`.
+2. App settings that exist in code but have no route from `.env` to the running app.
+3. Values the UI hardcodes, with no setting anywhere.
+
+How far the goal reaches, and in particular whether "configurable" means "settable in the UI",
+is decision D1 below.
+
+## Relation to existing decisions
+
+* [ADR-0018](../adr/0018-manage-site-config-from-the-zbui-ui.md) already plans moving
+  `config/zbui.yaml` into the UI, area by area, each with a one-way switch from the file to the
+  database. Its phase 1 shipped ([device-settings.md](../specs/device-settings.md)); phases 2
+  to 4 (alerts, units and retention, features) are items here, and this plan follows its
+  switch-per-area mechanism rather than restating it. ADR-0018 leaves `auth` and `site` in the
+  file; this goal reopens that (C2).
+* [ADR-0010](../adr/0010-device-control-feature-flag.md) and
+  [ADR-0015](../adr/0015-pairing-from-the-zbui-ui.md) put `features.control` and
+  `features.pairing` behind host access on purpose (C3).
+* [ADR-0007](../adr/0007-z2m-frontend-lan-only.md) keeps the Zigbee2MQTT frontend LAN-only,
+  and [ADR-0008](../adr/0008-zigbee-channel-default-25.md) fixes the channel before pairing.
+
+## Where the constraints conflict
+
+* **C1. Bootstrap settings cannot depend on the UI.** The domain, TLS mode, ports, identity
+  provider and verifier (`.env`) decide whether the UI can be reached at all. A UI edit that
+  breaks one locks every admin out, with only the terminal left to fix it. Separately, the app
+  container cannot apply them: setup renders them into other services' config
+  (`app/src/zbui/setup.py`), and no container holds the Docker socket. Giving the app one, to
+  rewrite `.env` and restart the stack, makes an admin session root-equivalent on the host.
+* **C2. ADR-0018 keeps `auth` and `site` in the file because setup reads them before the app
+  starts.** Setup renders the Pomerium allow and admin policies from `auth.users` (`Plan.users`
+  in `app/src/zbui/setup.py`) and refuses an empty list. Users in the database would leave
+  Pomerium's allowlist stale until setup re-runs; the app checks the list a second time on its
+  own (`cfg.auth.find` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup sets
+  `Plan.timezone` from `TZ` in `.env`, falling back to `site.timezone`, and nothing it renders
+  reads it; setup does not read `site.name`.
+* **C3. `features` are safety opt-ins that require host access** (ADR-0010: control
+  "increases the impact of a bug or stolen session"). Moving them to the UI hands that decision
+  to an admin session, which is what the opt-in guards against. ADR-0018 left this open for
+  its phase 4.
+* **C4. Some settings destroy things when changed.** Shortening `retention` deletes data at
+  the next prune. Changing `ZBUI_ZIGBEE_CHANNEL` after pairing means re-pairing every device.
+  In the UI either is one click.
+* **C5. The file is the record of the config.** It can be diffed, kept in version control and
+  copied to a new install. Settings in the database live only there and in backups. Every item
+  moved to the UI trades that away (ADR-0018 records the same conflict).
+* **C6. "Everything" against the cost of each setting.** Each setting adds validation, a
+  default, tests, docs and, in the UI, a control that has to meet WCAG 2.2 AA. Some fixed
+  values are not choices at all: physical constants (`derived.py`), protocol limits (Z2M's
+  254 s permit-join cap), and internal timings (`asyncio.sleep(600)` for the rollup and prune
+  loop in `app/src/zbui/api/app.py`). Making those configurable adds surface without adding a
+  use. The disposition column below proposes "keep fixed" for them; D1 decides whether that
+  is allowed.
+* **C7. Per-user or site-wide.** Many hardcoded UI values (default time range, theme, locale)
+  are naturally per-user preferences; others (site name, retention) are site-wide. The same
+  value can be both, a site default with a per-user override, as `units.temperature` is today.
+  Each item picks one.
+* **C8. Build-time values.** The PWA manifest's name, icons and theme color, and the HTML
+  `<title>`, are fixed when the image is built (`web/vite.config.ts`, `web/index.html`).
+  Making them configurable means serving the manifest from the app at run time.
+* **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
+  another admin, and a stolen admin session persist itself. Today that also takes host access.
+
+## Defects found during the inventory
+
+These are bugs today, not just missing settings; they come first in the order of work.
+
+| ID | Defect | Tracked |
+|---|---|---|
+| X1 | `ZBUI_AUTH_VERIFIER=jwt-header` has no way to set `ZBUI_AUTH_JWKS_URL`, so the mode cannot start through the supported setup (found by reading, not reproduced) | [#147](https://github.com/sjlxndr/zbui/issues/147) |
+| X2 | App settings with no route from `.env` (table E2): they read as environment variables but only a `compose.yaml` edit reaches them | here, item E2 |
+| X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1 |
+| X4 | Variables the code reads but `.env.example` does not document: `ZBUI_Z2M_DOMAIN`, `ZBUI_LOCAL_CERT_EXTRA_NAMES`, `ZBUI_MQTT_BASE_TOPIC`, `ZBUI_IMAGE`, `ZBUI_VERSION`, `ZBUI_UID`, `ZBUI_GID` | here, item E1 |
+
+## Inventory and proposed disposition
+
+Targets: **UI (site)** is an admin setting; **UI (user)** is a per-user preference; **file**
+keeps it in `config/zbui.yaml`; **env** keeps it in `.env`; **fixed** leaves it in code with
+the reason given. Every disposition is a proposal until its decision or the item itself is
+settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are written out.
+
+### Operations (`./zbui` commands)
+
+| ID | Command | Today | Proposed | Notes |
+|---|---|---|---|---|
+| O1 | `setup`, `check`, `build`, `up`, `down`, `restart` | terminal | stays terminal | C1: they manage the stack the UI runs on |
+| O2 | `status`, `logs` | terminal | open: read-only status and logs in Admin | Needs the app to see other containers' health and logs without the Docker socket (C1) |
+| O3 | `backup`, `restore` | terminal | open: backup download in Admin; restore stays terminal | A backup holds every secret, so a download is a high-value target |
+| O4 | `pair` | terminal, and Admin > Pair devices when `features.pairing` is on | already in the UI | Turns on with S7 |
+| O5 | `sim` | terminal, dev only | stays terminal | Dev tool |
+| O6 | `ca` | terminal | open: show the CA path or offer a download on Settings in `local` mode | |
+
+### Stack settings (`.env`)
+
+| ID | Settings | Today | Proposed | Notes |
+|---|---|---|---|---|
+| E1 | All of `.env.example`, plus the variables in X4 | env | env; document X4 | C1. Read-only display in the UI where useful (the channel and coordinator already show in Settings > About) |
+| E2 | `Settings` fields in `app/src/zbui/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | code default; reachable only by editing `compose.yaml` | env, passed through by `render_app` into `data/app.env` and validated by setup | Fixes X2. `log_level` could later also be UI (site) |
+| E3 | `ZBUI_SESSION_LIFETIME`, `ZBUI_Z2M_PROXY_ROUTE` | env | env | Rendered into Pomerium's config by setup (C1) |
+| E4 | `ZBUI_ZIGBEE_CHANNEL` | env | env | C4, ADR-0008 |
+
+### Site config (`config/zbui.yaml`)
+
+| ID | Key | Today | Proposed | Notes |
+|---|---|---|---|---|
+| S1 | `site.name` | file | UI (site), D3 | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | file | UI (site), D3 | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
+| S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
+| S4 | `auth.users` and roles | file | open, D4 | C2, C9 |
+| S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
+| S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
+| S7 | `features.control`, `features.pairing` | file | open, D5 | C3 |
+| S8 | `devices.<x>.label` | file | UI (site) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label |
+| S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
+
+### Built-in alerts and notifications
+
+| ID | Value | Where | Proposed | Notes |
+|---|---|---|---|---|
+| N1 | Muted rules and muted locations | `PushPrefs` in `app/src/zbui/api/schemas.py`; no control | UI (user) | Fixes X3 |
+| N2 | Built-in rule names and severities ("Device offline", "No recent data", "Battery low") | `app/src/zbui/alerts.py` | UI (site) severities; names fixed | Folds into S5 |
+| N3 | Battery-low hysteresis 5 and repeat 1 day | `"battery-low"` rule in `app/src/zbui/alerts.py` | UI (site), with S5 | The repeat ignores `alerts.defaults.repeat` today |
+| N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/zbui/push.py` | fixed | The count is already `max_notifications_per_hour` |
+| N5 | Push TTL 24 h and timeout 10 s | `app/src/zbui/push.py` | fixed | Delivery mechanics, C6 |
+| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
+| N7 | Quiet hours, digests | absent | open: new feature, not a setting | Out of this plan unless D1 says otherwise |
+| N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | |
+
+### Display, time and units
+
+| ID | Value | Where | Proposed | Notes |
+|---|---|---|---|---|
+| U1 | Range choices 24 h, 7 d, 30 d, 1 y | `RANGES` in `web/src/lib/ranges.ts` | fixed choices; open: custom range | |
+| U2 | Default range 24 h, not remembered | `let hours = $state(24)` in the Dashboard, Location and Device routes | UI (user), remembered per user | |
+| U3 | Only temperature converts | `convert`, `displayUnit` in `web/src/lib/format.ts` | UI (user) per unit family where Z2M reports one with a common alternative (pressure, length) | Scope to what devices report |
+| U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
+| U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | |
+| U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
+| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | UI (site) per device: which properties the card shows | |
+| U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
+
+### Theme and branding
+
+| ID | Value | Where | Proposed | Notes |
+|---|---|---|---|---|
+| T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default |
+| T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
+| T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
+| T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
+| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8 |
+| T6 | UI language: English only, no translation layer | all routes and components | open, D6 | A translation layer is a project of its own |
+
+### Limits and timings
+
+| ID | Value | Where | Proposed | Notes |
+|---|---|---|---|---|
+| L1 | Panels per location 20; lines per chart 16; shaded devices 8 | `MAX_PANELS` in `app/src/zbui/device_settings.py` and `web/src/components/PanelEditor.svelte`; `MAX_LINES`, `MAX_SHADE` in `app/src/zbui/panels/kinds/chart/models.py` | fixed | Guards on request size and layout |
+| L2 | Name and title lengths 60; device name 255 | `MAX_NAME` in `app/src/zbui/layout.py`, `MAX_TEXT` in `app/src/zbui/text.py`, `MAX_LENGTH` in `app/src/zbui/naming.py` | fixed | Z2M and layout limits |
+| L3 | Page sizes: devices 500, alert history 50, device events 20, raw messages 10 | `web/src/lib/state.svelte.ts`, `web/src/routes/Alerts.svelte`, `web/src/routes/Device.svelte` | fixed | |
+| L4 | Chart window 366 days; raw readings up to 2 days; 9000-point raw cap | `CHART_WINDOW`, `CHART_RAW_LIMIT` in `app/src/zbui/panels/kinds/chart/route.py` | fixed | Tied to retention and rollups |
+| L5 | Panel refetch 30 s, reconnect 10 s, "ago" clock 30 s, keepalive 15 s, alert tick 30 s, rollup and prune 600 s | `RELOAD_MS` in `web/src/panels/kinds/chart/Full.svelte`; `setTimeout` and `setInterval` in `web/src/lib/state.svelte.ts`; `keepalive` in `app/src/zbui/api/routes.py`; `AlertEngine.run`; `asyncio.sleep(600)` in `app/src/zbui/api/app.py` | fixed | C6 |
+| L6 | Z2M request timeouts 30, 10 and 25 s; ended commands kept 300 s | `REQUEST_TIMEOUT`, `RENAME_TIMEOUT`, `MAINTENANCE_TIMEOUT` in `app/src/zbui/ingest.py`; `KEEP_ENDED` in `app/src/zbui/commands.py` | fixed | |
+| L7 | Permit-join choices 60, 120, 180, 254 s | `DURATIONS` in `web/src/components/Pairing.svelte` | fixed | 254 is Z2M's limit |
+| L8 | Running-period fallback window 7 days | `STATE_WINDOW` in `app/src/zbui/designations/kind.py` | fixed | `stale_after` already overrides it |
+| L9 | Dew point and absolute humidity constants and ranges | `T_MIN`, `T_MAX`, `RH_CLAMP` and the Magnus constants in `app/src/zbui/derived.py` | fixed | Physics, C6 |
+
+### Extensions
+
+| ID | Value | Where | Proposed | Notes |
+|---|---|---|---|---|
+| K1 | One panel kind (`chart`) and one designation type (`powered_appliance`) | `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/` and their `web/src/` twins | fixed: adding one takes code by design | [kind-add-ons.md](../specs/kind-add-ons.md) |
+
+## Open decisions
+
+In dependency order: earlier answers prune later questions.
+
+* **D1. What "configurable" means.** (a) Every value an operator or user would plausibly change
+  is settable in the UI, with terminal-only kept where C1 forces it and "fixed" allowed for
+  values that are not choices (C6). (b) Every value is settable somewhere, `.env` or the file
+  counting. (c) Literally every value. Proposed: (a).
+* **D2. Whether the UI gets a site settings page** that holds S1 to S3, S6, N6 and the other UI
+  (site) items, under ADR-0018's switch-per-area mechanism or with one switch for the page.
+* **D3. Whether `site` moves to the UI** despite C2, with setup keeping a file value as the seed.
+* **D4. Whether users and roles move to the UI** (C2, C9). If they do, Pomerium's allowlist
+  needs a source it can read without setup re-running, or Pomerium allows any authenticated
+  user and the app alone enforces the list.
+* **D5. Whether `features` move to the UI** (C3; ADR-0018's open phase 4 question).
+* **D6. Whether translation is in scope** (T6).
+
+## Order of work
+
+Proposed, pending D1:
+
+1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/zbui/issues/147)), E2 and X4.
+   Small, and no decision depends on them.
+2. **Per-user preferences:** N1, N8, U2, U5, T1.
+3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
+4. **Site settings:** S1 to S3, S6, S8, N6, U7, T3, T5, after D2 and D3.
+5. **Decisions with security weight:** D4, D5, then O2, O3.
+6. **Larger features if D1 or D6 calls for them:** N7, T6, U3.
+
+## Assumptions
+
+* The inventory is from `main` at 49ec55d on 2026-12-03.
+* An item marked "fixed" stays in code with its reason here; it is not dropped from the plan,
+  so D1 can reopen it.
