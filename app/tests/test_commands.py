@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
+import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
 
@@ -185,9 +187,14 @@ def test_resend_with_mqtt_down_ends_it(stack: Stack) -> None:
     assert len(stack.mqtt.sets()) == 1
 
 
-def test_resend_whose_publish_raises_ends_it(stack: Stack) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [aiomqtt.MqttError("Operation timed out"), aiomqtt.MqttCodeError(7, "connection lost")],
+)
+def test_resend_whose_publish_raises_ends_it(stack: Stack, error: Exception) -> None:
+    # What aiomqtt's Client.publish raises when the broker fails mid-publish.
     a = stack.send("OFF").json()["intent"]
-    stack.mqtt.fail = RuntimeError("broker went away")
+    stack.mqtt.fail = error
     wait(lambda: stack.one(a["id"])["status"] == "not_confirmed")
 
 
@@ -273,6 +280,27 @@ def test_refused_commands_leave_no_intent(stack: Stack) -> None:
     )
     assert r.status_code == 404
     assert stack.intents() == [] and stack.events == []
+
+
+def test_control_off_records_nothing(settings: Settings) -> None:
+    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        feed(c, f"{T}/bridge/devices", bridge_devices())
+        s = Stack(c)
+        assert s.send("OFF").status_code == 403
+        assert s.intents() == [] and s.events == [] and s.mqtt.sets() == []
+
+
+def test_close_cancels_the_resends(stack: Stack) -> None:
+    # The app's lifespan calls close() on shutdown (Behavior 10).
+    task = stack.tracker.get(stack.send("OFF").json()["intent"]["id"]).task
+
+    async def close() -> None:
+        stack.tracker.close()
+        await asyncio.sleep(0)
+
+    stack.c.portal.call(close)  # type: ignore[union-attr]
+    assert task is not None and task.cancelled()
 
 
 # ---------------------------------------------------------------- criterion 11

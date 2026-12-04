@@ -101,7 +101,7 @@ class Ingest:
         self.commands = CommandTracker(
             registry,
             bus,
-            self.publish_set,
+            lambda name, payload: self.publish_set(name, payload),
             settings.command_resend_after,
             settings.command_max_sends,
         )

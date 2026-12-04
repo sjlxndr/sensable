@@ -1,9 +1,10 @@
 # Spec: track device commands until applied
 
-Status: draft. Phase 1 of [ADR-0023](../adr/0023-track-what-zbui-asked-for.md), which settled
-the behavior's shape: an intent per command, resent when no state matches it, three sends 15 s
-apart, ended once applied, held in memory only (owner, 2026-12-03), and the assumptions listed
-there. This spec fills in what ADR-0023 left to it.
+Status: implemented (PR #138). Phase 1 of
+[ADR-0023](../adr/0023-track-what-zbui-asked-for.md), which settled the behavior's shape: an
+intent per command, resent when no state matches it, three sends 15 s apart, ended once
+applied, held in memory only (owner, 2026-12-03), and the assumptions listed there. This spec
+fills in what ADR-0023 left to it.
 
 ## Audience
 
@@ -215,6 +216,9 @@ None yet.
   already carries the asked-for value, the case the republish constraint accepts.
 * The page's deadline timer trusts the server and browser clocks to agree within a few seconds;
   a larger skew makes the one extra read early or late, never repeated.
+* A `GET /commands` read sent before a command's POST and answered after it leaves that intent
+  off the page until its next event, at most `resend_after` later; the page does not hold
+  unlisted intents, so one the server dropped cannot linger.
 * ADR-0023 has the page stop showing pending once the deadline passes; the page waits 5 s past
   it, so a resend the server makes on time is not shown as "No word" first.
 
