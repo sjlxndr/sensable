@@ -28,8 +28,9 @@ const ended = (status: 'ok' | 'error' | 'unknown', over: Partial<MaintenanceRequ
 
 /** An event's copy: the `maintenance` event carries no `error` field. */
 const event = (r: MaintenanceRequest): MaintenanceRequest => {
-  const { error: _, ...rest } = r;
-  return rest as MaintenanceRequest;
+  const copy: Partial<MaintenanceRequest> = { ...r };
+  delete copy.error;
+  return copy as MaintenanceRequest;
 };
 
 describe('merging two copies of one request', () => {

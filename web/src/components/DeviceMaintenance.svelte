@@ -2,44 +2,41 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { ApiError, send } from '../lib/api';
+  import {
+    latestRequest,
+    mergeRequest,
+    outcomeLine,
+    type MaintenanceRequest,
+  } from '../lib/maintenance';
+  import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
 
-  let { device }: { device: Device } = $props();
+  // `outcome`: false where something else shows how the request ended (the Set up devices row).
+  let { device, outcome = true }: { device: Device; outcome?: boolean } = $props();
 
   type Action = 'interview' | 'configure';
-  const TEXT: Record<Action, { idle: string; busy: string; running: string; done: string }> = {
-    interview: {
-      idle: 'Re-interview',
-      busy: 'Interviewing…',
-      running: 'Re-interviewing',
-      done: 'Re-interviewed',
-    },
-    configure: {
-      idle: 'Reconfigure',
-      busy: 'Reconfiguring…',
-      running: 'Reconfiguring',
-      done: 'Reconfigured',
-    },
+  const TEXT: Record<Action, { idle: string; busy: string }> = {
+    interview: { idle: 'Re-interview', busy: 'Interviewing…' },
+    configure: { idle: 'Reconfigure', busy: 'Reconfiguring…' },
   };
 
   let busy = $state<Action | null>(null);
   let error = $state<string | null>(null);
-  let status = $state('');
   const buttons = $state<Partial<Record<Action, HTMLButtonElement>>>({});
 
+  const status = $derived.by(() => {
+    const r = outcome ? latestRequest(app.maintenance, device.id) : undefined;
+    return (r && outcomeLine(r, device.label)) ?? '';
+  });
+
   async function run(action: Action): Promise<void> {
-    const label = device.label;
     const url = `/devices/${encodeURIComponent(device.id)}/${action}`;
     error = null;
-    status = '';
     busy = action;
-    await tick();
-    status = `${TEXT[action].running} ${label}…`;
     try {
-      await send('POST', url);
-      status = `${TEXT[action].done} ${label}.`;
+      const r = await send<MaintenanceRequest>('POST', url);
+      app.maintenance[r.id] = mergeRequest(app.maintenance[r.id], r);
     } catch (e) {
-      status = '';
       error = e instanceof ApiError ? e.detail : String(e);
     }
     busy = null;

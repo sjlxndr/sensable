@@ -8,7 +8,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -46,6 +46,7 @@ from .schemas import (
     LocationOrderIn,
     LocationOut,
     LocationPatchIn,
+    MaintenanceRequestOut,
     MeOut,
     MessageOut,
     Page,
@@ -791,22 +792,19 @@ async def bridge_call(
     request: str,
     payload: dict[str, Any],
     detail: dict[str, Any],
-    *,
-    wait: float | None = None,
-    timeout_message: str = "Zigbee2MQTT did not answer in time",
 ) -> None:
     """Send a bridge request and audit its outcome; raise ApiError unless it succeeded.
 
-    Waits ``wait`` seconds, ``request_timeout`` when None.
+    Waits ``request_timeout`` seconds for the answer.
     """
     try:
-        async with asyncio.timeout(s.ingest.request_timeout if wait is None else wait):
+        async with asyncio.timeout(s.ingest.request_timeout):
             resp = await s.ingest.bridge_request(request, payload)
     except RuntimeError as exc:
         raise ApiError(503, str(exc)) from exc
     except TimeoutError as exc:
         await s.storage.audit(p.email, action, target, {**detail, "result": "timeout"})
-        raise ApiError(504, timeout_message) from exc
+        raise ApiError(504, "Zigbee2MQTT did not answer in time") from exc
     ok = resp.get("status") == "ok"
     await s.storage.audit(p.email, action, target, {**detail, "result": "ok" if ok else "error"})
     if not ok:
@@ -874,49 +872,80 @@ async def remove_device(
     return Response(status_code=204)
 
 
-async def maintain(s: Any, p: Principal, device_id: str, what: str) -> Response:
-    """Send `device/<what>` for the device and wait ``maintenance_timeout`` for the answer."""
+async def maintain(
+    s: Any, p: Principal, device_id: str, what: Literal["interview", "configure"]
+) -> MaintenanceRequestOut:
+    """Send `device/<what>` for the device and track it until Zigbee2MQTT answers."""
     d = get_device(s, device_id)
     if not d.in_catalog:
         raise ApiError(409, "the device is not in Zigbee2MQTT's device list")
-    t = s.ingest.maintenance_timeout
-    await bridge_call(
-        s,
-        p,
-        f"device.{what}",
-        d.id,
-        f"device/{what}",
-        {"id": d.id},
-        {},
-        wait=t,
-        timeout_message=f"Zigbee2MQTT did not answer within {t:g} s and may still be working on "
-        "it: wait for it to finish before trying again. A battery device may be asleep. After "
-        "upgrading zbui, run ./zbui build then ./zbui up so the broker allows the request.",
-    )
-    return Response(status_code=204)
+    tracker = s.maintenance
+    if not tracker.reserve(d.id):
+        raise ApiError(
+            409,
+            "Zigbee2MQTT is still working on a re-interview or reconfigure of this device: wait "
+            "for it to finish.",
+        )
+    try:
+        await s.storage.audit(p.email, f"device.{what}", d.id, {})
+        try:
+            answer = await s.ingest.bridge_send(f"device/{what}", {"id": d.id})
+        except RuntimeError as exc:
+            raise ApiError(503, str(exc)) from exc
+        req = tracker.record(d.id, what, answer)
+    finally:
+        tracker.release(d.id)
+    return MaintenanceRequestOut.model_validate(req.out())
 
 
 @router.post(
     "/devices/{device_id}/interview",
-    status_code=204,
+    status_code=202,
+    response_model=MaintenanceRequestOut,
     tags=["devices"],
-    description="Ask Zigbee2MQTT to interview the device again, as when it joined, and answer "
-    "once it has. Answers 504 if that takes longer than 25 s; Zigbee2MQTT may still be "
-    "interviewing it. Requires the admin role.",
+    description="Ask Zigbee2MQTT to interview the device again, as when it joined. Answers at "
+    "once with the request, pending; `GET /maintenance` and the `maintenance` event show how it "
+    "ends. Refused with 409 while a re-interview or reconfigure of the device is pending. "
+    "Requires the admin role.",
 )
-async def interview_device(device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+async def interview_device(
+    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> MaintenanceRequestOut:
     return await maintain(s, p, device_id, "interview")
 
 
 @router.post(
     "/devices/{device_id}/configure",
-    status_code=204,
+    status_code=202,
+    response_model=MaintenanceRequestOut,
     tags=["devices"],
     description="Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as "
-    "when it joined. Answers once it has, or 504 after 25 s. Requires the admin role.",
+    "when it joined. Answers at once with the request, pending, like the interview. Requires "
+    "the admin role.",
 )
-async def configure_device(device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+async def configure_device(
+    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> MaintenanceRequestOut:
     return await maintain(s, p, device_id, "configure")
+
+
+@router.get(
+    "/maintenance",
+    response_model=list[MaintenanceRequestOut],
+    tags=["devices"],
+    description="Re-interviews and reconfigures zbui is tracking, pending and recently ended, "
+    "newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the "
+    "admin role.",
+)
+async def list_maintenance(
+    _: Admin, s: Annotated[Any, Depends(svc)]
+) -> list[MaintenanceRequestOut]:
+    shown = {d.id for d in s.registry.visible()}
+    return [
+        MaintenanceRequestOut.model_validate(r.out())
+        for r in s.maintenance.list()
+        if r.device in shown
+    ]
 
 
 # ---------------------------------------------------------------- alerts
@@ -1040,7 +1069,8 @@ async def test_sub(
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
-    "item), and `site` when locations, device settings or panels change (refetch "
+    "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
+    "without `error`), and `site` when locations, device settings or panels change (refetch "
     "`/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )

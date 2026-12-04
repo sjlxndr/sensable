@@ -382,7 +382,8 @@ describe('re-interviews and reconfigures in the section', () => {
     render(SetupDevices);
     await fireEvent.click(screen.getByRole('button', { name: 'Set up Greenhouse sensor' }));
     const p = panel('Greenhouse sensor')!;
-    expect(within(p).getByRole('status').textContent).toBe('');
+    const controls = within(p).getByRole('button', { name: 'Re-interview' }).closest('div')!;
+    expect(controls.parentElement!.querySelector('[role="status"]')!.textContent).toBe('');
     await fireEvent.click(within(p).getByRole('button', { name: 'Done' }));
     await settle();
     expect(within(row('Greenhouse sensor')).getByText('Re-interviewed.')).toBeTruthy();

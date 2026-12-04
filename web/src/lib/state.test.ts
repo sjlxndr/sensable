@@ -348,6 +348,12 @@ describe('maintenance requests', () => {
     error: null,
     ...over,
   });
+  /** The event's copy: the `maintenance` event carries no `error` field. */
+  const event = (r: Record<string, unknown>) => {
+    const copy = { ...r };
+    delete copy.error;
+    return copy;
+  };
   const reads = () => api.calls.filter((c) => c === '/maintenance').length;
   const asAdmin = () => (responses['/me'] = { roles: ['admin'], prefs: {} });
 
@@ -382,7 +388,7 @@ describe('maintenance requests', () => {
     asAdmin();
     const app = await started();
     const es = FakeEventSource.all[0]!;
-    const { error: _, ...pending } = request();
+    const pending = event(request());
     es.emit('maintenance', pending);
     expect(app.maintenance.m1?.status).toBe('pending');
     es.emit('maintenance', {
@@ -401,7 +407,7 @@ describe('maintenance requests', () => {
     const failed = request({ status: 'error', deadline: null, ended: '2026-12-03T10:00:02Z' });
     responses['/maintenance'] = [{ ...failed, error: 'Interview failed' }];
     const before = reads();
-    const { error: _, ...copy } = failed;
+    const copy = event(failed);
     FakeEventSource.all[0]!.emit('maintenance', copy);
     await vi.advanceTimersByTimeAsync(0);
     expect(reads()).toBe(before + 1);
@@ -415,11 +421,13 @@ describe('maintenance requests', () => {
     asAdmin();
     await started();
     const before = reads();
-    const { error: _, ...copy } = request({
-      status: 'ok',
-      deadline: null,
-      ended: '2026-12-03T10:00:02Z',
-    });
+    const copy = event(
+      request({
+        status: 'ok',
+        deadline: null,
+        ended: '2026-12-03T10:00:02Z',
+      }),
+    );
     FakeEventSource.all[0]!.emit('maintenance', copy);
     await vi.advanceTimersByTimeAsync(0);
     expect(reads()).toBe(before);

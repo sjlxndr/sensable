@@ -2,6 +2,7 @@
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
 import { mergeIntent, mergeList, type Intent } from './commands';
 import type { TempUnit } from './format';
+import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import type { Alert, Device, Me, Page, Panel, Site } from './types';
 
@@ -16,6 +17,8 @@ class AppState {
   alerts = $state<Alert[]>([]);
   /** Tracked device commands by id, pending and recently ended (docs/specs/command-tracking.md). */
   commands = $state<Record<string, Intent>>({});
+  /** Re-interviews and reconfigures by id, for an admin (docs/specs/maintenance-tracking.md). */
+  maintenance = $state<Record<string, MaintenanceRequest>>({});
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
   live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
   sessionExpired = $state(false);
@@ -68,6 +71,7 @@ class AppState {
       this.alerts = alerts;
       await this.loadDevices();
       await this.loadCommands();
+      await this.loadMaintenance();
       this.error = null;
     } catch (e) {
       if (e instanceof SessionExpired) return;
@@ -116,6 +120,19 @@ class AppState {
     }
   }
 
+  /** Only an admin may read them; anyone else is refused. */
+  async loadMaintenance(): Promise<void> {
+    if (!this.has('admin')) return;
+    try {
+      this.maintenance = mergeRequests(
+        this.maintenance,
+        await get<MaintenanceRequest[]>('/maintenance'),
+      );
+    } catch {
+      /* the next reconnect or deadline read will retry */
+    }
+  }
+
   async refreshAlerts(): Promise<void> {
     try {
       this.alerts = await get<Alert[]>('/alerts');
@@ -151,6 +168,7 @@ class AppState {
       } else {
         void this.loadDevices().then(() => this.refreshAlerts());
         void this.loadCommands();
+        void this.loadMaintenance();
       }
       this.opened = true;
       this.live = 'live';
@@ -177,6 +195,12 @@ class AppState {
     es.addEventListener('command', (ev) => {
       const it = JSON.parse((ev as MessageEvent).data) as Intent;
       this.commands[it.id] = mergeIntent(this.commands[it.id], it);
+    });
+    es.addEventListener('maintenance', (ev) => {
+      const r = JSON.parse((ev as MessageEvent).data) as MaintenanceRequest;
+      this.maintenance[r.id] = mergeRequest(this.maintenance[r.id], r);
+      // The event leaves out the error text; the list carries it.
+      if (r.status === 'error') void this.loadMaintenance();
     });
     es.addEventListener('alert', () => void this.refreshAlerts());
     // A device leaving or joining the device list changes which panels are available.

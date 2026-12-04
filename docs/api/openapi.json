@@ -2400,7 +2400,7 @@
           "devices"
         ],
         "summary": "Interview Device",
-        "description": "Ask Zigbee2MQTT to interview the device again, as when it joined, and answer once it has. Answers 504 if that takes longer than 25 s; Zigbee2MQTT may still be interviewing it. Requires the admin role.",
+        "description": "Ask Zigbee2MQTT to interview the device again, as when it joined. Answers at once with the request, pending; `GET /maintenance` and the `maintenance` event show how it ends. Refused with 409 while a re-interview or reconfigure of the device is pending. Requires the admin role.",
         "operationId": "interview_device_api_v1_devices__device_id__interview_post",
         "parameters": [
           {
@@ -2414,8 +2414,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRequestOut"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -2470,7 +2477,7 @@
           "devices"
         ],
         "summary": "Configure Device",
-        "description": "Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as when it joined. Answers once it has, or 504 after 25 s. Requires the admin role.",
+        "description": "Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as when it joined. Answers at once with the request, pending, like the interview. Requires the admin role.",
         "operationId": "configure_device_api_v1_devices__device_id__configure_post",
         "parameters": [
           {
@@ -2484,8 +2491,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRequestOut"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -2530,6 +2544,76 @@
               }
             },
             "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "List Maintenance",
+        "description": "Re-interviews and reconfigures zbui is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the admin role.",
+        "operationId": "list_maintenance_api_v1_maintenance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceRequestOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Maintenance Api V1 Maintenance Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3086,7 +3170,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -4268,6 +4352,93 @@
         },
         "type": "object",
         "title": "LocationPatchIn"
+      },
+      "MaintenanceRequestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "A random UUID."
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "interview",
+              "configure"
+            ],
+            "title": "Action"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ok",
+              "error",
+              "unknown"
+            ],
+            "title": "Status",
+            "description": "`unknown` when Zigbee2MQTT did not answer within the limit."
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline",
+            "description": "When zbui stops waiting for the answer, while pending; otherwise null."
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Zigbee2MQTT's error text for an `error`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "action",
+          "status",
+          "created",
+          "deadline",
+          "ended",
+          "error"
+        ],
+        "title": "MaintenanceRequestOut",
+        "description": "A re-interview or reconfigure zbui sent (docs/specs/maintenance-tracking.md)."
       },
       "MeOut": {
         "properties": {

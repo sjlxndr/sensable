@@ -45,9 +45,6 @@ MQTT_MESSAGES = Counter("zbui_mqtt_messages_total", "MQTT messages received", ["
 REQUEST_TIMEOUT = 30.0
 # A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
 RENAME_TIMEOUT = 10.0
-# A re-interview or reconfigure answers only once the device has. Under Pomerium's 30 s
-# default route timeout, so zbui answers before the proxy does (z2m-maintenance.md).
-MAINTENANCE_TIMEOUT = 25.0
 _PAIRING_EVENTS = ("device_joined", "device_interview", "device_leave")
 
 _IGNORED_SUFFIXES = ("/set", "/get")
@@ -96,7 +93,6 @@ class Ingest:
         self.client: aiomqtt.Client | None = None
         self.request_timeout = REQUEST_TIMEOUT
         self.rename_timeout = RENAME_TIMEOUT
-        self.maintenance_timeout = MAINTENANCE_TIMEOUT
         self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
         self.commands = CommandTracker(
             registry,
@@ -283,19 +279,23 @@ class Ingest:
         except aiomqtt.MqttError as exc:
             raise RuntimeError(f"MQTT publish failed: {exc}") from exc
 
-    async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Publish ``<base>/bridge/request/<path>`` and return Zigbee2MQTT's response to it.
+    async def bridge_send(
+        self, path: str, payload: dict[str, Any]
+    ) -> asyncio.Future[dict[str, Any]]:
+        """Publish ``<base>/bridge/request/<path>`` and return the future of its response.
 
         The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
-        ``transaction``. Raises ``RuntimeError`` when MQTT is down or the publish fails. It waits
-        until cancelled, so callers bound it with ``asyncio.timeout`` (``request_timeout``,
-        ``rename_timeout``, ``maintenance_timeout``).
+        ``transaction``, matched from before the publish, so one arriving during the publish
+        resolves the future. Raises ``RuntimeError`` when MQTT is down or the publish fails. The
+        future never resolves without a response: the caller bounds the wait, and cancels the
+        future to stop waiting, which forgets the request.
         """
         if self.client is None:
             raise RuntimeError("MQTT not connected")
         txn = uuid.uuid4().hex
-        key = (path, txn)
-        self._pending[key] = asyncio.get_running_loop().create_future()
+        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        self._pending[(path, txn)] = fut
+        fut.add_done_callback(self._forget)
         try:
             try:
                 await self.client.publish(
@@ -305,8 +305,27 @@ class Ingest:
                 )
             except aiomqtt.MqttError as exc:
                 raise RuntimeError(f"MQTT publish failed: {exc}") from exc
-            return await self._pending[key]
+        except BaseException:
+            fut.cancel()
+            self._forget(fut)
+            raise
+        return fut
+
+    async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """``bridge_send``, then wait for the response.
+
+        It waits until cancelled, so callers bound it with ``asyncio.timeout``
+        (``request_timeout``, ``rename_timeout``).
+        """
+        fut = await self.bridge_send(path, payload)
+        try:
+            return await fut
         finally:
+            fut.cancel()
+            self._forget(fut)
+
+    def _forget(self, fut: asyncio.Future[dict[str, Any]]) -> None:
+        for key in [k for k, v in self._pending.items() if v is fut]:
             del self._pending[key]
 
 
