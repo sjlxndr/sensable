@@ -182,10 +182,10 @@ Decided while writing this record, below the bar for the owner's decision:
 * **Phase 2 refuses a second request** for a device while one is still pending (an ended one
   kept in the read does not count), reversing z2m-maintenance.md's "out of scope" for it:
   otherwise a second reconfigure would report Zigbee2MQTT's empty `ok` as success.
-* **Every pending request is in the Set up devices panel.** The panel lists only devices that
-  still need setting up (`rows` in `web/src/components/SetupDevices.svelte`), so a device with a
-  pending re-interview or reconfigure is also listed there while it is pending, including one
-  started from the device page.
+* **Every pending re-interview or reconfigure is in the Set up devices panel.** The panel lists
+  devices that still need setting up, and the one whose panel is open (`rows` in
+  `web/src/components/SetupDevices.svelte`). Phase 2 adds a device to it while the device has a
+  pending request, including one started from the device page.
 * **Phase 2's limit** for an unanswered request is minutes, not seconds: nothing has yet timed a
   real interview past zbui's 25 s, so the spec sets it generously. The request then ends as
   unknown.
