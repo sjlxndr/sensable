@@ -1,6 +1,6 @@
 # Spec: app settings reach the app from `.env`
 
-Status: in progress.
+Status: implemented (PR #151).
 
 **Audience:** whoever implements or reviews step 1 of
 [the configurability plan](../plans/configurability.md) (items X1, E2 and X4, issues #147 and
@@ -70,11 +70,13 @@ rendered JWKS URL and listener (#40).
    no ` #` comment. A value containing a single quote, or ending in a backslash, is refused,
    naming the variable: Compose cannot read either inside single quotes (the second leaves the
    quote unterminated and makes the whole file unreadable).
-6. **Setup checks every value the way the app will.** Setup builds a `Settings` from the values
-   it is about to write to `data/app.env`, passed as keyword arguments (lists as lists), and
-   from nothing else: the process environment does not reach that model. Setup uses a subclass
-   of `Settings` whose `settings_customise_sources` returns the keyword arguments alone; the
-   app's `Settings` still reads its environment. So the checks live in one place, the model. A
+6. **Setup checks every value the way the app will.** Setup builds a `Settings` from the
+   pass-through values it is about to write to `data/app.env` and `ZBUI_AUTH_VERIFIER`, passed
+   as keyword arguments (lists as lists), and from nothing else. The values setup derives
+   itself, such as Pomerium's JWKS URL, are not operator input and are not checked. The process
+   environment does not reach that model: setup uses a subclass of `Settings` whose
+   `settings_customise_sources` returns the keyword arguments alone, while the app's
+   `Settings` still reads its environment. So the checks live in one place, the model. A
    value the model refuses fails setup with the variable's `ZBUI_*` name and the model's
    message, and no file under `data/` is written. That includes `ZBUI_AUTH_VERIFIER` itself.
    The model gains checks it lacks today, which the app then also applies at start:
@@ -168,8 +170,8 @@ them, into the process environment and calling `Settings()`: the path the app ta
    `http://<domain>/.well-known/pomerium/jwks.json`, no `ZBUI_AUTH_JWKS_CA_FILE`, and
    `ZBUI_PUBLIC_URL` `https://<domain>` (#40). Its base `.env` sets
    `ZBUI_CLOUDFLARE_TUNNEL_TOKEN`, which tunnel mode requires. It passes today, so it is shown
-   to fail by giving `tunnel` the `local` branch in both `render_pomerium` and `render_app`,
-   which breaks both the listener and the JWKS assertions, then restoring.
+   to fail twice, restoring after each: on the listener, by giving `tunnel` the `local` branch
+   in `render_pomerium`; on the JWKS URL, by giving it `https` in `render_app`.
 8. `pomerium` output is unchanged: the existing proxy-mode test still passes.
 9. `Settings` refuses a bad log level, a non-private or unparseable CIDR (only networks whose
    `is_private` answer is the same on Python 3.12 to 3.14, such as `8.8.8.0/24`), an empty CIDR

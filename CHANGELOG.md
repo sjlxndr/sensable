@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **App settings in `.env`** ([spec](docs/specs/env-passthrough.md)). `./zbui setup` now passes
+  `ZBUI_LOG_LEVEL`, `ZBUI_METRICS_ENABLED`, `ZBUI_API_DOCS_ENABLED`,
+  `ZBUI_COMMAND_RESEND_AFTER` and `ZBUI_COMMAND_MAX_SENDS` to the app, and the settings of the
+  `jwt-header` and `lan-only` verifiers (`ZBUI_AUTH_JWKS_URL`, `ZBUI_AUTH_AUDIENCE`,
+  `ZBUI_AUTH_ISSUER`, `ZBUI_AUTH_JWT_HEADER`, `ZBUI_AUTH_EMAIL_CLAIM`, `ZBUI_AUTH_ALGORITHMS`,
+  `ZBUI_AUTH_LAN_CIDRS`, `ZBUI_AUTH_LAN_EMAIL`); before, they reached the app only by editing
+  `compose.yaml`. Setup checks each one and refuses a setting for a verifier that is not in
+  use. `jwt-header` needs an `https://` key set URL and an audience; lan-only networks must be
+  private; algorithms must be asymmetric. The app refuses a bad log level, network or
+  algorithm at start too. After upgrading, run `./zbui build` before `./zbui up`: setup runs
+  the installed image.
 - **Device commands are tracked until applied** ([spec](docs/specs/command-tracking.md), phase 1
   of ADR-0023). With `features.control` on, a command for an absolute value stays pending until
   a state message from the device carries it; zbui sends it again every 15 s, three sends in
@@ -167,6 +178,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- `ZBUI_AUTH_VERIFIER=jwt-header` can start: setup had no way to give the app the key set URL
+  it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the
+  app to fail at start.
 - A device command whose MQTT publish fails partway answers 503, as one sent while MQTT is
   disconnected does, rather than 500. Its audit entry is written before it is sent, so a command
   that cannot be audited fails without being sent (#142).

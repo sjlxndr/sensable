@@ -493,7 +493,9 @@ def no_zbui_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 
 def _set(env: str, **values: str) -> str:
     """``env`` with each ``values`` key replaced or appended (key ``X`` is written ``ZBUI_X``)."""
-    lines = [ln for ln in env.splitlines() if ln.split("=", 1)[0] not in {f"ZBUI_{k}" for k in values}]
+    lines = [
+        ln for ln in env.splitlines() if ln.split("=", 1)[0] not in {f"ZBUI_{k}" for k in values}
+    ]
     return "\n".join(lines + [f"ZBUI_{k}={v}" for k, v in values.items()]) + "\n"
 
 

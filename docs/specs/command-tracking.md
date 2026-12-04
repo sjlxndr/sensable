@@ -93,8 +93,9 @@ a device page.
 11. `resend_after` (seconds, default 15) and `max_sends` (default 3) are environment settings,
     `ZBUI_COMMAND_RESEND_AFTER` and `ZBUI_COMMAND_MAX_SENDS`, in `Settings`
     (`app/src/zbui/config.py`), as ADR-0023 asks. They reach the app only through its
-    environment; `./zbui` and `compose.yaml` pass neither, so a standard install keeps the
-    defaults. `keep_ended` (5 minutes) is an attribute of the tracker, set in tests.
+    environment, which `.env` reaches through `./zbui setup`
+    ([env-passthrough.md](env-passthrough.md)). `keep_ended` (5 minutes) is an attribute of the
+    tracker, set in tests.
 
 ### The API
 

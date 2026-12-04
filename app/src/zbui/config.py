@@ -8,6 +8,7 @@ Two sources, per 12-Factor:
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from datetime import timedelta
 from enum import StrEnum
@@ -382,6 +383,22 @@ class Verifier(StrEnum):
     lan_only = "lan-only"
 
 
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+# Asymmetric JWS algorithms: RFC 7518 sec. 3.1, and EdDSA (RFC 8037).
+JWS_ALGORITHMS = (
+    "RS256",
+    "RS384",
+    "RS512",
+    "PS256",
+    "PS384",
+    "PS512",
+    "ES256",
+    "ES384",
+    "ES512",
+    "EdDSA",
+)
+
+
 class Settings(BaseSettings):
     """Environment (``ZBUI_*``). Secrets are read from files, never from plain env values."""
 
@@ -430,6 +447,33 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     metrics_enabled: bool = False
     api_docs_enabled: bool = False  # Swagger UI at /api/v1/docs; development only
+
+    @field_validator("log_level")
+    @classmethod
+    def _known_level(cls, v: str) -> str:
+        if v.upper() not in LOG_LEVELS:
+            raise ValueError(f"must be one of {', '.join(LOG_LEVELS)}")
+        return v
+
+    @field_validator("auth_algorithms")
+    @classmethod
+    def _asymmetric(cls, v: list[str]) -> list[str]:
+        if not v:
+            raise ValueError("needs at least one algorithm")
+        if bad := [a for a in v if a not in JWS_ALGORITHMS]:
+            raise ValueError(f"{', '.join(bad)} not allowed; use {', '.join(JWS_ALGORITHMS)}")
+        return v
+
+    @field_validator("auth_lan_cidrs")
+    @classmethod
+    def _private_networks(cls, v: list[str]) -> list[str]:
+        # lan-only trusts every address in these networks as admin, with no login.
+        if not v:
+            raise ValueError("needs at least one network")
+        for c in v:
+            if not ipaddress.ip_network(c).is_private:
+                raise ValueError(f"{c} is not a private network")
+        return v
 
     @property
     def public_host(self) -> str:
