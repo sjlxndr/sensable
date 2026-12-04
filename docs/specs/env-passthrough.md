@@ -56,28 +56,33 @@ rendered JWKS URL and listener (#40).
    to a non-empty value while `ZBUI_AUTH_VERIFIER` is something else fails setup, naming the
    variable and the verifier it belongs to. The app would ignore it, and an operator who set it
    expects it to do something. An empty one is unset (rule 1) and not refused.
-3. **`jwt-header` requires `ZBUI_AUTH_JWKS_URL` and `ZBUI_AUTH_AUDIENCE`,** and the URL must
-   start with `https://`. Setup fails naming the variable. `ZBUI_AUTH_ISSUER` stays optional.
-   These are setup's checks, not the model's: `Settings` also carries Pomerium's derived values,
-   whose JWKS URL is `http://` inside Docker in `tunnel` and `proxy` modes.
+3. **`jwt-header` requires `ZBUI_AUTH_JWKS_URL` and `ZBUI_AUTH_AUDIENCE`,** and the URL's
+   scheme, compared without regard to case, must be `https`. Setup fails naming the variable.
+   `ZBUI_AUTH_ISSUER` stays optional. These are setup's checks, not the model's: `Settings`
+   also carries Pomerium's derived values, whose JWKS URL is `http://` inside Docker in
+   `tunnel` and `proxy` modes.
 4. **Lists are comma-separated in `.env`.** `ZBUI_AUTH_ALGORITHMS` and `ZBUI_AUTH_LAN_CIDRS` are
    written as `RS256,ES256` and `10.0.0.0/8,192.168.1.0/24`; surrounding spaces and empty items
-   are dropped. Setup writes them to `data/app.env` as a JSON array, the form `pydantic-settings`
-   reads from the environment as a list.
+   are dropped. Setup writes them to `data/app.env` as a compact JSON array
+   (`["RS256","ES256"]`), the form `pydantic-settings` reads from the environment as a list.
 5. **Values reach the app unchanged.** Setup writes each pass-through value to `data/app.env`
    in single quotes, which Compose's env file parser reads literally: no `$` interpolation and
-   no ` #` comment. A value containing a single quote is refused, since that form cannot carry
-   one.
+   no ` #` comment. A value containing a single quote, or ending in a backslash, is refused,
+   naming the variable: Compose cannot read either inside single quotes (the second leaves the
+   quote unterminated and makes the whole file unreadable).
 6. **Setup checks every value the way the app will.** Setup builds a `Settings` from the values
    it is about to write to `data/app.env`, passed as keyword arguments (lists as lists), and
-   from nothing else: the process environment does not reach that model. So the checks live in
-   one place, the model. A value the model refuses fails setup with the variable's `ZBUI_*` name
-   and the model's message, and no file under `data/` is written. That includes
-   `ZBUI_AUTH_VERIFIER` itself. The model gains checks it lacks today, which the app then also
+   from nothing else: the process environment does not reach that model. Setup uses a subclass
+   of `Settings` whose `settings_customise_sources` returns the keyword arguments alone; the
+   app's `Settings` still reads its environment. So the checks live in one place, the model. A
+   value the model refuses fails setup with the variable's `ZBUI_*` name and the model's
+   message, and no file under `data/` is written. That includes `ZBUI_AUTH_VERIFIER` itself. The model gains checks it lacks today, which the app then also
    applies at start:
    - `log_level` is one of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, in any case.
    - `auth_lan_cidrs` has at least one entry, and each parses with `ipaddress.ip_network` and
      is private (`is_private`). `0.0.0.0/0` is refused: lan-only grants admin with no login.
+     A network with host bits set (`10.0.0.1/8`) is refused, as `LanOnlyVerifier` refuses it
+     today.
    - `auth_algorithms` has at least one entry, and each is an asymmetric JWS algorithm:
      `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, `ES512` or `EdDSA`.
 7. **Nothing changes for `pomerium`.** Setup still derives the JWKS URL, audience, issuer and CA
@@ -102,9 +107,9 @@ arrives on every request from the network. `lan-only` hands it to the network it
     for every application behind that issuer; without an audience check, a token for another
     application is accepted here.
   - A key set URL that is not `https://` (rule 3): a substituted key set accepts any token.
-  - `none` and the symmetric `HS*` algorithms (rule 6). An unsigned token already fails
-    PyJWT's key lookup by `kid` before its algorithm is checked; refusing them is defense in
-    depth.
+  - `none` and the symmetric `HS*` algorithms (rule 6). The algorithm list is the control:
+    PyJWT's key lookup by `kid` stops only a token whose `kid` matches no published key, and a
+    token naming a published `kid` with `alg: none` is refused by the list alone.
   - An empty algorithm list (rule 6), which rejects every request at run time instead of at
     setup.
   - A lan-only network that is not private, `0.0.0.0/0` included, and an empty list (rule 6).
@@ -120,17 +125,24 @@ gitleaks: dependency and secret scanning are present.
 ### In scope (acceptance criteria)
 
 Tests 1 to 8 are in `app/tests/test_setup.py` and run `run` on a scratch repo, with no
-`ZBUI_*` variable in the test's process environment. Test 9 is in `app/tests/test_config.py`.
+`ZBUI_*` variable in the test's process environment except where a test says so. Test 9 is in
+`app/tests/test_config.py`. Each test starts from a base `.env` that passes setup for its
+verifier, so only the rule under test can fire: for `pomerium`, the existing `ENV`; for
+`jwt-header`, an `https://` JWKS URL and an audience; for `lan-only`, nothing more. A test that
+leaves out or breaks one variable changes only that one.
+
 "Loading `Settings` from `data/app.env`" means putting that file's values, as `parse_env` reads
 them, into the process environment and calling `Settings()`: the path the app takes.
 
 1. A `jwt-header` `.env` with every variable in its row writes each to `data/app.env`, with
    `ZBUI_AUTH_ALGORITHMS` as a JSON array. Loading `Settings` from `data/app.env` and calling
    `build_verifier` gives a `JwtHeaderVerifier` with that header, audience, issuer, algorithms
-   and email claim. An audience holding `$` and ` #` arrives unchanged. Fails today.
-2. `jwt-header` without `ZBUI_AUTH_JWKS_URL`, without `ZBUI_AUTH_AUDIENCE`, and with an
-   `http://` JWKS URL, each exits 2 naming the variable and writes no `data/app.env`. Fails
-   today.
+   and email claim. An audience holding `$` and ` #`, single-quoted in `.env`, arrives
+   unchanged. With `ZBUI_AUTH_LAN_CIDRS=10.0.0.0/8,192.168.1.0/24` exported in the test's
+   process environment, setup still succeeds (rule 6's isolation). Fails today.
+2. `jwt-header` without `ZBUI_AUTH_JWKS_URL`, without `ZBUI_AUTH_AUDIENCE`, with an `http://`
+   JWKS URL and with an `HTTP://` one, each exits 2 naming the variable and writes no
+   `data/app.env`. Fails today.
 3. A non-empty `jwt-header` variable with `pomerium`, and a non-empty lan-only variable with
    `jwt-header`, each exits 2 naming the variable and its verifier. An empty
    `ZBUI_AUTH_JWKS_URL=` with `pomerium` is accepted. Fails today.
@@ -142,9 +154,10 @@ them, into the process environment and calling `Settings()`: the path the app ta
    - with `pomerium`: `ZBUI_LOG_LEVEL=verbose`, `ZBUI_COMMAND_MAX_SENDS=0`,
      `ZBUI_METRICS_ENABLED=maybe`, `ZBUI_AUTH_VERIFIER=bogus`;
    - with `jwt-header`: `ZBUI_AUTH_ALGORITHMS=HS256`, `ZBUI_AUTH_ALGORITHMS=none`,
-     `ZBUI_AUTH_ALGORITHMS=,`, an audience containing `'`;
+     `ZBUI_AUTH_ALGORITHMS=,`, an audience containing `'`, an audience ending in `\`;
    - with `lan-only`: `ZBUI_AUTH_LAN_CIDRS=10.0.0.0/33`, `ZBUI_AUTH_LAN_CIDRS=0.0.0.0/0`,
-     `ZBUI_AUTH_LAN_CIDRS=8.8.8.0/24`, `ZBUI_AUTH_LAN_CIDRS=,`.
+     `ZBUI_AUTH_LAN_CIDRS=8.8.8.0/24`, `ZBUI_AUTH_LAN_CIDRS=10.0.0.1/8`,
+     `ZBUI_AUTH_LAN_CIDRS=,`.
 
    Fails today.
 6. A `lan-only` `.env` with both variables writes them, and `build_verifier` on `Settings`
@@ -152,22 +165,27 @@ them, into the process environment and calling `Settings()`: the path the app ta
    Fails today.
 7. `ZBUI_TLS=tunnel` renders Pomerium on `:80` with `insecure_server`, `ZBUI_AUTH_JWKS_URL`
    `http://<domain>/.well-known/pomerium/jwks.json`, no `ZBUI_AUTH_JWKS_CA_FILE`, and
-   `ZBUI_PUBLIC_URL` `https://<domain>` (#40). It passes today, so it is shown to fail by
-   removing `"tunnel"` from `PLAIN_HTTP_MODES` and running it, then restoring.
+   `ZBUI_PUBLIC_URL` `https://<domain>` (#40). Its base `.env` sets
+   `ZBUI_CLOUDFLARE_TUNNEL_TOKEN`, which tunnel mode requires. It passes today, so it is shown
+   to fail by giving `tunnel` the `local` branch in both `render_pomerium` and `render_app`,
+   which breaks both the listener and the JWKS assertions, then restoring.
 8. `pomerium` output is unchanged: the existing proxy-mode test still passes.
-9. `Settings` refuses a bad log level, a non-private or unparseable CIDR, an empty CIDR list, a
-   disallowed algorithm and an empty algorithm list when built from the environment, so the app
-   refuses them at start too. Fails today.
+9. `Settings` refuses a bad log level, a non-private or unparseable CIDR (only networks whose
+   `is_private` answer is the same on Python 3.12 to 3.14, such as `8.8.8.0/24`), an empty CIDR
+   list, a disallowed algorithm and an empty algorithm list when built from the environment, so
+   the app refuses them at start too. Fails today.
 10. Compose reads the `data/app.env` that setup writes for test 1, the `$` and ` #` audience
     included, as the same values: checked once on this host with
     `docker compose config --format json` against a stub service that uses the file as its
-    `env_file`, recorded in the PR. Not a unit test: it needs Docker.
-11. `.env.example` documents rule 8's variables. `CHANGELOG.md` has a *Fixed* line (#147) and an
-    *Added* line (the pass-through settings), which says to run `./zbui build` after upgrading,
-    since `./zbui setup` runs the installed image and builds one only when it is missing. The
-    sentence in `docs/specs/command-tracking.md` saying `./zbui` and `compose.yaml` pass
-    neither command setting is amended to point here. Plan items X1, X2, X4 and E2 point at
-    this spec.
+    `env_file`, recorded in the PR. That command prints each literal `$` as `$$`; the check reads
+    `$$` as one `$`. Not a unit test: it needs Docker.
+11. `.env.example` documents rule 8's variables, and says to single-quote a value holding `$`
+    or ` #`: Compose reads `.env` too, and expands `$` inside double quotes. `CHANGELOG.md` has
+    a *Fixed* line (#147) and an *Added* line (the pass-through settings), which says to run
+    `./zbui build` after upgrading, since `./zbui setup` runs the installed image and builds one
+    only when it is missing. The sentence in `docs/specs/command-tracking.md` saying `./zbui`
+    and `compose.yaml` pass neither command setting is amended to point here. Plan items X1,
+    X2, X4 and E2 point at this spec.
 
 ### Out of scope
 
@@ -203,6 +221,13 @@ None yet.
   over plain HTTP is refused. Relaxing this is a one-line change if a supported proxy needs it.
 - Lan-only networks must be private by Python's `is_private`. That refuses `100.64.0.0/10`
   (carrier-grade NAT, also used by Tailscale), which `is_private` does not count as private.
+  `is_private` has changed between Python releases at the edges; the app image's Python
+  decides, and setup runs in the same image.
+- An `https://` key set URL that redirects to `http://` is followed by PyJWT; that residual
+  path is accepted.
+- No deployed install sets a non-private `ZBUI_AUTH_LAN_CIDRS` or a disallowed algorithm by
+  editing `compose.yaml`; one that does now fails at app start (rule 6's checks are the
+  model's). The `https` check is setup's, so such an install's JWKS URL is untouched.
 - The algorithm list in rule 6 is RFC 7518's asymmetric algorithms plus `EdDSA` (RFC 8037).
   PyJWT also offers `ES256K` and `ES521`; they are left out until a proxy needs one.
   `pomerium` keeps `ES256` fixed.
