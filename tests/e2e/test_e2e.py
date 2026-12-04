@@ -550,6 +550,38 @@ def test_adopt_a_joined_device(browser: Browser) -> None:
     expect(greenhouse.get_by_text("potting_th")).to_be_visible(timeout=20000)
 
 
+def test_rename_that_reorders_set_up_devices_keeps_focus(browser: Browser) -> None:
+    """#128: renaming the first device in Set up devices to a name that sorts last moves its
+    row, and focus stays on its Rename button. Runs after test_adopt_a_joined_device, whose
+    row it would otherwise share a model with.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/admin")
+    pair = page.get_by_role("region", name="Pair devices")
+    pair.get_by_role("button", name="Open joining").click()
+    expect(pair.get_by_text("Joining open")).to_be_visible()
+    for seed in ("focus-a", "focus-b", "focus-c"):
+        sim("join", seed, "SNZB-02WD")
+    section = page.get_by_role("region", name="Set up devices")
+    joined = section.get_by_role("listitem").filter(has_text="Named by its address")
+    expect(joined).to_have_count(3, timeout=20000)
+    pair.get_by_role("button", name="Close now").click()
+
+    rows = section.get_by_role("listitem")
+    first = re.search(r"0x[0-9a-f]{16}", rows.first.inner_text())
+    assert first, rows.first.inner_text()
+    rows.first.get_by_role("button", name=f"Set up {first[0]}").click()
+    panel = section.get_by_role("region", name=f"Set up {first[0]}")
+    panel.get_by_role("button", name="Rename", exact=True).click()
+    panel.get_by_label("New name").fill("zz_focus")
+    panel.get_by_role("button", name="Rename", exact=True).click()
+
+    expect(rows.last.get_by_role("region", name="Set up zz_focus")).to_be_visible(timeout=20000)
+    panel = section.get_by_role("region", name="Set up zz_focus")
+    expect(panel.get_by_role("button", name="Rename", exact=True)).to_be_focused()
+
+
 def test_reinterview_and_reconfigure(browser: Browser) -> None:
     """z2m-maintenance.md criterion 10: an admin re-interviews and reconfigures the plug on its
     page against the simulator, then sees the re-interview's error once the plug is offline.
