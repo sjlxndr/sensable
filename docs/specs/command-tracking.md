@@ -210,8 +210,8 @@ None yet.
   await in between, while `Ingest.run` reads the answer on its own task afterwards.
 * "Processed after the intent was recorded" stands in for "published after the send": zbui
   handles MQTT messages one at a time (`Ingest.run`), but a message Zigbee2MQTT published just
-  before the send can still be processed after the intent is recorded. It matches only if it already carries the asked-for
-  value, the case the republish constraint accepts.
+  before the send can still be processed after the intent is recorded. It matches only if it
+  already carries the asked-for value, the case the republish constraint accepts.
 * The page's deadline timer trusts the server and browser clocks to agree within a few seconds;
   a larger skew makes the one extra read early or late, never repeated.
 * ADR-0023 has the page stop showing pending once the deadline passes; the page waits 5 s past
