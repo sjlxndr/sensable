@@ -186,8 +186,8 @@ Acceptance criteria:
 
 * A rename can reorder the device list (`Registry.visible` sorts by label), and the keyed list
   then moves the open row in the page, which a browser may answer by dropping focus from the
-  control the admin used. jsdom cannot show it and the e2e test has one row. Issue:
-  [#128](https://github.com/sjlxndr/zbui/issues/128).
+  control the admin used. Issue: [#128](https://github.com/sjlxndr/zbui/issues/128), fixed by
+  PR #140: Set up devices focuses that control again.
 
 ### Assumptions
 
