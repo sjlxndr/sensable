@@ -167,7 +167,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
 | T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8 |
-| T6 | UI language: English only, no translation layer | all routes and components | open, D6 | A translation layer is a project of its own |
+| T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
 
 ### Limits and timings
 
@@ -226,12 +226,15 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   and the UI makes a change visible to the other admins, as for D4. Rejected: keeping both in
   the file, and removing the flags so that role alone gates the features, which leaves no off
   switch.
+* **D6. Translation is out of scope** (owner, 2026-12-03): the UI stays English-only; a
+  translation layer would be a feature of its own, like N7, not a setting. Rejected: string
+  catalogs across every component, the service worker and server-built notifications, for a
+  second language nobody has asked for.
 
 ## Open decisions
 
-In dependency order: earlier answers prune later questions.
-
-* **D6. Whether translation is in scope** (T6).
+None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7) are
+settled when their turn comes in the order of work.
 
 ## Order of work
 
@@ -245,7 +248,7 @@ Proposed:
    (D3); S3 and S6 with their ADR-0018 switch. S8 is per device, so it joins the existing
    device-settings switch rather than this page.
 5. **Security-weighted work:** S4 (D4) and S7 (D5), then O2, O3.
-6. **Larger features, each decided on its own:** N7, T6, U3.
+6. **Larger features, each decided on its own:** N7, U3.
 
 ## Assumptions
 
