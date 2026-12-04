@@ -138,8 +138,9 @@ them, into the process environment and calling `Settings()`: the path the app ta
    `ZBUI_AUTH_ALGORITHMS` as a JSON array. Loading `Settings` from `data/app.env` and calling
    `build_verifier` gives a `JwtHeaderVerifier` with that header, audience, issuer, algorithms
    and email claim. An audience holding `$` and ` #`, single-quoted in `.env`, arrives
-   unchanged. With `ZBUI_AUTH_LAN_CIDRS=10.0.0.0/8,192.168.1.0/24` exported in the test's
-   process environment, setup still succeeds (rule 6's isolation). Fails today.
+   unchanged. With `ZBUI_MQTT_PORT=not-a-number`, a variable setup does not pass through,
+   exported in the test's process environment, setup still succeeds (rule 6's isolation).
+   Fails today.
 2. `jwt-header` without `ZBUI_AUTH_JWKS_URL`, without `ZBUI_AUTH_AUDIENCE`, with an `http://`
    JWKS URL and with an `HTTP://` one, each exits 2 naming the variable and writes no
    `data/app.env`. Fails today.
@@ -237,6 +238,7 @@ None yet.
 - The checks of rule 6 sit in `Settings` rather than in setup, so the app and setup cannot
   disagree. Setup runs in the app image, so it has the same model.
 - Setup's process environment reaches the values (rule 1) but not the model (rule 6). Under
-  `./zbui setup` the container has no `ZBUI_*` variables, so the two agree; a host run of
-  `zbui setup` with a `ZBUI_*` list variable exported in the shell would otherwise fail inside
-  `pydantic-settings` on the comma form.
+  `./zbui setup` the container has no `ZBUI_*` variables, so the two agree. On a host run, an
+  exported pass-through variable is a value like any other (and rule 2 applies to it), while
+  any other exported `ZBUI_*` variable, such as an app-only `ZBUI_MQTT_PORT`, is not setup's
+  to check.
