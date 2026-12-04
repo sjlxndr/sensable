@@ -548,6 +548,7 @@ def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> 
         ({"AUTH_AUDIENCE": ""}, "ZBUI_AUTH_AUDIENCE"),
         ({"AUTH_JWKS_URL": "http://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
         ({"AUTH_JWKS_URL": "HTTP://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https:///certs"}, "ZBUI_AUTH_JWKS_URL"),
     ],
 )
 @pytest.mark.example_config
@@ -638,7 +639,9 @@ def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> No
 
 
 @pytest.mark.example_config
-def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(tmp_path: Path) -> None:
+def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
+    tmp_path: Path, no_zbui_env
+) -> None:  # type: ignore[no-untyped-def]
     env = (
         "ZBUI_DOMAIN=zbui.example.org\nZBUI_TLS=tunnel\nZBUI_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"
         "ZBUI_IDP_PROVIDER=google\nZBUI_IDP_CLIENT_ID=abc\nZBUI_IDP_CLIENT_SECRET=s3cret\n"

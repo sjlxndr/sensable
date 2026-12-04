@@ -105,6 +105,8 @@ def test_the_settings_defaults_pass_their_own_checks(monkeypatch: pytest.MonkeyP
     for k in list(os.environ):
         if k.startswith("ZBUI_"):
             monkeypatch.delenv(k)
-    monkeypatch.setenv("ZBUI_LOG_LEVEL", "warning")
-    s = Settings()
-    assert s.log_level == "warning" and s.auth_algorithms == ["ES256", "RS256"]
+    # Defaults are not validated unless passed in, so pass them in.
+    fields = Settings.model_fields
+    names = ("log_level", "auth_lan_cidrs", "auth_algorithms")
+    Settings(**{n: fields[n].default for n in names})
+    assert Settings(log_level="warning").log_level == "warning"

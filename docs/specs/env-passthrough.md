@@ -57,10 +57,10 @@ rendered JWKS URL and listener (#40).
    variable and the verifier it belongs to. The app would ignore it, and an operator who set it
    expects it to do something. An empty one is unset (rule 1) and not refused.
 3. **`jwt-header` requires `ZBUI_AUTH_JWKS_URL` and `ZBUI_AUTH_AUDIENCE`,** and the URL's
-   scheme, compared without regard to case, must be `https`. Setup fails naming the variable.
-   `ZBUI_AUTH_ISSUER` stays optional. These are setup's checks, not the model's: `Settings`
-   also carries Pomerium's derived values, whose JWKS URL is `http://` inside Docker in
-   `tunnel` and `proxy` modes.
+   scheme, compared without regard to case, must be `https`, with a host. Setup fails naming
+   the variable. `ZBUI_AUTH_ISSUER` stays optional. These are setup's checks, not the model's:
+   `Settings` also carries Pomerium's derived values, whose JWKS URL is `http://` inside Docker
+   in `tunnel` and `proxy` modes.
 4. **Lists are comma-separated in `.env`.** `ZBUI_AUTH_ALGORITHMS` and `ZBUI_AUTH_LAN_CIDRS` are
    written as `RS256,ES256` and `10.0.0.0/8,192.168.1.0/24`; surrounding spaces and empty items
    are dropped. Setup writes them to `data/app.env` as a compact JSON array
@@ -144,8 +144,8 @@ them, into the process environment and calling `Settings()`: the path the app ta
    exported in the test's process environment, setup still succeeds (rule 6's isolation).
    Fails today.
 2. `jwt-header` without `ZBUI_AUTH_JWKS_URL`, without `ZBUI_AUTH_AUDIENCE`, with an `http://`
-   JWKS URL and with an `HTTP://` one, each exits 2 naming the variable and writes no
-   `data/app.env`. Fails today.
+   JWKS URL, with an `HTTP://` one and with `https:///certs`, each exits 2 naming the variable
+   and writes no `data/app.env`. Fails today.
 3. A non-empty `jwt-header` variable with `pomerium`, and a non-empty lan-only variable with
    `jwt-header`, each exits 2 naming the variable and its verifier. An empty
    `ZBUI_AUTH_JWKS_URL=` with `pomerium` is accepted. Fails today.
