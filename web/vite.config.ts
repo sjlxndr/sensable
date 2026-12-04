@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+/// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { defineConfig } from 'vite';
@@ -7,8 +8,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [
     svelte(),
-    // Sets up @testing-library/svelte when vitest runs; build and dev are untouched.
-    svelteTesting(),
+    // Sets up @testing-library/svelte when vitest runs; build and dev are untouched. Its
+    // cleanup loads from src/testing/setup.ts instead: the plugin names its own setup file by
+    // its real path, and through a linked node_modules (AGENTS.md) vitest will not load it.
+    svelteTesting({ autoCleanup: false }),
     VitePWA({
       // Custom service worker (push + notificationclick); Workbox injects the precache list.
       strategies: 'injectManifest',
@@ -45,6 +48,7 @@ export default defineConfig({
       },
     }),
   ],
+  test: { setupFiles: ['src/testing/setup.ts'] },
   build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0 }, // no data: URIs
   server: {
     // `npm run dev` against a backend on :8000 started with ZBUI_AUTH_VERIFIER=lan-only
