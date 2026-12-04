@@ -270,8 +270,10 @@ class Ingest:
                 backoff = min(backoff * 2, 60)
 
     async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
-        """Publish ``<base>/<friendly_name>/set``. Raises ``RuntimeError`` when MQTT is down or the
-        publish fails."""
+        """Publish ``<base>/<friendly_name>/set``.
+
+        Raises ``RuntimeError`` when MQTT is down or the publish fails.
+        """
         if self.client is None:
             raise RuntimeError("MQTT not connected")
         try:

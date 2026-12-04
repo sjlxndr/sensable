@@ -80,7 +80,10 @@ a device page.
    while pending does not lose it.
 7. Resends are not audited; the route's one `device.command` audit entry covers the intent.
    The route writes it before the first send, so a command whose entry cannot be written is not
-   sent, and a first send whose publish then fails (503) is still audited (issue #142).
+   sent, and a first send whose publish then fails (503) is still audited (issue #142; owner,
+   2026-12-04). A rename differs: ADR-0016 audits only a published request, with its result. A
+   command is audited first because one that cannot be audited must not go out, and a publish
+   that fails partway may still have reached the broker.
 8. An ended intent stays readable for `keep_ended` after it ends, then is dropped.
 9. Nothing is stored. A restart of zbui drops every intent; nothing is resent after one. No
    criterion tests this: it is the absence of a table, and the change adds none.
@@ -159,8 +162,9 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
 6. A resend after a rename publishes to the new friendly name (Behavior 6).
 7. A new command for the same device and property ends the pending one as replaced, announced
    before the new one; a `TOGGLE` does too, and records no intent of its own (Behavior 2, 3).
-8. A first send whose publish fails answers 503, leaves no intent, publishes no event and leaves
-   the pending intent it would have replaced pending (Behavior 1, 2, 13).
+8. A first send whose publish fails, MQTT being down or the broker failing mid-publish, answers
+   503, leaves no intent, publishes no event and leaves the pending intent it would have
+   replaced pending (Behavior 1, 2, 13).
 9. Ended intents stay in `GET /commands` for `keep_ended`, then are gone (Behavior 8, 10).
 10. `POST /commands` answers `pending` with the intent, or `sent` with `intent: null` for a
     `TOGGLE`; its 403, 404 and 422 refusals leave no intent (Behavior 13).

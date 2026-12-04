@@ -235,6 +235,8 @@ def test_failed_first_send_leaves_nothing(stack: Stack) -> None:
     r = stack.send("ON")
     assert r.status_code == 503
     stack.mqtt.fail = None
+    # Audited before the publish (#142): the refused command has its entry beside the first's.
+    assert [row["action"] for row in audits(stack.c)].count("device.command") == 2
     assert [i["id"] for i in stack.intents()] == [a["id"]]
     assert stack.one(a["id"])["status"] == "pending"
     assert len(stack.events) == before
