@@ -362,10 +362,20 @@ describe('re-interviews and reconfigures in the section', () => {
     expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
   });
 
-  test('shows no word from zbui at once for a copy already 5 s past its deadline', () => {
+  test('shows no word from zbui at once for a copy 5 s past its deadline, on load or later', async () => {
     hold(request({ deadline: new Date(Date.now() - 6_000).toISOString() }));
-    render(SetupDevices);
+    const { unmount } = render(SetupDevices);
     expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
+    unmount();
+
+    // A copy a later read or reconnect brings, whose grace ended after the panel opened.
+    app.maintenance = {};
+    render(SetupDevices);
+    await wait(300);
+    hold(request({ deadline: new Date(Date.now() - 5_000 - 100).toISOString() }));
+    await tick();
+    expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
+    expect(reads.count).toBe(0);
   });
 
   test('cancels the deadline read when it unmounts', async () => {
