@@ -240,6 +240,31 @@ def test_failed_first_send_leaves_nothing(stack: Stack) -> None:
     assert len(stack.events) == before
 
 
+@pytest.mark.parametrize(
+    "error",
+    [aiomqtt.MqttError("Operation timed out"), aiomqtt.MqttCodeError(7, "connection lost")],
+)
+def test_first_send_whose_publish_raises_answers_503(stack: Stack, error: Exception) -> None:
+    # #142: what aiomqtt's Client.publish raises when the broker fails mid-publish.
+    stack.mqtt.fail = error
+    assert stack.send("OFF").status_code == 503
+    assert stack.intents() == [] and stack.events == []
+
+
+def test_a_command_that_cannot_be_audited_is_not_sent(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #142: the audit entry is written before the publish, so a failed write sends nothing.
+    async def broken(*_: Any) -> None:
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(stack.svc.storage, "audit", broken)
+    with pytest.raises(RuntimeError, match="database is locked"):
+        stack.send("OFF")
+    assert stack.mqtt.sets() == []
+    assert stack.intents() == [] and stack.events == []
+
+
 # ---------------------------------------------------------------- criterion 9
 def test_ended_intents_are_kept_then_dropped(stack: Stack) -> None:
     stack.tracker.keep_ended = 0.3
