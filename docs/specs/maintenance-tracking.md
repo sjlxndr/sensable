@@ -1,12 +1,12 @@
 # Spec: re-interview and reconfigure tracked in the background
 
-Status: draft. Phase 2 of [ADR-0023](../adr/0023-track-what-zbui-asked-for.md), which settled
-the behavior's shape. Decided there: a re-interview or reconfigure is tracked until Zigbee2MQTT
-answers and nothing is sent twice; a pending request shows only in the Set up devices panel on
-the Administration page, and the device page shows one only once it has ended (owner,
-2026-12-03). Its Assumptions add that a second request for a device while one is pending is
-refused, that an unanswered request ends as unknown after a limit of minutes, and that requests
-are held in memory only. Amends [z2m-maintenance.md](z2m-maintenance.md) (the routes'
+Status: implemented (PR #146). Phase 2 of [ADR-0023](../adr/0023-track-what-zbui-asked-for.md),
+which settled the behavior's shape. Decided there: a re-interview or reconfigure is tracked
+until Zigbee2MQTT answers and nothing is sent twice; a pending request shows only in the Set up
+devices panel on the Administration page, and the device page shows one only once it has ended
+(owner, 2026-12-03). Its Assumptions add that a second request for a device while one is pending
+is refused, that an unanswered request ends as unknown after a limit of minutes, and that
+requests are held in memory only. Amends [z2m-maintenance.md](z2m-maintenance.md) (the routes'
 answers, their audit entries, and the controls' status line) and
 [device-adoption.md](device-adoption.md) (which devices the Set up list shows). This spec fills
 in what ADR-0023 left to it.
