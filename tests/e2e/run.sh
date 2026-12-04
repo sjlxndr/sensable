@@ -45,8 +45,10 @@ ZBUI_E2E_PLAYWRIGHT="$("$ROOT/.venv/bin/python" -c \
   'import importlib.metadata as m; print(m.version("playwright"))')"
 export ZBUI_E2E_PLAYWRIGHT
 cp config/zbui.example.yaml config/zbui.yaml
-# Pairing on, for the adoption test (device-adoption.md).
+# Pairing on, for the adoption test (device-adoption.md), and control on, for the command
+# test (command-tracking.md).
 sed -i 's/^  pairing: false/  pairing: true /' config/zbui.yaml
+sed -i 's/^  control: false/  control: true /' config/zbui.yaml
 # Same uid/gid the ./zbui wrapper uses, so containers can read the files setup writes.
 uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
 if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi

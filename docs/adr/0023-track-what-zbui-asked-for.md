@@ -154,10 +154,11 @@ Decided while writing this record, below the bar for the owner's decision:
   pending, and it ends any intent still pending for that property, as any new command does.
 * **One intent per device and property.** A new command replaces any intent still pending for
   it.
-* **Each resend is checked again** as the `command` route checks the first send:
-  `features.control` on, the device still known to zbui and not hidden, MQTT connected. A
-  resend that fails one ends the intent as not confirmed. Resends are audited as one
-  `device.command` entry, not one each.
+* **Each resend is checked again** for what can change while zbui runs: the device still known
+  to zbui and not hidden, MQTT connected. A resend that fails one ends the intent as not
+  confirmed. `features.control` is not checked again: the site config changes only with a
+  restart, which drops every intent. Resends are audited as one `device.command` entry, not
+  one each.
 * **What the stream carries.** Each pending item, applied, not confirmed or finished event
   carries the device, the property or action, the value and the outcome, and goes to every
   signed-in user, as the `state` event does today. It carries no requester identity and no
