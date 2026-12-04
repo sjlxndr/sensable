@@ -196,13 +196,18 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   values that are not choices stay fixed with their reason here (C6). Rejected: "settable
   somewhere, `.env` or the file counting", which leaves the UI gaining little, and "literally
   every value", which adds settings with no use and pushes against C1.
+* **D2. How site-wide settings reach the UI** (owner, 2026-12-03): one admin "Site settings"
+  page. A setting with no `config/zbui.yaml` key today (N6, U7, T3, T5) goes straight to the
+  database, with today's hardcoded value as its default, and gets no file key. A setting that is
+  in the file today (S1 to S3, S6) moves with its area's own one-way switch, as ADR-0018
+  decided. Rejected: one switch for every file-backed area, which reverses ADR-0018 and waits
+  on every area's UI; and file keys for the new settings too, which keeps the file the whole
+  record (C5) at about twice the work per setting.
 
 ## Open decisions
 
 In dependency order: earlier answers prune later questions.
 
-* **D2. Whether the UI gets a site settings page** that holds S1 to S3, S6, N6 and the other UI
-  (site) items, under ADR-0018's switch-per-area mechanism or with one switch for the page.
 * **D3. Whether `site` moves to the UI** despite C2, with setup keeping a file value as the seed.
 * **D4. Whether users and roles move to the UI** (C2, C9). If they do, Pomerium's allowlist
   needs a source it can read without setup re-running, or Pomerium allows any authenticated
@@ -218,7 +223,9 @@ Proposed:
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
 3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
-4. **Site settings:** S1 to S3, S6, S8, N6, U7, T3, T5, after D2 and D3.
+4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 after D3; S3 and S6 with
+   their ADR-0018 switch. S8 is per device, so it joins the existing device-settings switch
+   rather than this page.
 5. **Decisions with security weight:** D4, D5, then O2, O3.
 6. **Larger features, each decided on its own:** N7, T6, U3.
 
