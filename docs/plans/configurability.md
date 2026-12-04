@@ -35,7 +35,8 @@ would plausibly change it.
   file; this goal reopens that (C2).
 * [ADR-0010](../adr/0010-device-control-feature-flag.md) and
   [ADR-0015](../adr/0015-pairing-from-the-zbui-ui.md) put `features.control` and
-  `features.pairing` behind host access on purpose (C3).
+  `features.pairing` behind host access on purpose (C3). D5 amends both: an admin now turns
+  them on in the UI.
 * [ADR-0007](../adr/0007-z2m-frontend-lan-only.md) keeps the Zigbee2MQTT frontend LAN-only,
   and [ADR-0008](../adr/0008-zigbee-channel-default-25.md) fixes the channel before pairing.
 
@@ -155,7 +156,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
 | U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | |
 | U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
-| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | UI (site) per device: which properties the card shows | |
+| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | |
 | U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
 
 ### Theme and branding
@@ -197,12 +198,15 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   somewhere, `.env` or the file counting", which leaves the UI gaining little, and "literally
   every value", which adds settings with no use and pushes against C1.
 * **D2. How site-wide settings reach the UI** (owner, 2026-12-03): one admin "Site settings"
-  page. A setting with no `config/zbui.yaml` key today (N6, U7, T3, T5) goes straight to the
-  database, with today's hardcoded value as its default, and gets no file key. A setting that is
-  in the file today (S1 to S3, S6) moves with its area's own one-way switch, as ADR-0018
-  decided. Rejected: one switch for every file-backed area, which reverses ADR-0018 and waits
-  on every area's UI; and file keys for the new settings too, which keeps the file the whole
-  record (C5) at about twice the work per setting.
+  page. A setting with no `config/zbui.yaml` key today (N6, and T5's icons, theme color and
+  description) goes straight to the database, with today's hardcoded value as its default, and
+  gets no file key. T5's name follows `site.name` (S1), from the file until the `site` switch.
+  Settings that belong to one device or one panel are not on this page: U7 and S8 join the
+  existing device-settings switch, and T3 is a field in a chart panel's settings. A setting that
+  is in the file today (S1 to S3, S6) moves with its area's own one-way switch, as ADR-0018
+  decided. Rejected: one switch for every file-backed area, which reverses ADR-0018 and waits on
+  every area's UI; and file keys for the new settings too, which keeps the file the whole record
+  (C5) at about twice the work per setting.
 * **D3. `site` moves to the UI** (owner, 2026-12-03): `site.name` and `site.timezone` move to
   the Site settings page behind one one-way switch for the `site` area; the file seeds them
   until the switch. This supersedes ADR-0018's exclusion of `site`, whose reason (C2) does not
@@ -219,12 +223,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   the list (the proxy would admit any account at the identity provider), and every role in the
   UI (an admin session could mint admins).
 * **D5. `features` move to the UI** (owner, 2026-12-03): admins turn `features.control` and
-  `features.pairing` on and off on the Site settings page, behind the `features` area's
-  one-way switch (D2, ADR-0018 phase 4). Both stay off by default, so a fresh install behaves
-  as today. This supersedes the host-access opt-in of ADR-0010 and ADR-0015 (C3): a stolen
-  admin session can turn on device control. The item's spec carries a Threat model for that,
-  and the UI makes a change visible to the other admins, as for D4. Rejected: keeping both in
-  the file, and removing the flags so that role alone gates the features, which leaves no off
+  `features.pairing` on and off on the Site settings page, behind the `features` area's one-way
+  switch (D2, ADR-0018 phase 4). Both stay off by default, so a fresh install behaves as today.
+  This amends ADR-0010 and ADR-0015, which put the opt-in behind host access (C3): a stolen
+  admin session can turn on device control. The item's spec carries a Threat model for that, and
+  the UI makes a change visible to the other admins, as for D4. Rejected: keeping both in the
+  file, and removing the flags so that role alone gates the features, which leaves no off
   switch.
 * **D6. Translation is out of scope** (owner, 2026-12-03): the UI stays English-only; a
   translation layer would be a feature of its own, like N7, not a setting. Rejected: string
@@ -244,9 +248,9 @@ Proposed:
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
 3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
-4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 behind the `site` switch
-   (D3); S3 and S6 with their ADR-0018 switch. S8 is per device, so it joins the existing
-   device-settings switch rather than this page.
+4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
+   and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
+   switch, and T3 joins the chart panel's settings.
 5. **Security-weighted work:** S4 (D4) and S7 (D5), then O2, O3.
 6. **Larger features, each decided on its own:** N7, U3.
 
