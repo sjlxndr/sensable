@@ -120,7 +120,8 @@ a device page.
       powered and in range, then try again.";
     * replaced: nothing; the newer intent shows instead;
     * pending, 5 s or more past its deadline: the "No word from zbui" line (Behavior 18).
-17. The page reads `GET /commands` on load and on every reconnect, and applies `command` events
+17. The page reads `GET /commands` on load, when the stream first opens, and on every reconnect,
+    since an event published before the stream opened is missed, and applies `command` events
     as they arrive, keeping one copy of each intent by `id`. Where a read and an event disagree,
     an ended status wins over pending, and otherwise the copy with more `sends` wins.
 18. For each pending intent, the page reads `GET /commands` once more 5 s after its `deadline`
@@ -172,10 +173,10 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
     of 3", and "of 5" for an intent whose `max_sends` is 5), and the applied and not confirmed
     lines for a control; it shows the newer intent's line when one is replaced, and drops the old
     "Command sent" message (Behavior 14, 16, 19).
-16. The page applies `command` events, reads `GET /commands` on load and reconnect, prefers an
-    ended status and more sends when copies disagree, reads it once more after a pending intent's
-    deadline, once per deadline, and then shows the "No word from zbui" line in place of pending
-    (Behavior 17, 18).
+16. The page applies `command` events, reads `GET /commands` on load, first open and reconnect,
+    prefers an ended status and more sends when copies disagree, reads it once more after a
+    pending intent's deadline, once per deadline, and then shows the "No word from zbui" line in
+    place of pending (Behavior 17, 18).
 17. End to end: `tests/e2e/run.sh` turns on `features.control` as it turns on pairing; an admin
     turns the simulator's plug off, accepting the page's confirmation dialog, and the page shows
     "Applied." (Behavior 1, 4, 16).

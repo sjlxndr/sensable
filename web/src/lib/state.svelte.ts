@@ -148,7 +148,10 @@ class AppState {
       if (this.opened) {
         void this.load();
         this.resyncs++;
-      } else void this.loadDevices().then(() => this.refreshAlerts());
+      } else {
+        void this.loadDevices().then(() => this.refreshAlerts());
+        void this.loadCommands();
+      }
       this.opened = true;
       this.live = 'live';
     };

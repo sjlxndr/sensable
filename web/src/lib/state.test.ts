@@ -290,14 +290,17 @@ describe('tracked commands', () => {
     ...over,
   });
 
-  test('reads them on load and again on each reconnect', async () => {
+  test('reads them on load, when the stream first opens, and on each reconnect', async () => {
     await started();
-    expect(api.calls.filter((c) => c === '/commands')).toHaveLength(1);
+    const reads = () => api.calls.filter((c) => c === '/commands').length;
+    expect(reads()).toBe(1);
+    // A command event published before the stream opened was missed.
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.calls.filter((c) => c === '/commands')).toHaveLength(2);
+    expect(reads()).toBe(3);
   });
 
   test('applies command events by id, an ended copy winning over a later pending one', async () => {
