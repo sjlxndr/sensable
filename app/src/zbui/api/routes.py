@@ -746,6 +746,8 @@ async def command(
     _validate_command(d, body)
     payload = {body.property: body.value}
     topic = f"{s.ingest.base}/{d.friendly_name}/set"
+    # Audited before the publish, so a command that cannot be audited is not sent.
+    await s.storage.audit(p.email, "device.command", d.id, payload)
     try:
         await s.ingest.publish_set(d.friendly_name, payload)
     except RuntimeError as exc:
@@ -758,7 +760,6 @@ async def command(
         intent = CommandIntent.model_validate(
             s.commands.record(d.id, body.property, body.value).out()
         )
-    await s.storage.audit(p.email, "device.command", d.id, payload)
     if intent is None:
         return CommandOut(status="sent", topic=topic, payload=payload, intent=None)
     return CommandOut(status="pending", topic=topic, payload=payload, intent=intent)
