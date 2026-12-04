@@ -11,6 +11,10 @@ license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
+  # FastAPI's request telemetry fails on every request with 1.46 (issue #152). Lift the bound
+  # once a FastAPI release works with it: remove it, reinstall in a fresh venv, and run
+  # `pytest -q` in app/.
+  "opentelemetry-api<1.46",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
   "pydantic-settings>=2.4",
