@@ -167,6 +167,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A fresh install no longer answers 500 to every request: `opentelemetry-api` is held below
+  1.46, which FastAPI 0.165.1's request telemetry cannot use (#152). After upgrading, run
+  `./zbui build` so the image picks up the bound.
 - A device command whose MQTT publish fails partway answers 503, as one sent while MQTT is
   disconnected does, rather than 500. Its audit entry is written before it is sent, so a command
   that cannot be audited fails without being sent (#142).
