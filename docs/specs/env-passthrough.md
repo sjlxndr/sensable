@@ -76,8 +76,8 @@ rendered JWKS URL and listener (#40).
    of `Settings` whose `settings_customise_sources` returns the keyword arguments alone; the
    app's `Settings` still reads its environment. So the checks live in one place, the model. A
    value the model refuses fails setup with the variable's `ZBUI_*` name and the model's
-   message, and no file under `data/` is written. That includes `ZBUI_AUTH_VERIFIER` itself. The model gains checks it lacks today, which the app then also
-   applies at start:
+   message, and no file under `data/` is written. That includes `ZBUI_AUTH_VERIFIER` itself.
+   The model gains checks it lacks today, which the app then also applies at start:
    - `log_level` is one of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`, in any case.
    - `auth_lan_cidrs` has at least one entry, and each parses with `ipaddress.ip_network` and
      is private (`is_private`). `0.0.0.0/0` is refused: lan-only grants admin with no login.
