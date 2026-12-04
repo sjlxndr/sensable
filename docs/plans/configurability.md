@@ -80,6 +80,11 @@ would plausibly change it.
   Making them configurable means serving the manifest from the app at run time.
 * **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
   another admin, and a stolen admin session persist itself. Today that also takes host access.
+* **C10. Per-device alert settings span two switches.** A device's own settings (`hidden`,
+  `stale_after`) move to the database with the device-settings switch (ADR-0018 phase 1, S9);
+  alert rules stay in the file until the alerts switch (S5). A per-device change to a rule
+  (N9, N10, N12) belongs to both areas, so its spec decides which switch governs it, or whether
+  it waits for S5.
 
 ## Defects found during the inventory
 
@@ -145,6 +150,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
 | N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
 | N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | |
+| N9 | Severity of a built-in alert for one device | `builtin` in `app/src/zbui/alerts.py`: offline and stale are warning, battery low is info, for every device | UI (site), per device | D7. N2 makes them editable for the whole site only |
+| N10 | Turn a built-in alert off for one device | `alerts.defaults.offline` and `alerts.defaults.battery_low` are site-wide only. A device's `stale_after` must be 1 minute to 365 days (`check_stale_after` in `app/src/zbui/device_settings.py`), and an empty one falls back to the site default (`_stale_after` in `app/src/zbui/alerts.py`), so no device can turn stale off alone | UI (site), per device | D7, C10 |
+| N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/zbui/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
+| N12 | A device's own threshold in place of a location or site-wide rule | `rules_for` in `app/src/zbui/alerts.py` applies every rule in `alerts.rules` that matches, so a rule matching the device adds to a location rule on the same property rather than replacing it | UI (site), with S5 | D7, C10 |
+| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5; open: tiers within one rule, or two rules that the UI makes easy to write | D7 |
+| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI; open: per user or site-wide (C7) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
 
 ### Display, time and units
 
@@ -234,11 +245,16 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   translation layer would be a feature of its own, like N7, not a setting. Rejected: string
   catalogs across every component, the service worker and server-built notifications, for a
   second language nobody has asked for.
+* **D7. Alert control per device, in the UI** (owner, 2026-12-04): told what the file allows
+  today, the owner said "Those limits are problematic. I need to be able to control them from
+  the UI." The limits are N9 to N14: a device's own severity, threshold and on or off for each
+  alert, without hiding the device; severity tiers on one property; and snoozing or
+  acknowledging an alert.
 
 ## Open decisions
 
-None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7) are
-settled when their turn comes in the order of work.
+None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7, N13,
+N14) are settled when their turn comes in the order of work.
 
 ## Order of work
 
@@ -247,7 +263,7 @@ Proposed:
 1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/zbui/issues/147)), E2 and X4.
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
-3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
+3. **ADR-0018 phase 2, alerts:** S5 with N2, N3, and N9 to N14 (D7).
 4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
@@ -256,6 +272,10 @@ Proposed:
 
 ## Assumptions
 
-* The inventory is from `main` at 49ec55d on 2026-12-03.
+* The inventory is from `main` at 49ec55d on 2026-12-03; rows N9 to N14 are from `main` at
+  af06fd6 on 2026-12-04.
+* N14 is among D7's limits, and goes with the alerts work in step 3 rather than step 6, because
+  it was one of the limits put to the owner; it is a new feature, which D1 alone would leave
+  outside the goal, as it does N7.
 * An item marked "fixed" stays in code with its reason here; it is not dropped from the plan,
   so a later need can reopen it.
