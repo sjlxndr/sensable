@@ -19,7 +19,10 @@ All notable changes to this project are documented here. The format follows
 - **Re-interview** and **Reconfigure** for admins, on a device's page and in its **Set up**
   panel ([spec](docs/specs/z2m-maintenance.md), phase 3 of ADR-0022), with or without
   `features.pairing`. Each asks Zigbee2MQTT to interview or configure the device again and
-  reports when it has, or after 25 s that it may still be working on it. **Pair devices** now
+  answers at once; zbui keeps track of the request until Zigbee2MQTT answers or 10 minutes
+  pass ([spec](docs/specs/maintenance-tracking.md)). The device's row in **Set up devices**
+  shows it while it runs and how it ended, the device page how it ended, and a second request
+  for the device is refused until the first ends. **Pair devices** now
   lists only devices that join, not every device that is interviewed. The `zbui` MQTT user may
   now write `bridge/request/device/interview` and `bridge/request/device/configure`; after
   upgrading, run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL. The simulator

@@ -276,6 +276,8 @@ None yet.
 * The claims about Zigbee2MQTT (it answers once, sets no timeout, and loses the answer on a
   restart) are z2m-maintenance.md's, read there from Zigbee2MQTT 2.14.3's source and not read
   again here; a real interview past 10 minutes, or one answered twice, would falsify them.
+* The controls keep the `POST`'s answer, a pending request, as the app keeps a command's, so
+  the row shows it at once rather than waiting for the event (Behavior 14 is silent on it).
 
 ## Threat model
 

@@ -599,9 +599,10 @@ def test_rename_that_reorders_set_up_devices_keeps_focus(browser: Browser) -> No
 
 
 def test_reinterview_and_reconfigure(browser: Browser) -> None:
-    """z2m-maintenance.md criterion 10: an admin re-interviews and reconfigures the plug on its
-    page against the simulator, then sees the re-interview's error once the plug is offline.
-    Leaves the plug online.
+    """maintenance-tracking.md criterion 17: an admin re-interviews and reconfigures the plug on
+    its page against the simulator and sees each outcome there, then the re-interview's error
+    once the plug is offline. On the Administration page the plug's row shows that error, then
+    a new re-interview while it runs and once it has ended. Leaves the plug online.
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
@@ -615,24 +616,44 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     reinterview = page.get_by_role("button", name="Re-interview")
     reinterview.click()
     # The simulator takes 2 s to interview; its configure answers at once.
-    expect(page.get_by_role("button", name="Interviewing…")).to_be_disabled()
-    expect(page.get_by_text(re.compile(r"^Re-interviewing .+…$"))).to_be_visible()
-    expect(page.get_by_text(re.compile(r"^Re-interviewed .+\.$"))).to_be_visible(timeout=20000)
+    expect(page.get_by_text("Re-interviewed Greenhouse outlet.", exact=True)).to_be_visible(
+        timeout=20000
+    )
     expect(reinterview).to_be_focused()
 
     reconfigure = page.get_by_role("button", name="Reconfigure")
     reconfigure.click()
-    expect(page.get_by_text(re.compile(r"^Reconfigured .+\.$"))).to_be_visible(timeout=20000)
+    expect(page.get_by_text("Reconfigured Greenhouse outlet.", exact=True)).to_be_visible(
+        timeout=20000
+    )
     expect(reconfigure).to_be_focused()
     expect(status).to_have_count(1)
 
     sim("offline", "greenhouse_plug")
     try:
         reinterview.click()
-        alert = page.get_by_role("alert")
-        expect(alert).to_contain_text(
-            f"Zigbee2MQTT: Interview of 'greenhouse_plug' ({plug['id']}) failed:", timeout=20000
+        failed = (
+            "Re-interview of Greenhouse outlet failed: Zigbee2MQTT: Interview of "
+            f"'greenhouse_plug' ({plug['id']}) failed:"
         )
-        expect(reinterview).to_be_focused()
+        expect(status).to_contain_text(failed, timeout=20000)
+        expect(page.get_by_role("alert")).to_have_count(0)
     finally:
         sim("online", "greenhouse_plug")
+
+    page.goto(f"{BASE}/admin")
+    row = page.get_by_role("listitem").filter(
+        has=page.get_by_role("button", name="Set up Greenhouse outlet")
+    )
+    expect(row).to_contain_text(
+        f"Re-interview failed: Zigbee2MQTT: Interview of 'greenhouse_plug' ({plug['id']}) failed:",
+        timeout=20000,
+    )
+    sent = page.evaluate(
+        "id => fetch(`/api/v1/devices/${encodeURIComponent(id)}/interview`, {method: 'POST', "
+        "headers: {Accept: 'application/json', 'X-Requested-With': 'zbui'}}).then(r => r.status)",
+        plug["id"],
+    )
+    assert sent == 202
+    expect(row).to_contain_text("Re-interviewing…")
+    expect(row).to_contain_text("Re-interviewed.", timeout=20000)
