@@ -32,6 +32,7 @@ from .schemas import (
     AlertOut,
     BridgeOut,
     CommandIn,
+    CommandIntent,
     CommandOut,
     DeviceLocationIn,
     DeviceNameOut,
@@ -733,7 +734,8 @@ def _validate_command(d: Device, cmd: CommandIn) -> None:
     status_code=202,
     tags=["devices"],
     description="Send a value to a writable property. Requires `features.control` "
-    "and the operator role.",
+    "and the operator role. An absolute value is tracked until a state message shows it "
+    "applied, and resent if none does (`GET /commands`); a `TOGGLE` is sent once, untracked.",
 )
 async def command(
     device_id: str, body: CommandIn, p: Operator, s: Annotated[Any, Depends(svc)]
@@ -743,14 +745,35 @@ async def command(
     d = get_device(s, device_id)
     _validate_command(d, body)
     payload = {body.property: body.value}
+    topic = f"{s.ingest.base}/{d.friendly_name}/set"
     try:
         await s.ingest.publish_set(d.friendly_name, payload)
     except RuntimeError as exc:
         raise ApiError(503, str(exc)) from exc
+    # No await between the publish and this, so no state message is handled in between.
+    if body.value == "TOGGLE":
+        s.commands.replace(d.id, body.property)
+        intent = None
+    else:
+        intent = CommandIntent.model_validate(
+            s.commands.record(d.id, body.property, body.value).out()
+        )
     await s.storage.audit(p.email, "device.command", d.id, payload)
-    return CommandOut(
-        status="sent", topic=f"{s.ingest.base}/{d.friendly_name}/set", payload=payload
-    )
+    if intent is None:
+        return CommandOut(status="sent", topic=topic, payload=payload, intent=None)
+    return CommandOut(status="pending", topic=topic, payload=payload, intent=intent)
+
+
+@router.get(
+    "/commands",
+    response_model=list[CommandIntent],
+    tags=["devices"],
+    description="Device commands zbui is tracking, pending and recently ended, newest first. "
+    "Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
+)
+async def list_commands(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[CommandIntent]:
+    shown = {d.id for d in s.registry.visible()}
+    return [CommandIntent.model_validate(i.out()) for i in s.commands.list() if i.device in shown]
 
 
 # ---------------------------------------------------------------- pairing (ADR-0015)
@@ -1015,7 +1038,8 @@ async def test_sub(
     tags=["live"],
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
-    "`bridge`, `pairing`, and `site` when locations, device settings or panels change (refetch "
+    "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
+    "item), and `site` when locations, device settings or panels change (refetch "
     "`/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )

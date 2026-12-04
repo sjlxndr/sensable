@@ -2110,7 +2110,7 @@
           "devices"
         ],
         "summary": "Command",
-        "description": "Send a value to a writable property. Requires `features.control` and the operator role.",
+        "description": "Send a value to a writable property. Requires `features.control` and the operator role. An absolute value is tracked until a state message shows it applied, and resent if none does (`GET /commands`); a `TOGGLE` is sent once, untracked.",
         "operationId": "command_api_v1_devices__device_id__commands_post",
         "parameters": [
           {
@@ -2187,6 +2187,76 @@
               }
             },
             "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/commands": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "List Commands",
+        "description": "Device commands zbui is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
+        "operationId": "list_commands_api_v1_commands_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommandIntent"
+                  },
+                  "type": "array",
+                  "title": "Response List Commands Api V1 Commands Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3016,7 +3086,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -3574,12 +3644,100 @@
         ],
         "title": "CommandIn"
       },
+      "CommandIntent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "A random UUID."
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "property": {
+            "type": "string",
+            "title": "Property"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "applied",
+              "not_confirmed",
+              "replaced"
+            ],
+            "title": "Status"
+          },
+          "sends": {
+            "type": "integer",
+            "title": "Sends",
+            "description": "Sends so far, the first included."
+          },
+          "max_sends": {
+            "type": "integer",
+            "title": "Max Sends"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline",
+            "description": "When the current wait ends, while pending; otherwise null."
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "property",
+          "value",
+          "status",
+          "sends",
+          "max_sends",
+          "created",
+          "deadline",
+          "ended"
+        ],
+        "title": "CommandIntent",
+        "description": "What zbui asked one property of one device to become (docs/specs/command-tracking.md)."
+      },
       "CommandOut": {
         "properties": {
           "status": {
             "type": "string",
-            "const": "sent",
-            "title": "Status"
+            "enum": [
+              "pending",
+              "sent"
+            ],
+            "title": "Status",
+            "description": "`pending` with the intent for an absolute value; `sent` for a `TOGGLE`, which is not tracked."
           },
           "topic": {
             "type": "string",
@@ -3589,13 +3747,24 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Payload"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommandIntent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "status",
           "topic",
-          "payload"
+          "payload",
+          "intent"
         ],
         "title": "CommandOut"
       },

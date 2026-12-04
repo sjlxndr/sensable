@@ -333,10 +333,31 @@ class CommandIn(BaseModel):
     value: Any
 
 
+class CommandIntent(BaseModel):
+    """What zbui asked one property of one device to become (docs/specs/command-tracking.md)."""
+
+    id: str = Field(description="A random UUID.")
+    device: str
+    property: str
+    value: Any
+    status: Literal["pending", "applied", "not_confirmed", "replaced"]
+    sends: int = Field(description="Sends so far, the first included.")
+    max_sends: int
+    created: datetime
+    deadline: datetime | None = Field(
+        description="When the current wait ends, while pending; otherwise null."
+    )
+    ended: datetime | None
+
+
 class CommandOut(BaseModel):
-    status: Literal["sent"]
+    status: Literal["pending", "sent"] = Field(
+        description="`pending` with the intent for an absolute value; `sent` for a `TOGGLE`, "
+        "which is not tracked."
+    )
     topic: str
     payload: dict[str, Any]
+    intent: CommandIntent | None
 
 
 class PermitJoinIn(BaseModel):
