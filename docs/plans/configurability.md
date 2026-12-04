@@ -125,7 +125,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S1 | `site.name` | file | UI (site), D3 decided | Setup does not read it; the app does, for the title and notifications |
 | S2 | `site.timezone` | file | UI (site), D3 decided | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
-| S4 | `auth.users` and roles | file | open, D4 | C2, C9 |
+| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | open, D5 | C3 |
@@ -208,14 +208,21 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   until the switch. This supersedes ADR-0018's exclusion of `site`, whose reason (C2) does not
   hold for it. The unused `Plan.timezone` in `app/src/zbui/setup.py` comes out in the same
   change. Rejected: keeping `site` in the file, which leaves the site name terminal-only.
+* **D4. Users and roles** (owner, 2026-12-03): viewers and operators are managed in the UI;
+  admins stay in `config/zbui.yaml`, so granting admin still takes host access (C9). Both checks
+  stay: the app updates Pomerium's allowlist when a user is added or removed, and still checks
+  the list itself. Consequences the item's spec settles: it carries a Threat model, since the
+  app gains a write path into the proxy's policy; it decides how the app hands Pomerium the list
+  without write access to the rest of Pomerium's config; and it accepts that a stolen admin
+  session can add an operator, which the UI should make visible to the other admins. Rejected:
+  keeping everyone in the file (adding a viewer needs the terminal), the app alone enforcing
+  the list (the proxy would admit any account at the identity provider), and every role in the
+  UI (an admin session could mint admins).
 
 ## Open decisions
 
 In dependency order: earlier answers prune later questions.
 
-* **D4. Whether users and roles move to the UI** (C2, C9). If they do, Pomerium's allowlist
-  needs a source it can read without setup re-running, or Pomerium allows any authenticated
-  user and the app alone enforces the list.
 * **D5. Whether `features` move to the UI** (C3; ADR-0018's open phase 4 question).
 * **D6. Whether translation is in scope** (T6).
 
@@ -230,7 +237,7 @@ Proposed:
 4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 behind the `site` switch
    (D3); S3 and S6 with their ADR-0018 switch. S8 is per device, so it joins the existing
    device-settings switch rather than this page.
-5. **Decisions with security weight:** D4, D5, then O2, O3.
+5. **Security-weighted work:** S4 (D4), then D5, O2, O3.
 6. **Larger features, each decided on its own:** N7, T6, U3.
 
 ## Assumptions
