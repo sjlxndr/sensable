@@ -66,8 +66,8 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
    request, for either action: "Zigbee2MQTT is still working on a re-interview or reconfigure
    of this device: wait for it to finish." An ended request does not count. The check reserves
    the device, with no await between them, so of two requests for one device at once one goes
-   out and the other is refused. A failed audit write or a failed publish releases the
-   reservation.
+   out and the other is refused. Any exit from the route that does not record the request (a
+   failed audit write, a failed publish, a cancellation) releases the reservation.
 2. They then write the audit entry (Behavior 6), publish
    `{"id": <IEEE address>, "transaction": ...}` as today, and, once the publish succeeds,
    record the request as pending and announce it (Behavior 9), with no await between the two.
@@ -132,8 +132,9 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
     request, as well as the devices it lists today, and the row shows a line under the
     device's name:
     * pending: "Re-interviewing…" or "Reconfiguring…";
-    * pending, 5 s or more past its `deadline`, from an event, a read or the page's clock: "No
-      word from zbui on this request; reload the page to check.";
+    * pending, once the read 5 s past its `deadline` (below) returns it still pending, or for a
+      copy from a later read or reconnect that is 5 s or more past its deadline: "No word from
+      zbui on this request; reload the page to check.";
     * ok: "Re-interviewed." or "Reconfigured.";
     * error: "Re-interview failed: Zigbee2MQTT: {error}" or "Reconfigure failed: …", or
       "Re-interview failed." until the read carrying the text returns;
@@ -141,11 +142,12 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
       trying again. A battery device may be asleep: press its button just before you try."
 
     The row stays while the request is held, including after **Done**. "Every device is set
-    up." shows only when no row does. When a request the panel holds ends, the panel's status
-    line (`role="status"`, present whether or not it holds text) announces "{label}:" and the
-    row's line, since a row that appears or changes is not announced by itself. For a pending
-    request, the panel reads `GET /maintenance` once more 5 s after its `deadline` by the
-    page's own clock, with a timer cancelled when the request ends or the panel unmounts.
+    up." shows only when no row does. When a request the panel held as pending ends, the panel's
+    status line (`role="status"`, present whether or not it holds text) announces "{label}:"
+    and the row's line, once, since a row that appears or changes is not announced by itself. A
+    request that arrives already ended, and error text filling in later, are not announced. For
+    a pending request, the panel reads `GET /maintenance` once more 5 s after its `deadline` by
+    the page's own clock, with a timer cancelled when the request ends or the panel unmounts.
 17. **The device page**, in `DeviceMaintenance.svelte`, shows nothing for a pending request.
     For an ended one, its status line (`role="status"`, present whether or not it holds text,
     as today) holds:
@@ -171,8 +173,8 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
 
 ### In scope
 
-Acceptance criteria; each of 1 to 17 is shown by a test that fails without the behavior, and 18
-by the documents it names.
+Acceptance criteria. Each of 1 to 15 and 17 is shown by a test that fails without the behavior;
+11 and 16 by tests that already pass and must keep passing; 18 by the documents it names.
 
 1. Each route answers 202 with a pending request after publishing exactly
    `{"id": <IEEE address>, "transaction": <its own>}` on the right topic (Behavior 2, 10).
@@ -185,9 +187,10 @@ by the documents it names.
    the same action and for the other; one after the first has ended is sent. Two sent at once
    for one device publish one request (Behavior 1).
 5. MQTT down, or a publish that raises, answers 503, records no request and publishes no event,
-   and the request is audited (Behavior 2, 6).
+   the request is audited, and a later request for the device is sent (Behavior 1, 2, 6).
 6. One audit entry per request, before the publish, detail `{}`; an audit write that fails
-   answers 500 and publishes nothing (Behavior 6).
+   answers 500 and publishes nothing, and a later request for the device is sent
+   (Behavior 1, 6).
 7. Ended requests stay in `GET /maintenance` for `keep_ended`, then are gone (Behavior 7, 8).
 8. `GET /maintenance` refuses a viewer, an operator and an unauthenticated request, lists newest
    `created` first, leaves out a hidden or gone device's requests, carries the error text, and
@@ -218,12 +221,11 @@ by the documents it names.
     outlet." (the plug's label in `config/zbui.example.yaml`), then takes it offline and sees
     the re-interview's error, then brings it back online. Then, on the Administration page, the
     plug's row shows that failed re-interview; the test starts a re-interview through the API
-    from that page (the plug has no **Set up** button to reach the controls by, and the
-    simulator answers in 2 s), and the row shows "Re-interviewing…", then "Re-interviewed."
-    (Behavior 16, 17).
-18. ADR-0022 and z2m-maintenance.md gain an "Amended by" line naming this spec, and
-    device-adoption.md one for the Set up list; `docs/hardware-day.md`'s maintenance paragraph
-    and its timing step stop naming the 25 s and say where progress and outcome show.
+    from that page, so the 2 s the simulator takes is not spent opening the row's panel, and the
+    row shows "Re-interviewing…", then "Re-interviewed." (Behavior 16, 17).
+18. ADR-0022 (through ADR-0023), z2m-maintenance.md and device-adoption.md carry an "Amended by"
+    line naming this spec; `docs/hardware-day.md`'s maintenance paragraph and its timing step
+    stop naming the 25 s and say where progress and outcome show.
 
 ### Out of scope
 
@@ -266,6 +268,8 @@ None yet.
 * No feedback on the device page between a successful press and the outcome is the owner's
   rule (Constraints). WCAG 2.2's 4.1.3 asks that a status message shown be exposed to assistive
   technology; the outcome is, through the status line, and nothing is shown before it.
+* A `GET /maintenance` read sent before a request's `POST` and answered after its event leaves
+  that request off the page until its next event or read, as for commands.
 * After **Done** on a set-up device with a held request, the panel announces "{label} is set
   up." as today and the row stays until the request is dropped.
 * The claims about Zigbee2MQTT (it answers once, sets no timeout, and loses the answer on a
