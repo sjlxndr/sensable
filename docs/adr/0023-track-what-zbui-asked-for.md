@@ -68,8 +68,10 @@ Each phase gets its own spec, branch and PR, in this order:
    Nothing is sent twice (Decided, below). The phase 2 spec amends z2m-maintenance.md's 204,
    502 and 504 answers and its audit results, and adds an "Amended by" line to ADR-0022.
 
-The two share how a pending item is kept, how a client learns of it on page load and over the
-`events` stream, and how the page shows it.
+The two share how a pending item is kept and how a client learns of it on page load and over the
+`events` stream. They differ in where a pending item is shown: a pending command on the device
+page, a pending re-interview or reconfigure only in the Administration page's Set up devices
+panel (Decided).
 
 ## Out of scope
 
@@ -129,6 +131,9 @@ The two share how a pending item is kept, how a client learns of it on page load
   2026-12-03).
 * Phase 2 sends nothing twice: a re-interview or reconfigure is tracked until Zigbee2MQTT
   answers, and only reported.
+* Phase 2 shows a pending re-interview or reconfigure only in the Set up devices panel on the
+  Administration page, on that device's row. The device page shows one only once it has
+  ended, with its outcome (owner, 2026-12-03).
 * An intent ends once a state message matches it. zbui makes sure a command got through; it
   does not hold the device in that state afterwards, so once applied, a person who changes it at
   the device is never overridden (owner, 2026-12-03).
@@ -177,6 +182,10 @@ Decided while writing this record, below the bar for the owner's decision:
 * **Phase 2 refuses a second request** for a device while one is still pending (an ended one
   kept in the read does not count), reversing z2m-maintenance.md's "out of scope" for it:
   otherwise a second reconfigure would report Zigbee2MQTT's empty `ok` as success.
+* **Every pending re-interview or reconfigure is in the Set up devices panel.** The panel lists
+  devices that still need setting up, and the one whose panel is open (`rows` in
+  `web/src/components/SetupDevices.svelte`). Phase 2 adds a device to it while the device has a
+  pending request, including one started from the device page.
 * **Phase 2's limit** for an unanswered request is minutes, not seconds: nothing has yet timed a
   real interview past zbui's 25 s, so the spec sets it generously. The request then ends as
   unknown.
@@ -187,7 +196,8 @@ Decided while writing this record, below the bar for the owner's decision:
 
 * Phase 1: a command to a device reported offline; a device renamed mid-pending (resends use
   the current friendly name); how the page shows pending, applied and not confirmed.
-* Phase 2: how the device page and the Set up devices panel show a tracked request.
+* Phase 2: how the Set up devices panel shows a pending request, and how it and the device page
+  show an ended one.
 
 ## Open decisions
 
