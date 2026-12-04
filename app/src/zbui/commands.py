@@ -15,8 +15,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
-import aiomqtt
-
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -157,7 +155,7 @@ class CommandTracker:
                 return
             try:
                 await self.send(dev.friendly_name, {it.property: it.value})
-            except (RuntimeError, aiomqtt.MqttError) as exc:
+            except RuntimeError as exc:
                 log.warning("resend of %s to %s failed: %s", it.property, it.device, exc)
                 self._end(it, "not_confirmed")
                 return
