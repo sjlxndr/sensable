@@ -23,6 +23,18 @@
       .filter(({ d, reasons }) => reasons.length || (d.id === openId && d.in_catalog)),
   );
 
+  // A rename can move a row; a browser blurs a control whose row moves, so it is focused again.
+  let focused: Element | null = null;
+  $effect.pre(() => {
+    void rows;
+    focused = document.activeElement;
+  });
+  $effect(() => {
+    void rows;
+    if (focused instanceof HTMLElement && focused.isConnected && focused !== document.activeElement)
+      focused.focus();
+  });
+
   // A device that leaves the device list, or that Zigbee2MQTT stops listing, closes its panel.
   $effect(() => {
     if (openId && !app.devices[openId]?.in_catalog) {
