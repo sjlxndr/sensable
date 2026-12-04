@@ -5,6 +5,9 @@ date: 2026-11-29
 
 # Manage the site config from the zbui UI
 
+Superseded in part by [docs/plans/configurability.md](../plans/configurability.md), decision D3:
+`site` moves to the UI behind its own switch, because setup does not use it after all.
+
 ## Audience
 
 The owner, who settles the open decisions below, and whoever writes each phase's spec, who

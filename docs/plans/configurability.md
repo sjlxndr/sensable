@@ -122,8 +122,8 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Key | Today | Proposed | Notes |
 |---|---|---|---|---|
-| S1 | `site.name` | file | UI (site), D3 | Setup does not read it; the app does, for the title and notifications |
-| S2 | `site.timezone` | file | UI (site), D3 | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
+| S1 | `site.name` | file | UI (site), D3 decided | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | file | UI (site), D3 decided | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
 | S4 | `auth.users` and roles | file | open, D4 | C2, C9 |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
@@ -203,12 +203,16 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   decided. Rejected: one switch for every file-backed area, which reverses ADR-0018 and waits
   on every area's UI; and file keys for the new settings too, which keeps the file the whole
   record (C5) at about twice the work per setting.
+* **D3. `site` moves to the UI** (owner, 2026-12-03): `site.name` and `site.timezone` move to
+  the Site settings page behind one one-way switch for the `site` area; the file seeds them
+  until the switch. This supersedes ADR-0018's exclusion of `site`, whose reason (C2) does not
+  hold for it. The unused `Plan.timezone` in `app/src/zbui/setup.py` comes out in the same
+  change. Rejected: keeping `site` in the file, which leaves the site name terminal-only.
 
 ## Open decisions
 
 In dependency order: earlier answers prune later questions.
 
-* **D3. Whether `site` moves to the UI** despite C2, with setup keeping a file value as the seed.
 * **D4. Whether users and roles move to the UI** (C2, C9). If they do, Pomerium's allowlist
   needs a source it can read without setup re-running, or Pomerium allows any authenticated
   user and the app alone enforces the list.
@@ -223,9 +227,9 @@ Proposed:
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
 3. **ADR-0018 phase 2, alerts:** S5 with N2, N3.
-4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 after D3; S3 and S6 with
-   their ADR-0018 switch. S8 is per device, so it joins the existing device-settings switch
-   rather than this page.
+4. **Site settings page (D2):** N6, U7, T3, T5 first; S1 and S2 behind the `site` switch
+   (D3); S3 and S6 with their ADR-0018 switch. S8 is per device, so it joins the existing
+   device-settings switch rather than this page.
 5. **Decisions with security weight:** D4, D5, then O2, O3.
 6. **Larger features, each decided on its own:** N7, T6, U3.
 
