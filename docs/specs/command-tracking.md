@@ -118,7 +118,8 @@ a device page.
     * applied: "Applied.";
     * not confirmed: "Not confirmed: the device did not report the new state. Check that it is
       powered and in range, then try again.";
-    * replaced: nothing; the newer intent shows instead.
+    * replaced: nothing; the newer intent shows instead;
+    * pending, more than 5 s past its deadline: the "No word from zbui" line (Behavior 18).
 17. The page reads `GET /commands` on load and on every reconnect, and applies `command` events
     as they arrive, keeping one copy of each intent by `id`. Where a read and an event disagree,
     an ended status wins over pending, and otherwise the copy with more `sends` wins.
@@ -126,8 +127,9 @@ a device page.
     by the page's own clock, using a timer of its own, cancelled when the intent ends or the page
     closes. It does this at most once for each `deadline` value an intent carries. If that read
     returns the intent still pending with the same deadline, the page stops showing it as pending
-    (ADR-0023) and shows "No word from zbui on this command; reload the page to check." until
-    the next event or reconnect.
+    and shows "No word from zbui on this command; reload the page to check." It shows that line,
+    not pending, for any copy of a pending intent whose deadline is more than 5 s past, from a
+    read or a reconnect alike, so only a newer event or deadline brings back the pending line.
 19. "Command sent; waiting for the device to confirm." goes; the status line replaces it. A
     failed POST still shows the API's error, as now.
 
@@ -166,9 +168,10 @@ Acceptance criteria; each is shown by a test that fails without the behavior.
     (Behavior 7).
 14. `ZBUI_COMMAND_RESEND_AFTER` and `ZBUI_COMMAND_MAX_SENDS` set the tracker's numbers
     (Behavior 11).
-15. The device page shows the pending, applied and not confirmed lines for a control, shows the
-    newer intent's line when one is replaced, and drops the old "Command sent" message
-    (Behavior 16, 19).
+15. The device page shows the pending line with the intent's `sends` and `max_sends` ("send 2
+    of 3", and "of 5" for an intent whose `max_sends` is 5), and the applied and not confirmed
+    lines for a control; it shows the newer intent's line when one is replaced, and drops the old
+    "Command sent" message (Behavior 14, 16, 19).
 16. The page applies `command` events, reads `GET /commands` on load and reconnect, prefers an
     ended status and more sends when copies disagree, reads it once more after a pending intent's
     deadline, once per deadline, and then shows the "No word from zbui" line in place of pending
@@ -201,15 +204,18 @@ None yet.
   and is empty while control is off.
 * `keep_ended` is 5 minutes, ADR-0023's "a few minutes"; it is not an environment setting,
   because ADR-0023 asks for settings only for the two resend numbers.
-* Recording after the publish loses no answer: the broker acknowledges zbui's publish before
-  Zigbee2MQTT can have received the command, sent it to the device and published the result, so
-  the answer is processed after the intent is recorded. "Processed after the intent was recorded"
-  stands in for "published after the send": zbui handles MQTT messages one at a time
-  (`Ingest.run`), but a message Zigbee2MQTT published just before the send can still be
-  processed after the intent is recorded. It matches only if it already carries the asked-for
+* Recording after the publish loses no answer: on zbui's own connection the broker's
+  acknowledgement arrives before any answer, which needs a round trip through Zigbee2MQTT and the
+  device, and the route records the intent as soon as the acknowledgement resumes it, with no
+  await in between, while `Ingest.run` reads the answer on its own task afterwards.
+* "Processed after the intent was recorded" stands in for "published after the send": zbui
+  handles MQTT messages one at a time (`Ingest.run`), but a message Zigbee2MQTT published just
+  before the send can still be processed after the intent is recorded. It matches only if it already carries the asked-for
   value, the case the republish constraint accepts.
 * The page's deadline timer trusts the server and browser clocks to agree within a few seconds;
   a larger skew makes the one extra read early or late, never repeated.
+* ADR-0023 has the page stop showing pending once the deadline passes; the page waits 5 s past
+  it, so a resend the server makes on time is not shown as "No word" first.
 
 ## Threat model
 
