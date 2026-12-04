@@ -7,6 +7,9 @@ counts as a device not yet adopted" for. Supersedes the section order in
 [#56](https://github.com/sjlxndr/zbui/issues/56): the simulator answers
 `bridge/request/device/rename`.
 
+Amended by [maintenance-tracking.md](maintenance-tracking.md): the Set up list also shows a
+device with a re-interview or reconfigure zbui still holds, pending or recently ended.
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the

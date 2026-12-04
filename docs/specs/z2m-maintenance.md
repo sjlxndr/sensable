@@ -8,6 +8,17 @@ both in the Zigbee2MQTT frontend, and [ADR-0007](../adr/0007-z2m-frontend-lan-on
 closes [#129](https://github.com/sjlxndr/zbui/issues/129): the CHANGELOG's pairing entry still
 names **Settings → Pair devices**, which is now **Admin → Pair devices**.
 
+Amended by [maintenance-tracking.md](maintenance-tracking.md): both routes answer 202 at once
+and the request is tracked until Zigbee2MQTT answers or 10 minutes pass, replacing the 204, 502
+and 504 answers, the 25 s wait and the audit entry's `result`, and showing the outcome after
+the wait; a second request for a device while one is pending is refused (409), reversing this
+spec's Out of scope; the device page shows only an ended request, and the Set up devices panel's
+row shows a pending one and its outcome. Everything here about the 25 s wait (Constraints,
+Behaviors 2 to 5, `bridge_call`'s timeout arguments, the Assumptions on Pomerium's 30 s), the
+audit `result` (Behavior 7), the status texts set while a request runs, and the criteria, the
+hardware-day timing step and the Threat model's "so the route answers 504" that rest on them, is
+replaced there.
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the

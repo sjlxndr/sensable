@@ -30,6 +30,7 @@ from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..ingest import Ingest
 from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
+from ..maintenance import MaintenanceTracker
 from ..panels import Panels
 from ..panels import kind as panel_kinds
 from ..panels.kind import PanelContext, PanelKind
@@ -66,6 +67,7 @@ class Services:
     panels: Panels
     panel_context: PanelContext
     commands: CommandTracker
+    maintenance: MaintenanceTracker
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -113,6 +115,7 @@ async def build_services(
         panels,
         ctx,
         ingest.commands,
+        MaintenanceTracker(bus),
     )
 
 
@@ -189,6 +192,7 @@ def create_app(
             yield
         finally:
             s.commands.close()
+            s.maintenance.close()
             for t in s.tasks:
                 t.cancel()
             await asyncio.gather(*s.tasks, return_exceptions=True)

@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Re-interview and reconfigure from the UI (docs/specs/z2m-maintenance.md)."""
+"""Re-interview and reconfigure, tracked in the background.
+
+Specs: docs/specs/z2m-maintenance.md (the routes and their refusals) and
+docs/specs/maintenance-tracking.md (the tracking, which amends it).
+"""
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Iterator
+import threading
+import time
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -39,12 +46,24 @@ class FakeMaintenanceZ2M(FakeZ2M):
         super().__init__(ingest, names)
         self.not_configurable: set[str] = set()
         self.foreign = False  # answer under another request's transaction
+        self.hold: asyncio.Event | None = None  # the next publish waits for it
+        self.during = False  # answer before the publish returns, as a broker may
 
     async def publish(self, topic: str, payload: str, qos: int = 0) -> None:
+        if self.hold is not None:
+            hold, self.hold = self.hold, None
+            await hold.wait()
         if self.foreign:
             body = json.loads(payload)
             payload = json.dumps({**body, "transaction": "someone-else"})
-        await super().publish(topic, payload, qos)
+        if not self.during:
+            await super().publish(topic, payload, qos)
+            return
+        body = json.loads(payload)
+        self.sent.append((topic, body))
+        req = topic[len(f"{T}/bridge/request/") :]
+        resp = {**self._answer(req, body), "transaction": body["transaction"]}
+        await self.ingest.handle(f"{T}/bridge/response/{req}", json.dumps(resp).encode())
 
     def _answer(self, req: str, body: dict[str, Any]) -> dict[str, Any]:
         if req not in ("device/interview", "device/configure"):
@@ -78,8 +97,49 @@ def url(device_id: str, action: str) -> str:
     return f"/api/v1/devices/{device_id}/{action}"
 
 
+def wait(cond: Callable[[], bool], timeout: float = 5.0) -> None:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return
+        time.sleep(0.02)
+    raise AssertionError("condition not met in time")
+
+
+class Stack:
+    def __init__(self, c: TestClient, fake: FakeMaintenanceZ2M) -> None:
+        self.c = c
+        self.fake = fake
+        self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
+        self.tracker = self.svc.maintenance
+        self.events: list[dict[str, Any]] = []
+        publish = self.svc.bus.publish
+
+        def spy(event: str, data: dict[str, Any]) -> None:
+            if event == "maintenance":
+                self.events.append(json.loads(json.dumps(data, default=str)))
+            publish(event, data)
+
+        self.svc.bus.publish = spy
+
+    def requests(self, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        r = self.c.get("/api/v1/maintenance", headers=headers or {})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def one(self, request_id: str) -> dict[str, Any]:
+        return next(r for r in self.requests() if r["id"] == request_id)
+
+    def ended(self, request_id: str) -> dict[str, Any]:
+        wait(lambda: self.one(request_id)["status"] != "pending")
+        return self.one(request_id)
+
+    def requested(self) -> list[tuple[str, dict[str, Any]]]:
+        return [(t, b) for t, b in self.fake.sent if "/bridge/request/device/" in t]
+
+
 @pytest.fixture
-def z2m(settings: Settings) -> Iterator[tuple[TestClient, FakeMaintenanceZ2M]]:
+def stack(settings: Settings) -> Iterator[Stack]:
     """Pairing is off (the default): neither route depends on `features.pairing`."""
     cfg = site_config(devices={"outdoor_th": {"hidden": True}})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
@@ -90,71 +150,70 @@ def z2m(settings: Settings) -> Iterator[tuple[TestClient, FakeMaintenanceZ2M]]:
         names = {d["ieee_address"]: d["friendly_name"] for d in bridge_devices()}
         fake = FakeMaintenanceZ2M(ingest, names)
         ingest.client = fake
-        yield c, fake
+        yield Stack(c, fake)
 
 
-# ---------------------------------------------------------------- refusals
+# ---------------------------------------------------------------- refusals (criterion 16)
 
 
 @pytest.mark.parametrize("action", ACTIONS)
 @pytest.mark.parametrize("user", ["viewer@example.com", "op@example.com"])
-def test_admin_only(z2m: tuple[TestClient, FakeMaintenanceZ2M], user: str, action: str) -> None:
-    c, fake = z2m
-    assert c.post(url(PLUG, action), headers={"X-Test-User": user}).status_code == 403
-    assert fake.sent == []
+def test_admin_only(stack: Stack, user: str, action: str) -> None:
+    assert stack.c.post(url(PLUG, action), headers={"X-Test-User": user}).status_code == 403
+    assert stack.fake.sent == []
 
 
 @pytest.mark.parametrize("action", ACTIONS)
-def test_csrf_header_required(z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str) -> None:
-    c, fake = z2m
-    del c.headers["X-Requested-With"]
-    assert c.post(url(PLUG, action)).status_code == 403
-    assert fake.sent == []
+def test_csrf_header_required(stack: Stack, action: str) -> None:
+    del stack.c.headers["X-Requested-With"]
+    assert stack.c.post(url(PLUG, action)).status_code == 403
+    assert stack.fake.sent == []
 
 
 @pytest.mark.parametrize("action", ACTIONS)
 @pytest.mark.parametrize("device_id", ["nope", OUTDOOR, "Coordinator"])
-def test_unknown_or_hidden_device(
-    z2m: tuple[TestClient, FakeMaintenanceZ2M], device_id: str, action: str
-) -> None:
+def test_unknown_or_hidden_device(stack: Stack, device_id: str, action: str) -> None:
     """Not in the registry (the coordinator never is), or hidden: 404."""
-    c, fake = z2m
-    assert c.post(url(device_id, action)).status_code == 404
-    assert fake.sent == []
-    assert audits(c) == []
+    assert stack.c.post(url(device_id, action)).status_code == 404
+    assert stack.fake.sent == []
+    assert audits(stack.c) == []
+    assert stack.events == []
 
 
 @pytest.mark.parametrize("action", ACTIONS)
-def test_device_not_in_zigbee2mqtts_list(
-    z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str
-) -> None:
-    c, fake = z2m
-    feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
-    r = c.post(url(PLUG, action))
+def test_device_not_in_zigbee2mqtts_list(stack: Stack, action: str) -> None:
+    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    r = stack.c.post(url(PLUG, action))
     assert r.status_code == 409 and "device list" in r.json()["detail"]
-    assert fake.sent == []
-    assert audits(c) == []
+    assert stack.fake.sent == []
+    assert audits(stack.c) == []
 
 
-# ---------------------------------------------------------------- behavior
+# ---------------------------------------------------------------- criterion 1, 2
 
 
 @pytest.mark.parametrize("action", ACTIONS)
-def test_success(z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str) -> None:
-    c, fake = z2m
-    r = c.post(url(PLUG, action))
-    assert r.status_code == 204, r.text
+def test_answers_at_once_with_a_pending_request(stack: Stack, action: str) -> None:
+    stack.fake.silent = True
+    r = stack.c.post(url(PLUG, action))
+    assert r.status_code == 202, r.text
+    req = r.json()
+    assert (req["device"], req["action"], req["status"]) == (PLUG, action, "pending")
+    assert req["ended"] is None and req["error"] is None
+    assert isinstance(req["id"], str) and req["deadline"] is not None
+    assert [t for t, _ in stack.requested()] == [f"{T}/bridge/request/device/{action}"]
+    _, body = stack.requested()[0]
+    assert set(body) == {"id", "transaction"} and body["id"] == PLUG
+    assert isinstance(body["transaction"], str)
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_ok_ends_the_request_ok(stack: Stack, action: str) -> None:
     # By friendly name too, which resolves to the same device.
-    assert c.post(url("greenhouse_th", action)).status_code == 204
-    assert [t for t, _ in fake.sent] == [f"{T}/bridge/request/device/{action}"] * 2
-    bodies = [{k: v for k, v in b.items() if k != "transaction"} for _, b in fake.sent]
-    assert bodies == [{"id": PLUG}, {"id": SENSOR}]
-    assert all(isinstance(b["transaction"], str) for _, b in fake.sent)
-    rows = audits(c)
-    assert [(r["actor"], r["action"], r["target"], r["detail"]) for r in rows] == [
-        ("admin@example.com", f"device.{action}", PLUG, {"result": "ok"}),
-        ("admin@example.com", f"device.{action}", SENSOR, {"result": "ok"}),
-    ]
+    req = stack.c.post(url("greenhouse_plug", action)).json()
+    ended = stack.ended(req["id"])
+    assert (ended["status"], ended["error"], ended["deadline"]) == ("ok", None, None)
+    assert ended["ended"] is not None
 
 
 @pytest.mark.parametrize(
@@ -165,59 +224,254 @@ def test_success(z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str) -> Non
         ("configure", "not_configurable", "Device 'greenhouse_plug' cannot be configured"),
     ],
 )
-def test_zigbee2mqtt_error_is_passed_through(
-    z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str, setup: str, text: str
+def test_an_error_ends_it_with_zigbee2mqtts_text(
+    stack: Stack, action: str, setup: str, text: str
 ) -> None:
-    c, fake = z2m
-    getattr(fake, setup).add(PLUG)
-    r = c.post(url(PLUG, action))
-    assert r.status_code == 502
-    assert r.json()["detail"].startswith(f"Zigbee2MQTT: {text}")
-    assert [(r["action"], r["detail"]) for r in audits(c)] == [
-        (f"device.{action}", {"result": "error"})
+    getattr(stack.fake, setup).add(PLUG)
+    r = stack.c.post(url(PLUG, action))
+    assert r.status_code == 202
+    ended = stack.ended(r.json()["id"])
+    assert ended["status"] == "error" and ended["error"].startswith(text)
+
+
+def test_an_error_without_text_says_request_failed(stack: Stack) -> None:
+    stack.fake.silent = True
+    req = stack.c.post(url(PLUG, "configure")).json()
+    _, body = stack.requested()[0]
+    answer = {"status": "error", "error": {"not": "a string"}, "transaction": body["transaction"]}
+    feed(stack.c, f"{T}/bridge/response/device/configure", answer)
+    ended = stack.ended(req["id"])
+    assert (ended["status"], ended["error"]) == ("error", "request failed")
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_no_answer_within_the_limit_ends_it_unknown(stack: Stack, action: str) -> None:
+    stack.fake.silent = True
+    stack.tracker.limit = 0.2
+    req = stack.c.post(url(PLUG, action)).json()
+    ended = stack.ended(req["id"])
+    assert (ended["status"], ended["error"]) == ("unknown", None)
+    assert stack.svc.ingest._pending == {}
+    # A late answer changes nothing.
+    _, body = stack.requested()[0]
+    feed(
+        stack.c,
+        f"{T}/bridge/response/device/{action}",
+        {"status": "ok", "data": {"id": PLUG}, "transaction": body["transaction"]},
+    )
+    assert stack.one(req["id"])["status"] == "unknown"
+
+
+def test_limit_default(stack: Stack) -> None:
+    """Ten minutes: ADR-0023 asks for minutes, set generously."""
+    assert stack.tracker.limit == 600.0
+    assert stack.tracker.keep_ended == 300.0
+
+
+# ---------------------------------------------------------------- criterion 3
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_another_requests_answer_is_ignored(stack: Stack, action: str) -> None:
+    stack.tracker.limit = 0.3
+    stack.fake.foreign = True
+    req = stack.c.post(url(PLUG, action)).json()
+    assert stack.ended(req["id"])["status"] == "unknown"
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_an_answer_during_the_publish_is_not_lost(stack: Stack, action: str) -> None:
+    stack.fake.during = True
+    r = stack.c.post(url(PLUG, action))
+    assert r.status_code == 202 and r.json()["status"] == "pending"
+    assert stack.ended(r.json()["id"])["status"] == "ok"
+
+
+# ---------------------------------------------------------------- criterion 4
+
+
+@pytest.mark.parametrize(("first", "second"), [(a, b) for a in ACTIONS for b in ACTIONS])
+def test_a_second_request_while_one_is_pending_is_refused(
+    stack: Stack, first: str, second: str
+) -> None:
+    stack.fake.silent = True
+    assert stack.c.post(url(PLUG, first)).status_code == 202
+    r = stack.c.post(url(PLUG, second))
+    assert r.status_code == 409
+    assert r.json()["detail"] == (
+        "Zigbee2MQTT is still working on a re-interview or reconfigure of this device: wait "
+        "for it to finish."
+    )
+    assert len(stack.requested()) == 1
+    assert len(audits(stack.c)) == 1
+    # Another device is not held up.
+    assert stack.c.post(url(SENSOR, second)).status_code == 202
+
+
+def test_a_request_after_the_first_has_ended_is_sent(stack: Stack) -> None:
+    first = stack.c.post(url(PLUG, "interview")).json()
+    stack.ended(first["id"])
+    assert stack.c.post(url(PLUG, "interview")).status_code == 202
+    assert len(stack.requested()) == 2
+
+
+def test_two_at_once_for_one_device_send_one(stack: Stack) -> None:
+    hold = stack.c.portal.call(asyncio.Event)  # type: ignore[union-attr]
+    stack.fake.hold = hold
+    stack.fake.silent = True
+    first: dict[str, Any] = {}
+    t = threading.Thread(target=lambda: first.update(r=stack.c.post(url(PLUG, "interview"))))
+    t.start()
+    wait(lambda: stack.fake.hold is None)  # the first is inside its publish
+    second = stack.c.post(url(PLUG, "configure"))
+    stack.c.portal.call(hold.set)  # type: ignore[union-attr]
+    t.join(5)
+    assert second.status_code == 409
+    assert first["r"].status_code == 202
+    assert len(stack.requested()) == 1
+
+
+# ---------------------------------------------------------------- criterion 5, 6
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_mqtt_disconnected(stack: Stack, action: str) -> None:
+    stack.svc.ingest.client = None
+    assert stack.c.post(url(PLUG, action)).status_code == 503
+    assert stack.requests() == [] and stack.events == []
+    assert [(r["action"], r["target"]) for r in audits(stack.c)] == [(f"device.{action}", PLUG)]
+    stack.svc.ingest.client = stack.fake
+    assert stack.c.post(url(PLUG, action)).status_code == 202
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_a_publish_that_raises(stack: Stack, action: str) -> None:
+    stack.fake.broken = True
+    r = stack.c.post(url(PLUG, action))
+    assert r.status_code == 503 and "MQTT publish failed" in r.json()["detail"]
+    assert stack.requests() == [] and stack.events == []
+    assert len(audits(stack.c)) == 1
+    stack.fake.broken = False
+    assert stack.c.post(url(PLUG, action)).status_code == 202
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_one_audit_entry_before_the_publish(stack: Stack, action: str) -> None:
+    req = stack.c.post(url(PLUG, action)).json()
+    stack.ended(req["id"])
+    rows = audits(stack.c)
+    assert [(r["actor"], r["action"], r["target"], r["detail"]) for r in rows] == [
+        ("admin@example.com", f"device.{action}", PLUG, {})
     ]
 
 
-@pytest.mark.parametrize("action", ACTIONS)
-def test_no_answer_times_out(z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str) -> None:
-    c, fake = z2m
-    fake.silent = True
-    ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
-    ingest.maintenance_timeout = 0.05
-    r = c.post(url(PLUG, action))
-    assert r.status_code == 504
-    assert r.json()["detail"] == (
-        "Zigbee2MQTT did not answer within 0.05 s and may still be working on it: wait for it "
-        "to finish before trying again. A battery device may be asleep. After upgrading zbui, "
-        "run ./zbui build then ./zbui up so the broker allows the request."
-    )
-    assert [r["detail"]["result"] for r in audits(c)] == ["timeout"]
-    assert ingest._pending == {}
-
-
-def test_maintenance_timeout_default(z2m: tuple[TestClient, FakeMaintenanceZ2M]) -> None:
-    """25 s, under Pomerium's 30 s default route timeout."""
-    c, _ = z2m
-    assert c.app.state.svc.ingest.maintenance_timeout == 25.0  # type: ignore[attr-defined]
-
-
-@pytest.mark.parametrize("action", ACTIONS)
-def test_another_requests_answer_is_ignored(
-    z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str
+def test_a_request_that_cannot_be_audited_is_not_sent(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    c, fake = z2m
-    c.app.state.svc.ingest.maintenance_timeout = 0.2  # type: ignore[attr-defined]
-    fake.foreign = True
-    assert c.post(url(PLUG, action)).status_code == 504
-    assert [r["detail"]["result"] for r in audits(c)] == ["timeout"]
+    async def broken(*_: Any) -> None:
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(stack.svc.storage, "audit", broken)
+    with pytest.raises(RuntimeError, match="database is locked"):
+        stack.c.post(url(PLUG, "interview"))
+    assert stack.fake.sent == [] and stack.events == []
+    monkeypatch.undo()
+    assert stack.c.post(url(PLUG, "interview")).status_code == 202
 
 
-@pytest.mark.parametrize("action", ACTIONS)
-def test_mqtt_disconnected(z2m: tuple[TestClient, FakeMaintenanceZ2M], action: str) -> None:
-    c, _ = z2m
-    c.app.state.svc.ingest.client = None  # type: ignore[attr-defined]
-    assert c.post(url(PLUG, action)).status_code == 503
-    assert audits(c) == []
+# ---------------------------------------------------------------- criterion 7, 8
+
+
+def test_ended_requests_are_kept_then_dropped(stack: Stack) -> None:
+    stack.tracker.keep_ended = 0.3
+    req = stack.c.post(url(PLUG, "interview")).json()
+    stack.ended(req["id"])
+    time.sleep(0.5)
+    assert stack.requests() == []
+
+
+@pytest.mark.parametrize("user", ["viewer@example.com", "op@example.com"])
+def test_list_is_for_admins_only(stack: Stack, user: str) -> None:
+    r = stack.c.get("/api/v1/maintenance", headers={"X-Test-User": user})
+    assert r.status_code == 403
+
+
+def test_list_refuses_an_unauthenticated_request(stack: Stack) -> None:
+    assert stack.c.get("/api/v1/maintenance", headers={"X-Test-User": ""}).status_code == 401
+
+
+def test_list_is_newest_first_with_error_text_and_no_requester(stack: Stack) -> None:
+    stack.fake.unresponsive.add(PLUG)
+    a = stack.c.post(url(PLUG, "interview")).json()
+    stack.ended(a["id"])
+    b = stack.c.post(url(SENSOR, "configure")).json()
+    items = stack.requests()
+    assert [i["id"] for i in items] == [b["id"], a["id"]]
+    assert items[1]["error"].startswith("Interview of 'greenhouse_plug'")
+    assert set(items[0]) == {
+        "id",
+        "device",
+        "action",
+        "status",
+        "created",
+        "deadline",
+        "ended",
+        "error",
+    }
+    assert "admin@example.com" not in json.dumps(items)
+
+
+def test_list_leaves_out_hidden_and_gone_devices(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack.fake.silent = True
+    stack.c.post(url(PLUG, "interview"))
+    monkeypatch.setattr(stack.svc.registry.settings, "hidden", lambda d: d.id == PLUG)
+    assert stack.requests() == []
+    monkeypatch.undo()
+    assert len(stack.requests()) == 1
+    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    assert stack.requests() == []
+
+
+def test_a_rename_while_pending_does_not_end_it(stack: Stack) -> None:
+    stack.fake.silent = True
+    req = stack.c.post(url(PLUG, "interview")).json()
+    renamed = [
+        {**d, "friendly_name": "plug_2"} if d["ieee_address"] == PLUG else d
+        for d in bridge_devices()
+    ]
+    feed(stack.c, f"{T}/bridge/devices", renamed)
+    assert stack.one(req["id"])["status"] == "pending"
+
+
+# ---------------------------------------------------------------- criterion 9, 10
+
+
+def test_each_change_publishes_an_event_without_error_text(stack: Stack) -> None:
+    stack.fake.unresponsive.add(PLUG)
+    req = stack.c.post(url(PLUG, "interview")).json()
+    stack.ended(req["id"])
+    mine = [e for e in stack.events if e["id"] == req["id"]]
+    assert [e["status"] for e in mine] == ["pending", "error"]
+    assert all("error" not in e for e in mine)
+    assert "Interview of" not in json.dumps(stack.events)
+
+
+def test_close_cancels_the_waits(stack: Stack) -> None:
+    # The app's lifespan calls close() on shutdown (Behavior 8).
+    stack.fake.silent = True
+    task = stack.tracker.get(stack.c.post(url(PLUG, "interview")).json()["id"]).task
+
+    async def close() -> None:
+        stack.tracker.close()
+        await asyncio.sleep(0)
+
+    stack.c.portal.call(close)  # type: ignore[union-attr]
+    assert task is not None and task.cancelled()
+
+
+# ---------------------------------------------------------------- criterion 11
 
 
 def test_pairing_routes_keep_their_timeout(settings: Settings) -> None:
@@ -232,10 +486,24 @@ def test_pairing_routes_keep_their_timeout(settings: Settings) -> None:
         fake.silent = True
         ingest.client = fake
         ingest.request_timeout = 0.05
-        ingest.maintenance_timeout = 60.0
         for r in (
             c.post("/api/v1/bridge/permit-join", json={"time": 60}),
             c.delete(f"/api/v1/devices/{PLUG}"),
         ):
             assert r.status_code == 504
             assert r.json()["detail"] == "Zigbee2MQTT did not answer in time"
+
+
+def test_pairing_routes_raise_their_publish_errors(settings: Settings) -> None:
+    """A broker failing mid-publish still answers 503 for permit join, as before."""
+    cfg = site_config(features={"pairing": True})
+    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com", **H})
+        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        fake = FakeMaintenanceZ2M(ingest, {})
+        fake.broken = True
+        ingest.client = fake
+        r = c.post("/api/v1/bridge/permit-join", json={"time": 60})
+        assert r.status_code == 503
+        assert ingest._pending == {}

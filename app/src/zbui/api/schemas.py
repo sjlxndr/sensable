@@ -350,6 +350,23 @@ class CommandIntent(BaseModel):
     ended: datetime | None
 
 
+class MaintenanceRequestOut(BaseModel):
+    """A re-interview or reconfigure zbui sent (docs/specs/maintenance-tracking.md)."""
+
+    id: str = Field(description="A random UUID.")
+    device: str
+    action: Literal["interview", "configure"]
+    status: Literal["pending", "ok", "error", "unknown"] = Field(
+        description="`unknown` when Zigbee2MQTT did not answer within the limit."
+    )
+    created: datetime
+    deadline: datetime | None = Field(
+        description="When zbui stops waiting for the answer, while pending; otherwise null."
+    )
+    ended: datetime | None
+    error: str | None = Field(description="Zigbee2MQTT's error text for an `error`.")
+
+
 class CommandOut(BaseModel):
     status: Literal["pending", "sent"] = Field(
         description="`pending` with the intent for an absolute value; `sent` for a `TOGGLE`, "

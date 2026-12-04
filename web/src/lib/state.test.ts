@@ -41,6 +41,7 @@ const responses: Record<string, unknown> = {
   '/devices?limit=500': { items: [], next_cursor: null },
   '/panels': [],
   '/commands': [],
+  '/maintenance': [],
 };
 // Per-path overrides, so a test can hold a request in flight or make it fail.
 let pending: Record<string, () => Promise<unknown>> = {};
@@ -331,5 +332,116 @@ describe('tracked commands', () => {
       responses['/commands'] = [];
     }
     expect(app.commands.c1?.status).toBe('applied');
+  });
+});
+
+// docs/specs/maintenance-tracking.md, Behavior 14.
+describe('maintenance requests', () => {
+  const request = (over: Record<string, unknown> = {}) => ({
+    id: 'm1',
+    device: 'plug',
+    action: 'interview',
+    status: 'pending',
+    created: '2026-12-03T10:00:00Z',
+    deadline: '2026-12-03T10:10:00Z',
+    ended: null,
+    error: null,
+    ...over,
+  });
+  /** The event's copy: the `maintenance` event carries no `error` field. */
+  const event = (r: Record<string, unknown>) => {
+    const copy = { ...r };
+    delete copy.error;
+    return copy;
+  };
+  const reads = () => api.calls.filter((c) => c === '/maintenance').length;
+  const asAdmin = () => (responses['/me'] = { roles: ['admin'], prefs: {} });
+
+  afterEach(() => {
+    responses['/me'] = { roles: ['viewer'], prefs: {} };
+    responses['/maintenance'] = [];
+  });
+
+  test('an admin reads them on load, when the stream first opens, and on each reconnect', async () => {
+    asAdmin();
+    await started();
+    expect(reads()).toBe(1);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(3);
+  });
+
+  test.each([['viewer'], ['operator']])('a %s never reads them', async (role) => {
+    responses['/me'] = { roles: [role], prefs: {} };
+    const app = await started();
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(0);
+    // Nor holds what the stream brings.
+    FakeEventSource.all[0]!.emit('maintenance', event(request()));
+    expect(app.maintenance).toEqual({});
+  });
+
+  test('applies events by id, an ended copy winning over a later pending one', async () => {
+    asAdmin();
+    const app = await started();
+    const es = FakeEventSource.all[0]!;
+    const pending = event(request());
+    es.emit('maintenance', pending);
+    expect(app.maintenance.m1?.status).toBe('pending');
+    es.emit('maintenance', {
+      ...pending,
+      status: 'ok',
+      deadline: null,
+      ended: '2026-12-03T10:00:02Z',
+    });
+    es.emit('maintenance', pending);
+    expect(app.maintenance.m1?.status).toBe('ok');
+  });
+
+  test('an error event reads them again, and the text the read carries is kept', async () => {
+    asAdmin();
+    const app = await started();
+    const failed = request({ status: 'error', deadline: null, ended: '2026-12-03T10:00:02Z' });
+    responses['/maintenance'] = [{ ...failed, error: 'Interview failed' }];
+    const before = reads();
+    const copy = event(failed);
+    FakeEventSource.all[0]!.emit('maintenance', copy);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(before + 1);
+    expect(app.maintenance.m1?.error).toBe('Interview failed');
+    // An event without the text, arriving after the read, keeps it.
+    FakeEventSource.all[0]!.emit('maintenance', copy);
+    expect(app.maintenance.m1?.error).toBe('Interview failed');
+  });
+
+  test('an ok event does not read them again', async () => {
+    asAdmin();
+    await started();
+    const before = reads();
+    const copy = event(
+      request({
+        status: 'ok',
+        deadline: null,
+        ended: '2026-12-03T10:00:02Z',
+      }),
+    );
+    FakeEventSource.all[0]!.emit('maintenance', copy);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(before);
+  });
+
+  test('a read keeps only the requests it lists', async () => {
+    asAdmin();
+    const app = await started();
+    FakeEventSource.all[0]!.emit('maintenance', request());
+    expect(app.maintenance.m1).toBeTruthy();
+    await app.loadMaintenance();
+    expect(app.maintenance).toEqual({});
   });
 });
