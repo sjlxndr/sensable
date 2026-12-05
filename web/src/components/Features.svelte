@@ -106,7 +106,7 @@
       await app.reloadSite();
       status = `${label(key)} is ${onOff(value)}.`;
     } catch (e) {
-      input.checked = features ? features[key] : !value;
+      input.checked = features![key];
       error = `Not saved: ${refusal(e)}`;
     } finally {
       busy = false;
