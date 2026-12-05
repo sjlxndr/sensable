@@ -312,7 +312,7 @@ Criteria 1 to 11 are tests that fail before the change.
 * Rules have three levels, `info` included, though D9 names warning and critical: the site's
   own "Greenhouse humidity high" rule is `info`, and importing it as warning would start
   notifying users whose minimum severity is warning (`DEFAULT_PREFS` in `push.py`).
-* Rules live in a new `alert_rules` table (migration `0009`); the built-in settings, the
+* Rules live in a new `alert_rules` table (migration `0010`); the built-in settings, the
   default repeat and the cap in one `kv` row, `alerts.settings`, with `alerts.source` for the
   switch. `alert_state` gains `severity` (the alert's level) and `peak` (the highest level it
   reached while firing), both nullable. A null in either reads as the rule's one level for a
@@ -345,5 +345,5 @@ Criteria 1 to 11 are tests that fail before the change.
   shape is checked first (Behavior 11).
 * `start` rebuilds the engine's rules fresh: before the switch the file's rules were in force,
   but after it they never were, so a restart must not read a rule edited in zbui as changed.
-* Downgrading migration `0009` removes `alerts.source` and `alerts.settings`, so the file sets
+* Downgrading migration `0010` removes `alerts.source` and `alerts.settings`, so the file sets
   alerts again rather than a switched area with no rules.

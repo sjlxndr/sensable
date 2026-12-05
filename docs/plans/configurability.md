@@ -25,6 +25,33 @@ The requirement as stated by the owner on 2026-12-03: **make everything configur
 How far the goal reaches is decision D1, settled below: settable in the UI wherever someone
 would plausibly change it.
 
+The goal as set by the owner on 2026-12-05, which says what D1 and the later decisions add up
+to: **run zbui from the browser.**
+
+Anything an operator or user would plausibly change is changed in the zbui UI: who can use it,
+what it alerts on and how loudly, what it shows and how, and which capabilities are on. A change
+takes effect without a restart. A change that affects other people is recorded with who made
+it. The terminal remains only for what the UI cannot safely own: bringing the stack up, its
+network and identity settings, and recovery.
+
+Done when:
+
+1. No routine change needs `config/zbui.yaml`, `.env` or a `./zbui` command. Each area of the
+   config file has moved into zbui behind its one-way switch, and the file only seeds a fresh
+   install.
+2. Every on/off capability has a switch in the UI: device control, pairing, metrics, and each
+   built-in alert (D8).
+3. Alerts are controlled per device: severity, threshold, on or off, and snooze or acknowledge
+   (D7).
+4. Each user sets their own notifications and display; admins set the site's defaults.
+5. A change that widens what others can do is confirmed first, audited, and shown to the other
+   admins (D4, D5).
+6. The UI shows controls, not explanations of where settings used to live.
+
+Stays out: bootstrap settings (domain, TLS, ports, identity provider), because a bad edit locks
+everyone out (C1); granting the admin role (D4); the API docs page and the stack's switches
+(D8); translation (D6); values that are not real choices (C6).
+
 ## Relation to existing decisions
 
 * [ADR-0018](../adr/0018-manage-site-config-from-the-zbui-ui.md) already plans moving
@@ -77,7 +104,9 @@ would plausibly change it.
   Each item picks one.
 * **C8. Build-time values.** The PWA manifest's name, icons and theme color, and the HTML
   `<title>`, are fixed when the image is built (`web/vite.config.ts`, `web/index.html`).
-  Making them configurable means serving the manifest from the app at run time.
+  Making them configurable means serving the manifest from the app at run time, which the app
+  does since [site-settings.md](../specs/site-settings.md) for the name, description and theme
+  color; the icons are still built in (#166).
 * **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
   another admin, and a stolen admin session persist itself. Today that also takes host access.
 * **C10. Per-device alert settings span two switches.** A device's own settings (`hidden`,
@@ -147,15 +176,15 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N3 | Battery-low hysteresis 5 and repeat 1 day | `"battery-low"` rule in `app/src/zbui/alerts.py` | UI (site), with S5 | The repeat ignores `alerts.defaults.repeat` today |
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/zbui/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/zbui/push.py` | fixed | Delivery mechanics, C6 |
-| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
+| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | [spec](../specs/site-settings.md), with the display preferences |
 | N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
 | N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | [spec](../specs/user-prefs.md) |
 | N9 | Severity of a built-in alert for one device | `builtin` in `app/src/zbui/alerts.py`: offline and stale are warning, battery low is info, for every device | UI (site), per device | D7. N2 makes them editable for the whole site only |
 | N10 | Turn a built-in alert off for one device | `alerts.defaults.offline` and `alerts.defaults.battery_low` are site-wide only. A device's `stale_after` must be 1 minute to 365 days (`check_stale_after` in `app/src/zbui/device_settings.py`), and an empty one falls back to the site default (`_stale_after` in `app/src/zbui/alerts.py`), so no device can turn stale off alone | UI (site), per device | D7, C10 |
 | N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/zbui/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
 | N12 | A device's own threshold in place of a location or site-wide rule | `rules_for` in `app/src/zbui/alerts.py` applies every rule in `alerts.rules` that matches, so a rule matching the device adds to a location rule on the same property rather than replacing it | UI (site), with S5 | D7, C10 |
-| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5; open: tiers within one rule, or two rules that the UI makes easy to write | D7 |
-| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI; open: per user or site-wide (C7) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
+| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5: levels within one rule (D9) | D7 |
+| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI, site-wide (D10) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
 
 ### Display, time and units
 
@@ -178,7 +207,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
 | T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
-| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8 |
+| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md), icons deferred there |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
 
 ### Limits and timings
@@ -262,11 +291,23 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   docs page, which loads third-party script onto zbui's origin and stays a `.env` setting; and
   the stack's switches in `.env` (`ZBUI_Z2M_PROXY_ROUTE`, `ZBUI_ZIGBEE_RTSCTS`), which need
   Docker access from the app (C1).
+* **D9. Warning and critical levels within one rule** (owner, 2026-12-05): a threshold rule has
+  a warning level and a critical level on the same property, and an admin turns each level on
+  or off and sets its value. One alert per device and rule escalates from warning to critical
+  and back as the value crosses the levels, and clears once the value is back past every level
+  that is on. Rejected: two rules for the two levels, which fires two alerts about one reading.
+* **D10. Acknowledge an alert for the whole site** (owner, 2026-12-05): acknowledging an active
+  alert stops its reminders for everyone, until it clears or for a chosen time, and the alert
+  shows when it was acknowledged, and by whom when more than one user can see alerts (owner,
+  2026-12-05). It notifies again when it escalates to critical (D9), when it clears and fires
+  again, or when the chosen time runs out while it is still active. Rejected: a per-user snooze,
+  which overlaps N1's mutes and leaves no one able to see that an alert is being handled, and
+  both together.
 
 ## Open decisions
 
-None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7, N13,
-N14) are settled when their turn comes in the order of work.
+None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7) are
+settled when their turn comes in the order of work.
 
 ## Order of work
 

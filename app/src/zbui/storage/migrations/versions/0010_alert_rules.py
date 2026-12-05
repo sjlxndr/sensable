@@ -7,16 +7,16 @@ null on rows written before this revision, which read as the rule's one level or
 severity. The downgrade drops the table and the columns, losing the database's rules, and
 removes `alerts.source` and `alerts.settings` from `kv`, so the file sets alerts again.
 
-Revision ID: 0009
-Revises: 0008
+Revision ID: 0010
+Revises: 0009
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0009"
-down_revision = "0008"
+revision = "0010"
+down_revision = "0009"
 branch_labels = None
 depends_on = None
 

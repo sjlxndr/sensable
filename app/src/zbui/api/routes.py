@@ -75,6 +75,8 @@ from .schemas import (
     RenameOut,
     SeriesOut,
     SiteOut,
+    SiteSettingsIn,
+    SiteSettingsOut,
 )
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
@@ -221,7 +223,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
     b = s.registry.bridge
     info = b.get("info") or {}
     return SiteOut(
-        name=s.cfg.site.name,
+        name=s.site_name,
         timezone=s.cfg.site.timezone,
         units={"temperature": s.cfg.units.temperature},
         features={
@@ -237,6 +239,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         stale_after_default=fmt_duration(d) if (d := s.alerts.conf.stale_after_default) else None,
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
         version=__version__,
+        branding=s.site_settings.branding,
     )
 
 
@@ -378,6 +381,32 @@ def features_error(exc: FeaturesError) -> ApiError:
 async def features_out(s: Any) -> FeaturesOut:
     f = s.features
     return FeaturesOut(source=f.source, changed=await f.changed(), **f.values)
+
+
+@router.get(
+    "/site/settings",
+    response_model=SiteSettingsOut,
+    tags=["site"],
+    description="The site's default preferences and how the installed app presents itself "
+    "(docs/specs/site-settings.md). Requires the admin role.",
+)
+async def get_site_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteSettingsOut:
+    return SiteSettingsOut(**s.site_settings.values())
+
+
+@router.patch(
+    "/site/settings",
+    response_model=SiteSettingsOut,
+    tags=["site"],
+    description="Change any of the site's default preferences, the app's description or its "
+    "theme color; a key left out keeps its value. Applies at once and is audited. A user's own "
+    "saved preference still wins over a default. Requires the admin role.",
+)
+async def patch_site_settings(
+    body: SiteSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> SiteSettingsOut:
+    await s.site_settings.update(p.email, body.model_dump(exclude_unset=True))
+    return SiteSettingsOut(**s.site_settings.values())
 
 
 @router.get(
@@ -1213,18 +1242,25 @@ async def me(p: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> Me
     return MeOut(
         email=p.email,
         roles=sorted(r.value for r in p.roles),
-        prefs=PrefsIn(**merged_prefs(user.get("prefs"))),
+        prefs=PrefsIn(**merged_prefs(user.get("prefs"), s.site_settings.user_defaults)),
         vapid_public_key=s.notifier.public_key,
         push_subscriptions=[_sub_out(r) for r in subs],
     )
 
 
-@router.put("/me/preferences", response_model=PrefsIn, tags=["me"])
+@router.put(
+    "/me/preferences",
+    response_model=PrefsIn,
+    tags=["me"],
+    description="Replace your preferences with the keys sent; a key left out takes the site's "
+    "default. Returns all of them.",
+)
 async def put_prefs(
     body: PrefsIn, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
 ) -> PrefsIn:
-    await s.storage.set_prefs(request.state.user["id"], body.model_dump())
-    return body
+    own = body.model_dump(exclude_unset=True)
+    await s.storage.set_prefs(request.state.user["id"], own)
+    return PrefsIn(**merged_prefs(own, s.site_settings.user_defaults))
 
 
 @router.patch(
@@ -1238,8 +1274,9 @@ async def patch_prefs(
     body: PrefsIn, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
 ) -> PrefsIn:
     user = request.state.user
-    prefs = PrefsIn(**patched_prefs(user.get("prefs"), body.model_dump(exclude_unset=True)))
-    await s.storage.set_prefs(user["id"], prefs.model_dump())
+    own = patched_prefs(user.get("prefs"), body.model_dump(exclude_unset=True))
+    prefs = PrefsIn(**merged_prefs(own, s.site_settings.user_defaults))
+    await s.storage.set_prefs(user["id"], own)
     return prefs
 
 
@@ -1288,7 +1325,7 @@ async def test_sub(
     ok = await s.notifier.send(
         sub,
         {
-            "title": f"{s.cfg.site.name}: test notification",
+            "title": f"{s.site_name}: test notification",
             "body": "Push notifications are working.",
             "tag": "test",
             "url": "/settings",
@@ -1308,9 +1345,9 @@ async def test_sub(
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), and `site` when locations, device settings, panels, features or alert "
-    "rules and settings change "
-    "(refetch `/site`, `/devices` and `/panels`). "
+    "without `error`), and `site` when locations, device settings, panels, features, alert "
+    "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
+    "`/me`). "
     "Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:

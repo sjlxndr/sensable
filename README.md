@@ -85,7 +85,9 @@ when device control is on), **admin** (also renames devices, sees raw messages a
 Z2M route, and pairs and removes devices when pairing is on). Device control and pairing come
 from `features` in `config/zbui.yaml`, and metrics from `ZBUI_METRICS_ENABLED`, until an admin
 moves them into zbui under **Admin → Features**; from then on admins turn each on and off there
-([spec](docs/specs/features-switch.md)).
+([spec](docs/specs/features-switch.md)). **Admin → Site** sets the defaults for each user's
+notification and display preferences, which a user's own choice overrides, and the installed
+app's description and theme color ([spec](docs/specs/site-settings.md)).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
 stack picks up the change: Pomerium reloads its routes, policies, IdP settings and certificate

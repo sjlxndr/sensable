@@ -9,6 +9,7 @@ import json
 import logging
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -47,17 +48,22 @@ DEFAULT_PREFS: dict[str, Any] = {
 NESTED = ("push", "display")
 
 
-def merged_prefs(stored: dict[str, Any] | None) -> dict[str, Any]:
+def merged_prefs(
+    stored: dict[str, Any] | None, defaults: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """Each key from ``stored``, else from ``defaults`` (the site's, by group), else from
+    `DEFAULT_PREFS`."""
     stored = stored or {}
-    nested = {k: {**DEFAULT_PREFS[k], **stored.get(k, {})} for k in NESTED}
+    nested = {k: {**DEFAULT_PREFS[k], **defaults.get(k, {}), **stored.get(k, {})} for k in NESTED}
     return {**DEFAULT_PREFS, **stored, **nested}
 
 
 def patched_prefs(stored: dict[str, Any] | None, patch: dict[str, Any]) -> dict[str, Any]:
-    """``patch``, a subset of the preference keys, over the stored preferences."""
-    merged = merged_prefs(stored)
-    nested = {k: {**merged[k], **patch[k]} for k in NESTED if k in patch}
-    return {**merged, **patch, **nested}
+    """``patch``, a subset of the preference keys, over the stored preferences: only keys the
+    user has set, so the site's defaults reach the rest (docs/specs/site-settings.md)."""
+    stored = stored or {}
+    nested = {k: {**stored.get(k, {}), **patch[k]} for k in NESTED if k in patch}
+    return {**stored, **patch, **nested}
 
 
 def generate_vapid_pem() -> bytes:
@@ -117,11 +123,17 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
 
 class Notifier:
     def __init__(
-        self, settings: Settings, cfg: SiteConfig, storage: Storage, conf: AlertConfig
+        self,
+        settings: Settings,
+        cfg: SiteConfig,
+        storage: Storage,
+        conf: AlertConfig,
+        defaults: Callable[[], dict[str, dict[str, Any]]],
     ) -> None:
         self.cfg = cfg
         self.conf = conf
         self.storage = storage
+        self.defaults = defaults  # the site's default preferences in force
         self.private_pem: bytes | None = None
         self.public_key: str | None = None
         if settings.vapid_private_key_file and Path(settings.vapid_private_key_file).exists():
@@ -154,7 +166,7 @@ class Notifier:
         for user in await self.storage.list_users():
             if user["email"] not in allow:
                 continue  # removed from the allowlist: never notify
-            prefs = merged_prefs(user.get("prefs"))
+            prefs = merged_prefs(user.get("prefs"), self.defaults())
             p = prefs["push"]
             if not p["enabled"]:
                 continue

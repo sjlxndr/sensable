@@ -18,32 +18,11 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       injectRegister: false, // registered in main.ts: no inline script, keeps CSP strict
-      manifestFilename: 'manifest.webmanifest',
       includeAssets: ['favicon.ico', 'icons/apple-touch-icon.png'],
-      manifest: {
-        id: '/',
-        name: 'zbui',
-        short_name: 'zbui',
-        description: 'Zigbee sensor monitoring and alerts',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        orientation: 'any',
-        background_color: '#0f1416',
-        theme_color: '#0f1416',
-        icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: '/icons/icon-maskable-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
+      // Served by the app from the site's settings (docs/specs/site-settings.md).
+      manifest: false,
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         rollupFormat: 'iife', // classic worker: widest browser support
       },
     }),

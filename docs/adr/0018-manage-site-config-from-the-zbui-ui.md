@@ -82,7 +82,8 @@ Each phase gets its own spec, branch and PR, in this order:
   Settings page shows which source each area uses.
 * **The file seeds an area until its switch, then stops setting it**, as for locations. After
   the switch the database wins: the file's entries for that area stop taking effect, the app
-  logs a warning at start while the file still holds them, and Settings says so.
+  logs a warning at start while the file still holds them. The UI shows an area's controls once
+  it is switched, and does not also say the file stops setting it (owner, 2026-12-05).
 * **Phase 1's storage and validation** are in
   [docs/specs/device-settings.md](../specs/device-settings.md): one `device_settings` row per
   device, and API validation that checks a panel's property against what the device reports.

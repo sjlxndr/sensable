@@ -47,6 +47,7 @@ describe('the Administration page', () => {
       'Device settings',
       'Features',
       'Alerts',
+      'Site',
       'Locations',
     ]);
   });
@@ -80,6 +81,7 @@ describe('the Administration page', () => {
       'Device settings',
       'Features',
       'Alerts',
+      'Site',
       'Locations',
     ]);
   });
