@@ -99,16 +99,20 @@ pushes.
    `alert_state`: the acknowledgement is three more fields of `AlertState`, and every save
    writes the whole row.
    * One save lock, separate from `AlertEngine.lock`, serializes every write of
-     `alert_state`, `delete_alert_states` included. A save looks its state up by key in
-     `AlertEngine.states` once it holds the lock: it writes the row when the key still holds
-     that state, and deletes it otherwise. So the stored rows end as memory is, whatever order
-     the saves were started in.
-   * The routes take only the save lock, never `AlertEngine.lock`. Holding it, they check the
-     alert, then write its row with the new acknowledgement, built from a copy, and the audit
-     row in one transaction. Only after the commit, and with no wait, do they apply the
-     acknowledgement to memory, if the same firing episode (the same `since`) is still there,
-     and they answer from the copy. A failure or cancellation before the commit leaves memory
-     as it was, and nothing in memory ever shows an acknowledgement that was not stored.
+     `alert_state`. Every save, and `delete_alert_states`, goes through one engine method that
+     takes it, then looks the state up by key in `AlertEngine.states`: it deletes the row when
+     the key is absent, and otherwise writes the row of what the key holds. So the stored rows
+     end as memory is, whatever order the saves were started in.
+   * Each `AlertState` carries a version, in memory only, that every change to it increases.
+   * The routes take only the save lock, never `AlertEngine.lock`, and hold it until they
+     finish. They check that the alert is firing and listed (`AlertEngine.active`), note its
+     version, then write its row with the new acknowledgement, built from a copy, and the audit
+     row in one transaction. After the commit, with no wait, they apply the acknowledgement to
+     memory if the same object at the same version is still there, and they answer from the
+     copy. A failure before the commit leaves memory as it was; when the commit's outcome is
+     unknown (an error or cancellation once it has started), the row is written again from
+     memory before the lock is released. Nothing in memory shows an acknowledgement that was
+     not stored, and nothing stored keeps one that memory does not have.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
      admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
@@ -166,7 +170,9 @@ Criteria 1 to 7 are tests that fail before the change.
 6. Each refusal of the Threat model, with a test that fails when its check is removed, and the
    order 403 before 422 before 404. A failing audit write leaves nothing changed in memory or the
    database. Two saves of one alert started in one order and committed in the other leave the
-   stored row as memory is.
+   stored row as memory is; a save queued before `rescope` removes its alert writes no row; an
+   alert that resolves, or escalates to critical, while an acknowledgement is being written ends
+   unacknowledged in memory and in the database.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
    the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
    reason; a refetch of `/alerts` on the `alert-ack` event. Component tests.
