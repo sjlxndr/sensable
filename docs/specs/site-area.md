@@ -153,7 +153,8 @@ Criteria 1 to 6 are tests that fail before the change.
    and `right/` test points the search path at a fixture directory holding
    `posix/Europe/Paris` and `right/Europe/Paris`, so it fails without the prefix check. Both
    call `ZoneInfo.clear_cache()` before and after, since `ZoneInfo` caches by name across the
-   test run, and restore the search path with `zoneinfo.reset_tzpath()`. The file's validator refuses each zone Refusal 4 names.
+   test run, and restore the search path with `zoneinfo.reset_tzpath()`. The file's validator
+   refuses each zone Refusal 4 names.
 6. `dataclasses.fields(Plan)` has no `timezone`, and setup's existing tests pass.
 7. The group: the switch with its confirmation; the fields after it; save, refusal, kept edits
    and the announcement; `UTC` first in the list, and selectable and saved after another zone;
