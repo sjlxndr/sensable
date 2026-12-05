@@ -175,9 +175,9 @@ None yet.
   acknowledgement silences everyone.
 * The acknowledgement lives on the alert's state row rather than in a table of its own: there
   is at most one per alert, and it ends with the alert.
-* No new kinds of alert event (`AlertEventOut.kind`): the audit log records who acknowledged and withdrew, and the history
-  shows the `reminder` that ends a timed acknowledgement. The end of an acknowledgement by
-  escalation or resolving is visible as that event.
+* No new kinds of alert event (`AlertEventOut.kind`): the audit log records who acknowledged and
+  withdrew, and the history shows the `reminder` that ends a timed acknowledgement. The end of
+  an acknowledgement by escalation or resolving is visible as that event.
 * "Can see alerts" counts the site's users, today those in `auth.users`: every user has at
   least the viewer role, and every role sees the Alerts page.
 * The withdrawal is a `POST` to its own path rather than a `DELETE` with a body, which some
