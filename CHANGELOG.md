@@ -222,6 +222,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A change to the bridge, such as joining opening, made while a page was still loading was not
+  shown until the page reloaded: the live stream now reads the site again when it first opens
+  ([#168](https://github.com/sjlxndr/zbui/issues/168)).
 - Turning the offline alert on, for the site or for one device, now raises it at once for a
   device that is already offline, rather than at the device's next availability message
   ([#161](https://github.com/sjlxndr/zbui/issues/161)).

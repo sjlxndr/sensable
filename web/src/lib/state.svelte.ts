@@ -208,7 +208,7 @@ class AppState {
         void this.load();
         this.resyncs++;
       } else {
-        void this.loadDevices().then(() => this.refreshAlerts());
+        void this.reloadSite();
         void this.loadCommands();
         void this.loadMaintenance();
       }
