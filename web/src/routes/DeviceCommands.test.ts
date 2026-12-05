@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 // The device page's command status line (docs/specs/command-tracking.md, Behavior 16 to 19).
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Intent } from '../lib/commands';
 import { app } from '../lib/state.svelte';
-import type { Device, Me, Site } from '../lib/types';
+import { testMe } from '../testing/me';
+import type { Device, Site } from '../lib/types';
 import DevicePage from './Device.svelte';
 
 vi.mock('uplot', () => {
@@ -97,7 +98,7 @@ function intent(over: Partial<Intent> = {}): Intent {
   };
 }
 
-const status = () => screen.getByRole('status');
+const status = () => within(screen.getByRole('region', { name: 'Control' })).getByRole('status');
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
@@ -109,7 +110,7 @@ beforeEach(() => {
   server.posted = 0;
   app.devices = { plug: plug() };
   app.commands = {};
-  app.me = { roles: ['operator'], prefs: { units: 'celsius' } } as unknown as Me;
+  app.me = testMe(['operator'], { units: 'celsius' });
   app.site = {
     device_settings_source: 'database',
     features: { control: true, pairing: false, push: false },

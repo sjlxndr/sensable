@@ -16,7 +16,7 @@
       .sort((a, b) => a.label.localeCompare(b.label)),
   );
   const editor = $derived(app.has('admin') && app.site?.device_settings_source === 'database');
-  let hours = $state(24);
+  const hours = $derived(app.rangeHours);
 </script>
 
 {#if !loc}
@@ -27,7 +27,7 @@
   <h1>{loc.name}</h1>
 
   {#if panels.length}
-    <TimeRange bind:hours />
+    <TimeRange />
   {/if}
 
   {#each panels as p (p.id)}

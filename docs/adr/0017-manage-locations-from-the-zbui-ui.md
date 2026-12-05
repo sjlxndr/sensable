@@ -227,7 +227,9 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
 * Stranded alerts from a config edit applied at restart, as today; only the changes in
   criteria 2 and 4 to 8 resolve them. Superseded by
   [alert-rescope-at-start.md](../specs/alert-rescope-at-start.md): a start now resolves them.
-* A muting UI: `muted_locations` stays API-only, as today.
+* A muting UI: `muted_locations` stays API-only, as today. Superseded by
+  [user-prefs.md](../specs/user-prefs.md): Settings sets mutes, and a muted location covers the
+  locations inside it.
 
 ### Deferred
 

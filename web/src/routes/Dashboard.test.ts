@@ -3,6 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
+import { testMe } from '../testing/me';
 import type { Device, Location, Panel, Site } from '../lib/types';
 import Dashboard from './Dashboard.svelte';
 
@@ -64,6 +65,14 @@ beforeEach(() => {
 });
 
 describe('the home page', () => {
+  // docs/specs/user-prefs.md, rule 6
+  test("starts at the user's saved range", () => {
+    app.me = testMe(['viewer'], { display: { range_hours: 8760 } });
+    app.panels = [panel('cmp', 'Compare', null)];
+    render(Dashboard);
+    expect(screen.getByText('Probe drawing over 8760 hours')).toBeTruthy();
+  });
+
   test('is headed as the home page', () => {
     render(Dashboard);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Test Site: home');
@@ -140,6 +149,7 @@ describe('the home page', () => {
       panel('cmp', 'Compare', null),
       panel('temps', 'Temperatures', 'porch'),
     ];
+    app.me = testMe(['viewer']);
     const { unmount } = render(Dashboard);
     await fireEvent.click(screen.getByRole('button', { name: '7 days' }));
     expect(screen.getByRole('region', { name: 'Compare' }).textContent).toContain('over 168 hours');

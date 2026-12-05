@@ -88,6 +88,8 @@ class AlertEvent:
     label: str
     location: str | None
     location_id: str | None
+    location_path: frozenset[str]
+    """The device's location and every location containing it."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -173,6 +175,12 @@ class AlertEngine:
             self.states[st.key] = st
         self._update_gauge()
 
+    def listed_rules(self) -> list[Rule]:
+        """The rules a user can mute: the built-ins the config leaves on, ``stale`` always
+        (any device may have its own ``stale_after``), then the config's rules in order."""
+        on = [r for k, r in self.builtin.items() if k == "stale" or self._site_on(k)]
+        return on + list(self.rules.values())
+
     # ------------------------------------------------------------------ matching
     def rules_for(self, dev: Device) -> list[Rule]:
         if self.settings.hidden(dev):
@@ -246,7 +254,8 @@ class AlertEngine:
         label, loc, loc_id = self._label(dev)
         spec = dev.properties.get(rule.property or "")
         unit = spec.unit if spec else None
-        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id)
+        path = frozenset(self.layout.ancestors(loc_id))
+        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id, path)
         title = f"{rule.name}" if kind != "resolved" else f"Resolved: {rule.name}"
         await self.storage.add_alert_event(
             {
@@ -363,12 +372,14 @@ class AlertEngine:
         """Whether the config turns the built-in rule `offline`, `battery-low` or `stale` on for
         the device. Not whether the device has a battery: a device Zigbee2MQTT does not list
         learns that only from its own messages, which a restart forgets."""
+        if rule_id == "stale":
+            return bool(self._stale_after(dev))
+        return self._site_on(rule_id)
+
+    def _site_on(self, rule_id: str) -> bool:
+        """Whether the config turns the built-in rule `offline` or `battery-low` on."""
         d = self.cfg.alerts.defaults
-        if rule_id == "offline":
-            return d.offline
-        if rule_id == "battery-low":
-            return d.battery_low is not None
-        return bool(self._stale_after(dev))
+        return d.offline if rule_id == "offline" else d.battery_low is not None
 
     async def rescope(self, now: datetime | None = None) -> None:
         """Return to ok every pending or firing alert of a hidden device, every config-rule

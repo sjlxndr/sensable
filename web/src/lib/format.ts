@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Device, Property } from './types';
+import type { Clock, Device, Property } from './types';
 
 export type TempUnit = 'celsius' | 'fahrenheit';
 
@@ -102,10 +102,12 @@ export function ago(iso: string | null, now: number = Date.now()): string {
   return rtf.format(Math.round(s / 86400), 'day');
 }
 
-export function dateTime(iso: string, tz?: string): string {
-  return new Date(iso).toLocaleString(undefined, {
+/** `iso` as a date and time in `tz`, on `clock` (null: the locale's own). */
+export function dateTime(iso: string, tz?: string, clock: Clock | null = null, locale?: string) {
+  return new Date(iso).toLocaleString(locale, {
     timeZone: tz,
     dateStyle: 'medium',
     timeStyle: 'short',
+    ...(clock ? { hourCycle: clock === '24h' ? 'h23' : 'h12' } : {}),
   });
 }

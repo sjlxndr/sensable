@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Your own preferences on Settings** ([spec](docs/specs/user-prefs.md)). Mute alert rules and
+  locations (a muted location includes the locations inside it); choose whether critical alerts
+  stay on screen until dismissed; pick a theme (system, light or dark) and a 12- or 24-hour
+  clock, which the charts' time axes follow too. The time range on the dashboard, location and
+  device pages starts where you last left it, in every browser you sign in on.
+  `PATCH /api/v1/me/preferences` changes only the keys it is sent, and
+  `GET /api/v1/alert-rules` lists the rules a user can mute.
 - **App settings in `.env`** ([spec](docs/specs/env-passthrough.md)). `./zbui setup` now passes
   `ZBUI_LOG_LEVEL`, `ZBUI_METRICS_ENABLED`, `ZBUI_API_DOCS_ENABLED`,
   `ZBUI_COMMAND_RESEND_AFTER` and `ZBUI_COMMAND_MAX_SENDS` to the app, and the settings of the
@@ -178,6 +185,7 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- Muted rules and locations, which the API accepted, had no control in the UI (plan item X3).
 - `ZBUI_AUTH_VERIFIER=jwt-header` can start: setup had no way to give the app the key set URL
   it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the
   app to fail at start.

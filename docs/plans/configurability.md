@@ -94,7 +94,7 @@ These are bugs today, not just missing settings; they come first in the order of
 |---|---|---|
 | X1 | `ZBUI_AUTH_VERIFIER=jwt-header` has no way to set `ZBUI_AUTH_JWKS_URL`, so the mode cannot start through the supported setup (found by reading, not reproduced) | [#147](https://github.com/sjlxndr/zbui/issues/147), [spec](../specs/env-passthrough.md) |
 | X2 | App settings with no route from `.env` (table E2): they read as environment variables but only a `compose.yaml` edit reaches them | here, item E2; [spec](../specs/env-passthrough.md) |
-| X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1 |
+| X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1; [spec](../specs/user-prefs.md) |
 | X4 | Variables the code reads but `.env.example` does not document: `ZBUI_Z2M_DOMAIN`, `ZBUI_LOCAL_CERT_EXTRA_NAMES`, `ZBUI_MQTT_BASE_TOPIC`, `ZBUI_IMAGE`, `ZBUI_VERSION`, `ZBUI_UID`, `ZBUI_GID`. The [spec](../specs/env-passthrough.md) documents the first two; `./zbui` reads the next three from the shell rather than `.env` ([#150](https://github.com/sjlxndr/zbui/issues/150)); the last two are shell-only by design | here, item E1 |
 
 ## Inventory and proposed disposition
@@ -142,14 +142,14 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
-| N1 | Muted rules and muted locations | `PushPrefs` in `app/src/zbui/api/schemas.py`; no control | UI (user) | Fixes X3 |
+| N1 | Muted rules and muted locations | `PushPrefs` in `app/src/zbui/api/schemas.py`; no control | UI (user) | Fixes X3; [spec](../specs/user-prefs.md) |
 | N2 | Built-in rule names and severities ("Device offline", "No recent data", "Battery low") | `app/src/zbui/alerts.py` | UI (site) severities; names fixed | Folds into S5 |
 | N3 | Battery-low hysteresis 5 and repeat 1 day | `"battery-low"` rule in `app/src/zbui/alerts.py` | UI (site), with S5 | The repeat ignores `alerts.defaults.repeat` today |
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/zbui/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/zbui/push.py` | fixed | Delivery mechanics, C6 |
 | N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
 | N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
-| N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | |
+| N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | [spec](../specs/user-prefs.md) |
 | N9 | Severity of a built-in alert for one device | `builtin` in `app/src/zbui/alerts.py`: offline and stale are warning, battery low is info, for every device | UI (site), per device | D7. N2 makes them editable for the whole site only |
 | N10 | Turn a built-in alert off for one device | `alerts.defaults.offline` and `alerts.defaults.battery_low` are site-wide only. A device's `stale_after` must be 1 minute to 365 days (`check_stale_after` in `app/src/zbui/device_settings.py`), and an empty one falls back to the site default (`_stale_after` in `app/src/zbui/alerts.py`), so no device can turn stale off alone | UI (site), per device | D7, C10 |
 | N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/zbui/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
@@ -162,10 +162,10 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
 | U1 | Range choices 24 h, 7 d, 30 d, 1 y | `RANGES` in `web/src/lib/ranges.ts` | fixed choices; open: custom range | |
-| U2 | Default range 24 h, not remembered | `let hours = $state(24)` in the Dashboard, Location and Device routes | UI (user), remembered per user | |
+| U2 | Default range 24 h, not remembered | `let hours = $state(24)` in the Dashboard, Location and Device routes | UI (user), remembered per user | [spec](../specs/user-prefs.md) |
 | U3 | Only temperature converts | `convert`, `displayUnit` in `web/src/lib/format.ts` | UI (user) per unit family where Z2M reports one with a common alternative (pressure, length) | Scope to what devices report |
 | U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
-| U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | |
+| U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | [spec](../specs/user-prefs.md) |
 | U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
 | U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | |
 | U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
@@ -174,7 +174,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
-| T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default |
+| T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default; [spec](../specs/user-prefs.md) |
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
 | T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |

@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ShownPanel } from '../../../lib/locationPanels';
 import { app } from '../../../lib/state.svelte';
-import type { Me } from '../../../lib/types';
+import { testMe } from '../../../testing/me';
 import ChartPanel from './Full.svelte';
 import type { ChartData } from './types';
 
@@ -168,8 +168,23 @@ describe('the chart panel', () => {
     expect(text).not.toMatch(/minimum|maximum|time|in all/);
   });
 
+  // docs/specs/user-prefs.md, rule 7
+  test.each([
+    ['24h', /\d:\d\d(?! ?[AP]M)/i, /[AP]M/i],
+    ['12h', /\d:\d\d ?[AP]M/i, /\b(1[3-9]|2\d):\d\d/],
+  ] as const)('writes its times on the %s clock', async (clock, has, hasNot) => {
+    app.me = testMe([], { display: { clock } });
+    render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    const text = screen.getByRole('figure').querySelector('.sr-only')!.textContent!;
+    for (const part of text.split(/latest|running/).slice(1)) {
+      expect(part).toMatch(has);
+      expect(part).not.toMatch(hasNot);
+    }
+  });
+
   test("names temperatures in the viewer's unit", async () => {
-    app.me = { prefs: { units: 'fahrenheit' } } as Me;
+    app.me = testMe([], { units: 'fahrenheit' });
     render(ChartPanel, { panel: PANEL, hours: 24 });
     await settle();
     const caption = screen.getByRole('figure').querySelector('figcaption')!.textContent!;

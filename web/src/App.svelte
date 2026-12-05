@@ -2,8 +2,10 @@
 <script lang="ts">
   import { reauthenticate } from './lib/api';
   import { navItems } from './lib/nav';
+  import { untrack } from 'svelte';
   import { router } from './lib/router.svelte';
   import { app } from './lib/state.svelte';
+  import { followTheme } from './lib/theme';
   import Admin from './routes/Admin.svelte';
   import Alerts from './routes/Alerts.svelte';
   import Dashboard from './routes/Dashboard.svelte';
@@ -25,6 +27,12 @@
   $effect(() => {
     const n = firing.length;
     document.title = `${n ? `(${n}) ` : ''}${app.site?.name ?? 'zbui'}`;
+  });
+
+  // The system's theme until /me arrives, then the user's (docs/specs/user-prefs.md, rule 8).
+  $effect(() => {
+    const theme = app.me?.prefs.display.theme ?? 'system';
+    untrack(() => followTheme(theme));
   });
 </script>
 

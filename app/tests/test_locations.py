@@ -569,10 +569,15 @@ def test_rule_naming_an_id_the_database_lacks_is_logged_and_matches_nothing(
 
 
 # ---------------------------------------------------------------- push muting
-@pytest.mark.parametrize("muted", [["greenhouse"], []])
+@pytest.mark.parametrize(
+    ("muted", "pushed"),
+    [(["greenhouse"], 0), (["grounds"], 0), (["porch"], 1), ([], 1)],
+)
 def test_muting_follows_the_location_id_through_a_rename(
-    settings: Settings, muted: list[str]
+    settings: Settings, muted: list[str], pushed: int
 ) -> None:
+    """A mute on the device's location, or on a location containing it, holds through a
+    rename and a move; a mute elsewhere does not (docs/specs/user-prefs.md, rule 4)."""
     with stack(settings) as c:
         n = svc(c).notifier
         n.private_pem = generate_vapid_pem()
@@ -598,7 +603,9 @@ def test_muting_follows_the_location_id_through_a_rename(
         prefs = {"push": {"muted_locations": muted}}
         assert c.put("/api/v1/me/preferences", json=prefs, headers=H).status_code == 200
         switch(c)
-        c.patch("/api/v1/locations/greenhouse", json={"name": "Glasshouse"}, headers=H)
+        assert create(c, "Grounds").json()["id"] == "grounds"
+        body = {"name": "Glasshouse", "parent": "grounds"}
+        assert c.patch("/api/v1/locations/greenhouse", json=body, headers=H).status_code == 200
         events: list[Any] = []
 
         async def cap(ev: Any) -> None:
@@ -610,4 +617,4 @@ def test_muting_follows_the_location_id_through_a_rename(
         [ev] = [e for e in events if e.rule.id == "greenhouse-too-cold"]
         assert ev.location == "Glasshouse"
         assert ev.as_dict()["location_id"] == "greenhouse"
-        assert len(sent) == (0 if muted else 1)  # unmuted is the control: the push does go out
+        assert len(sent) == pushed  # unmuted is the control: the push does go out

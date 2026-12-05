@@ -2688,6 +2688,76 @@
         }
       }
     },
+    "/api/v1/alert-rules": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Alert Rules",
+        "description": "The rules a user can mute (`push.muted_rules`): the built-ins the config leaves on, then the config's rules in order.",
+        "operationId": "alert_rules_api_v1_alert_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRuleOut"
+                  },
+                  "type": "array",
+                  "title": "Response Alert Rules Api V1 Alert Rules Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alert-events": {
       "get": {
         "tags": [
@@ -2871,6 +2941,80 @@
         ],
         "summary": "Put Prefs",
         "operationId": "put_prefs_api_v1_me_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrefsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefsIn"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Patch Prefs",
+        "description": "Change some of your preferences: only the keys sent, at any level, change. Returns all of them.",
+        "operationId": "patch_prefs_api_v1_me_preferences_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3495,6 +3639,34 @@
           "value"
         ],
         "title": "AlertOut"
+      },
+      "AlertRuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "severity"
+        ],
+        "title": "AlertRuleOut"
       },
       "BridgeOut": {
         "properties": {
@@ -4178,6 +4350,51 @@
         ],
         "title": "DeviceSettingsOut"
       },
+      "DisplayPrefs": {
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "title": "Theme",
+            "default": "system"
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "12h",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock",
+            "description": "12- or 24-hour time; null follows the browser's locale."
+          },
+          "range_hours": {
+            "type": "integer",
+            "enum": [
+              24,
+              168,
+              720,
+              8760
+            ],
+            "title": "Range Hours",
+            "description": "The time range charts start at, in hours; the last one picked.",
+            "default": 24
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DisplayPrefs"
+      },
       "HiddenDeviceOut": {
         "properties": {
           "id": {
@@ -4836,6 +5053,9 @@
           },
           "push": {
             "$ref": "#/components/schemas/PushPrefs"
+          },
+          "display": {
+            "$ref": "#/components/schemas/DisplayPrefs"
           }
         },
         "additionalProperties": false,
@@ -5110,9 +5330,17 @@
             },
             "type": "array",
             "maxItems": 200,
-            "title": "Muted Locations"
+            "title": "Muted Locations",
+            "description": "Location ids; a muted location also mutes the locations inside it."
+          },
+          "sticky_critical": {
+            "type": "boolean",
+            "title": "Sticky Critical",
+            "description": "A critical alert's notification stays on screen until dismissed.",
+            "default": true
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "PushPrefs"
       },

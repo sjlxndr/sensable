@@ -192,11 +192,38 @@ export interface PushPrefs {
   resolved: boolean;
   muted_rules: string[];
   muted_locations: string[];
+  sticky_critical: boolean;
+}
+
+export type Theme = 'system' | 'light' | 'dark';
+export type Clock = '12h' | '24h';
+
+export interface DisplayPrefs {
+  theme: Theme;
+  /** null: the browser's locale decides. */
+  clock: Clock | null;
+  /** One of `RANGES`' hours. */
+  range_hours: number;
 }
 
 export interface Prefs {
   units: 'celsius' | 'fahrenheit' | null;
   push: PushPrefs;
+  display: DisplayPrefs;
+}
+
+/** A change to some preferences, as `PATCH /me/preferences` takes it. */
+export interface PrefsPatch {
+  units?: Prefs['units'];
+  push?: Partial<PushPrefs>;
+  display?: Partial<DisplayPrefs>;
+}
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  kind: string;
+  severity: string;
 }
 
 export interface PushSubscription {

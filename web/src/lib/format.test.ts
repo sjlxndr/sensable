@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from 'vitest';
-import { historyCharts, primaryProperties } from './format';
+import { dateTime, historyCharts, primaryProperties } from './format';
 import type { Device, Property } from './types';
 
 function prop(property: string, extra: Partial<Property> = {}): Property {
@@ -64,5 +64,27 @@ describe('primaryProperties', () => {
       state: { temperature: 20, humidity: 50, dew_point: 9.26, absolute_humidity: 8.62 },
     } as unknown as Device;
     expect(primaryProperties(d).map((p) => p.property)).toEqual(['temperature', 'humidity']);
+  });
+});
+
+// docs/specs/user-prefs.md, rule 7
+describe('dateTime', () => {
+  const at = '2026-01-01T15:05:00Z';
+
+  test('uses 24-hour time when the user picked it, in a 12-hour locale', () => {
+    const s = dateTime(at, 'UTC', '24h', 'en-US');
+    expect(s).toContain('15:05');
+    expect(s).not.toMatch(/PM/i);
+  });
+
+  test('uses 12-hour time when the user picked it, in a 24-hour locale', () => {
+    const s = dateTime(at, 'UTC', '12h', 'en-GB');
+    expect(s).toContain('3:05');
+    expect(s).toMatch(/pm/i);
+  });
+
+  test("follows the locale's clock when the user picked none", () => {
+    expect(dateTime(at, 'UTC', null, 'en-US')).toMatch(/3:05\sPM/);
+    expect(dateTime(at, 'UTC', null, 'en-GB')).toContain('15:05');
   });
 });

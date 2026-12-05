@@ -4,7 +4,8 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
-import type { Device, Me, Property, Series, Site } from '../lib/types';
+import { testMe } from '../testing/me';
+import type { Device, Property, Series, Site } from '../lib/types';
 import type { ProbeDesignation } from '../testing/probes';
 import DevicePage from './Device.svelte';
 
@@ -247,7 +248,7 @@ describe('the shared chart after a switch', () => {
 // Issue #93: the settings follow a reload of the same device, and start over on another.
 describe('device settings', () => {
   test('an unsaved edit stays with the device it was made on', async () => {
-    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe(['admin'], { units: 'celsius' });
     app.site = {
       device_settings_source: 'database',
       features: { control: false, pairing: false, push: false },
@@ -290,7 +291,7 @@ describe('re-interview and reconfigure', () => {
     screen.queryByRole('button', { name: 'Reconfigure' }) !== null;
 
   test('sit after Rename and before Device settings', () => {
-    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe(['admin'], { units: 'celsius' });
     app.site = { ...site(true), device_settings_source: 'database' } as unknown as Site;
     render(DevicePage, { id: 'a' });
     const follows = Node.DOCUMENT_POSITION_FOLLOWING;
@@ -303,7 +304,7 @@ describe('re-interview and reconfigure', () => {
   });
 
   test('start over on another device, though a request on the first is still running', async () => {
-    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site(true);
     const { rerender } = render(DevicePage, { id: 'a' });
     await fireEvent.click(screen.getByRole('button', { name: 'Re-interview' }));
@@ -319,7 +320,7 @@ describe('re-interview and reconfigure', () => {
   });
 
   test.each([true, false])('are shown to an admin with pairing %s', (pairing) => {
-    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site(pairing);
     render(DevicePage, { id: 'a' });
     expect(shown()).toBe(true);
@@ -332,7 +333,7 @@ describe('re-interview and reconfigure', () => {
   });
 
   test.each(['operator', 'viewer'])('are not shown to an %s', (role) => {
-    app.me = { roles: [role], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe([role], { units: 'celsius' });
     app.site = site(true);
     render(DevicePage, { id: 'a' });
     expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
@@ -340,7 +341,7 @@ describe('re-interview and reconfigure', () => {
   });
 
   test('are not shown for a device Zigbee2MQTT no longer lists', () => {
-    app.me = { roles: ['admin'], prefs: { units: 'celsius' } } as unknown as Me;
+    app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site(true);
     app.devices = { a: { ...device('a'), in_catalog: false } };
     render(DevicePage, { id: 'a' });
@@ -353,6 +354,7 @@ describe('re-interview and reconfigure', () => {
 // a limit over 20,000.
 describe('history request', () => {
   test('asks for every hourly point of the 1-year window', async () => {
+    app.me = testMe(['viewer']);
     render(DevicePage, { id: 'a' });
     const ranges = screen.getByRole('group', { name: 'Time range' });
     await fireEvent.click(within(ranges).getByRole('button', { name: '1 year' }));
@@ -381,5 +383,22 @@ describe('designation', () => {
   test('shows nothing for a device without one', () => {
     render(DevicePage, { id: 'a' });
     expect(screen.getByRole('region', { name: 'Device' }).textContent).not.toContain('Probed');
+  });
+});
+
+// docs/specs/user-prefs.md, rule 6
+describe('the history range', () => {
+  test("starts at the user's saved range", () => {
+    app.me = testMe(['viewer'], { display: { range_hours: 168 } });
+    render(DevicePage, { id: 'a' });
+    const range = screen.getByRole('group', { name: 'Time range' });
+    const on = within(range)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(on.map((b) => b.textContent!.trim())).toEqual(['7 days']);
+    expect(pending.every((r) => r.path.includes('/readings'))).toBe(true);
+    const from = new URLSearchParams(pending[0]!.path.split('?')[1]).get('from')!;
+    const to = new URLSearchParams(pending[0]!.path.split('?')[1]).get('to')!;
+    expect((Date.parse(to) - Date.parse(from)) / 3600_000).toBe(168);
   });
 });

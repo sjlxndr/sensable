@@ -6,6 +6,7 @@
  */
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { notificationOptions, type PushMessage } from './lib/notification';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -32,15 +33,6 @@ precacheAndRoute(self.__WB_MANIFEST);
 self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
-interface PushMessage {
-  title: string;
-  body?: string;
-  tag?: string;
-  url?: string;
-  severity?: string;
-  kind?: string;
-}
-
 self.addEventListener('push', (event) => {
   let msg: PushMessage = { title: 'zbui', body: 'New alert' };
   try {
@@ -48,16 +40,7 @@ self.addEventListener('push', (event) => {
   } catch {
     msg.body = event.data?.text() ?? msg.body;
   }
-  event.waitUntil(
-    self.registration.showNotification(msg.title, {
-      body: msg.body,
-      tag: msg.tag, // a newer notification for the same alert replaces the old one
-      icon: '/icons/icon-192.png',
-      badge: '/icons/badge-72.png',
-      data: { url: msg.url ?? '/' },
-      requireInteraction: msg.severity === 'critical' && msg.kind !== 'resolved',
-    }),
-  );
+  event.waitUntil(self.registration.showNotification(msg.title, notificationOptions(msg)));
 });
 
 self.addEventListener('notificationclick', (event) => {

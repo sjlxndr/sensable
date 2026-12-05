@@ -220,7 +220,7 @@ ok (only after crossing the clear threshold)`. That gives hysteresis and debounc
 - **Rate limiting:** notify on transition to firing and on resolve; re-notify at most every
   `repeat`; global per-user cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
-  location. Push endpoints returning 404/410 are deleted.
+  location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
 ## 7. Auth: proxy evaluation

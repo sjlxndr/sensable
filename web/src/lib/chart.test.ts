@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type uPlot from 'uplot';
 import { describe, expect, test } from 'vitest';
-import { axisLabels, liveValue, windowRange } from './chart';
+import { axisLabels, chartDates, liveValue, windowRange } from './chart';
 import type { Series } from './types';
 
 const span: [number, number] = [1_000_000, 1_086_400];
@@ -125,5 +125,39 @@ describe('axisLabels', () => {
 
   test('shows whole numbers for a whole step', () => {
     expect(axisLabels([20, 25, 30], 5)).toEqual(['20', '25', '30']);
+  });
+});
+
+// docs/specs/user-prefs.md, rule 7: uPlot's own axis and legend templates, as `fmtDate` gets them.
+describe('chartDates', () => {
+  const at = new Date(2026, 0, 1, 15, 5);
+  const AXIS = '{h}:{mm}{aa}';
+  const LEGEND = '{YYYY}-{MM}-{DD} {h}:{mm}{aa}';
+
+  test('gives 24-hour stamps for 24h, in a 12-hour locale', () => {
+    const f = chartDates('24h', 'en-US');
+    expect(f(AXIS)(at)).toBe('15:05');
+    expect(f(LEGEND)(at)).toBe('2026-01-01 15:05');
+  });
+
+  test('gives 12-hour stamps for 12h, in a 24-hour locale', () => {
+    const f = chartDates('12h', 'en-GB');
+    expect(f(AXIS)(at)).toBe('3:05pm');
+    expect(f(LEGEND)(at)).toBe('2026-01-01 3:05pm');
+  });
+
+  test("follows the locale's clock for no choice", () => {
+    expect(chartDates(null, 'en-US')(AXIS)(at)).toBe('3:05pm');
+    expect(chartDates(null, 'en-GB')(AXIS)(at)).toBe('15:05');
+  });
+
+  test("writes uPlot's hour-only tick with minutes on a 24-hour clock", () => {
+    const top = new Date(2026, 0, 1, 15, 0);
+    expect(chartDates('24h', 'en-US')('{h}{aa}')(top)).toBe('15:00');
+    expect(chartDates('12h', 'en-GB')('{h}{aa}')(top)).toBe('3pm');
+  });
+
+  test('leaves a template with no hour alone', () => {
+    expect(chartDates('24h', 'en-US')('{M}/{D}')(at)).toBe('1/1');
   });
 });

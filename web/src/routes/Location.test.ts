@@ -3,7 +3,8 @@
 import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Me, Panel, Site } from '../lib/types';
+import { testMe } from '../testing/me';
+import type { Panel, Site } from '../lib/types';
 import LocationPage from './Location.svelte';
 
 vi.mock('../panels/registry', async () => ({
@@ -40,6 +41,14 @@ describe('panels on a location', () => {
     expect(section('Probe one').textContent).toContain('Probe drawing over 24 hours');
   });
 
+  // docs/specs/user-prefs.md, rule 6
+  test("starts at the user's saved range", () => {
+    app.me = testMe(['viewer'], { display: { range_hours: 720 } });
+    app.panels = [panel('p1', 'Probe one')];
+    render(LocationPage, { id: 'greenhouse' });
+    expect(section('Probe one').textContent).toContain('Probe drawing over 720 hours');
+  });
+
   test("says when none of a panel's devices are available", () => {
     app.panels = [panel('p1', 'Probe one', { available: false, settings: null })];
     render(LocationPage, { id: 'greenhouse' });
@@ -50,7 +59,7 @@ describe('panels on a location', () => {
 
   test('shows no panel editor, even to an admin managing device settings in zbui', () => {
     app.site = { ...app.site!, device_settings_source: 'database' };
-    app.me = { roles: ['admin'] } as unknown as Me;
+    app.me = testMe(['admin']);
     app.panels = [panel('p1', 'Probe one')];
     render(LocationPage, { id: 'greenhouse' });
     expect(screen.queryByRole('region', { name: 'Edit panels' })).toBeNull();
@@ -59,21 +68,21 @@ describe('panels on a location', () => {
 
   test('links an admin managing device settings in zbui to its panels on Administration', () => {
     app.site = { ...app.site!, device_settings_source: 'database' };
-    app.me = { roles: ['admin'] } as unknown as Me;
+    app.me = testMe(['admin']);
     render(LocationPage, { id: 'greenhouse' });
     const link = screen.getByRole('link', { name: 'Edit panels' });
     expect(link.getAttribute('href')).toBe('/admin?location=greenhouse');
   });
 
   test('gives the link to no admin while device settings are in the config', () => {
-    app.me = { roles: ['admin'] } as unknown as Me;
+    app.me = testMe(['admin']);
     render(LocationPage, { id: 'greenhouse' });
     expect(screen.queryByRole('link', { name: 'Edit panels' })).toBeNull();
   });
 
   test('gives the link to no operator', () => {
     app.site = { ...app.site!, device_settings_source: 'database' };
-    app.me = { roles: ['operator'] } as unknown as Me;
+    app.me = testMe(['operator']);
     render(LocationPage, { id: 'greenhouse' });
     expect(screen.queryByRole('link', { name: 'Edit panels' })).toBeNull();
   });
