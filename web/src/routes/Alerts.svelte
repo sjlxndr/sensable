@@ -57,7 +57,9 @@
     <li class="card">
       <div class="row spread">
         <strong>{e.title}</strong>
-        <span class="badge {e.kind === 'resolved' ? 'ok' : sev(e.severity)}">{e.kind}</span>
+        <span class="badge {e.kind === 'resolved' ? 'ok' : sev(e.severity)}">
+          {e.kind === 'resolved' ? 'resolved' : e.severity}
+        </span>
       </div>
       <div class="muted small">{e.body} · {dateTime(e.ts, app.site?.timezone, app.clock)}</div>
     </li>

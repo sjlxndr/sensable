@@ -19,6 +19,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
 from .. import __version__
+from ..alert_config import AlertConfig, AlertConfigAdmin
 from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
 from ..bus import Bus
@@ -92,6 +93,7 @@ class Services:
     commands: CommandTracker
     maintenance: MaintenanceTracker
     features: Features
+    alert_admin: AlertConfigAdmin
     site_settings: SiteSettings
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
@@ -113,10 +115,15 @@ async def build_services(
     registry.load_rows(await storage.list_devices())
     bus = Bus()
     layout = Layout(cfg)
-    alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings)
-    ctx = PanelContext(cfg, storage, registry, device_settings, {t.kind: t for t in types})
+    alert_conf = AlertConfig(cfg)
+    alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings, alert_conf)
+    ctx = PanelContext(
+        cfg, storage, registry, device_settings, {t.kind: t for t in types}, alert_conf
+    )
     panels = Panels(cfg, layout, ctx, {k.kind: k for k in kinds})
     locations = Locations(cfg, layout, storage, registry, alerts, bus, panels)
+    alert_admin = AlertConfigAdmin(cfg, alert_conf, storage, registry, alerts, bus, locations)
+    await alert_admin.start()  # before locations: their start reads which rules are in force
     await locations.start()
     device_settings_admin = DeviceSettingsAdmin(
         cfg, device_settings, storage, registry, alerts, bus, locations
@@ -125,7 +132,7 @@ async def build_services(
     await alerts.load()
     site_settings = SiteSettings(storage, bus)
     await site_settings.start()
-    notifier = Notifier(settings, cfg, storage, lambda: site_settings.user_defaults)
+    notifier = Notifier(settings, cfg, storage, alert_conf, lambda: site_settings.user_defaults)
     features = Features(cfg, settings, storage, bus)
     await features.start()
     alerts.listeners.append(notifier.on_alert)
@@ -150,6 +157,7 @@ async def build_services(
         ingest.commands,
         MaintenanceTracker(bus),
         features,
+        alert_admin,
         site_settings,
     )
 

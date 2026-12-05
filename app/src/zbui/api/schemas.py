@@ -22,6 +22,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from ..alert_config import AlertSettings, Battery, Offline, Rule, Span, Stale
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
@@ -184,6 +185,10 @@ class SiteOut(BaseModel):
         description="`config` while config/zbui.yaml and .env set control, pairing and metrics; "
         "`database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
     )
+    alerts_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml sets alert rules and settings; `database` "
+        "once an admin has moved them into zbui (docs/specs/alerts-switch.md)."
+    )
     stale_after_default: str | None = Field(
         description="`alerts.defaults.stale_after`; null when the site has no default, so only "
         "devices with their own stale-after raise stale alerts."
@@ -318,7 +323,7 @@ class AlertEventOut(BaseModel):
     ts: datetime
     rule_id: str
     device_id: str
-    kind: Literal["fired", "resolved", "reminder"]
+    kind: Literal["fired", "escalated", "eased", "resolved", "reminder"]
     severity: str
     title: str
     body: str
@@ -328,8 +333,8 @@ class AlertEventOut(BaseModel):
 class DeviceNameOut(BaseModel):
     name: str = Field(description="Zigbee2MQTT friendly name.")
     name_refs: list[str] = Field(
-        description="Config paths naming the device by this friendly name; a rename leaves them "
-        "matching nothing."
+        description="Config paths and alert rules (`alert rule <name>`) naming the device by this "
+        "friendly name; a rename leaves them matching nothing."
     )
     id_label: str | None = Field(
         description="`devices.<IEEE address>.label`, which zbui shows for the device after a "
@@ -417,7 +422,7 @@ class PushPrefs(BaseModel):
     enabled: bool = True
     min_severity: Severity = "warning"
     resolved: bool = True
-    muted_rules: list[str] = Field(default_factory=list, max_length=200)
+    muted_rules: list[str] = Field(default_factory=list, max_length=210)
     muted_locations: list[str] = Field(
         default_factory=list,
         max_length=200,
@@ -513,6 +518,61 @@ class MeOut(BaseModel):
         description="applicationServerKey for PushManager.subscribe(); null if push is disabled."
     )
     push_subscriptions: list[PushSubscriptionOut]
+
+
+# ---------------------------------------------------------------- alerts area
+class AlertRuleConfigOut(Rule):
+    device_found: bool = Field(
+        description="False when the rule names a device zbui does not know; it matches nothing."
+    )
+
+
+class AlertsOut(BaseModel):
+    source: Literal["config", "database"]
+    settings: AlertSettings
+    rules: list[AlertRuleConfigOut]
+
+
+class AlertAdjusted(BaseModel):
+    rule: str | None = Field(description="The rule's id; null for a site-wide setting.")
+    field: str
+    value: Any = Field(description="What the switch stores in its place.")
+
+
+class AlertDropped(BaseModel):
+    rule: str
+    reason: str
+
+
+class AlertsImportOut(BaseModel):
+    settings: AlertSettings
+    rules: list[Rule]
+    unresolved: list[str] = Field(description="Rules whose device zbui does not know.")
+    adjusted: list[AlertAdjusted]
+    dropped: list[AlertDropped] = Field(description="Rules the switch does not copy.")
+
+
+def _present(v: Any) -> Any:
+    if v is None:
+        raise ValueError("must not be null; leave the key out to keep its value")
+    return v
+
+
+class AlertSettingsIn(BaseModel):
+    """Any of the settings; a key left out keeps its value."""
+
+    offline: Offline | SkipJsonSchema[None] = None
+    stale: Stale | SkipJsonSchema[None] = None
+    battery_low: Battery | SkipJsonSchema[None] = None
+    repeat: Span | None = Field(None, description="Null: no reminders.")
+    max_notifications_per_hour: StrictInt | SkipJsonSchema[None] = Field(None, ge=1, le=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("offline", "stale", "battery_low", "max_notifications_per_hour", mode="before")
+    @classmethod
+    def _not_null(cls, v: Any) -> Any:
+        return _present(v)
 
 
 # ---------------------------------------------------------------- site settings

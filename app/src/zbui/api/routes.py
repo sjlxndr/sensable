@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from .. import __version__
+from ..alert_config import AlertConfigError, Rule, RuleSpec
 from ..auth import Principal
 from ..config import Panel, Role, fmt_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
@@ -31,7 +32,11 @@ from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
     AlertEventOut,
     AlertOut,
+    AlertRuleConfigOut,
     AlertRuleOut,
+    AlertSettingsIn,
+    AlertsImportOut,
+    AlertsOut,
     BridgeOut,
     CommandIn,
     CommandIntent,
@@ -230,11 +235,142 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         locations_source=s.layout.source,
         device_settings_source=s.device_settings.source,
         features_source=s.features.source,
-        stale_after_default=fmt_duration(d) if (d := s.cfg.alerts.defaults.stale_after) else None,
+        alerts_source=s.alerts.conf.source,
+        stale_after_default=fmt_duration(d) if (d := s.alerts.conf.stale_after_default) else None,
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
         version=__version__,
         branding=s.site_settings.branding,
     )
+
+
+# ---------------------------------------------------------------- alerts area
+def alerts_out(s: Any) -> AlertsOut:
+    conf = s.alerts.conf
+
+    def found(r: Rule) -> bool:
+        if r.device is None:
+            return True
+        dev = s.registry.get(r.device)
+        return dev is not None and not dev.removed
+
+    # Each rule is built unvalidated: before the switch the file's values may lie outside the
+    # limits the switch clamps them to.
+    return AlertsOut(
+        source=conf.source,
+        settings=conf.settings,
+        rules=[
+            AlertRuleConfigOut.model_construct(**dict(r), device_found=found(r)) for r in conf.rules
+        ],
+    )
+
+
+def _alerts_call(exc: AlertConfigError) -> ApiError:
+    return ApiError(exc.status, exc.detail)
+
+
+@router.get(
+    "/alerts/settings",
+    response_model=AlertsOut,
+    tags=["alerts"],
+    description="The built-in alerts' settings, the default repeat, the notification cap and "
+    "every rule, and where they come from. Requires the admin role.",
+)
+async def get_alert_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> AlertsOut:
+    return alerts_out(s)
+
+
+@router.patch(
+    "/alerts/settings",
+    response_model=AlertsOut,
+    tags=["alerts"],
+    description="Change any of the settings; a key left out keeps its value. Applies at once. "
+    "409 until `POST /alerts/import`. Requires the admin role.",
+)
+async def patch_alert_settings(
+    body: AlertSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> AlertsOut:
+    fields = {k: getattr(body, k) for k in body.model_fields_set}
+    try:
+        await s.alert_admin.update_settings(p.email, fields)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return alerts_out(s)
+
+
+@router.get(
+    "/alerts/import",
+    response_model=AlertsImportOut,
+    tags=["alerts"],
+    description="What `POST /alerts/import` would copy from config/zbui.yaml, what it would "
+    "change and what it would leave out; writes nothing. Requires the admin role.",
+)
+async def preview_alerts_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> AlertsImportOut:
+    try:
+        return AlertsImportOut(**s.alert_admin.plan_import().as_dict())
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+
+
+@router.post(
+    "/alerts/import",
+    response_model=AlertsOut,
+    tags=["alerts"],
+    description="Copy the alerts section of config/zbui.yaml into the database, which sets "
+    "rules and alert settings from then on. One-way. Requires the admin role.",
+)
+async def import_alerts(p: Admin, s: Annotated[Any, Depends(svc)]) -> AlertsOut:
+    try:
+        await s.alert_admin.import_(p.email)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return alerts_out(s)
+
+
+@router.post(
+    "/alert-rules",
+    response_model=AlertRuleConfigOut,
+    status_code=201,
+    tags=["alerts"],
+    description="Add a rule. Its id is a slug of its name and never changes. 409 until "
+    "`POST /alerts/import`. Requires the admin role.",
+)
+async def add_alert_rule(
+    body: RuleSpec, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> AlertRuleConfigOut:
+    try:
+        rule = await s.alert_admin.add_rule(p.email, body)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return AlertRuleConfigOut(**rule.model_dump(), device_found=True)
+
+
+@router.put(
+    "/alert-rules/{rule_id}",
+    response_model=AlertRuleConfigOut,
+    tags=["alerts"],
+    description="Replace a rule. Requires the admin role.",
+)
+async def put_alert_rule(
+    rule_id: str, body: RuleSpec, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> AlertRuleConfigOut:
+    try:
+        rule = await s.alert_admin.update_rule(p.email, rule_id, body)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return next(r for r in alerts_out(s).rules if r.id == rule.id)
+
+
+@router.delete(
+    "/alert-rules/{rule_id}",
+    status_code=204,
+    tags=["alerts"],
+    description="Delete a rule; its active alerts resolve. Requires the admin role.",
+)
+async def delete_alert_rule(rule_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> None:
+    try:
+        await s.alert_admin.delete_rule(p.email, rule_id)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
 
 
 # ---------------------------------------------------------------- features
@@ -366,7 +502,7 @@ async def get_device_name(
     by_id = s.cfg.devices.get(d.id)
     return DeviceNameOut(
         name=d.friendly_name,
-        name_refs=name_refs(s.cfg, d, s.device_settings, s.layout, s.panels.kinds),
+        name_refs=name_refs(s.cfg, d, s.device_settings, s.layout, s.panels.kinds, s.alerts.conf),
         id_label=by_id.label if by_id else None,
     )
 
@@ -1064,8 +1200,8 @@ async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[Aler
     "/alert-rules",
     response_model=list[AlertRuleOut],
     tags=["alerts"],
-    description="The rules a user can mute (`push.muted_rules`): the built-ins the config leaves "
-    "on, then the config's rules in order.",
+    description="The rules a user can mute (`push.muted_rules`): the built-in alerts that are "
+    "on, then the rules with a level on, each with its highest level as `severity`.",
 )
 async def alert_rules(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertRuleOut]:
     return [
@@ -1209,8 +1345,9 @@ async def test_sub(
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), and `site` when locations, device settings, panels, features or site "
-    "settings change (refetch `/site`, `/devices`, `/panels` and `/me`). "
+    "without `error`), and `site` when locations, device settings, panels, features, alert "
+    "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
+    "`/me`). "
     "Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:

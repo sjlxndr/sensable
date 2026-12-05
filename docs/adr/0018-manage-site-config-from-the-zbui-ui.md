@@ -93,5 +93,8 @@ Each phase gets its own spec, branch and PR, in this order:
 Settled in the spec of the phase that first needs them:
 
 * What happens to a database alert rule whose device or location is removed (phase 2).
+  Answered by [docs/specs/alerts-switch.md](../specs/alerts-switch.md), Behavior 12: deleting a
+  location a rule names is refused, and a rule whose device is gone stays, matches nothing and
+  is listed with "device not found".
 * Whether `features` move to the UI at all, or stay in the file as the one opt-in that needs
   host access (phase 4).

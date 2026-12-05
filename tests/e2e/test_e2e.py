@@ -696,3 +696,59 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     assert sent == 202
     expect(row).to_contain_text("Re-interviewing…")
     expect(row).to_contain_text("Re-interviewed.", timeout=20000)
+
+
+def test_manage_alerts_last(browser: Browser) -> None:
+    """alerts-switch.md criterion 12: an admin switches alerts to zbui, adds a rule with three
+    levels, sees it fire and escalate on simulated readings, and deletes it. The switch is
+    one-way, so this runs last. Leaves greenhouse_th reporting its simulated values."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/admin")
+    section = page.get_by_role("region", name="Alerts")
+    section.get_by_role("button", name="Manage alerts in zbui").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("one-way")
+    expect(dialog).to_contain_text("Greenhouse too cold")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_contain_text("Alerts are managed in zbui")
+    expect(section.get_by_role("group", name="Device offline")).to_be_visible()
+
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    th = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+    section.get_by_role("button", name="Add rule").click()
+    form = section.get_by_role("form", name="Add rule")
+    form.get_by_label("Name").fill("E2E heat")
+    form.get_by_label("Device").select_option(value=th)
+    form.get_by_label("Property").fill("temperature")
+    form.get_by_role("checkbox", name="Info").check()
+    form.get_by_label("Info value").fill("40")
+    form.get_by_label("Warning value").fill("45")
+    form.get_by_role("checkbox", name="Critical").check()
+    form.get_by_label("Critical value").fill("50")
+    form.get_by_label("Hysteresis").fill("1")
+    form.get_by_role("button", name="Save rule").click()
+    expect(section.get_by_role("status")).to_contain_text("Rule E2E heat saved.")
+
+    try:
+        sim("set", "greenhouse_th", "temperature", "42")
+        page.goto(f"{BASE}/alerts")
+        active = page.get_by_role("listitem").filter(has_text="E2E heat")
+        expect(active.first).to_contain_text("info", timeout=20000)
+        sim("set", "greenhouse_th", "temperature", "52")
+        expect(page.get_by_text("E2E heat: now critical")).to_be_visible(timeout=20000)
+        page.screenshot(path=SHOTS / "alerts-levels.png", full_page=True)
+
+        page.goto(f"{BASE}/admin")
+        section.get_by_role("button", name="Delete E2E heat").click()
+        page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+        expect(section.get_by_role("status")).to_contain_text("Rule E2E heat deleted.")
+        page.goto(f"{BASE}/alerts")
+        expect(page.get_by_text("Resolved: E2E heat")).to_be_visible(timeout=20000)
+        expect(
+            page.get_by_role("listitem").filter(has_text="E2E heat").filter(has_text="Since")
+        ).to_have_count(0)
+    finally:
+        sim("clear", "greenhouse_th")

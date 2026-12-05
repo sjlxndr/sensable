@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from zbui.config import Settings
 from zbui.storage.migrate import alembic_config
-from zbui.storage.tables import JSONType
+from zbui.storage.tables import JSONType, UTCDateTime
 
 TH = "0xa4c1380000000001"  # greenhouse_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
@@ -188,3 +188,88 @@ def test_migration_0009_strips_built_in_values_from_saved_prefs(settings: Settin
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_rules_level(
+    settings: Settings,
+) -> None:
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from zbui.api.app import create_app
+
+    from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+
+    st = sa.table(
+        "alert_state",
+        sa.column("key", sa.String()),
+        sa.column("rule_id", sa.String()),
+        sa.column("device_id", sa.String()),
+        sa.column("state", sa.String()),
+        sa.column("since", UTCDateTime()),
+        sa.column("value", sa.Float()),
+        sa.column("last_notified_at", UTCDateTime()),
+    )
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0009")
+            assert {"severity", "peak"}.isdisjoint(await conn.run_sync(columns, "alert_state"))
+            now = datetime(2026, 1, 1, tzinfo=UTC)
+            await conn.execute(
+                sa.insert(st),
+                [
+                    {
+                        "key": f"greenhouse-too-cold|{TH}",
+                        "rule_id": "greenhouse-too-cold",
+                        "device_id": TH,
+                        "state": "firing",
+                        "since": now,
+                        "value": 2.0,
+                        "last_notified_at": now,
+                    }
+                ],
+            )
+            await conn.run_sync(migrate, command.upgrade, "0010")
+            assert {"severity", "peak"} <= await conn.run_sync(columns, "alert_state")
+            assert "alert_rules" in await conn.run_sync(lambda c: sa.inspect(c).get_table_names())
+            kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", JSONType))
+            switched = [
+                {"key": "alerts.source", "value": "database"},
+                {"key": "alerts.settings", "value": {}},
+                {"key": "features.source", "value": "database"},
+            ]
+            await conn.execute(sa.insert(kv), switched)
+            await conn.run_sync(migrate, command.downgrade, "0009")
+            assert {"severity", "peak"}.isdisjoint(await conn.run_sync(columns, "alert_state"))
+            keys = [r[0] for r in await conn.execute(sa.select(kv.c.key))]
+            assert keys == ["features.source"]  # the area is no longer switched
+            await conn.execute(sa.delete(kv))
+            await conn.run_sync(migrate, command.upgrade, "0010")
+        await eng.dispose()
+
+    asyncio.run(go())
+    cfg = site_config()
+    rule = cfg.alerts.rules[0].model_copy(update={"severity": "critical"})
+    cfg.alerts.rules[0] = rule
+    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        assert [a["severity"] for a in c.get("/api/v1/alerts").json()] == ["critical"]
+        assert (
+            c.post("/api/v1/alerts/import", headers={"X-Requested-With": "zbui"}).status_code == 200
+        )
+
+        async def stored() -> list[Any]:
+            e = create_async_engine(settings.database_url)
+            async with e.connect() as conn:
+                q = sa.text("SELECT severity, peak FROM alert_state")
+                rows = list(await conn.execute(q))
+            await e.dispose()
+            return rows
+
+        assert [tuple(r) for r in c.portal.call(stored)] == [("critical", "critical")]

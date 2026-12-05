@@ -274,7 +274,13 @@ def test_state_survives_restart(client: TestClient) -> None:
     from zbui.alerts import AlertEngine
 
     fresh = AlertEngine(
-        svc.cfg, svc.registry, svc.storage, svc.bus, svc.layout, svc.device_settings
+        svc.cfg,
+        svc.registry,
+        svc.storage,
+        svc.bus,
+        svc.layout,
+        svc.device_settings,
+        svc.alerts.conf,
     )
     client.portal.call(fresh.load)
     fresh.listeners = [events.append]  # type: ignore[list-item]

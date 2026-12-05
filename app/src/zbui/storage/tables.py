@@ -125,6 +125,15 @@ alert_state = Table(
     Column("since", UTCDateTime(), nullable=False),
     Column("value", Float),
     Column("last_notified_at", UTCDateTime()),
+    Column("severity", String(16)),  # the alert's level; null before 0009
+    Column("peak", String(16)),  # the highest level it reached while firing
+)
+
+alert_rules = Table(
+    "alert_rules",
+    metadata,
+    Column("id", String(64), primary_key=True),
+    Column("spec", JSONType, nullable=False),
 )
 
 alert_events = Table(
@@ -134,7 +143,7 @@ alert_events = Table(
     Column("ts", UTCDateTime(), nullable=False, index=True),
     Column("rule_id", String(128), nullable=False),
     Column("device_id", String(64), nullable=False),
-    Column("kind", String(16), nullable=False),  # fired | resolved | reminder
+    Column("kind", String(16), nullable=False),  # fired | escalated | eased | resolved | reminder
     Column("severity", String(16), nullable=False),
     Column("title", Text, nullable=False),
     Column("body", Text, nullable=False),

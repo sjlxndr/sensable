@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Manage alerts in zbui** ([spec](docs/specs/alerts-switch.md)). **Admin → Alerts** moves
+  alert rules, the built-in offline, stale and battery-low alerts, the default repeat and the
+  notification cap, once and one-way, from `alerts` in `config/zbui.yaml` into zbui's database.
+  From then on admins add, edit and delete rules, and turn each built-in alert on or off with
+  its severity, with no restart; every change is audited. A rule has info, warning and critical
+  levels, each on or off with its own value: an alert escalates and eases between them, and
+  push and the Alerts page show its level. `GET`/`PATCH /api/v1/alerts/settings`,
+  `/api/v1/alerts/import` and `POST`/`PUT`/`DELETE /api/v1/alert-rules`.
 - **Site defaults for each user's preferences, and the installed app's description and color**
   ([spec](docs/specs/site-settings.md)). **Admin → Site** sets the notification and display
   preferences a user gets until they choose their own, and the description and theme color

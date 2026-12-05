@@ -36,7 +36,8 @@ auth:
 # makes a hierarchy (a rule matching "garden" also covers "greenhouse").
 # These and each device's `location` below seed zbui until an admin chooses
 # Admin > Locations > Manage locations in zbui, a one-way switch to the database
-# (ADR-0017). After it, edit locations in the UI; alert rules still name ids listed here.
+# (ADR-0017). After it, edit locations in the UI; alert rules in this file still name ids
+# listed here until the alerts switch below.
 locations:
   - id: garden
     name: Garden
@@ -85,6 +86,8 @@ panels:
           label: Outdoors       # optional; default: the device's label
       shade: [greenhouse_plug]  # devices whose designation's running periods are shaded
 
+# Read until an admin moves alert rules and settings into zbui (Admin > Alerts); from then on
+# zbui's database sets them and this section is ignored (docs/specs/alerts-switch.md).
 alerts:
   defaults:
     offline: true               # alert when Zigbee2MQTT marks a device offline

@@ -46,6 +46,7 @@ describe('the Administration page', () => {
       'Panels with a missing location',
       'Device settings',
       'Features',
+      'Alerts',
       'Site',
       'Locations',
     ]);
@@ -79,6 +80,7 @@ describe('the Administration page', () => {
       'Panels with a missing location',
       'Device settings',
       'Features',
+      'Alerts',
       'Site',
       'Locations',
     ]);
