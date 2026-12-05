@@ -16,8 +16,8 @@ for other users, what the API refuses, and what is left for later.
   a default must not overwrite a choice a user made. Today a user's saved preferences are a full
   copy that includes every default (`patch_prefs` stores `patched_prefs`, which merges
   `DEFAULT_PREFS`), so for anyone who has saved once, no stored row says which values they
-  chose. This spec stores only the keys a user sends from now on (Behavior 3) and leaves
-  existing rows as they are (Assumptions).
+  chose. This spec stores only the keys a user sends from now on (Behavior 3), and strips the
+  built-in defaults from rows saved before it, once (Behavior 4).
 * T5 includes icons, and C6 asks that every setting earn its cost. Icons need an upload, size
   checks and resizing; they are deferred to their own decision (Deferred).
 
@@ -36,66 +36,101 @@ for other users, what the API refuses, and what is left for later.
 
 1. **Site defaults for preferences.** An admin sets the defaults for these preferences:
    `push.enabled`, `push.min_severity`, `push.resolved`, `push.sticky_critical`,
-   `display.theme`, `display.clock` and `display.range_hours`, with the same values
-   `PUT /me/preferences` accepts. Muted rules and locations are each user's own, and
-   `units` has its own site setting (`units.temperature`, S3); neither has a default here.
-   They are stored in the key-value table under `user_defaults`; with nothing stored, the
-   built-in `DEFAULT_PREFS` apply, so a new install behaves as today.
+   `display.theme`, `display.clock` and `display.range_hours`, with the values the user's own
+   schemas allow (`PushPrefs`, `DisplayPrefs`). Muted rules and locations are each user's own,
+   and `units` has its own site setting (`units.temperature`, S3); neither has a default here,
+   and the defaults' own schema refuses them. Only `display.clock` may be null (the browser's
+   clock). The defaults are stored in the key-value table under `user_defaults`; with nothing
+   stored, the built-in `DEFAULT_PREFS` apply, so a new install behaves as today.
 2. **What a user gets.** A user's preferences are, key by key: what they saved, else the site
-   default, else the built-in value. This is what `GET /me` answers and what push delivery
-   reads (`merged_prefs` callers), so a changed default applies to the next notification and
-   to the next `GET /me`.
+   default, else the built-in value. `merged_prefs` takes the defaults in force as well as the
+   stored row, and every caller passes them: `GET /me`, both preference writes, and push
+   delivery (`Notifier.on_alert`). A changed default applies to the next notification and the
+   next `GET /me`. The values in force are held in memory by one service, loaded at start and
+   replaced on each change, as `Features` holds its values.
 3. **A user's saved preferences hold only their own choices.** `PATCH /me/preferences` stores
-   the user's stored keys with the patch over them, without the defaults, and answers the
-   merged result as today. `PUT /me/preferences` replaces them with the keys the body sends;
-   today it stores the validated body, so keys it leaves out are stored at the schema's
-   defaults (`PushPrefs`, `DisplayPrefs`), and from now on they follow the site's.
-4. **Open pages follow.** A change publishes the `site` event; the web app then reloads
-   `GET /me` with the site, so an open page applies new display defaults without a reload.
-5. **How the installed app presents itself.** An admin sets the app's description (1 to 200
-   characters, one line) and its theme color (`#rrggbb`), stored under `branding`; with
-   nothing stored they are today's "Zigbee sensor monitoring and alerts" and `#0f1416`.
-   * zbui serves `/manifest.webmanifest` itself, with `Cache-Control: no-cache`: today's
-     manifest, with `name` and `short_name` from `site.name` and the description and theme
-     color in force. The build no longer writes one, and the service worker does not precache
-     it.
+   the user's stored keys with the patch over them, without the defaults. `PUT
+   /me/preferences` replaces them with the keys the body sends; today it stores the validated
+   body, so keys it leaves out are stored at the schema's defaults (`PushPrefs`,
+   `DisplayPrefs`), and from now on they follow the site's. Both answer the merged result
+   (Behavior 2). This supersedes user-prefs.md, Behavior 1, on what `PUT` stores and answers.
+4. **Rows saved before this change.** A migration removes, from every user's stored
+   preferences, each of the keys in Behavior 1 whose stored value equals its built-in value in
+   `DEFAULT_PREFS`, and a `push` or `display` object left empty. Nothing a user sees changes
+   at the upgrade, since no site default is stored yet; from then on a site default reaches
+   every key a user had left at, or set back to, the built-in value. Muted rules and locations
+   and `units` are untouched. The owner chose this on 2026-12-05 ("Strip once at upgrade")
+   over leaving saved rows alone, which would leave every user who had saved once outside the
+   defaults, and over a per-setting "use the site's default" control.
+5. **Open pages follow.** A change publishes the `site` event; the web app then reloads
+   `GET /me` with the site, so an open page applies new display defaults without a reload. A
+   reload that began before a preference save (`savePrefs` in `web/src/lib/prefs.ts`) is not
+   applied, so it cannot undo the change that save showed.
+6. **How the installed app presents itself.** An admin sets the app's description (1 to 200
+   characters, with no character in Unicode categories Cc, Cf, Zl or Zp) and its theme color
+   (`#` and six hex digits, stored in lowercase), stored under `branding`; with nothing stored
+   they are today's "Zigbee sensor monitoring and alerts" and `#0f1416`.
+   * zbui serves `/manifest.webmanifest` from a route `create_app` registers for itself, so
+     the SPA's catch-all neither shadows it nor needs a case for it, with `Cache-Control:
+     no-cache` and type `application/manifest+json`. It is today's manifest: `id` `/` (fixed,
+     so a change is never read as a new app), `start_url` and `scope` `/`, `display`
+     `standalone`, `orientation` `any`, `background_color` `#0f1416`, and the three icons
+     `web/public/icons` holds (192 and 512 pixels, and the 512 pixel maskable one), with
+     `name` and `short_name` the site name `GET /site` answers, and the description and theme
+     color in force. Like today's file it needs no session: browsers fetch it without
+     credentials, and Pomerium's public route for it stays.
+   * The build no longer writes a manifest (`manifest: false` for `VitePWA` in
+     `web/vite.config.ts`; the link tag in `web/index.html` stays), so the service worker does
+     not precache it. A worker installed earlier answers its precached copy until the new one
+     takes control, at the next load; offline, the manifest fetch fails, which affects only
+     installing.
    * `GET /site` answers `branding: {description, theme_color}`, and the web app sets the
      `description` and `theme-color` meta tags from it, as `App.svelte` sets the title.
-   * Icons and the background color stay as built.
-6. **API.** `GET /api/v1/site/settings` (admin) answers `{user_defaults, branding}` with the
+   * When an installed app shows a change is the platform's: Chrome and Android re-read the
+     manifest on their own schedule, and iOS keeps what it copied at install.
+7. **API.** `GET /api/v1/site/settings` (admin) answers `{user_defaults, branding}` with the
    values in force. `PATCH /api/v1/site/settings` (admin) takes either or both, each with any
-   subset of its keys, stores the merged result in one transaction with one audit row per key
-   that changed (`site_settings.update`, target `user_defaults.push.min_severity` and so on,
-   detail `{"value": ...}`), publishes `site`, and answers like `GET`. A patch that changes
-   nothing writes nothing and publishes nothing.
-7. **UI.** The Admin page has a **Site** section, for admins:
+   subset of its keys, and under one lock compares them with the values in force: for each key
+   whose value differs it stores the merged result, in one transaction with one audit row per
+   key (`site_settings.update`, target `user_defaults.push.min_severity` and so on, detail
+   `{"value": ...}`), publishes `site`, and answers like `GET`. A patch whose every value is
+   already in force writes nothing and publishes nothing.
+8. **UI.** The Admin page has a **Site** section, for admins:
    * "Defaults for each user's preferences", with the same controls as the user's own
-     Settings page for those keys, and a note that a user's own choice wins.
-   * "Installed app": a description field and a theme color picker.
+     Settings page for those keys, and a note that a value a user has saved is theirs.
+   * "Installed app": a description field and a theme color picker, with a note that anyone
+     who can reach zbui can read them, signed in or not, and that an installed app shows a
+     change when its platform next reads the manifest.
    * Each group saves with its own **Save**; a refusal shows the API's reason beside the group
-     and keeps what was typed; a saved change is announced in a status region.
+     and keeps what was typed; a saved change is announced in a status region; a reload on the
+     `site` event keeps a group's unsaved edits.
 
 ## Threat model
 
-**What crosses the boundary:** requests from signed-in browsers to the two new routes, and the
-description an admin types, which reaches every user's browser and the operating system's app
-list through the manifest. Whoever holds an admin session controls both, including someone
-with a stolen one.
+**What crosses the boundary:** requests from signed-in browsers to the two new routes; the
+description and site name, which reach every user's browser, anyone who can fetch the public
+manifest, and the operating system's app list.
 
-**Accepted:** an admin can change other users' defaults and the app's description and color.
-Users' own choices still win, every change is audited with who made it, and none of these
-widens what anyone can do.
+**Accepted:**
+
+* An admin can change other users' defaults, including turning notifications off or raising
+  their minimum severity for users who have not saved those keys. An admin can already stop
+  alerts more directly (the alerts switch, each built-in's on/off, a device's alerts off), so
+  this adds no capability; every change is audited with who made it.
+* The site name and the description are readable without a session, through the manifest,
+  as the manifest's fixed name and description are today. The UI says so beside the field.
 
 **Refused:**
 
 1. A viewer or operator calling either route: 403, nothing written.
 2. `PATCH` failing the existing CSRF check: 403, nothing written.
-3. A body with an unknown key at any level, a value of the wrong type or outside the allowed
-   values (a severity or theme that does not exist, `range_hours` that is not one of the
-   ranges): 422, nothing written.
+3. A body with an unknown key at any level (`muted_rules`, `muted_locations` and `units`
+   included), a value of the wrong type or outside the allowed values (a severity or theme
+   that does not exist, a `range_hours` not among the ranges), or null for any key but
+   `display.clock`: 422, nothing written.
 4. A theme color that is not `#` and six hex digits: 422, nothing written.
-5. A description that is empty, longer than 200 characters, or holds a control character
-   (a newline included): 422, nothing written.
+5. A description that is empty, longer than 200 characters, or holds a character in Unicode
+   categories Cc, Cf, Zl or Zp: 422, nothing written.
 6. The description reaching a page as markup: the manifest is serialized as JSON and the meta
    tag is set as an attribute value through the DOM, never as HTML.
 
@@ -107,29 +142,39 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 1. With nothing stored, `GET /me` and push delivery use `DEFAULT_PREFS`. API test.
 2. A site default applies to a user who has not saved that key, and not to one who has: in
    `GET /me` and in push delivery (`min_severity`). API tests.
-3. `PATCH` and `PUT /me/preferences` store only the keys sent: after a default changes, a user
-   who saved only `display.theme` gets the new default for the rest. API tests.
-4. `PATCH /site/settings` stores, audits one row per changed key, publishes `site` once, and
-   answers the values in force; an unchanged patch writes and publishes nothing. API tests.
-5. Each refusal in the Threat model, with nothing written. API tests that fail with the check
+3. The migration strips built-in values from a stored row and keeps the rest, mutes and
+   `units` included, and its downgrade leaves rows as they are. Migration test, on SQLite and
+   TimescaleDB.
+4. `PATCH` and `PUT /me/preferences` store only the keys sent and answer the merged result:
+   after a default changes, a user who saved only `display.theme` gets the new default for the
+   rest. API tests.
+5. `PATCH /site/settings` stores, audits one row per changed key, publishes `site` once, and
+   answers the values in force; a patch of values already in force writes and publishes
+   nothing; two concurrent patches of different keys both apply; the color is stored in
+   lowercase. API tests.
+6. Each refusal in the Threat model, with nothing written. API tests that fail with the check
    removed.
-6. `/manifest.webmanifest` answers the site name, the description and theme color in force,
-   and today's other fields, with `no-cache`; after a change it answers the new values with no
-   restart. The service worker's precache list has no manifest. API test and a check of the
-   build output.
-7. The UI: both groups save, show refusals and announce; the meta tags follow `GET /site`; the
-   section is not shown to an operator or viewer; the `site` event reloads `/me`. Component
-   tests.
-8. e2e: an admin changes the default theme and the description; a user who never saved a theme
-   sees the new one, and the manifest answers the new description. With a screenshot.
-9. Docs: CHANGELOG, README, `docs/architecture.md`, the plan's N6 and T5 rows.
+7. `/manifest.webmanifest` answers, with no session and with or without the built PWA, the
+   fields Behavior 6 lists, with `no-cache`; after a change it answers the new values with no
+   restart. After `npm run build`, `web/dist` holds no manifest and `web/dist/sw.js` does not
+   name one. API test, the build check, and the existing proxy check of public files.
+8. The UI: both groups save, show refusals, keep unsaved edits across a reload and announce;
+   the meta tags follow `GET /site`; the section is not shown to an operator or viewer; the
+   `site` event reloads `/me`, and a reload that began before a save is not applied.
+   Component tests.
+9. e2e: an admin changes the default theme and the description; a user with no saved
+   preferences sees the new theme, and the manifest answers the new description. With a
+   screenshot.
+10. Docs and checks: CHANGELOG, README, `docs/architecture.md` (the manifest row of the
+   proxy table), the plan's N6 and T5 rows, user-prefs.md (Behavior 1), the `/events`
+   description of the `site` event, `docs/api/openapi.json`, and this spec's Status line.
 
 ## Out of scope
 
 * The `site` area itself (S1 site name and S2 time zone, D3), units (S3) and retention (S6),
   each with its own switch.
 * U7, S8 and T3, which D2 puts in device and panel settings.
-* A per-user "use the site's default" control, and rewriting rows saved before this change.
+* A per-user "use the site's default" control.
 * Showing other admins who last changed these settings; the audit log records it.
 
 ## Deferred
@@ -141,8 +186,10 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 
 * The Site settings page of D2 is a **Site** section of the Admin page, beside Features and
   Alerts, which already hold the site-wide settings.
-* Preferences saved before this change keep every value they hold, defaults included, since no
-  stored row says which values the user chose.
+* The migration is numbered after the newest on `main` when it is written (0009), and is
+  renumbered to follow the alerts migrations if those merge first.
+* The manifest reads the site name through the same accessor as `GET /site`, so it follows
+  the `site` switch (D3) when that lands.
 * Display defaults are included although the plan's N6 row names notifications only: the
   owner's goal reads "Each user sets their own notifications and display; admins set the
   site's defaults."
