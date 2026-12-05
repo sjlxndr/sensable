@@ -4,7 +4,7 @@
   import 'uplot/dist/uPlot.min.css';
   import { onDestroy, untrack } from 'svelte';
   import { get } from '../../../lib/api';
-  import { axisLabels, axisSize, windowRange } from '../../../lib/chart';
+  import { axisLabels, axisSize, chartDates, windowRange } from '../../../lib/chart';
   import { convert, dateTime, displayUnit, formatNumber } from '../../../lib/format';
   import type { ShownPanel } from '../../../lib/locationPanels';
   import { app } from '../../../lib/state.svelte';
@@ -99,6 +99,7 @@
       height: HEIGHT,
       legend: { show: false },
       ...(tz ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), tz) } : {}),
+      fmtDate: chartDates(app.clock),
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: true, range: windowRange(span) } },
       hooks: { drawClear: [drawShade] },
@@ -150,6 +151,7 @@
     void temp;
     void app.site?.timezone;
     void app.scheme;
+    void app.clock;
     if (data && el) untrack(draw);
   });
 
@@ -197,8 +199,8 @@
     return s.intervals
       .map((iv) =>
         iv.ongoing
-          ? `running since ${dateTime(iv.start, tz)}, and now`
-          : `running from ${dateTime(iv.start, tz)} to ${dateTime(iv.end, tz)}`,
+          ? `running since ${dateTime(iv.start, tz, app.clock)}, and now`
+          : `running from ${dateTime(iv.start, tz, app.clock)} to ${dateTime(iv.end, tz, app.clock)}`,
       )
       .join('; ');
   }

@@ -11,13 +11,13 @@
   const home = $derived(panelsOf(app.panels, null));
   const groups = $derived(dashboardGroups(app.site?.locations ?? [], app.deviceList, app.panels));
   const drawsPanels = $derived(home.length > 0 || groups.some((g) => g.panels.length > 0));
-  let hours = $state(24);
+  const hours = $derived(app.rangeHours);
 </script>
 
 <h1 class="sr-only">{app.site?.name ?? 'Dashboard'}: home</h1>
 
 {#if drawsPanels}
-  <TimeRange bind:hours />
+  <TimeRange />
 {/if}
 
 {#if app.site && !home.length && !groups.length}

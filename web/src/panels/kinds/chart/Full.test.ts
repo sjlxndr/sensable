@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ShownPanel } from '../../../lib/locationPanels';
 import { app } from '../../../lib/state.svelte';
-import type { Me } from '../../../lib/types';
+import { testMe } from '../../../testing/me';
 import ChartPanel from './Full.svelte';
 import type { ChartData } from './types';
 
@@ -169,7 +169,7 @@ describe('the chart panel', () => {
   });
 
   test("names temperatures in the viewer's unit", async () => {
-    app.me = { prefs: { units: 'fahrenheit' } } as Me;
+    app.me = testMe([], { units: 'fahrenheit' });
     render(ChartPanel, { panel: PANEL, hours: 24 });
     await settle();
     const caption = screen.getByRole('figure').querySelector('figcaption')!.textContent!;

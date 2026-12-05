@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type uPlot from 'uplot';
-import type { Series } from './types';
+import uPlot from 'uplot';
+import type { Clock, Series } from './types';
 
 /**
  * x range for a chart drawn over a whole requested window, `span` in epoch seconds. It reaches
@@ -61,4 +61,23 @@ export function axisSize(labels: string[] | null, min: number): number {
   const ctx = measure;
   const widest = Math.max(0, ...(labels ?? []).map((l) => ctx.measureText(l).width));
   return Math.max(min, Math.ceil(widest) + 18);
+}
+
+/** Whether `clock`, or the locale's own clock when it is null, is 24-hour. */
+export function uses24h(clock: Clock | null, locale?: string): boolean {
+  if (clock) return clock === '24h';
+  const { hourCycle } = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions();
+  return hourCycle === 'h23' || hourCycle === 'h24';
+}
+
+/**
+ * uPlot's `fmtDate` for `clock`. uPlot's own time templates are 12-hour (`{h}:{mm}{aa}`), for
+ * the axis and the legend alike; on a 24-hour clock each becomes `{HH}:{mm}`.
+ */
+export function chartDates(
+  clock: Clock | null,
+  locale?: string,
+): (tpl: string) => (d: Date) => string {
+  const h24 = uses24h(clock, locale);
+  return (tpl) => uPlot.fmtDate(h24 ? tpl.replaceAll('{h}', '{HH}').replaceAll('{aa}', '') : tpl);
 }

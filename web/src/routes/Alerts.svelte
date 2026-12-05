@@ -59,7 +59,7 @@
         <strong>{e.title}</strong>
         <span class="badge {e.kind === 'resolved' ? 'ok' : sev(e.severity)}">{e.kind}</span>
       </div>
-      <div class="muted small">{e.body} · {dateTime(e.ts, app.site?.timezone)}</div>
+      <div class="muted small">{e.body} · {dateTime(e.ts, app.site?.timezone, app.clock)}</div>
     </li>
   {:else}
     <li class="muted">No alerts yet.</li>

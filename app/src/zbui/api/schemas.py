@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
+    StrictBool,
     StrictFloat,
     StrictInt,
     ValidationInfo,
@@ -281,6 +282,13 @@ class MessageOut(BaseModel):
     payload: dict[str, Any]
 
 
+class AlertRuleOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    severity: str
+
+
 class AlertOut(BaseModel):
     rule_id: str
     rule_name: str
@@ -394,12 +402,34 @@ class PushPrefs(BaseModel):
     min_severity: Literal["info", "warning", "critical"] = "warning"
     resolved: bool = True
     muted_rules: list[str] = Field(default_factory=list, max_length=200)
-    muted_locations: list[str] = Field(default_factory=list, max_length=200)
+    muted_locations: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Location ids; a muted location also mutes the locations inside it.",
+    )
+    sticky_critical: StrictBool = Field(
+        True, description="A critical alert's notification stays on screen until dismissed."
+    )
+
+    model_config = {"extra": "forbid"}
+
+
+class DisplayPrefs(BaseModel):
+    theme: Literal["system", "light", "dark"] = "system"
+    clock: Literal["12h", "24h"] | None = Field(
+        None, description="12- or 24-hour time; null follows the browser's locale."
+    )
+    range_hours: Literal[24, 168, 720, 8760] = Field(
+        24, description="The time range charts start at, in hours; the last one picked."
+    )
+
+    model_config = {"extra": "forbid"}
 
 
 class PrefsIn(BaseModel):
     units: Literal["celsius", "fahrenheit"] | None = None
     push: PushPrefs = Field(default_factory=PushPrefs)
+    display: DisplayPrefs = Field(default_factory=DisplayPrefs)
 
     model_config = {"extra": "forbid"}
 

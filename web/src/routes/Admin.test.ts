@@ -3,7 +3,8 @@
 import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Me, Site } from '../lib/types';
+import { testMe } from '../testing/me';
+import type { Site } from '../lib/types';
 import AdminPage from './Admin.svelte';
 
 vi.mock('../panels/registry', async () => ({
@@ -14,7 +15,7 @@ vi.mock('../lib/api', async (actual) => ({
   get: () => Promise.resolve([]),
 }));
 
-const me = (roles: string[]) => ({ email: 'a@example.com', roles }) as unknown as Me;
+const me = (roles: string[]) => testMe(roles);
 
 const site = (pairing: boolean) =>
   ({

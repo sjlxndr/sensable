@@ -88,10 +88,11 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
 7. **The clock applies to every absolute time.** `display.clock` decides whether hours are
    12-hour or 24-hour in `dateTime` and in every chart's time axis and cursor legend. `null`
    follows the browser's locale in both, so a 24-hour locale's charts become 24-hour; uPlot
-   knows no locale, so for charts `null` resolves through the locale's hour cycle
-   (`Intl.DateTimeFormat().resolvedOptions().hourCycle`). Both charts,
-   `web/src/components/Chart.svelte` and `web/src/panels/kinds/chart/Full.svelte`, pass one
-   date-formatter factory from `web/src/lib/chart.ts` as uPlot's `fmtDate`. Settings
+   knows no locale, so for charts `null` resolves through the locale's hour cycle: `hourCycle`
+   from `Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions()`, which reports
+   none without an `hour` option. Both charts, `web/src/components/Chart.svelte` and
+   `web/src/panels/kinds/chart/Full.svelte`, pass one date-formatter factory from
+   `web/src/lib/chart.ts` as uPlot's `fmtDate`, and redraw when the clock changes. Settings
    shows it under Display as "Clock": "Browser default", "12-hour", "24-hour". Relative times
    (`ago`) do not change.
 8. **The theme applies to every style.** `display.theme` `"light"` or `"dark"` forces that

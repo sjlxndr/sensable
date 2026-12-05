@@ -37,13 +37,24 @@ DEFAULT_PREFS: dict[str, Any] = {
         "resolved": True,
         "muted_rules": [],
         "muted_locations": [],
+        "sticky_critical": True,
     },
+    "display": {"theme": "system", "clock": None, "range_hours": 24},
 }
+NESTED = ("push", "display")
 
 
 def merged_prefs(stored: dict[str, Any] | None) -> dict[str, Any]:
     stored = stored or {}
-    return {**DEFAULT_PREFS, **stored, "push": {**DEFAULT_PREFS["push"], **stored.get("push", {})}}
+    nested = {k: {**DEFAULT_PREFS[k], **stored.get(k, {})} for k in NESTED}
+    return {**DEFAULT_PREFS, **stored, **nested}
+
+
+def patched_prefs(stored: dict[str, Any] | None, patch: dict[str, Any]) -> dict[str, Any]:
+    """``patch``, a subset of the preference keys, over the stored preferences."""
+    merged = merged_prefs(stored)
+    nested = {k: {**merged[k], **patch[k]} for k in NESTED if k in patch}
+    return {**merged, **patch, **nested}
 
 
 def generate_vapid_pem() -> bytes:
@@ -150,12 +161,15 @@ class Notifier:
                 continue
             if ev.rule.id in p["muted_rules"]:
                 continue
-            if ev.location_id and ev.location_id in p["muted_locations"]:
+            if ev.location_path.intersection(p["muted_locations"]):
                 continue
             subs = await self.storage.list_push_subscriptions(user["id"])
             if not subs or not self._allowed(user["id"]):
                 continue
             msg = render(ev, prefs["units"] or self.cfg.units.temperature)
+            msg["require_interaction"] = (
+                ev.rule.severity == "critical" and ev.kind != "resolved" and p["sticky_critical"]
+            )
             extra = self._suppressed.pop(user["id"], 0)
             if extra:
                 msg["body"] += f" (+{extra} more alerts suppressed by rate limit)"

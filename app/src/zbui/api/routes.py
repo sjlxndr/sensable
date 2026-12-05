@@ -22,7 +22,7 @@ from ..config import Panel, Role, fmt_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
-from ..push import merged_prefs
+from ..push import merged_prefs, patched_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
 from .deps import Admin, Operator, Viewer, query_window, svc
@@ -30,6 +30,7 @@ from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
     AlertEventOut,
     AlertOut,
+    AlertRuleOut,
     BridgeOut,
     CommandIn,
     CommandIntent,
@@ -959,6 +960,20 @@ async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[Aler
     return [AlertOut(**a) for a in s.alerts.active()]
 
 
+@router.get(
+    "/alert-rules",
+    response_model=list[AlertRuleOut],
+    tags=["alerts"],
+    description="The rules a user can mute (`push.muted_rules`): the built-ins the config leaves "
+    "on, then the config's rules in order.",
+)
+async def alert_rules(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertRuleOut]:
+    return [
+        AlertRuleOut(id=r.id, name=r.name, kind=r.kind, severity=r.severity)
+        for r in s.alerts.listed_rules()
+    ]
+
+
 @router.get("/alert-events", response_model=Page[AlertEventOut], tags=["alerts"])
 async def alert_events(
     _: Viewer,
@@ -1003,6 +1018,22 @@ async def put_prefs(
 ) -> PrefsIn:
     await s.storage.set_prefs(request.state.user["id"], body.model_dump())
     return body
+
+
+@router.patch(
+    "/me/preferences",
+    response_model=PrefsIn,
+    tags=["me"],
+    description="Change some of your preferences: only the keys sent, at any level, change. "
+    "Returns all of them.",
+)
+async def patch_prefs(
+    body: PrefsIn, _: Viewer, request: Request, s: Annotated[Any, Depends(svc)]
+) -> PrefsIn:
+    user = request.state.user
+    prefs = PrefsIn(**patched_prefs(user.get("prefs"), body.model_dump(exclude_unset=True)))
+    await s.storage.set_prefs(user["id"], prefs.model_dump())
+    return prefs
 
 
 @router.post(

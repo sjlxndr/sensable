@@ -6,6 +6,7 @@
   import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
+  import TimeRange from '../components/TimeRange.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { ApiError, get, send } from '../lib/api';
   import { GRACE_MS, latestFor, mergeIntent, statusLine, type Intent } from '../lib/commands';
@@ -18,7 +19,6 @@
     label,
     linkQuality,
   } from '../lib/format';
-  import { RANGES } from '../lib/ranges';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
   import type { AlertEvent, Page, Property } from '../lib/types';
@@ -26,7 +26,7 @@
   let { id }: { id: string } = $props();
 
   const device = $derived(app.devices[id]);
-  let hours = $state(24);
+  const hours = $derived(app.rangeHours);
   // Which property the shared dew point / absolute humidity chart shows; the first by default.
   let measure = $state<string | null>(null);
   let events = $state<AlertEvent[]>([]);
@@ -191,17 +191,7 @@
   <section aria-labelledby="hist">
     <div class="row spread">
       <h2 id="hist">History</h2>
-      <div class="row" role="group" aria-label="Time range">
-        {#each RANGES as r (r.h)}
-          <button
-            aria-pressed={hours === r.h}
-            class:primary={hours === r.h}
-            onclick={() => (hours = r.h)}
-          >
-            {r.label}
-          </button>
-        {/each}
-      </div>
+      <TimeRange />
     </div>
     <div class="grid charts">
       {#each charts as c (c.key)}
@@ -261,7 +251,10 @@
     {#if events.length}
       <ul class="card events">
         {#each events as e (e.id)}
-          <li><span class="muted small">{dateTime(e.ts, app.site?.timezone)}</span> {e.title}</li>
+          <li>
+            <span class="muted small">{dateTime(e.ts, app.site?.timezone, app.clock)}</span>
+            {e.title}
+          </li>
         {/each}
       </ul>
     {:else}

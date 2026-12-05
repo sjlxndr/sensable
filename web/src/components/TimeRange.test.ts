@@ -75,9 +75,7 @@ describe('the time range', () => {
     await fireEvent.click(screen.getByRole('button', { name: '1 year' }));
     await new Promise((done) => setTimeout(done));
     expect(pressed()).toEqual(['1 year']);
-    expect(screen.getByRole('status').textContent).toBe(
-      'Range not saved: database unavailable',
-    );
+    expect(screen.getByRole('status').textContent).toBe('Range not saved: database unavailable');
   });
 
   test('clears the message once a later save works', async () => {
@@ -91,4 +89,3 @@ describe('the time range', () => {
     expect(screen.getByRole('status').textContent).toBe('');
   });
 });
-

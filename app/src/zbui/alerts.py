@@ -88,6 +88,8 @@ class AlertEvent:
     label: str
     location: str | None
     location_id: str | None
+    location_path: frozenset[str]
+    """The device's location and every location containing it."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -173,6 +175,13 @@ class AlertEngine:
             self.states[st.key] = st
         self._update_gauge()
 
+    def listed_rules(self) -> list[Rule]:
+        """The rules a user can mute: the built-ins the config leaves on (``_builtin_on``; any
+        device may have its own ``stale_after``), then the config's rules in order."""
+        d = self.cfg.alerts.defaults
+        on = {"offline": d.offline, "stale": True, "battery-low": d.battery_low is not None}
+        return [r for k, r in self.builtin.items() if on[k]] + list(self.rules.values())
+
     # ------------------------------------------------------------------ matching
     def rules_for(self, dev: Device) -> list[Rule]:
         if self.settings.hidden(dev):
@@ -246,7 +255,8 @@ class AlertEngine:
         label, loc, loc_id = self._label(dev)
         spec = dev.properties.get(rule.property or "")
         unit = spec.unit if spec else None
-        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id)
+        path = frozenset(self.layout.ancestors(loc_id))
+        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id, path)
         title = f"{rule.name}" if kind != "resolved" else f"Resolved: {rule.name}"
         await self.storage.add_alert_event(
             {

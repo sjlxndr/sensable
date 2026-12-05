@@ -2,9 +2,10 @@
 <script lang="ts">
   import { ApiError, get, send } from '../lib/api';
   import { dateTime } from '../lib/format';
+  import { savePrefs } from '../lib/prefs';
   import { currentSubscription, pushSupport, subscribe, unsubscribe } from '../lib/push';
   import { app } from '../lib/state.svelte';
-  import type { Me, Prefs } from '../lib/types';
+  import type { AlertRule, Location, Me, Prefs, PrefsPatch } from '../lib/types';
 
   let status = $state<string | null>(null);
   let busy = $state(false);
@@ -27,23 +28,31 @@
     app.me = await get<Me>('/me');
   }
 
-  async function save(patch: {
-    units?: Prefs['units'];
-    push?: Partial<Prefs['push']>;
-  }): Promise<void> {
-    if (!me) return;
-    const prefs: Prefs = {
-      ...me.prefs,
-      ...patch,
-      push: { ...me.prefs.push, ...(patch.push ?? {}) },
-    };
+  let rules = $state<AlertRule[]>([]);
+  $effect(() => {
+    get<AlertRule[]>('/alert-rules').then(
+      (r) => (rules = r),
+      (e) => (status = e instanceof ApiError ? e.detail : String(e)),
+    );
+  });
+  const locations = $derived(app.site?.locations ?? []);
+  const childrenOf = (parent: string | null): Location[] =>
+    locations.filter((l) => l.parent === parent);
+
+  async function save(patch: PrefsPatch): Promise<void> {
     try {
-      await send('PUT', '/me/preferences', prefs);
-      me.prefs = prefs;
+      await savePrefs(patch);
       status = 'Saved.';
     } catch (e) {
       status = e instanceof ApiError ? e.detail : String(e);
     }
+  }
+
+  /** Adds `id` to, or takes it out of, one of the mute lists; other ids in it stay. */
+  function mute(list: 'muted_rules' | 'muted_locations', id: string, on: boolean): void {
+    if (!me) return;
+    const rest = me.prefs.push[list].filter((x) => x !== id);
+    void save({ push: { [list]: on ? [...rest, id] : rest } });
   }
 
   async function enablePush(): Promise<void> {
@@ -113,6 +122,39 @@
         <option value="">Site default ({app.site?.units.temperature})</option>
         <option value="celsius">Celsius (°C)</option>
         <option value="fahrenheit">Fahrenheit (°F)</option>
+      </select>
+    </label>
+    <label class="row">
+      Clock
+      <select
+        value={me.prefs.display.clock ?? ''}
+        onchange={(e) =>
+          save({
+            display: {
+              clock: ((e.currentTarget as HTMLSelectElement).value ||
+                null) as Prefs['display']['clock'],
+            },
+          })}
+      >
+        <option value="">Browser default</option>
+        <option value="12h">12-hour</option>
+        <option value="24h">24-hour</option>
+      </select>
+    </label>
+    <label class="row">
+      Theme
+      <select
+        value={me.prefs.display.theme}
+        onchange={(e) =>
+          save({
+            display: {
+              theme: (e.currentTarget as HTMLSelectElement).value as Prefs['display']['theme'],
+            },
+          })}
+      >
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
       </select>
     </label>
   </section>
@@ -186,6 +228,46 @@
         />
         Also tell me when an alert clears
       </label>
+      <label class="row">
+        <input
+          type="checkbox"
+          checked={me.prefs.push.sticky_critical}
+          onchange={(e) =>
+            save({ push: { sticky_critical: (e.currentTarget as HTMLInputElement).checked } })}
+        />
+        Keep critical alerts on screen until I dismiss them
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Mute</legend>
+      <p class="small muted">No notifications for these. A location includes the ones inside it.</p>
+      {#if rules.length}
+        <fieldset>
+          <legend>Alert rules</legend>
+          <ul class="mutes">
+            {#each rules as r (r.id)}
+              <li>
+                <label class="row">
+                  <input
+                    type="checkbox"
+                    checked={me.prefs.push.muted_rules.includes(r.id)}
+                    onchange={(e) =>
+                      mute('muted_rules', r.id, (e.currentTarget as HTMLInputElement).checked)}
+                  />
+                  {r.name} ({r.severity})
+                </label>
+              </li>
+            {/each}
+          </ul>
+        </fieldset>
+      {/if}
+      {#if locations.length}
+        <fieldset>
+          <legend>Locations</legend>
+          {@render tree(null)}
+        </fieldset>
+      {/if}
     </fieldset>
 
     {#if me.push_subscriptions.length}
@@ -226,6 +308,25 @@
   </section>
 {/if}
 
+{#snippet tree(parent: string | null)}
+  <ul class="mutes">
+    {#each childrenOf(parent) as l (l.id)}
+      <li>
+        <label class="row">
+          <input
+            type="checkbox"
+            checked={me!.prefs.push.muted_locations.includes(l.id)}
+            onchange={(e) =>
+              mute('muted_locations', l.id, (e.currentTarget as HTMLInputElement).checked)}
+          />
+          {l.name}
+        </label>
+        {#if childrenOf(l.id).length}{@render tree(l.id)}{/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <style>
   section {
     margin-bottom: 16px;
@@ -236,6 +337,16 @@
     margin-top: 12px;
     display: grid;
     gap: 8px;
+  }
+  .mutes {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .mutes .mutes {
+    padding-left: 24px;
+    margin-top: 6px;
   }
   .subs {
     list-style: none;

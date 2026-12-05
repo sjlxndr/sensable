@@ -4,7 +4,8 @@ import { mergeIntent, mergeList, type Intent } from './commands';
 import type { TempUnit } from './format';
 import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
-import type { Alert, Device, Me, Page, Panel, Site } from './types';
+import { RANGES } from './ranges';
+import type { Alert, Clock, Device, Me, Page, Panel, Site } from './types';
 
 class AppState {
   site = $state<Site | null>(null);
@@ -38,6 +39,15 @@ class AppState {
 
   get tempUnit(): TempUnit {
     return this.me?.prefs.units ?? this.site?.units.temperature ?? 'celsius';
+  }
+
+  /** The time range charts start at: the user's last pick (docs/specs/user-prefs.md, rule 6). */
+  get rangeHours(): number {
+    return this.me?.prefs.display.range_hours ?? RANGES[0]!.h;
+  }
+
+  get clock(): Clock | null {
+    return this.me?.prefs.display.clock ?? null;
   }
 
   get deviceList(): Device[] {

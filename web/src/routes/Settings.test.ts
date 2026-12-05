@@ -99,9 +99,13 @@ describe('mutes', () => {
     render(SettingsPage);
     await settle();
     const boxes = within(mute()).getAllByRole('checkbox');
-    expect(boxes.map((b) => b.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual(
-      ['Device offline (warning)', 'Too hot (critical)', 'House', 'Kitchen', 'Shed'],
-    );
+    expect(boxes.map((b) => b.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Device offline (warning)',
+      'Too hot (critical)',
+      'House',
+      'Kitchen',
+      'Shed',
+    ]);
     const kitchen = within(mute()).getByRole('checkbox', { name: 'Kitchen' });
     expect(kitchen.closest('li')!.parentElement!.closest('li')!.textContent).toContain('House');
   });
