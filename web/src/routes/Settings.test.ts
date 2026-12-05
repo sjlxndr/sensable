@@ -15,6 +15,8 @@ const RULES: AlertRule[] = [
   { id: 'too-hot', name: 'Too hot', kind: 'threshold', severity: 'critical' },
 ];
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
+/** While set, saves wait here until the test answers them. */
+const held = vi.hoisted(() => ({ list: null as (() => void)[] | null }));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
   get: (path: string) => Promise.resolve(path === '/alert-rules' ? RULES : []),
@@ -22,12 +24,14 @@ vi.mock('../lib/api', async (actual) => ({
     sent.push({ method, path, body });
     const p = app.me!.prefs;
     const b = body as Partial<{ push: object; display: object }>;
-    return Promise.resolve({
+    const reply = {
       ...p,
       ...b,
       push: { ...p.push, ...b.push },
       display: { ...p.display, ...b.display },
-    });
+    };
+    if (!held.list) return Promise.resolve(reply);
+    return new Promise((done) => held.list!.push(() => done(reply)));
   },
 }));
 vi.mock('../lib/push', async (actual) => ({
@@ -52,6 +56,7 @@ const settle = () => new Promise((done) => setTimeout(done));
 
 beforeEach(() => {
   sent.length = 0;
+  held.list = null;
   app.site = {
     locations: [
       { id: 'house', name: 'House', parent: null },
@@ -120,6 +125,18 @@ describe('mutes', () => {
     expect(sent).toEqual([
       { method: 'PATCH', path: '/me/preferences', body: { push: { muted_rules: ['too-hot'] } } },
       { method: 'PATCH', path: '/me/preferences', body: { push: { muted_rules: [] } } },
+    ]);
+  });
+
+  test('two ticks before the first save answers both stay muted', async () => {
+    render(SettingsPage);
+    await settle();
+    held.list = [];
+    await fireEvent.click(within(mute()).getByRole('checkbox', { name: /Too hot/ }));
+    await fireEvent.click(within(mute()).getByRole('checkbox', { name: /Device offline/ }));
+    expect(sent.map((s) => s.body)).toEqual([
+      { push: { muted_rules: ['too-hot'] } },
+      { push: { muted_rules: ['too-hot', 'offline'] } },
     ]);
   });
 

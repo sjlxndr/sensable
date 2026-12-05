@@ -151,6 +151,12 @@ describe('chartDates', () => {
     expect(chartDates(null, 'en-GB')(AXIS)(at)).toBe('15:05');
   });
 
+  test("writes uPlot's hour-only tick with minutes on a 24-hour clock", () => {
+    const top = new Date(2026, 0, 1, 15, 0);
+    expect(chartDates('24h', 'en-US')('{h}{aa}')(top)).toBe('15:00');
+    expect(chartDates('12h', 'en-GB')('{h}{aa}')(top)).toBe('3pm');
+  });
+
   test('leaves a template with no hour alone', () => {
     expect(chartDates('24h', 'en-US')('{M}/{D}')(at)).toBe('1/1');
   });

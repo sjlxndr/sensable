@@ -1,6 +1,6 @@
 # Spec: per-user preferences for mutes, sticky alerts, time range, clock and theme
 
-Status: draft.
+Status: implemented (PR #154).
 
 **Audience:** whoever implements or reviews step 2 of
 [the configurability plan](../plans/configurability.md) (items N1, N8, U2, U5 and T1, and
@@ -43,14 +43,21 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    `merged_prefs` fills every missing key with its default, merging `display` key by key as it
    already merges `push`, so a user saved before this change reads back the defaults. `GET /me`
    returns the merged preferences. `PUT /me/preferences` keeps replacing the whole object, as it
-   does today.
+   does today, but now refuses an unknown key inside `push` as it does at the top level and in
+   `display`, where before it dropped one.
 
    **`PATCH /me/preferences`** is new: it takes any subset of the same keys (`units`, and any
    keys of `push` and `display`), applies them over the user's merged preferences, and stores
    and returns the result. Every key is checked as `PUT` checks it, and an unknown key at any
    level is refused. The web client saves every preference with `PATCH`, sending only what
    changed, so a save from a tab that loaded earlier does not undo a change made since in
-   another tab or browser. Two saves of the same mute list still race; the later one wins.
+   another tab or browser. Two saves the server handles at the same moment still race, each
+   reading the stored preferences before the other writes, and the later write wins.
+
+   The client shows each change at once and does not apply the saved preferences the server
+   answers with, so an answer arriving after a later change cannot undo it, and a second mute
+   ticked before the first save answers keeps the first. A failed save leaves the change shown
+   and says it was not saved.
 2. **Mutes are set on Settings.** Under Notifications, a "Mute" group lists one checkbox for
    each rule from `GET /alert-rules` (its name and severity) and one for each location in
    `/site`'s `locations`, shown as the location tree. Ticking or clearing one saves at once,
@@ -144,8 +151,8 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    those values.
 3. `PUT` and `PATCH /me/preferences` are each refused with 422 for: `display.theme` `"blue"`,
    `display.clock` `"13h"`, `display.range_hours` `48` and `"24"`, an unknown key in
-   `display`, and `push.sticky_critical` `"yes"`; `PATCH` also for an unknown key at the top
-   level and in `push`.
+   `display`, `push.sticky_critical` `"yes"`, and an unknown key at the top level and in
+   `push`.
 4. `PATCH /me/preferences` with only `display.range_hours` leaves every other stored
    preference, mute lists included, as it was, and returns the merged result.
 5. `GET /alert-rules` returns the built-ins and threshold rules in rule 3's order with exactly

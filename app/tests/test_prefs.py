@@ -97,8 +97,11 @@ def test_out_of_shape_values_are_refused(client: TestClient, method: str, body: 
 
 
 @pytest.mark.parametrize("body", [{"colour": "red"}, {"push": {"mute": ["x"]}}])
-def test_patch_refuses_unknown_keys_at_every_level(client: TestClient, body: Any) -> None:
-    r = client.patch("/api/v1/me/preferences", json=body, headers=H)
+@pytest.mark.parametrize("method", ["PUT", "PATCH"])
+def test_unknown_keys_are_refused_at_every_level(
+    client: TestClient, method: str, body: Any
+) -> None:
+    r = client.request(method, "/api/v1/me/preferences", json=body, headers=H)
     assert r.status_code == 422, r.text
 
 

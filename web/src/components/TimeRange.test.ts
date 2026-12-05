@@ -8,7 +8,7 @@ import type { Me, Prefs } from '../lib/types';
 import TimeRange from './TimeRange.svelte';
 
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
-const answer = vi.hoisted(() => ({ fail: false }));
+const answer = vi.hoisted(() => ({ fail: false, hold: [] as (() => void)[] | null }));
 vi.mock('../lib/api', async (actual) => {
   const real = await actual<typeof import('../lib/api')>();
   return {
@@ -18,7 +18,9 @@ vi.mock('../lib/api', async (actual) => {
       if (answer.fail) return Promise.reject(new real.ApiError(503, 'database unavailable'));
       const patch = body as { display: Partial<Prefs['display']> };
       const prefs = app.me!.prefs;
-      return Promise.resolve({ ...prefs, display: { ...prefs.display, ...patch.display } });
+      const reply = { ...prefs, display: { ...prefs.display, ...patch.display } };
+      if (!answer.hold) return Promise.resolve(reply);
+      return new Promise((done) => answer.hold!.push(() => done(reply)));
     },
   };
 });
@@ -45,6 +47,7 @@ const pressed = () =>
 beforeEach(() => {
   sent.length = 0;
   answer.fail = false;
+  answer.hold = null;
   app.me = { email: 'a@example.com', roles: ['viewer'], prefs: prefs(720) } as unknown as Me;
 });
 
@@ -76,6 +79,20 @@ describe('the time range', () => {
     await new Promise((done) => setTimeout(done));
     expect(pressed()).toEqual(['1 year']);
     expect(screen.getByRole('status').textContent).toBe('Range not saved: database unavailable');
+  });
+
+  test('keeps the last pick when an earlier save answers after it', async () => {
+    answer.hold = [];
+    render(TimeRange);
+    await fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+    await fireEvent.click(screen.getByRole('button', { name: '1 year' }));
+    const [first, second] = answer.hold;
+    second!();
+    await new Promise((done) => setTimeout(done));
+    first!();
+    await new Promise((done) => setTimeout(done));
+    expect(pressed()).toEqual(['1 year']);
+    expect(app.me!.prefs.display.range_hours).toBe(8760);
   });
 
   test('clears the message once a later save works', async () => {

@@ -11,7 +11,6 @@
 
   async function pick(h: number): Promise<void> {
     if (!app.me) return;
-    app.me.prefs.display.range_hours = h;
     try {
       await savePrefs({ display: { range_hours: h } });
       status = '';

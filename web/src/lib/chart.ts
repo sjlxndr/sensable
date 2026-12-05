@@ -71,13 +71,16 @@ export function uses24h(clock: Clock | null, locale?: string): boolean {
 }
 
 /**
- * uPlot's `fmtDate` for `clock`. uPlot's own time templates are 12-hour (`{h}:{mm}{aa}`), for
- * the axis and the legend alike; on a 24-hour clock each becomes `{HH}:{mm}`.
+ * uPlot's `fmtDate` for `clock`. uPlot's own time templates are 12-hour (`{h}:{mm}{aa}`, and
+ * `{h}{aa}` for hourly ticks), for the axis and the legend alike; on a 24-hour clock each
+ * becomes `{HH}:{mm}`.
  */
 export function chartDates(
   clock: Clock | null,
   locale?: string,
 ): (tpl: string) => (d: Date) => string {
   const h24 = uses24h(clock, locale);
-  return (tpl) => uPlot.fmtDate(h24 ? tpl.replaceAll('{h}', '{HH}').replaceAll('{aa}', '') : tpl);
+  const to24 = (tpl: string) =>
+    tpl.replaceAll('{h}{aa}', '{HH}:{mm}').replaceAll('{h}', '{HH}').replaceAll('{aa}', '');
+  return (tpl) => uPlot.fmtDate(h24 ? to24(tpl) : tpl);
 }
