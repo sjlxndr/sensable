@@ -178,6 +178,16 @@ export interface Alert {
   location: string | null;
   property: string | null;
   value: number | null;
+  /** Null unless the alert fires and is acknowledged (docs/specs/alerts-ack.md). */
+  acknowledged: AlertAck | null;
+}
+
+export interface AlertAck {
+  at: string;
+  /** Null: until the alert clears. */
+  until: string | null;
+  /** Null unless the site has more than one user. */
+  by: string | null;
 }
 
 export interface AlertEvent {

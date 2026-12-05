@@ -214,6 +214,7 @@ class AppState {
       if (r.status === 'error') void this.loadMaintenance();
     });
     es.addEventListener('alert', () => void this.refreshAlerts());
+    es.addEventListener('alert-ack', () => void this.refreshAlerts());
     // A device leaving or joining the device list changes which panels are available.
     es.addEventListener('catalog', () => void this.loadDevices().then(() => this.loadPanels()));
     es.addEventListener('site', () => void this.reloadSite());

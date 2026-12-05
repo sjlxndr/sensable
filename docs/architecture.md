@@ -232,6 +232,10 @@ level ([spec](specs/alerts-switch.md)).
   cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
   location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
+- **Acknowledging:** an operator acknowledges a firing alert for the whole site, until it
+  clears or for a time: no reminders, and no push for an escalation below critical, until it
+  escalates to critical, ends or the time runs out, which sends one reminder
+  ([spec](specs/alerts-ack.md)).
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
 ## 7. Auth: proxy evaluation

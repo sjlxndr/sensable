@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Acknowledge an alert for everyone** ([spec](docs/specs/alerts-ack.md)). On the Alerts page
+  an operator acknowledges a firing alert until it clears or for 1 hour, 4 hours or a day: its
+  reminders stop for every user, and an escalation below critical is shown but not pushed. An
+  escalation to critical or the alert ending ends the acknowledgement, and when its time runs
+  out a reminder goes out. The alert shows when it was acknowledged, and by whom on a site with
+  more than one user; any operator can withdraw it, and both are audited.
+  `POST /api/v1/alerts/ack` and `/api/v1/alerts/unack`, and an `alert-ack` live event.
 - **Manage alerts in zbui** ([spec](docs/specs/alerts-switch.md)). **Admin → Alerts** moves
   alert rules, the built-in offline, stale and battery-low alerts, the default repeat and the
   notification cap, once and one-way, from `alerts` in `config/zbui.yaml` into zbui's database.
