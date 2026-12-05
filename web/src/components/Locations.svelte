@@ -140,13 +140,7 @@
 
 <section class="card" aria-labelledby="locations-heading">
   <h2 id="locations-heading">Locations</h2>
-  {#if managed}
-    <p class="small muted">
-      Locations are managed here. The <code>locations</code> list and each device's
-      <code>location</code> in config/zbui.yaml no longer set them; alert rules there still name locations
-      by id.
-    </p>
-  {:else}
+  {#if !managed}
     <p class="small muted">
       Locations come from config/zbui.yaml. Manage them here instead to add, rename, reorder and
       delete them, and to set each device's location from its page.
