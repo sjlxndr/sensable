@@ -46,14 +46,13 @@ pushes.
      or no alert, answers 404.
    * Acknowledging an acknowledged alert replaces all three values: who, when and until, which
      may be earlier than before.
-   * Whether the alert fires is decided from the engine's state, which `GET /alerts` also
-     reads, and the acknowledgement is written as Behavior 6 says, in one transaction with its
-     audit row (`alert.ack`, the target `<rule id>|<device id>`, the detail
-     `{"for": "<duration>"}` in `fmt_duration`'s form, or `{"for": null}`). A failing audit
-     write leaves nothing changed, in the engine or the database. An alert that resolves while
-     the request is in flight either resolves first, and the request answers 404, or resolves
-     after, and its own save clears the acknowledgement; the response then shows the alert as
-     it was acknowledged.
+   * Whether the alert fires is decided as `GET /alerts` lists it (`AlertEngine.active`), and
+     the acknowledgement is written as Behavior 6 says, in one transaction with its audit row
+     (`alert.ack`, the target `<rule id>|<device id>`, the detail `{"for": "<duration>"}` in
+     `fmt_duration`'s form, or `{"for": null}`). A failing audit write leaves nothing changed,
+     in the engine or the database. An alert that resolves while the request is in flight either
+     resolves first, and the request answers 404, or resolves after, and its own save clears the
+     acknowledgement; the response then shows the alert as it was acknowledged.
    * It sends the `alert-ack` event, `{"rule_id", "device_id"}`, so open pages refetch
      `/alerts`.
 2. **Withdrawing it.** `POST /api/v1/alerts/unack` with `{"rule_id", "device_id"}` (operator)
@@ -98,11 +97,18 @@ pushes.
 
    The engine's state in memory is the source of truth, as it is for every other column of
    `alert_state`: the acknowledgement is three more fields of `AlertState`, and every save
-   writes the whole row. Saves take one engine-wide save lock and read the row from memory once
-   they hold it, so the stored row ends as memory is whatever order saves were started in. The
-   two routes take the same lock, check and change memory with no wait between, and write the
-   row and the audit row in one transaction; if that fails, memory gets its previous values
-   back before the lock is released.
+   writes the whole row.
+   * One save lock, separate from `AlertEngine.lock`, serializes every write of
+     `alert_state`, `delete_alert_states` included. A save looks its state up by key in
+     `AlertEngine.states` once it holds the lock: it writes the row when the key still holds
+     that state, and deletes it otherwise. So the stored rows end as memory is, whatever order
+     the saves were started in.
+   * The routes take only the save lock, never `AlertEngine.lock`. Holding it, they check the
+     alert, then write its row with the new acknowledgement, built from a copy, and the audit
+     row in one transaction. Only after the commit, and with no wait, do they apply the
+     acknowledgement to memory, if the same firing episode (the same `since`) is still there,
+     and they answer from the copy. A failure or cancellation before the commit leaves memory
+     as it was, and nothing in memory ever shows an acknowledgement that was not stored.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
      admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
