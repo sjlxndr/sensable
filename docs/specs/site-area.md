@@ -1,0 +1,144 @@
+# Spec: the site name and time zone move into zbui
+
+Status: draft.
+
+**Audience:** whoever implements or reviews items S1 and S2 of
+[the configurability plan](../plans/configurability.md) (decision D3), and later whoever moves
+another area of `config/zbui.yaml` behind its switch. It says what moves, how, what the API
+refuses, and what an admin sees.
+
+**Where the constraints conflict:**
+
+* ADR-0018 left `site` in the file; D3 moves it, superseding that exclusion. ADR-0018 already
+  records the supersession in its opening note, so this spec only follows it.
+* `tests/e2e/proxy.sh` proves that `./zbui up` reloads `config/zbui.yaml` by changing
+  `site.name` and reading it back from `GET /api/v1/site`. After the switch a file edit no
+  longer changes the name. No conflict in practice: the proxy test never switches, and before the
+  switch the file sets the name as today.
+* "The UI shows controls, not explanations of where settings used to live" (the owner's goal)
+  against a switch that has to say what it moves. Before the switch the group says where the
+  values come from, as the Features and Alerts sections do; after it, only the controls.
+
+## Problem
+
+1. **S1.** `site.name` in `config/zbui.yaml` (`Site` in `app/src/zbui/config.py`) names the site
+   in the page title, the installed app (the manifest's `name` and `short_name`), and the test
+   notification's title. `Services.site_name` in `app/src/zbui/api/app.py` answers it to all
+   three; `create_app`'s "zbui started" log line reads `cfg.site.name` directly.
+2. **S2.** `site.timezone` sets the zone every page shows times in. `GET /api/v1/site` answers it
+   (`get_site` in `app/src/zbui/api/routes.py`, `s.cfg.site.timezone`); storage and the API stay
+   UTC.
+3. Each takes a file edit and `./zbui up`. `Plan.timezone` in `app/src/zbui/setup.py` copies the
+   zone (from `TZ`, else the file) and nothing reads it (C2).
+
+## Behavior
+
+1. **The `site` area.** The name and the time zone are one area with one one-way switch from
+   the file to zbui's database, as ADR-0018 decided for each area. Until the switch they come
+   from `config/zbui.yaml` as today; after it the database sets both and the file does not.
+2. **The switch.** `GET /api/v1/site/import` answers what the switch would copy,
+   `{"name": str, "timezone": str}`, the values in force, and writes nothing. `POST
+   /api/v1/site/import` stores them and marks the area switched in one transaction with one
+   audit row (`site.import`, the copied values as detail), publishes the `site` event, and
+   answers the copied values. Both answer 409 once the area is switched. They take the lock
+   `PATCH /site/settings` takes, so of two concurrent switches one answers 409.
+3. **After the switch the file is ignored.** At start, the app logs a warning when
+   `config/zbui.yaml` holds a `site` section (`"site" in cfg.model_fields_set`), naming what it
+   ignores.
+4. **Reading.** `GET /api/v1/site/settings` gains `site: {name, timezone}`, the values in force,
+   and `site_source`: `"config"` before the switch, `"database"` after. `GET /api/v1/site`
+   answers the values in force as `name` and `timezone`, for every role, as today.
+5. **Changing.** `PATCH /api/v1/site/settings` takes `site` with either or both of `name` and
+   `timezone`, alongside `user_defaults` and `branding`. Before the switch a body holding `site`
+   answers 409 and writes nothing, the other keys included; the body is validated first, so an
+   invalid one answers 422 even then. After it, each changed key writes one audit row
+   (`site_settings.update`, target `site.name` or `site.timezone`, detail `{"value": ...}`) in
+   the transaction that stores the values, as for the other keys (site-settings.md, Behavior
+   7), and the change publishes `site` once.
+   * `name`: 1 to 100 characters, none in Unicode categories Cc, Cf, Zl or Zp, as the app's
+     description.
+   * `timezone`: an IANA zone name the app's zone database knows (`ZoneInfo`), as the file's
+     validator requires.
+   * Neither may be null, and `site` takes no other key.
+6. **Effects.** Every reader takes the value in force at the time of the request, with no
+   restart: `site_name` (the title through `GET /site`, the manifest, the test notification), the
+   start log line, and `GET /site`'s `timezone`. Open pages reload `GET /site` on the `site`
+   event, as today, so the title and every time shown follow at once.
+7. **Setup.** `Plan.timezone` and its assignment are removed from `app/src/zbui/setup.py`. Setup
+   reads nothing else of `site`, and the stack's `TZ` in `.env` is untouched.
+8. **The UI.** The Admin page's Site section gains a "Name and time zone" group, first in the
+   section.
+   * Before the switch it shows the name and zone in force and says they come from
+     `config/zbui.yaml`, with "Manage name and time zone in zbui". That opens a confirmation
+     listing the values to be copied and saying the switch is one-way.
+   * After it, a Name field and a Time zone list (the browser's zone names,
+     `Intl.supportedValuesOf('timeZone')`, plus the zone in force when the list lacks it, such as
+     `UTC`), with **Save**, under the rules the section's other groups follow
+     (site-settings.md, Behavior 8): a refusal is shown beside the group with what was typed
+     kept, a save is announced, and a reload on the `site` event keeps unsaved edits.
+
+## Threat model
+
+**What crosses the boundary:** requests from signed-in browsers to the two new routes and to
+`PATCH /site/settings`. The name reaches every user's page title, the test notification, the
+operating system's app list, and anyone who can fetch the public manifest.
+
+**Accepted:** an admin session can rename the site and change every user's displayed zone. It
+widens nothing anyone can do, and each change is audited with who made it.
+
+**Refused:**
+
+1. A viewer or operator calling `GET` or `POST /site/import`: 403, nothing written.
+2. `POST /site/import` failing the existing CSRF check: 403, nothing written.
+3. `POST /site/import` after the switch, and a `PATCH` holding `site` before it: 409, nothing
+   written.
+4. A `site` object with a name that is empty, longer than 100 characters, or holds a character
+   in Unicode categories Cc, Cf, Zl or Zp; a zone `ZoneInfo` does not know; null for either; a
+   value that is not a string; or another key: 422, nothing written.
+5. The name reaching a page as markup: it is set as text (`document.title`) and serialized as
+   JSON in the manifest, never as HTML.
+
+The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and secret scanning
+(gitleaks), so there is no scanning finding to file.
+
+## Acceptance criteria
+
+Criteria 1 to 6 are API tests that fail before the change.
+
+1. Before the switch, `GET /site`, `GET /site/settings` and `GET /site/import` answer the file's
+   name and zone, and `site_source` is `"config"`.
+2. `POST /site/import` stores both, writes one `site.import` row, publishes `site`, and from then
+   `site_source` is `"database"`; a second `POST` answers 409; of two concurrent switches one
+   answers 409 and one row is written.
+3. After the switch, a changed file no longer changes the name or zone across a restart, and
+   the warning of Behavior 3 is logged.
+4. `PATCH` changes each key with one audit row per changed key and none for an unchanged one,
+   publishes `site` once, and `GET /site`, the manifest and the test notification's title answer
+   the new values with no restart.
+5. Each refusal of the Threat model, with a test that fails when the refusing check is removed.
+6. `Plan` has no `timezone`, and setup's existing tests pass.
+7. The group: the switch with its confirmation; the fields after it; save, refusal, kept edits
+   and the announcement; the zone in force offered when the browser's list lacks it. Component
+   tests.
+8. e2e: an admin switches the area and renames the site; another user's open page shows the new
+   title, and the manifest answers the new name. With a screenshot.
+9. Docs: CHANGELOG, README (the `config/zbui.yaml` row), `config/zbui.example.yaml`,
+   `docs/architecture.md` (the example config), the plan's S1 and S2 rows, `docs/api/openapi.json`
+   (and the `/events` description, which already names site settings), and this spec's Status.
+
+## Out of scope
+
+* Units (S3) and retention (S6), which move with their own switch.
+* The stack's `TZ` in `.env`, which sets the containers' clocks for their own logs (D8).
+* Showing who last changed the name or zone; the audit log records it.
+
+## Assumptions
+
+* The values live in the `kv` table, one `site` row holding both and a `site.source` row, as
+  the features area does. No migration.
+* The area is held by the `SiteSettings` service with the site's defaults and branding, behind
+  its one lock, rather than a service of its own: one section, one `PATCH`, one lock.
+* 100 characters for the name: the manifest's `short_name` is the name too, and a browser
+  shortens a long one itself. The switch copies the file's name as it is, whatever its length,
+  as it copies any value in force.
+* The group sits first in the Site section, since the name is what the section is named for.
