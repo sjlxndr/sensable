@@ -5,7 +5,7 @@ import type { TempUnit } from './format';
 import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import { RANGES } from './ranges';
-import type { Alert, Clock, Device, Me, Page, Panel, Site } from './types';
+import type { Alert, Clock, Device, Me, Page, Panel, PrefsPatch, Site } from './types';
 
 class AppState {
   site = $state<Site | null>(null);
@@ -65,6 +65,21 @@ class AppState {
   private retry: ReturnType<typeof setTimeout> | undefined;
   /** Whether a stream has opened since the page loaded, across reconnect()'s new streams. */
   private opened = false;
+  /** Bumped by each preference edit; a /me reload begun before one is not applied. */
+  private prefsEdits = 0;
+
+  /** Shows a preference change at once, ahead of its save (`savePrefs`). */
+  editPrefs(patch: PrefsPatch): void {
+    this.prefsEdits++;
+    if (!this.me) return;
+    const p = this.me.prefs;
+    this.me.prefs = {
+      ...p,
+      ...patch,
+      push: { ...p.push, ...patch.push },
+      display: { ...p.display, ...patch.display },
+    };
+  }
 
   async load(): Promise<void> {
     try {
@@ -102,10 +117,16 @@ class AppState {
     this.devicesLoaded = true;
   }
 
-  /** Locations or panels changed: the site, each device's location, panels, rescoped alerts. */
+  /**
+   * The site changed: the site, each device's location, panels, rescoped alerts, and /me, whose
+   * preferences take the site's defaults (docs/specs/site-settings.md).
+   */
   async reloadSite(): Promise<void> {
     try {
       this.site = await get<Site>('/site');
+      const edits = this.prefsEdits;
+      const me = await get<Me>('/me');
+      if (edits === this.prefsEdits) this.me = me;
       await this.loadDevices();
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();

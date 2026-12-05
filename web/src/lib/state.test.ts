@@ -241,6 +241,33 @@ describe('site events', () => {
     expect(app.site!.locations.map((l) => l.id)).toEqual(['shed']);
     responses['/site'] = {};
   });
+
+  test('a site event reloads /me, so new default preferences apply', async () => {
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    const app = await started();
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'dark' } } };
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.me!.prefs.display.theme).toBe('dark');
+    responses['/me'] = { roles: ['viewer'], prefs: {} };
+  });
+
+  test('a /me reload that began before a preference edit is not applied', async () => {
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    const app = await started();
+    const held = deferred();
+    pending['/me'] = async () => {
+      await held.promise;
+      return { roles: ['viewer'], prefs: { display: { theme: 'light' } } };
+    };
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    app.editPrefs({ display: { theme: 'dark' } });
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.me!.prefs.display.theme).toBe('dark');
+    responses['/me'] = { roles: ['viewer'], prefs: {} };
+  });
 });
 
 describe('panels', () => {
