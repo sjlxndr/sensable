@@ -39,6 +39,8 @@ log = logging.getLogger(__name__)
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
+FEATURES_KEY = "features"
+FEATURES_SOURCE_KEY = "features.source"
 
 
 def utcnow() -> datetime:
@@ -564,6 +566,44 @@ class Storage:
                 .where(push_subscriptions.c.id == sub_id)
                 .values(last_success_at=utcnow())
             )
+
+    # ---------------------------------------------------------------- features
+    async def load_features(self) -> dict[str, Any] | None:
+        """The stored values once the area is switched (docs/specs/features-switch.md)."""
+        if await self._get_kv(FEATURES_SOURCE_KEY) != "database":
+            return None
+        value: dict[str, Any] = await self._get_kv(FEATURES_KEY)
+        return value
+
+    async def save_features(
+        self,
+        values: dict[str, bool],
+        audits: Sequence[tuple[str, str, str | None, dict[str, Any]]],
+        *,
+        switch: bool = False,
+    ) -> None:
+        """Store the values with their audit rows in one transaction."""
+        async with self.engine.begin() as conn:
+            await self._set_kv(conn, FEATURES_KEY, values)
+            if switch:
+                await self._set_kv(conn, FEATURES_SOURCE_KEY, "database")
+            now = utcnow()
+            for actor, action, target, detail in audits:
+                await conn.execute(
+                    insert(audit_log).values(
+                        ts=now, actor=actor, action=action, target=target, detail=detail
+                    )
+                )
+
+    async def features_audit(self) -> list[dict[str, Any]]:
+        """The features area's audit rows, newest first."""
+        q = (
+            select(audit_log)
+            .where(audit_log.c.action.in_(("features.import", "features.update")))
+            .order_by(audit_log.c.id.desc())
+        )
+        async with self.engine.connect() as conn:
+            return [dict(r) for r in (await conn.execute(q)).mappings()]
 
     # ---------------------------------------------------------------- audit
     async def audit(

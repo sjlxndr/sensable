@@ -20,6 +20,7 @@ from .. import __version__
 from ..auth import Principal
 from ..config import Panel, Role, fmt_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
+from ..features import FeaturesError
 from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs, patched_prefs
@@ -41,6 +42,9 @@ from .schemas import (
     DeviceSettingsImportOut,
     DeviceSettingsIn,
     DeviceSettingsOut,
+    FeaturesIn,
+    FeaturesOut,
+    FeaturesValues,
     HiddenDeviceOut,
     LocationImportOut,
     LocationIn,
@@ -216,17 +220,84 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         timezone=s.cfg.site.timezone,
         units={"temperature": s.cfg.units.temperature},
         features={
-            "control": s.cfg.features.control,
-            "pairing": s.cfg.features.pairing,
+            "control": s.features.control,
+            "pairing": s.features.pairing,
             "push": s.notifier.enabled,
         },
         locations=[LocationOut(**x.model_dump()) for x in s.layout.locations],
         locations_source=s.layout.source,
         device_settings_source=s.device_settings.source,
+        features_source=s.features.source,
         stale_after_default=fmt_duration(d) if (d := s.cfg.alerts.defaults.stale_after) else None,
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
         version=__version__,
     )
+
+
+# ---------------------------------------------------------------- features
+def features_error(exc: FeaturesError) -> ApiError:
+    return ApiError(exc.status, exc.detail)
+
+
+async def features_out(s: Any) -> FeaturesOut:
+    f = s.features
+    return FeaturesOut(source=f.source, changed=await f.changed(), **f.values)
+
+
+@router.get(
+    "/features",
+    response_model=FeaturesOut,
+    tags=["site"],
+    description="Device control, pairing and metrics: the values in force, where they come "
+    "from, and who last changed each in zbui. Requires the admin role.",
+)
+async def get_features(_: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesOut:
+    return await features_out(s)
+
+
+@router.patch(
+    "/features",
+    response_model=FeaturesOut,
+    tags=["site"],
+    description="Turn device control, pairing or metrics on or off; a key left out keeps its "
+    "value. Applies at once. 409 until `POST /features/import`. Requires the admin role.",
+)
+async def patch_features(
+    body: FeaturesIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> FeaturesOut:
+    try:
+        await s.features.update(p.email, body.model_dump(include=body.model_fields_set))
+    except FeaturesError as exc:
+        raise features_error(exc) from None
+    return await features_out(s)
+
+
+@router.get(
+    "/features/import",
+    response_model=FeaturesValues,
+    tags=["site"],
+    description="What `POST /features/import` would copy; writes nothing. Requires the admin role.",
+)
+async def preview_features_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesValues:
+    try:
+        return FeaturesValues(**s.features.plan_import())
+    except FeaturesError as exc:
+        raise features_error(exc) from None
+
+
+@router.post(
+    "/features/import",
+    response_model=FeaturesValues,
+    tags=["site"],
+    description="Copy control and pairing from config/zbui.yaml, and metrics from "
+    "`ZBUI_METRICS_ENABLED`, into the database, which sets them from then on. One-way. "
+    "Requires the admin role.",
+)
+async def import_features(p: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesValues:
+    try:
+        return FeaturesValues(**await s.features.import_(p.email))
+    except FeaturesError as exc:
+        raise features_error(exc) from None
 
 
 # ---------------------------------------------------------------- devices
@@ -742,7 +813,7 @@ def _validate_command(d: Device, cmd: CommandIn) -> None:
 async def command(
     device_id: str, body: CommandIn, p: Operator, s: Annotated[Any, Depends(svc)]
 ) -> CommandOut:
-    if not s.cfg.features.control:
+    if not s.features.control:
         raise ApiError(403, "device control is disabled (features.control)")
     d = get_device(s, device_id)
     _validate_command(d, body)
@@ -781,7 +852,7 @@ async def list_commands(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[Comm
 
 # ---------------------------------------------------------------- pairing (ADR-0015)
 def require_pairing(s: Any) -> None:
-    if not s.cfg.features.pairing:
+    if not s.features.pairing:
         raise ApiError(403, "pairing is disabled (features.pairing)")
 
 
@@ -1101,7 +1172,8 @@ async def test_sub(
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), and `site` when locations, device settings or panels change (refetch "
+    "without `error`), and `site` when locations, device settings, panels or features change "
+    "(refetch "
     "`/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )

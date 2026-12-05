@@ -177,6 +177,10 @@ class SiteOut(BaseModel):
         description="`config` while config/zbui.yaml sets hidden, stale_after and panels; "
         "`database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
     )
+    features_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml and .env set control, pairing and metrics; "
+        "`database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
+    )
     stale_after_default: str | None = Field(
         description="`alerts.defaults.stale_after`; null when the site has no default, so only "
         "devices with their own stale-after raise stale alerts."
@@ -424,6 +428,40 @@ class DisplayPrefs(BaseModel):
     )
 
     model_config = {"extra": "forbid"}
+
+
+class FeaturesValues(BaseModel):
+    control: bool = Field(description="Operators may send commands to writable devices.")
+    pairing: bool = Field(description="Admins may open permit join and remove devices.")
+    metrics: bool = Field(description="Prometheus metrics at /metrics, with no role check.")
+
+
+class FeatureChange(BaseModel):
+    by: str = Field(description="The admin's email.")
+    at: datetime
+    value: bool
+
+
+class FeaturesOut(FeaturesValues):
+    source: Literal["config", "database"]
+    changed: dict[str, FeatureChange | None] = Field(
+        description="Per key, the latest change in zbui; null before the switch."
+    )
+
+
+class FeaturesIn(BaseModel):
+    control: StrictBool | None = None
+    pairing: StrictBool | None = None
+    metrics: StrictBool | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("control", "pairing", "metrics", mode="before")
+    @classmethod
+    def _not_null(cls, v: Any) -> Any:
+        if v is None:
+            raise ValueError("must be true or false; leave the key out to keep its value")
+        return v
 
 
 class PrefsIn(BaseModel):
