@@ -66,7 +66,8 @@ how, what the API refuses, and what an admin sees before data is deleted.
      `{}`, counts as holding it for the 409.
    * The file's `Retention` keeps its validation as it is, so no install that loads today stops
      loading. The switch copies the file's values as they are, as the other switches do, and
-     `PATCH` checks only the keys it is sent.
+     `PATCH` checks only the keys it is sent: a copied value outside the bounds (`12h`) stays in
+     force until changed, and sending it back unchanged answers 422.
 6. **What would be deleted.** `GET
    /api/v1/site/units-retention/impact?raw_messages=<d>&readings=<d>` (admin) answers, for the
    durations given (each optional, defaulting to the value in force), `{"raw_messages": n,
@@ -80,7 +81,8 @@ how, what the API refuses, and what an admin sees before data is deleted.
    `GET /site`'s `units`, the push renderer's fallback unit (`Notifier` reads it through a
    callable, as it reads the user defaults), and the maintenance prune, whose next run (within
    10 minutes) uses the new retention. One pass of `_maintenance`'s loop is a function of its
-   own, `maintain_once(s)`, which tests call.
+   own, `maintain_once(s)`, which tests call: it rolls up, then prunes with the retention in
+   force. The loop keeps its `try`/`except` and its 10-minute sleep around it.
 8. **The UI.** The Admin page's Site section gains a "Units and retention" group, after
    "Name and time zone".
    * Before the switch it shows the unit and both periods in force and says they come from
@@ -89,16 +91,19 @@ how, what the API refuses, and what an admin sees before data is deleted.
    * After it: a Temperature list (Celsius, Fahrenheit), and Raw messages and Readings as a
      number of days, with **Save**. Users who chose their own unit keep it; the list's help says
      so.
-   * **Save** sends only the fields the admin changed. A period in force that is not a whole
-     number of days (`36h`) shows its days rounded down and is sent only if edited, as whole
-     days.
-   * Saving a shorter period for either first asks for confirmation, from `GET .../impact` with
-     the values being saved. It names the counts and what goes with them: "This deletes about
-     1,234 raw messages and 56,789 readings within 10 minutes. Readings older than 90 days are
-     gone: charts of two days or less further back, and appliance cycles before then, show
-     nothing. Hourly averages are kept. It cannot be undone." **Delete and save** saves; Cancel
-     keeps the form as typed. A save that shortens nothing, or only changes the unit, asks
-     nothing.
+   * **Save** sends only the fields the admin edited, and checks a period's bounds only once it
+     is edited, so an untouched copied value outside them (`12h`) never blocks saving the unit.
+     A period in force that is not a whole number of days (`36h`) shows its days rounded down
+     and is sent only if edited, as whole days.
+   * Saving a period shorter than the one in force (compared as durations, not as the days
+     shown) first asks for confirmation, from `GET .../impact` with the values being saved. It
+     names the counts, then, only when readings shorten, what goes with them: "This deletes
+     about 1,234 raw messages and 56,789 readings within 10 minutes. Readings older than 90
+     days are gone: charts of two days or less further back, and appliance cycles before then,
+     show nothing. Hourly averages are kept. It cannot be undone." When only raw messages
+     shorten it reads "This deletes about 1,234 raw messages within 10 minutes. It cannot be
+     undone." **Delete and save** saves; Cancel keeps the form as typed. A save that shortens
+     nothing, or only changes the unit, asks nothing.
    * Refusals, the save announcement and kept edits across a `site` reload work as in the
      section's other groups (site-settings.md, Behavior 8).
 
@@ -109,10 +114,10 @@ how, what the API refuses, and what an admin sees before data is deleted.
 
 **Accepted (ADR-0018, C4):** an admin session can shorten retention, which deletes stored data
 at the next prune; before this change that took host access to `config/zbui.yaml`. What limits
-it: the bounds of Behavior 5 (readings kept at least 2 days, hourly rollups never deleted), the
-confirmation naming the counts and what goes empty, and the audit row with who made the change
-and the value it replaced. An admin session
-can also change every user's default unit, which no one's own preference loses to.
+it: the bounds of Behavior 5 on any value set through `PATCH` (readings kept at least 2 days),
+hourly rollups never deleted, the confirmation naming the counts and what goes empty, and the
+audit row with who made the change and the value it replaced. An admin session can also change
+every user's default unit, which no one's own preference loses to.
 
 **Refused:**
 
@@ -130,7 +135,7 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 ## Acceptance criteria
 
 Criteria 1 to 6 are tests, and each fails before the change except where it pins behavior that
-already holds (no warning for a file with neither section).
+already holds (no warning for a file with neither section; an invalid body answering 422).
 
 1. Before the switch, `GET /site/settings` and the import preview answer the file's values,
    `units_retention_source` is `"config"`, and `GET /site` answers the file's unit.
@@ -142,8 +147,8 @@ already holds (no warning for a file with neither section).
 4. `PATCH` changes each key with one audit row per changed key and none for an unchanged one,
    publishes `site` once; a retention row carries `was`; `{}` for either writes nothing;
    `GET /site`'s unit, a push notification's rendered unit for a user with no unit of their
-   own, and the durations `maintain_once` passes to `prune` follow with no restart, and after a
-   restart with a different file.
+   own, and the durations `maintain_once` passes to `prune` follow with no restart; the
+   `PATCH`ed values, not a different file's, are in force after a restart.
 5. Each refusal of the Threat model, with a test that fails when the refusing check is removed;
    the bounds' edges through the API (1 day and 2 days accepted, 23 hours and 47 hours
    refused, 3650 days accepted and 3651 refused); an invalid body before the switch answers 422,
@@ -176,8 +181,8 @@ already holds (no warning for a file with neither section).
 * A chart window of two days or less further back than the readings period draws nothing,
   where an hourly fallback could draw averages: [#171](https://github.com/sjlxndr/zbui/issues/171).
 * `Storage.prune` deletes everything past the cutoff in one transaction, so a large shortening
-  holds the database's write lock while it runs, as it does today for a shortening in the
-  file. Pruning in batches: [#172](https://github.com/sjlxndr/zbui/issues/172).
+  holds SQLite's write lock, or runs one long transaction over TimescaleDB's compressed
+  chunks, as it does today for a shortening in the file. Pruning in batches: [#172](https://github.com/sjlxndr/zbui/issues/172).
 
 ## Assumptions
 
