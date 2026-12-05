@@ -7,9 +7,12 @@ const meta = (name: string) =>
   document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)!;
 
 beforeEach(() => {
-  document.head.innerHTML =
-    '<meta name="theme-color" content="#0f1416" />' +
-    '<meta name="description" content="Zigbee sensor monitoring and alerts" />';
+  document.head.replaceChildren(
+    ...[
+      ['theme-color', '#0f1416'],
+      ['description', 'Zigbee sensor monitoring and alerts'],
+    ].map(([name, content]) => Object.assign(document.createElement('meta'), { name, content })),
+  );
 });
 
 test('sets the description and theme color meta tags', () => {

@@ -491,6 +491,7 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
 
     save("dark", "E2E watch")
     viewer.wait_for_function(f"{scheme} === 'dark'", timeout=10000)
+    expect(viewer.locator('meta[name="description"]')).to_have_attribute("content", "E2E watch")
     manifest = viewer.evaluate(
         "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
     )

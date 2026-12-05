@@ -68,8 +68,9 @@ for other users, what the API refuses, and what is left for later.
    per-setting "use the site's default" control.
 5. **Open pages follow.** A change publishes the `site` event; the web app then reloads
    `GET /me` with the site, so an open page applies new display defaults without a reload. A
-   reload that began before a preference save (`savePrefs` in `web/src/lib/prefs.ts`) is not
-   applied, so it cannot undo the change that save showed.
+   reload is not applied when a preference edit (`savePrefs` in `web/src/lib/prefs.ts`) began
+   while it was in flight or its save is still unanswered, so it cannot undo the change that
+   save showed.
 6. **How the installed app presents itself.** An admin sets the app's description (1 to 200
    characters, with no character in Unicode categories Cc, Cf, Zl or Zp) and its theme color
    (`#` and six hex digits, stored in lowercase), stored under `branding`; with nothing stored
@@ -165,7 +166,7 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 8. The UI: both groups save, show refusals, keep unsaved edits across a reload and announce;
    the meta tags follow `GET /site`, a description holding markup set as the attribute's text
    with no element created; the section is not shown to an operator or viewer; the
-   `site` event reloads `/me`, and a reload that began before a save is not applied.
+   `site` event reloads `/me`, and a reload is not applied across an edit or an unanswered save.
    Component tests.
 9. e2e: an admin changes the default theme and the description; a user with no saved
    preferences sees the new theme, and the manifest answers the new description. With a
@@ -205,5 +206,7 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * `short_name` is the site name, as `name` is; a browser shortens a long one itself.
 * The optimistic preference edit moves from `savePrefs` into `app.editPrefs`, which counts
   edits; `reloadSite` applies a `/me` answer only when no edit happened while it was in flight.
+* Each group's **Save** sends every key of that group, so it overwrites a value another admin
+  changed in that group while this admin's edits were unsaved; each change is audited.
 * The e2e site config adds the example's commented `family@example.com` viewer (`run.sh`), the
   user with no saved preferences that criterion 9 needs.

@@ -151,12 +151,7 @@
       </p>
       <label class="row">
         Description
-        <input
-          type="text"
-          maxlength="200"
-          bind:value={branding.description}
-          oninput={editBranding}
-        />
+        <input type="text" bind:value={branding.description} oninput={editBranding} />
       </label>
       <label class="row">
         Theme color

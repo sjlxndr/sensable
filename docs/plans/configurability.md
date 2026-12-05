@@ -77,7 +77,9 @@ would plausibly change it.
   Each item picks one.
 * **C8. Build-time values.** The PWA manifest's name, icons and theme color, and the HTML
   `<title>`, are fixed when the image is built (`web/vite.config.ts`, `web/index.html`).
-  Making them configurable means serving the manifest from the app at run time.
+  Making them configurable means serving the manifest from the app at run time, which the app
+  does since [site-settings.md](../specs/site-settings.md) for the name, description and theme
+  color; the icons are still built in (#166).
 * **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
   another admin, and a stolen admin session persist itself. Today that also takes host access.
 * **C10. Per-device alert settings span two switches.** A device's own settings (`hidden`,

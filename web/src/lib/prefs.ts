@@ -11,5 +11,9 @@ import type { Prefs, PrefsPatch } from './types';
  */
 export async function savePrefs(patch: PrefsPatch): Promise<void> {
   app.editPrefs(patch);
-  await send<Prefs>('PATCH', '/me/preferences', patch);
+  try {
+    await send<Prefs>('PATCH', '/me/preferences', patch);
+  } finally {
+    app.prefsSaved();
+  }
 }

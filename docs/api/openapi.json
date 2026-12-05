@@ -4100,29 +4100,14 @@
       "BrandingIn": {
         "properties": {
           "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
             "title": "Description",
             "description": "Shown where the app is installed and in the public manifest."
           },
           "theme_color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Theme Color",
             "description": "`#rrggbb`, stored in lowercase."
           }
@@ -4861,18 +4846,11 @@
       "DisplayDefaultsIn": {
         "properties": {
           "theme": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "system",
-                  "light",
-                  "dark"
-                ]
-              },
-              {
-                "type": "null"
-              }
+            "type": "string",
+            "enum": [
+              "system",
+              "light",
+              "dark"
             ],
             "title": "Theme"
           },
@@ -4893,19 +4871,12 @@
             "description": "null follows the browser's locale."
           },
           "range_hours": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "enum": [
-                  24,
-                  168,
-                  720,
-                  8760
-                ]
-              },
-              {
-                "type": "null"
-              }
+            "type": "integer",
+            "enum": [
+              24,
+              168,
+              720,
+              8760
             ],
             "title": "Range Hours"
           }
@@ -5993,52 +5964,24 @@
       "PushDefaultsIn": {
         "properties": {
           "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Enabled"
           },
           "min_severity": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "info",
-                  "warning",
-                  "critical"
-                ]
-              },
-              {
-                "type": "null"
-              }
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
             ],
             "title": "Min Severity"
           },
           "resolved": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Resolved"
           },
           "sticky_critical": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Sticky Critical"
           }
         },
@@ -6397,24 +6340,12 @@
       "SiteSettingsIn": {
         "properties": {
           "user_defaults": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UserDefaultsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/UserDefaultsIn",
+            "title": "User Defaults"
           },
           "branding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BrandingIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/BrandingIn",
+            "title": "Branding"
           }
         },
         "additionalProperties": false,
@@ -6458,24 +6389,12 @@
       "UserDefaultsIn": {
         "properties": {
           "push": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PushDefaultsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/PushDefaultsIn",
+            "title": "Push"
           },
           "display": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DisplayDefaultsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/DisplayDefaultsIn",
+            "title": "Display"
           }
         },
         "additionalProperties": false,

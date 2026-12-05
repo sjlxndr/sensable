@@ -241,6 +241,32 @@ def test_a_patch_stores_audits_each_changed_key_and_publishes_once(c: TestClient
     assert sent.count("site") == 1
 
 
+def test_the_default_clock_goes_back_to_the_browsers_with_null(c: TestClient) -> None:
+    ok(c, {"user_defaults": {"display": {"clock": "24h"}}})
+    assert prefs(c)["display"]["clock"] == "24h"
+    out = ok(c, {"user_defaults": {"display": {"clock": None}}})
+    assert out["user_defaults"]["display"]["clock"] is None
+    assert prefs(c)["display"]["clock"] is None
+    assert [a[2] for a in audits(c)] == ["user_defaults.display.clock"] * 2
+
+
+def test_the_published_schema_allows_null_only_for_the_clock(c: TestClient) -> None:
+    schemas = c.get("/api/v1/openapi.json").json()["components"]["schemas"]
+    nullable = {
+        f"{name}.{key}"
+        for name in (
+            "SiteSettingsIn",
+            "UserDefaultsIn",
+            "PushDefaultsIn",
+            "DisplayDefaultsIn",
+            "BrandingIn",
+        )
+        for key, prop in schemas[name]["properties"].items()
+        if {"type": "null"} in prop.get("anyOf", [])
+    }
+    assert nullable == {"DisplayDefaultsIn.clock"}
+
+
 def test_a_patch_of_values_in_force_writes_and_publishes_nothing(c: TestClient) -> None:
     sent = published(c)
     out = ok(c, {"user_defaults": {"display": {"theme": "system"}}, "branding": BRANDING})

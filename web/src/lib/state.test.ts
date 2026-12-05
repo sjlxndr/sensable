@@ -263,9 +263,27 @@ describe('site events', () => {
     FakeEventSource.all[0]!.emit('site', {});
     await vi.advanceTimersByTimeAsync(0);
     app.editPrefs({ display: { theme: 'dark' } });
+    app.prefsSaved();
     held.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(app.me!.prefs.display.theme).toBe('dark');
+    responses['/me'] = { roles: ['viewer'], prefs: {} };
+  });
+
+  test('a /me reload answered while a preference save is in flight is not applied', async () => {
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    const app = await started();
+    // A new object per answer, as each fetch parses one; the app holds the first.
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    app.editPrefs({ display: { theme: 'dark' } });
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.me!.prefs.display.theme).toBe('dark');
+    app.prefsSaved();
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'light' } } };
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.me!.prefs.display.theme).toBe('light');
     responses['/me'] = { roles: ['viewer'], prefs: {} };
   });
 });

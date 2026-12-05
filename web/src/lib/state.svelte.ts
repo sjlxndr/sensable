@@ -67,10 +67,14 @@ class AppState {
   private opened = false;
   /** Bumped by each preference edit; a /me reload begun before one is not applied. */
   private prefsEdits = 0;
+  /** Preference saves not yet answered; no /me reload is applied while one is in flight. */
+  private prefsSaving = 0;
 
-  /** Shows a preference change at once, ahead of its save (`savePrefs`). */
+  /** Shows a preference change at once, ahead of its save (`savePrefs`), which ends with
+   * `prefsSaved`. */
   editPrefs(patch: PrefsPatch): void {
     this.prefsEdits++;
+    this.prefsSaving++;
     if (!this.me) return;
     const p = this.me.prefs;
     this.me.prefs = {
@@ -79,6 +83,10 @@ class AppState {
       push: { ...p.push, ...patch.push },
       display: { ...p.display, ...patch.display },
     };
+  }
+
+  prefsSaved(): void {
+    this.prefsSaving--;
   }
 
   async load(): Promise<void> {
@@ -124,12 +132,12 @@ class AppState {
   async reloadSite(): Promise<void> {
     try {
       this.site = await get<Site>('/site');
-      const edits = this.prefsEdits;
-      const me = await get<Me>('/me');
-      if (edits === this.prefsEdits) this.me = me;
       await this.loadDevices();
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
+      const edits = this.prefsEdits;
+      const me = await get<Me>('/me');
+      if (edits === this.prefsEdits && this.prefsSaving === 0) this.me = me;
     } catch {
       /* next event or reconnect will retry */
     }

@@ -407,9 +407,15 @@ class PermitJoinOut(BaseModel):
     device: str | None = Field(description="Id of the router joining is open through.")
 
 
+Severity = Literal["info", "warning", "critical"]
+Theme = Literal["system", "light", "dark"]
+Clock = Literal["12h", "24h"]
+RangeHours = Literal[24, 168, 720, 8760]
+
+
 class PushPrefs(BaseModel):
     enabled: bool = True
-    min_severity: Literal["info", "warning", "critical"] = "warning"
+    min_severity: Severity = "warning"
     resolved: bool = True
     muted_rules: list[str] = Field(default_factory=list, max_length=200)
     muted_locations: list[str] = Field(
@@ -425,11 +431,11 @@ class PushPrefs(BaseModel):
 
 
 class DisplayPrefs(BaseModel):
-    theme: Literal["system", "light", "dark"] = "system"
-    clock: Literal["12h", "24h"] | None = Field(
+    theme: Theme = "system"
+    clock: Clock | None = Field(
         None, description="12- or 24-hour time; null follows the browser's locale."
     )
-    range_hours: Literal[24, 168, 720, 8760] = Field(
+    range_hours: RangeHours = Field(
         24, description="The time range charts start at, in hours; the last one picked."
     )
 
@@ -510,10 +516,6 @@ class MeOut(BaseModel):
 
 
 # ---------------------------------------------------------------- site settings
-Severity = Literal["info", "warning", "critical"]
-Theme = Literal["system", "light", "dark"]
-Clock = Literal["12h", "24h"]
-RangeHours = Literal[24, 168, 720, 8760]
 
 
 class PushDefaults(BaseModel):
@@ -563,32 +565,32 @@ class _Partial(BaseModel):
 
 
 class PushDefaultsIn(_Partial):
-    enabled: StrictBool | None = None
-    min_severity: Severity | None = None
-    resolved: StrictBool | None = None
-    sticky_critical: StrictBool | None = None
+    enabled: StrictBool | SkipJsonSchema[None] = None
+    min_severity: Severity | SkipJsonSchema[None] = None
+    resolved: StrictBool | SkipJsonSchema[None] = None
+    sticky_critical: StrictBool | SkipJsonSchema[None] = None
 
 
 class DisplayDefaultsIn(_Partial):
     nullable = frozenset({"clock"})
-    theme: Theme | None = None
+    theme: Theme | SkipJsonSchema[None] = None
     clock: Clock | None = Field(None, description="null follows the browser's locale.")
-    range_hours: RangeHours | None = None
+    range_hours: RangeHours | SkipJsonSchema[None] = None
 
 
 class UserDefaultsIn(_Partial):
-    push: PushDefaultsIn | None = None
-    display: DisplayDefaultsIn | None = None
+    push: PushDefaultsIn | SkipJsonSchema[None] = None
+    display: DisplayDefaultsIn | SkipJsonSchema[None] = None
 
 
 class BrandingIn(_Partial):
-    description: str | None = Field(
+    description: str | SkipJsonSchema[None] = Field(
         None,
         min_length=1,
         max_length=200,
         description="Shown where the app is installed and in the public manifest.",
     )
-    theme_color: str | None = Field(
+    theme_color: str | SkipJsonSchema[None] = Field(
         None, pattern=r"^#[0-9a-fA-F]{6}$", description="`#rrggbb`, stored in lowercase."
     )
 
@@ -607,5 +609,5 @@ class BrandingIn(_Partial):
 
 
 class SiteSettingsIn(_Partial):
-    user_defaults: UserDefaultsIn | None = None
-    branding: BrandingIn | None = None
+    user_defaults: UserDefaultsIn | SkipJsonSchema[None] = None
+    branding: BrandingIn | SkipJsonSchema[None] = None
