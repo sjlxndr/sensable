@@ -10,6 +10,11 @@ One state machine per (rule, device), at one of the rule's levels::
 
 A level is breached by a value past it, and left once the value is ``hysteresis`` back past
 it. State is persisted so a restart neither forgets nor re-fires active alerts.
+
+A firing alert can be acknowledged for the whole site, until it clears or for a time
+(docs/specs/alerts-ack.md): no reminders, and no push for an escalation below critical, until
+it escalates to critical, ends, or its time runs out. The state in memory is the source of
+truth; every save writes it whole, through ``AlertEngine.save_state``.
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ from prometheus_client import Gauge
 
 from .alert_config import RANK, AlertConfig
 from .alert_config import Rule as RuleDef
-from .config import SiteConfig
+from .config import SiteConfig, fmt_duration
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -129,10 +134,26 @@ class AlertState:
     last_notified_at: datetime | None = None
     level: str | None = None
     peak: str | None = None
+    acked_by: str | None = None
+    acked_at: datetime | None = None
+    acked_until: datetime | None = None
+    """None: until it clears."""
 
     @property
     def key(self) -> str:
         return f"{self.rule_id}|{self.device_id}"
+
+    def acked(self, now: datetime) -> bool:
+        """Whether the alert is acknowledged at ``now``: firing, with an acknowledgement whose
+        time has not run out."""
+        return (
+            self.state == "firing"
+            and self.acked_at is not None
+            and (self.acked_until is None or self.acked_until > now)
+        )
+
+    def clear_ack(self) -> None:
+        self.acked_by = self.acked_at = self.acked_until = None
 
     def row(self) -> dict[str, Any]:
         return {
@@ -145,6 +166,9 @@ class AlertState:
             "last_notified_at": self.last_notified_at,
             "severity": self.level,
             "peak": self.peak,
+            "acked_by": self.acked_by,
+            "acked_at": self.acked_at,
+            "acked_until": self.acked_until,
         }
 
 
@@ -163,6 +187,8 @@ class AlertEvent:
     """The device's location and every location containing it."""
     severity: str
     """The alert's level; for ``resolved``, the highest it reached while firing."""
+    acknowledged: bool = False
+    """Whether the alert was acknowledged just before the event."""
 
     def as_dict(self) -> dict[str, Any]:
         bound = self.rule.value_of(self.severity)
@@ -211,6 +237,7 @@ class AlertEngine:
         self.states: dict[str, AlertState] = {}
         self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
         self.lock = asyncio.Lock()  # re-evaluation, and the rule swap before it
+        self._save_lock = asyncio.Lock()  # every write of alert_state; never held across another
 
     def reload(self, *, fresh: bool = False) -> None:
         """Rebuild the rules from ``conf``. Unless ``fresh``, remember the rules as they were,
@@ -259,6 +286,9 @@ class AlertEngine:
                 row["last_notified_at"],
                 row.get("severity"),
                 row.get("peak"),
+                row.get("acked_by"),
+                row.get("acked_at"),
+                row.get("acked_until"),
             )
             self.states[st.key] = st
         self._update_gauge()
@@ -320,11 +350,15 @@ class AlertEngine:
         severity = level or "info"
         if kind == "resolved":
             severity = st.peak or st.level or rule.severity
+        acked = st.acked(now)
         if new != st.state:
             st.since = now
         st.state, st.value = new, value
-        if kind in ("fired", "escalated"):
+        quiet = kind == "escalated" and acked and level != "critical"
+        if kind in ("fired", "escalated") and not quiet:
             st.last_notified_at = now
+        if new != "firing" or (kind == "escalated" and level == "critical"):
+            st.clear_ack()
         if new == "firing":
             assert level is not None
             st.level = level
@@ -337,10 +371,20 @@ class AlertEngine:
             st.level, st.peak = level, None
         else:
             st.level, st.peak = None, None
-        await self.storage.save_alert_state(st.row())
+        await self.save_state(st)
         if kind:
-            await self._emit(kind, rule, dev, now, value, severity)
+            await self._emit(kind, rule, dev, now, value, severity, acked)
         self._update_gauge()
+
+    async def save_state(
+        self,
+        st: AlertState,
+        audit: tuple[str, str, str | None, dict[str, Any] | None] | None = None,
+    ) -> None:
+        """Write the alert's row as memory holds it, in the order saves were started
+        (docs/specs/alerts-ack.md, Behavior 6)."""
+        async with self._save_lock:
+            await self.storage.save_alert_state(st.row(), audit)
 
     async def _end(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
         """Return the alert to ok: a firing one with ``resolved``, a pending one silently."""
@@ -355,12 +399,15 @@ class AlertEngine:
         now: datetime,
         value: float | None,
         severity: str,
+        acknowledged: bool = False,
     ) -> None:
         label, loc, loc_id = self._label(dev)
         spec = dev.properties.get(rule.property or "")
         unit = spec.unit if spec else None
         path = frozenset(self.layout.ancestors(loc_id))
-        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id, path, severity)
+        ev = AlertEvent(
+            kind, rule, dev, now, value, unit, label, loc, loc_id, path, severity, acknowledged
+        )
         await self.storage.add_alert_event(
             {
                 "ts": now,
@@ -423,7 +470,7 @@ class AlertEngine:
                 await self._set(rule, dev, st, "firing", top, now, v, "fired")
             else:
                 st.level, st.value = top, v
-                await self.storage.save_alert_state(st.row())
+                await self.save_state(st)
         else:
             await self._firing(rule, dev, st, v, now)
 
@@ -474,15 +521,25 @@ class AlertEngine:
             if st.state == "pending" and now - st.since >= rule.hold:
                 level = self._level(st, rule)
                 await self._set(rule, dev, st, "firing", level, now, st.value, "fired")
-            elif (
-                st.state == "firing"
-                and rule.repeat
-                and st.last_notified_at
-                and now - st.last_notified_at >= rule.repeat
-            ):
-                st.last_notified_at = now
-                await self.storage.save_alert_state(st.row())
-                await self._emit("reminder", rule, dev, now, st.value, self._level(st, rule))
+            elif st.state != "firing" or st.acked(now):
+                continue
+            elif st.acked_at is not None:
+                # The acknowledgement's time ran out: one reminder, unless something was pushed
+                # after it ran out.
+                until = st.acked_until
+                assert until is not None  # one until it clears never runs out
+                st.clear_ack()
+                if st.last_notified_at and st.last_notified_at > until:
+                    await self.save_state(st)
+                else:
+                    await self._remind(rule, dev, st, now)
+            elif rule.repeat and st.last_notified_at and now - st.last_notified_at >= rule.repeat:
+                await self._remind(rule, dev, st, now)
+
+    async def _remind(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
+        st.last_notified_at = now
+        await self.save_state(st)
+        await self._emit("reminder", rule, dev, now, st.value, self._level(st, rule))
 
     def _stale_after(self, dev: Device) -> timedelta | None:
         return self.settings.of(dev).stale_after or self.conf.stale_after_default
@@ -542,14 +599,15 @@ class AlertEngine:
                 elif st.value is not None:
                     await self._reevaluate(rule, dev, st, st.value, now)
             for rule_id in gone:
-                await self.storage.delete_alert_states(rule_id)
+                async with self._save_lock:
+                    await self.storage.delete_alert_states(rule_id)
             self._update_gauge()
 
     async def _builtin_level(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
         if st.level not in (None, rule.severity):
             st.level = rule.severity
             st.peak = rule.severity if st.state == "firing" else None
-            await self.storage.save_alert_state(st.row())
+            await self.save_state(st)
         if rule.kind == "battery" and st.value is not None:
             await self._reevaluate(rule, dev, st, st.value, now)
 
@@ -574,34 +632,71 @@ class AlertEngine:
             st.level = rule.severity
             if st.state == "firing":
                 st.peak = st.peak or rule.severity
-            await self.storage.save_alert_state(st.row())
+            await self.save_state(st)
+
+    def _listed(self, st: AlertState, now: datetime) -> dict[str, Any] | None:
+        """The alert as ``active`` lists it, or None when it is not listed."""
+        if st.state == "ok":
+            return None
+        rule = self._rule_of(st.rule_id)
+        dev = self.registry.by_id.get(st.device_id)
+        if rule is None or dev is None:
+            return None
+        label, loc, _ = self._label(dev)
+        ack = (
+            {"at": st.acked_at, "until": st.acked_until, "by": st.acked_by}
+            if st.acked(now)
+            else None
+        )
+        return {
+            "rule_id": rule.id,
+            "rule_name": rule.name,
+            "rule_kind": rule.kind,
+            "severity": self._level(st, rule),
+            "state": st.state,
+            "since": st.since,
+            "device_id": dev.id,
+            "device_label": label,
+            "location": loc,
+            "property": rule.property,
+            "value": st.value,
+            "acknowledged": ack,
+        }
 
     def active(self) -> list[dict[str, Any]]:
-        out = []
-        for st in self.states.values():
-            if st.state == "ok":
-                continue
-            rule = self._rule_of(st.rule_id)
-            dev = self.registry.by_id.get(st.device_id)
-            if rule is None or dev is None:
-                continue
-            label, loc, _ = self._label(dev)
-            out.append(
-                {
-                    "rule_id": rule.id,
-                    "rule_name": rule.name,
-                    "rule_kind": rule.kind,
-                    "severity": self._level(st, rule),
-                    "state": st.state,
-                    "since": st.since,
-                    "device_id": dev.id,
-                    "device_label": label,
-                    "location": loc,
-                    "property": rule.property,
-                    "value": st.value,
-                }
-            )
+        now = utcnow()
+        out = [a for st in self.states.values() if (a := self._listed(st, now)) is not None]
         return sorted(out, key=lambda a: a["since"], reverse=True)
+
+    # ------------------------------------------------------------------ acknowledging
+    async def acknowledge(
+        self, rule_id: str, device_id: str, by: str, span: timedelta | None
+    ) -> dict[str, Any] | None:
+        """Acknowledge a firing alert for the whole site, for ``span`` or until it clears;
+        the alert as it stood right after, or None when no listed alert of that rule and
+        device fires (docs/specs/alerts-ack.md, Behavior 1)."""
+        now = utcnow()
+        st = self.states.get(f"{rule_id}|{device_id}")
+        if st is None or st.state != "firing" or self._listed(st, now) is None:
+            return None
+        st.acked_by, st.acked_at = by, now
+        st.acked_until = now + span if span else None
+        listed = self._listed(st, now)
+        detail = {"for": fmt_duration(span) if span else None}
+        await self.save_state(st, (by, "alert.ack", st.key, detail))
+        self.bus.publish("alert-ack", {"rule_id": rule_id, "device_id": device_id})
+        return listed
+
+    async def unacknowledge(self, rule_id: str, device_id: str, by: str) -> bool:
+        """Withdraw an alert's acknowledgement; False when it is not acknowledged."""
+        now = utcnow()
+        st = self.states.get(f"{rule_id}|{device_id}")
+        if st is None or not st.acked(now) or self._listed(st, now) is None:
+            return False
+        st.clear_ack()
+        await self.save_state(st, (by, "alert.unack", st.key, None))
+        self.bus.publish("alert-ack", {"rule_id": rule_id, "device_id": device_id})
+        return True
 
     async def run(self, interval: float = 30.0) -> None:
         while True:

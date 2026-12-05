@@ -464,10 +464,22 @@ class Storage:
         async with self.engine.connect() as conn:
             return [dict(r) for r in (await conn.execute(select(alert_state))).mappings()]
 
-    async def save_alert_state(self, row: dict[str, Any]) -> None:
+    async def save_alert_state(
+        self,
+        row: dict[str, Any],
+        audit: tuple[str, str, str | None, dict[str, Any] | None] | None = None,
+    ) -> None:
+        """Write an alert's state, and the audit row ``audit`` with it in one transaction."""
         async with self.engine.begin() as conn:
             await conn.execute(delete(alert_state).where(alert_state.c.key == row["key"]))
             await conn.execute(insert(alert_state).values(**row))
+            if audit is not None:
+                actor, action, target, detail = audit
+                await conn.execute(
+                    insert(audit_log).values(
+                        ts=utcnow(), actor=actor, action=action, target=target, detail=detail
+                    )
+                )
 
     async def add_alert_event(self, row: dict[str, Any]) -> int:
         async with self.engine.begin() as conn:

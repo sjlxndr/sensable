@@ -213,3 +213,67 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
             return rows
 
         assert [tuple(r) for r in c.portal.call(stored)] == [("critical", "critical")]
+
+
+@pytest.mark.empty_schema
+def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowledged(
+    settings: Settings,
+) -> None:
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from zbui.api.app import create_app
+
+    from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+
+    st = sa.table(
+        "alert_state",
+        sa.column("key", sa.String()),
+        sa.column("rule_id", sa.String()),
+        sa.column("device_id", sa.String()),
+        sa.column("state", sa.String()),
+        sa.column("since", UTCDateTime()),
+        sa.column("value", sa.Float()),
+        sa.column("last_notified_at", UTCDateTime()),
+        sa.column("severity", sa.String()),
+        sa.column("peak", sa.String()),
+    )
+    acked = {"acked_by", "acked_at", "acked_until"}
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0009")
+            assert acked.isdisjoint(await conn.run_sync(columns, "alert_state"))
+            now = datetime(2026, 1, 1, tzinfo=UTC)
+            await conn.execute(
+                sa.insert(st),
+                [
+                    {
+                        "key": f"greenhouse-too-cold|{TH}",
+                        "rule_id": "greenhouse-too-cold",
+                        "device_id": TH,
+                        "state": "firing",
+                        "since": now,
+                        "value": 2.0,
+                        "last_notified_at": now,
+                        "severity": "warning",
+                        "peak": "warning",
+                    }
+                ],
+            )
+            await conn.run_sync(migrate, command.upgrade, "0010")
+            assert acked <= await conn.run_sync(columns, "alert_state")
+            await conn.run_sync(migrate, command.downgrade, "0009")
+            assert acked.isdisjoint(await conn.run_sync(columns, "alert_state"))
+            await conn.run_sync(migrate, command.upgrade, "0010")
+        await eng.dispose()
+
+    asyncio.run(go())
+    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        got = [(a["state"], a["acknowledged"]) for a in c.get("/api/v1/alerts").json()]
+        assert got == [("firing", None)]

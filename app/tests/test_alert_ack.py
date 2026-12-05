@@ -18,9 +18,9 @@ from .conftest import feed, site_config
 from .test_alert_levels import _pushes
 from .test_alert_settings import (
     GH,
+    T0,
     H,
     T,
-    T0,
     _add,
     _audits,
     _body,
@@ -89,6 +89,21 @@ def _row(c: TestClient, key: str = KEY) -> dict[str, Any] | None:
 
 def _tick(c: TestClient, at: datetime) -> None:
     c.portal.call(_svc(c).alerts.tick, at)
+
+
+def _beside(c: TestClient) -> list[Any]:
+    """The engine's events, captured beside the notifier."""
+    events: list[Any] = []
+
+    async def capture(ev: Any) -> None:
+        events.append(ev)
+
+    _svc(c).alerts.listeners.append(capture)
+    return events
+
+
+def _mine(sent: list[dict[str, Any]]) -> list[str]:
+    return [m["title"] for m in sent if m["tag"].startswith(f"{RULE}|")]
 
 
 def _kinds(events: list[Any]) -> list[tuple[str, str, bool]]:
@@ -161,7 +176,7 @@ def test_escalations_below_critical_are_stored_not_pushed_and_critical_ends_it(
     c: TestClient,
 ) -> None:
     sent = _pushes(c)
-    events = _events(c)
+    events = _beside(c)
     _add(c, repeat="1h")
     _temp(c, 31, T0)  # warning: pushed
     _temp(c, 26, T0 + timedelta(minutes=5))  # eased to info
@@ -170,9 +185,9 @@ def test_escalations_below_critical_are_stored_not_pushed_and_critical_ends_it(
     st = _svc(c).alerts.states[KEY]
     assert st.last_notified_at == T0
     assert _listed(c)["severity"] == "warning"
-    assert [m["title"] for m in sent] == ["Greenhouse heat"]
+    assert _mine(sent) == ["Greenhouse heat"]
     _temp(c, 36, T0 + timedelta(minutes=20))  # to critical: notifies and ends it
-    assert [m["title"] for m in sent][1:] == ["Greenhouse heat: now critical"]
+    assert _mine(sent)[1:] == ["Greenhouse heat: now critical"]
     assert st.last_notified_at == T0 + timedelta(minutes=20)
     assert _acked(c) is None
     assert _kinds(events)[2:] == [
@@ -216,14 +231,14 @@ def test_when_the_time_runs_out_one_reminder_is_pushed_even_without_repeat(
     _temp(c, 31, T0)
     assert _ack(c, "1h").status_code == 200
     _tick(c, T0 + timedelta(minutes=59))
-    assert len(sent) == 1
+    assert len(_mine(sent)) == 1
     clock[0] = T0 + timedelta(minutes=61)
     assert _acked(c) is None  # expired, before any tick
     assert _unack(c).status_code == 404
     _tick(c, T0 + timedelta(minutes=61))
-    assert [m["title"] for m in sent][1:] == ["Still active: Greenhouse heat"]
+    assert _mine(sent)[1:] == ["Still active: Greenhouse heat"]
     _tick(c, T0 + timedelta(hours=5))
-    assert len(sent) == 2
+    assert len(_mine(sent)) == 2
     stored = _row(c)
     assert stored is not None and stored["acked_at"] is None
 
@@ -233,12 +248,13 @@ def test_an_escalation_after_the_time_runs_out_replaces_the_reminder(
 ) -> None:
     sent = _pushes(c)
     _add(c)
-    _temp(c, 31, T0)
+    _temp(c, 26, T0)  # info: below the minimum severity, so not pushed
     assert _ack(c, "1h").status_code == 200
     clock[0] = T0 + timedelta(minutes=61)
-    _temp(c, 36, T0 + timedelta(minutes=61))
+    _temp(c, 31, T0 + timedelta(minutes=61))  # to warning, after the time ran out: pushed
     _tick(c, T0 + timedelta(minutes=62))
-    assert [m["title"] for m in sent][1:] == ["Greenhouse heat: now critical"]
+    assert _mine(sent) == ["Greenhouse heat: now warning"]
+    assert _row(c)["acked_at"] is None  # type: ignore[index]
 
 
 # ---------------------------------------------------------------- withdrawing
@@ -260,6 +276,21 @@ def test_withdrawing_restores_the_reminder_clock(c: TestClient) -> None:
         (OP, "alert.ack"),
         (ADMIN, "alert.unack"),
     ]
+
+
+def test_both_routes_tell_open_pages(c: TestClient) -> None:
+    _add(c)
+    _temp(c, 31, T0)
+    svc = _svc(c)
+
+    async def go() -> list[dict[str, Any]]:
+        async with svc.bus.subscribe() as q:
+            assert await svc.alerts.acknowledge(RULE, GH, OP, None) is not None
+            assert await svc.alerts.unacknowledge(RULE, GH, OP)
+            return [q.get_nowait() for _ in range(q.qsize())]
+
+    got = c.portal.call(go)
+    assert got == [{"event": "alert-ack", "data": {"rule_id": RULE, "device_id": GH}}] * 2
 
 
 # ---------------------------------------------------------------- what lasts

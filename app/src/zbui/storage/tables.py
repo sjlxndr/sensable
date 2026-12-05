@@ -127,6 +127,9 @@ alert_state = Table(
     Column("last_notified_at", UTCDateTime()),
     Column("severity", String(16)),  # the alert's level; null before 0009
     Column("peak", String(16)),  # the highest level it reached while firing
+    Column("acked_by", String(320)),  # who acknowledged the firing alert; null before 0010
+    Column("acked_at", UTCDateTime()),
+    Column("acked_until", UTCDateTime()),  # null: until it clears
 )
 
 alert_rules = Table(

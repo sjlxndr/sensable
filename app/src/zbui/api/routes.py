@@ -30,6 +30,7 @@ from ..storage.repo import utcnow
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
+    AlertAckIn,
     AlertEventOut,
     AlertOut,
     AlertRuleConfigOut,
@@ -37,6 +38,7 @@ from .schemas import (
     AlertSettingsIn,
     AlertsImportOut,
     AlertsOut,
+    AlertUnackIn,
     BridgeOut,
     CommandIn,
     CommandIntent,
@@ -368,6 +370,34 @@ async def delete_alert_rule(rule_id: str, p: Admin, s: Annotated[Any, Depends(sv
         await s.alert_admin.delete_rule(p.email, rule_id)
     except AlertConfigError as exc:
         raise _alerts_call(exc) from None
+
+
+@router.post(
+    "/alerts/ack",
+    response_model=AlertOut,
+    tags=["alerts"],
+    description="Acknowledge a firing alert for the whole site, for `for` or until it clears: "
+    "no reminders, and no push for an escalation below critical, until it escalates to "
+    "critical, ends or its time runs out. Requires the operator role. 404 when no such alert "
+    "fires.",
+)
+async def ack_alert(body: AlertAckIn, p: Operator, s: Annotated[Any, Depends(svc)]) -> AlertOut:
+    listed = await s.alerts.acknowledge(body.rule_id, body.device_id, p.email, body.for_)
+    if listed is None:
+        raise ApiError(404, "no such alert is firing")
+    return _alert_out(s, listed)
+
+
+@router.post(
+    "/alerts/unack",
+    status_code=204,
+    tags=["alerts"],
+    description="Withdraw an alert's acknowledgement. Requires the operator role. 404 when it "
+    "is not acknowledged.",
+)
+async def unack_alert(body: AlertUnackIn, p: Operator, s: Annotated[Any, Depends(svc)]) -> None:
+    if not await s.alerts.unacknowledge(body.rule_id, body.device_id, p.email):
+        raise ApiError(404, "the alert is not acknowledged")
 
 
 # ---------------------------------------------------------------- features
@@ -1164,7 +1194,15 @@ async def list_maintenance(
     description="Alerts currently pending or firing.",
 )
 async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertOut]:
-    return [AlertOut(**a) for a in s.alerts.active()]
+    return [_alert_out(s, a) for a in s.alerts.active()]
+
+
+def _alert_out(s: Any, listed: dict[str, Any]) -> AlertOut:
+    """The alert, naming who acknowledged it only when more than one user can see alerts."""
+    ack = listed["acknowledged"]
+    if ack is not None and len(s.cfg.auth.users) <= 1:
+        ack = {**ack, "by": None}
+    return AlertOut(**{**listed, "acknowledged": ack})
 
 
 @router.get(
@@ -1305,7 +1343,8 @@ async def test_sub(
     "/events",
     tags=["live"],
     response_class=StreamingResponse,
-    description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
+    description="Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an "
+    "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
     "without `error`), and `site` when locations, device settings, panels, features or alert "

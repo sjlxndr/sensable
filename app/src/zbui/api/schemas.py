@@ -299,6 +299,14 @@ class AlertRuleOut(BaseModel):
     severity: str
 
 
+class AlertAckOut(BaseModel):
+    at: datetime
+    until: datetime | None = Field(description="Null: until the alert clears.")
+    by: str | None = Field(
+        description="Who acknowledged it; null unless the site has more than one user."
+    )
+
+
 class AlertOut(BaseModel):
     rule_id: str
     rule_name: str
@@ -311,6 +319,22 @@ class AlertOut(BaseModel):
     location: str | None
     property: str | None
     value: float | None
+    acknowledged: AlertAckOut | None = Field(
+        description="Null unless the alert fires and is acknowledged (docs/specs/alerts-ack.md)."
+    )
+
+
+class AlertUnackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rule_id: str = Field(max_length=128)
+    device_id: str = Field(max_length=64)
+
+
+class AlertAckIn(AlertUnackIn):
+    for_: Span | None = Field(
+        alias="for",
+        description="How long, from 1 minute to 365 days (such as `4h`); null: until it clears.",
+    )
 
 
 class AlertEventOut(BaseModel):

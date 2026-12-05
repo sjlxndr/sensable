@@ -150,6 +150,8 @@ class Notifier:
     async def on_alert(self, ev: AlertEvent) -> None:
         if not self.enabled or ev.kind == "eased":
             return
+        if ev.kind == "escalated" and ev.acknowledged and ev.severity != "critical":
+            return
         allow = {u.email.lower() for u in self.cfg.auth.users}
         for user in await self.storage.list_users():
             if user["email"] not in allow:

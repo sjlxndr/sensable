@@ -98,11 +98,9 @@ pushes.
    `alert_state`: the acknowledgement is three more fields of `AlertState`, and every save
    writes the whole row.
    * One save lock, separate from `AlertEngine.lock`, serializes the engine's writes of
-     `alert_state`. Every save goes through one engine method, `AlertEngine.save_state`, which
-     takes the lock and then reads the state by key from `AlertEngine.states`: it deletes the
-     row when the key is absent, and otherwise writes the row of what the key holds. Deleting a
-     rule's rows takes the same lock. So the stored rows end as memory is, whatever order the
-     saves were started in.
+     `alert_state`: every save goes through one engine method, `AlertEngine.save_state`, which
+     takes it, and so does deleting a rule's rows. The lock serves its waiters in turn, so saves
+     commit in the order they were started and the stored rows end as memory is.
    * Both routes check the alert and change its three fields in memory with no wait between,
      then save it through `save_state` with their audit row in the same transaction. Anything
      that changes the alert meanwhile changes memory and saves after it, so the stored row ends

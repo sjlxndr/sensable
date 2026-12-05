@@ -644,6 +644,151 @@
         }
       }
     },
+    "/api/v1/alerts/ack": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Ack Alert",
+        "description": "Acknowledge a firing alert for the whole site, for `for` or until it clears: no reminders, and no push for an escalation below critical, until it escalates to critical, ends or its time runs out. Requires the operator role. 404 when no such alert fires.",
+        "operationId": "ack_alert_api_v1_alerts_ack_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertAckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/unack": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Unack Alert",
+        "description": "Withdraw an alert's acknowledgement. Requires the operator role. 404 when it is not acknowledged.",
+        "operationId": "unack_alert_api_v1_alerts_unack_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertUnackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/features": {
       "get": {
         "tags": [
@@ -4083,7 +4228,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features or alert rules and settings change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features or alert rules and settings change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -4254,6 +4399,82 @@
   },
   "components": {
     "schemas": {
+      "AlertAckIn": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Rule Id"
+          },
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          },
+          "for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "duration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "For",
+            "description": "How long, from 1 minute to 365 days (such as `4h`); null: until it clears."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rule_id",
+          "device_id",
+          "for"
+        ],
+        "title": "AlertAckIn"
+      },
+      "AlertAckOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "Null: until the alert clears."
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By",
+            "description": "Who acknowledged it; null unless the site has more than one user."
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "until",
+          "by"
+        ],
+        "title": "AlertAckOut"
+      },
       "AlertAdjusted": {
         "properties": {
           "rule": {
@@ -4442,6 +4663,17 @@
               }
             ],
             "title": "Value"
+          },
+          "acknowledged": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertAckOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless the alert fires and is acknowledged (docs/specs/alerts-ack.md)."
           }
         },
         "type": "object",
@@ -4456,7 +4688,8 @@
           "device_label",
           "location",
           "property",
-          "value"
+          "value",
+          "acknowledged"
         ],
         "title": "AlertOut"
       },
@@ -4659,6 +4892,27 @@
         "type": "object",
         "title": "AlertSettingsIn",
         "description": "Any of the settings; a key left out keeps its value."
+      },
+      "AlertUnackIn": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Rule Id"
+          },
+          "device_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Device Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rule_id",
+          "device_id"
+        ],
+        "title": "AlertUnackIn"
       },
       "AlertsImportOut": {
         "properties": {
