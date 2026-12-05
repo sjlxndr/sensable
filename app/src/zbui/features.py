@@ -119,15 +119,14 @@ class Features:
         if not self.database:
             return out
         for row in await self.storage.features_audit():
-            detail = row["detail"] or {}
+            detail = row["detail"]
             if row["action"] == "features.import":
-                keys = [k for k in KEYS if k in detail]
-                got = {k: detail[k] for k in keys}
+                got = {k: detail[k] for k in KEYS}
             else:
-                got = {row["target"]: detail.get("value")}
+                got = {row["target"]: detail["value"]}
             for k, v in got.items():
-                if k in out and out[k] is None:
-                    out[k] = {"by": row["actor"], "at": row["ts"], "value": bool(v)}
+                if out[k] is None:
+                    out[k] = {"by": row["actor"], "at": row["ts"], "value": v}
             if all(out.values()):
                 break
         return out

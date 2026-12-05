@@ -1,6 +1,6 @@
 # Spec: admins turn device control, pairing and metrics on and off in the UI
 
-Status: draft.
+Status: implemented (PR #155).
 
 **Audience:** whoever implements or reviews item S7 of
 [the configurability plan](../plans/configurability.md), with metrics (decisions D5 and D8),

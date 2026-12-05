@@ -1173,8 +1173,7 @@ async def test_sub(
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
     "without `error`), and `site` when locations, device settings, panels or features change "
-    "(refetch "
-    "`/site`, `/devices` and `/panels`). "
+    "(refetch `/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )
 async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
