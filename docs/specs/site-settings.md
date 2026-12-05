@@ -47,8 +47,9 @@ for other users, what the API refuses, and what is left for later.
    to the next `GET /me`.
 3. **A user's saved preferences hold only their own choices.** `PATCH /me/preferences` stores
    the user's stored keys with the patch over them, without the defaults, and answers the
-   merged result as today. `PUT /me/preferences` stores the body it is given, all of it the
-   user's choice.
+   merged result as today. `PUT /me/preferences` replaces them with the keys the body sends;
+   today it stores the validated body, so keys it leaves out are stored at the schema's
+   defaults (`PushPrefs`, `DisplayPrefs`), and from now on they follow the site's.
 4. **Open pages follow.** A change publishes the `site` event; the web app then reloads
    `GET /me` with the site, so an open page applies new display defaults without a reload.
 5. **How the installed app presents itself.** An admin sets the app's description (1 to 200
@@ -106,8 +107,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 1. With nothing stored, `GET /me` and push delivery use `DEFAULT_PREFS`. API test.
 2. A site default applies to a user who has not saved that key, and not to one who has: in
    `GET /me` and in push delivery (`min_severity`). API tests.
-3. `PATCH /me/preferences` stores only the user's keys: after a default changes, a user who
-   saved only `display.theme` gets the new default for the rest. API test.
+3. `PATCH` and `PUT /me/preferences` store only the keys sent: after a default changes, a user
+   who saved only `display.theme` gets the new default for the rest. API tests.
 4. `PATCH /site/settings` stores, audits one row per changed key, publishes `site` once, and
    answers the values in force; an unchanged patch writes and publishes nothing. API tests.
 5. Each refusal in the Threat model, with nothing written. API tests that fail with the check
@@ -142,6 +143,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   Alerts, which already hold the site-wide settings.
 * Preferences saved before this change keep every value they hold, defaults included, since no
   stored row says which values the user chose.
+* Display defaults are included although the plan's N6 row names notifications only: the
+  owner's goal reads "Each user sets their own notifications and display; admins set the
+  site's defaults."
 * `push.enabled` has a site default too: it is a real choice for a site whose users should opt
   in.
 * `short_name` is the site name, as `name` is; a browser shortens a long one itself.
