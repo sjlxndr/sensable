@@ -289,7 +289,6 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   docs page, which loads third-party script onto zbui's origin and stays a `.env` setting; and
   the stack's switches in `.env` (`ZBUI_Z2M_PROXY_ROUTE`, `ZBUI_ZIGBEE_RTSCTS`), which need
   Docker access from the app (C1).
-
 * **D9. Warning and critical levels within one rule** (owner, 2026-12-05): a threshold rule has
   a warning level and a critical level on the same property, and an admin turns each level on
   or off and sets its value. One alert per device and rule escalates from warning to critical
