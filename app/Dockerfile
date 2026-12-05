@@ -37,6 +37,17 @@ LABEL org.opencontainers.image.title="zbui" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${SOURCE}"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# Debian's updates since the base image was built. The three InRelease files are never read:
+# they are the upgrade layer's cache key, so it reruns when Debian publishes (trixie at point
+# releases, the other two more often) rather than reusing an older upgrade. When the base image
+# moves to a new Debian release, change the suite names in these three lines to the Suites in
+# its /etc/apt/sources.list.d/debian.sources. Over https, so nobody on the path can freeze the
+# key on an old file; the daemon fetches these with the trust it pulls images with, not build_ca.
+ADD https://deb.debian.org/debian/dists/trixie/InRelease /tmp/apt-release/trixie
+ADD https://deb.debian.org/debian/dists/trixie-updates/InRelease /tmp/apt-release/trixie-updates
+ADD https://deb.debian.org/debian-security/dists/trixie-security/InRelease /tmp/apt-release/trixie-security
+RUN apt-get update && apt-get full-upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/apt-release
 RUN --mount=type=bind,from=build,source=/wheels,target=/wheels \
     --mount=type=secret,id=build_ca,required=false \
     if [ -f /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \

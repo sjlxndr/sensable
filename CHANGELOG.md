@@ -22,6 +22,14 @@ All notable changes to this project are documented here. The format follows
   levels, each on or off with its own value: an alert escalates and eases between them, and
   push and the Alerts page show its level. `GET`/`PATCH /api/v1/alerts/settings`,
   `/api/v1/alerts/import` and `POST`/`PUT`/`DELETE /api/v1/alert-rules`.
+- **Site defaults for each user's preferences, and the installed app's description and color**
+  ([spec](docs/specs/site-settings.md)). **Admin → Site** sets the notification and display
+  preferences a user gets until they choose their own, and the description and theme color
+  the installed app shows. A change applies at once, open pages included, and each changed
+  value is audited with who made it. The upgrade removes, from saved preferences, the values
+  that equal the built-in defaults, so the site's defaults reach them; nothing a user sees
+  changes at the upgrade. Saving preferences now stores only what was sent. The web app
+  manifest is served by the app, named after the site. `GET`/`PATCH /api/v1/site/settings`.
 - **Turn device control, pairing and metrics on and off in zbui**
   ([spec](docs/specs/features-switch.md)). **Admin → Features** moves them, once and one-way,
   from `features` in `config/zbui.yaml` and `ZBUI_METRICS_ENABLED` into zbui's database. From
@@ -133,6 +141,8 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- The Admin page's Features, Device settings and Locations sections no longer repeat, once
+  managed in zbui, that config/zbui.yaml stops setting them. The start-up warning still does.
 - The home page draws each location's panels in place of its device cards; a location with no
   panels still shows its cards, and its page still lists every device. A panel may have no
   location (`location: null` in `config/zbui.yaml`, or "None (home page)" in the panel
@@ -206,6 +216,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The app image installs Debian's updates when it is built, so it no longer ships the base
+  image's OpenSSL 3.5.9 with its fixed high-severity vulnerabilities.
 - Muted rules and locations, which the API accepted, had no control in the UI (plan item X3).
 - `ZBUI_AUTH_VERIFIER=jwt-header` can start: setup had no way to give the app the key set URL
   it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the

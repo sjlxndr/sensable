@@ -465,6 +465,45 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(page.get_by_role("figure", name="Inside and out")).to_have_count(0)
 
 
+def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
+    """site-settings.md criterion 9: an admin changes the default theme and the description; an
+    open page of a user with no saved preferences takes the theme, and the manifest answers the
+    description. Puts both back."""
+    viewer = login(browser, "family@example.com", color_scheme="light")
+    expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    scheme = "document.documentElement.style.colorScheme"
+    assert viewer.evaluate(scheme) == ""
+
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Site")
+    defaults = section.get_by_role("group", name="Defaults for each user's preferences")
+    app_group = section.get_by_role("group", name="Installed app")
+
+    def save(theme: str, description: str) -> None:
+        defaults.get_by_label("Theme").select_option(theme)
+        defaults.get_by_role("button", name="Save defaults").click()
+        expect(section.get_by_role("status")).to_have_text("Defaults saved.")
+        app_group.get_by_label("Description").fill(description)
+        app_group.get_by_role("button", name="Save app details").click()
+        expect(section.get_by_role("status")).to_have_text("App details saved.")
+
+    save("dark", "E2E watch")
+    html = viewer.locator("html")
+    expect(html).to_have_attribute("style", re.compile("color-scheme: dark"), timeout=10000)
+    expect(viewer.locator('meta[name="description"]')).to_have_attribute("content", "E2E watch")
+    manifest = viewer.evaluate(
+        "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
+    )
+    assert manifest["description"] == "E2E watch"
+    assert manifest["name"] == admin.evaluate("fetch('/api/v1/site').then(r=>r.json())")["name"]
+    section.screenshot(path=SHOTS / "site-settings.png")
+
+    save("system", "Zigbee sensor monitoring and alerts")
+    expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
+
+
 def test_manage_locations_last(browser: Browser) -> None:
     """ADR-0017 criteria 15 and 16, with Locations on the Administration page (admin-page.md
     criterion 12). The switch is one-way, so only the adoption test, which needs it, follows.

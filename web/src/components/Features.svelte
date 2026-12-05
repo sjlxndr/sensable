@@ -117,10 +117,6 @@
 <section class="card" aria-labelledby="features-heading">
   <h2 id="features-heading" tabindex="-1" bind:this={heading}>Features</h2>
   {#if managed && features}
-    <p class="small muted">
-      Turned on and off here. The <code>features</code> section of config/zbui.yaml and
-      <code>ZBUI_METRICS_ENABLED</code> no longer set them.
-    </p>
     <div class="items">
       {#each ITEMS as item (item.key)}
         {@const change = features.changed[item.key]}

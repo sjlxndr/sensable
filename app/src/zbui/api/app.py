@@ -38,6 +38,7 @@ from ..panels import kind as panel_kinds
 from ..panels.kind import PanelContext, PanelKind
 from ..push import Notifier
 from ..registry import Registry
+from ..site_settings import SiteSettings
 from ..storage.repo import Storage
 from . import problems
 from .deps import require
@@ -49,6 +50,27 @@ from .security import DOCS_CSP, SecurityMiddleware
 log = logging.getLogger(__name__)
 
 OPENAPI_URL = "/api/v1/openapi.json"
+# The web app manifest's fixed fields; the name, description and theme color are the site's
+# (docs/specs/site-settings.md). `id` never changes, or browsers read a new app. The icons are
+# the files in web/public/icons.
+MANIFEST: dict[str, Any] = {
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#0f1416",
+    "icons": [
+        {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable",
+        },
+    ],
+}
 
 
 @dataclass
@@ -72,7 +94,12 @@ class Services:
     maintenance: MaintenanceTracker
     features: Features
     alert_admin: AlertConfigAdmin
+    site_settings: SiteSettings
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
+
+    @property
+    def site_name(self) -> str:
+        return self.cfg.site.name
 
 
 async def build_services(
@@ -103,7 +130,9 @@ async def build_services(
     )
     await device_settings_admin.start()
     await alerts.load()
-    notifier = Notifier(settings, cfg, storage, alert_conf)
+    site_settings = SiteSettings(storage, bus)
+    await site_settings.start()
+    notifier = Notifier(settings, cfg, storage, alert_conf, lambda: site_settings.user_defaults)
     features = Features(cfg, settings, storage, bus)
     await features.start()
     alerts.listeners.append(notifier.on_alert)
@@ -129,6 +158,7 @@ async def build_services(
         MaintenanceTracker(bus),
         features,
         alert_admin,
+        site_settings,
     )
 
 
@@ -280,6 +310,21 @@ def create_app(
             return problems.problem(404, "not found")
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def manifest(request: Request) -> Response:
+        # Public: browsers fetch the manifest without credentials (docs/architecture.md).
+        s = request.app.state.svc
+        body = {
+            **MANIFEST,
+            "name": s.site_name,
+            "short_name": s.site_name,
+            "description": s.site_settings.branding["description"],
+            "theme_color": s.site_settings.branding["theme_color"],
+        }
+        return JSONResponse(
+            body, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"}
+        )
+
     _mount_spa(app, settings.static_dir)
     return app
 
@@ -300,8 +345,7 @@ def _mount_spa(app: FastAPI, static: Path | None) -> None:
         candidate = (root / path).resolve()
         if path and candidate.is_file() and candidate.is_relative_to(root):
             headers = {}
-            if candidate.name in ("sw.js", "index.html", "manifest.webmanifest"):
+            if candidate.name in ("sw.js", "index.html"):
                 headers["Cache-Control"] = "no-cache"  # must revalidate to pick up new builds
-            media = "application/manifest+json" if candidate.suffix == ".webmanifest" else None
-            return FileResponse(candidate, headers=headers, media_type=media)
+            return FileResponse(candidate, headers=headers)
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

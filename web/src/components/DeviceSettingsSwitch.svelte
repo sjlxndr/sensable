@@ -75,11 +75,6 @@
 <section class="card" aria-labelledby="device-settings-heading">
   <h2 id="device-settings-heading" tabindex="-1" bind:this={heading}>Device settings</h2>
   {#if managed}
-    <p class="small muted">
-      Hidden devices and stale-after are managed here and on each device's page, and panels under
-      Edit panels on this page. The <code>panels</code> list and the <code>hidden</code> and
-      <code>stale_after</code> keys under <code>devices</code> in config/zbui.yaml no longer set them.
-    </p>
     <h3>Hidden devices</h3>
     <ul class="hidden">
       {#each hidden as d (d.id)}

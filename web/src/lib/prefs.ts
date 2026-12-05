@@ -10,14 +10,10 @@ import type { Prefs, PrefsPatch } from './types';
  * change shown and throws the API's error.
  */
 export async function savePrefs(patch: PrefsPatch): Promise<void> {
-  if (app.me) {
-    const p = app.me.prefs;
-    app.me.prefs = {
-      ...p,
-      ...patch,
-      push: { ...p.push, ...patch.push },
-      display: { ...p.display, ...patch.display },
-    };
+  app.editPrefs(patch);
+  try {
+    await send<Prefs>('PATCH', '/me/preferences', patch);
+  } finally {
+    app.prefsSaved();
   }
-  await send<Prefs>('PATCH', '/me/preferences', patch);
 }

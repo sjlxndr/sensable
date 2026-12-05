@@ -89,7 +89,7 @@ pushes.
    for "until it clears" and `by` is the acknowledger's email when the site has more than one
    user, and null otherwise.
 6. **Storage.** Three nullable `alert_state` columns, `acked_by`, `acked_at` and `acked_until`
-   (migration `0010`), written and cleared together. An alert is acknowledged when its row is
+   (migration `0011`), written and cleared together. An alert is acknowledged when its row is
    firing, `acked_at` is set, and `acked_until` is null or later than now; every reader uses
    this one test. Every transition out of firing, and every new firing, clears them. A row from
    before the migration reads as not acknowledged. The acknowledgement survives a restart, and
