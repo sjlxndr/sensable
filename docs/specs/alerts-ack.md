@@ -1,7 +1,7 @@
 # Spec: acknowledging an alert for the whole site
 
 Status: draft. Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and decision D10 of
-[the configurability plan](../plans/configurability.md) (PR #158).
+[the configurability plan](../plans/configurability.md), which lands with PR #158.
 
 **Audience:** whoever implements or reviews plan item N14 (step 3 of the configurability plan),
 and whoever later adds per-device alert control (N9 to N12) beside it. It says what
@@ -12,7 +12,7 @@ see.
 
 * D10 stops reminders "for everyone" yet says the alert "notifies again when it escalates to
   critical". An escalation below critical is a notification too (alerts-switch.md, Behavior 6).
-  Resolved here: while acknowledged, an escalation below critical is stored and shown but not
+  Resolved: while acknowledged, an escalation below critical is stored and shown but not
   pushed (Behavior 3).
 * D10 says the alert shows who acknowledged it only "when more than one user can see alerts",
   while every change that affects others is audited with its actor. Resolved: the audit row
@@ -21,71 +21,100 @@ see.
   from `auth.users` in the file (C2) and change with a restart, while plan row S4 and D4 move
   viewers and operators into zbui later. Resolved: the count is taken from wherever the site's
   users come from at the time of the request, which is the file until S4 lands.
+* An acknowledgement silences everyone, which makes it a lever any operator holds over every
+  user's phone. D10 asks only that reminders stop and that the alert says who and when.
+  Resolved: the alert stays everywhere it shows today, banner and badges included, and only
+  its reminders stop (Threat model).
 
 ## Problem
 
 An active alert re-notifies everyone at its `repeat` until its condition clears
 (`AlertEngine.tick` in `app/src/zbui/alerts.py`). Someone who is already handling it, such as
 a heater someone has gone to fix, cannot stop the reminders, and nobody else can see that it is
-being handled. Muting (`muted_rules`, `muted_locations`) is per user and hides the whole rule.
+being handled. Muting (`muted_rules`, `muted_locations`) is per user and stops only that user's
+pushes.
 
 ## Behavior
 
 1. **Acknowledging.** `POST /api/v1/alerts/ack` with `{"rule_id", "device_id", "for"}`
-   acknowledges the firing alert of that rule and device, for the whole site. `for` is a
-   duration from 1 minute to 365 days, or null for "until it clears". It needs the operator
-   role. It stores who acknowledged it, when, and until when, on the alert's `alert_state`
-   row, writes an audit row (`alert.ack`, the target `<rule id>|<device id>`, the detail
-   `{"for": ...}`), and sends the `alert` event so open pages refetch `/alerts`.
-   Acknowledging an acknowledged alert replaces its acknowledgement. Only a firing alert can be
-   acknowledged: a pending one, or no alert, answers 404.
-2. **Withdrawing it.** `DELETE /api/v1/alerts/ack` with `{"rule_id", "device_id"}` (operator)
-   clears the acknowledgement, audited as `alert.unack`. Reminders resume on their usual clock:
-   one is due at once if `repeat` has passed since the last notification. An alert that is not
-   acknowledged answers 404.
+   (operator role) acknowledges the firing alert of that rule and device, for the whole site.
+   `for` is required: a duration string such as `1h`, from 1 minute to 365 days, or null for
+   "until it clears". The server stores who acknowledged it, when, and `until` (now plus
+   `for`, or null). It answers 200 with the alert as `GET /alerts` lists it.
+   * Only a firing alert can be acknowledged, built-in or rule, at any level; a pending one,
+     or no alert, answers 404.
+   * Acknowledging an acknowledged alert replaces all three values: who, when and until, which
+     may be earlier than before.
+   * The state row and its audit row (`alert.ack`, the target `<rule id>|<device id>`, the
+     detail `{"for": "<duration>"}` or `{"for": null}`) commit in one transaction. The check
+     that the alert fires and the change to it happen with no wait between them, so an alert
+     that resolves concurrently either loses the acknowledgement as it resolves, or resolves
+     first and the request answers 404.
+   * It sends the `alert-ack` event, `{"rule_id", "device_id"}`, so open pages refetch
+     `/alerts`.
+2. **Withdrawing it.** `POST /api/v1/alerts/unack` with `{"rule_id", "device_id"}` (operator)
+   clears the acknowledgement in one transaction with its audit row (`alert.unack`), sends
+   `alert-ack`, and answers 204. An alert that is not acknowledged answers 404. Reminders
+   resume on their usual clock: the next tick sends one if `repeat` has passed since the last
+   notification that was pushed.
 3. **While acknowledged:**
    * No reminders, for anyone.
    * An escalation to critical ends the acknowledgement and notifies as any escalation does.
-   * An escalation to a level below critical is stored and shown, and not pushed.
+   * An escalation to a level below critical is stored and shown, and not pushed; it does not
+     restart the reminder clock, which counts from the last notification pushed.
    * Easing is unchanged (never pushed).
-   * Resolving ends the acknowledgement and notifies as it does today. A later breach is a new
-     alert, not acknowledged.
-4. **When the time runs out.** At the first tick after `until` while the alert still fires, the
-   acknowledgement ends and a `reminder` is emitted and pushed ("Still active: `<name>`"),
-   which restarts the reminder clock.
-5. **What users see.** `GET /api/v1/alerts` answers `acknowledged` on each alert: null, or
-   `{"at", "until", "by"}`, where `until` is null for "until it clears" and `by` is the
-   acknowledger's email when `auth.users` lists more than one user, and null otherwise.
-6. **Across changes.** An acknowledgement lives on the alert's state row, so it survives a
-   restart, and re-evaluation (`AlertEngine.rescope`) keeps it while the alert keeps firing.
-   Whatever ends the alert ends it.
+   * Resolving, and anything else that ends the alert (alerts-switch.md, Behavior 7), ends the
+     acknowledgement; resolving notifies as it does today. A later breach is a new alert, not
+     acknowledged.
+   * A change to a built-in alert's severity is not an escalation: the acknowledgement stays.
+   * An alert acknowledged at critical has nothing to escalate to, and stays quiet until it
+     clears or its time runs out.
+
+   Each event carries whether its alert was acknowledged when it happened, and the notifier
+   skips what this list says is not pushed.
+4. **When the time runs out.** An acknowledgement whose `until` has passed no longer counts:
+   `GET /alerts` answers it as not acknowledged, and a new acknowledgement replaces it. At the
+   next tick, if the alert still fires and was not acknowledged again, the engine clears it and
+   emits a `reminder` ("Still active: `<name>`"), whether or not the alert has a `repeat`. It
+   is pushed through each user's usual filters (minimum severity, mutes, the hourly cap), and
+   restarts the reminder clock.
+5. **What users see.** `GET /api/v1/alerts` answers `acknowledged` on each alert: null when it
+   is pending, not acknowledged or expired, or `{"at", "until", "by"}`, where `until` is null
+   for "until it clears" and `by` is the acknowledger's email when the site has more than one
+   user, and null otherwise.
+6. **Storage.** Three nullable `alert_state` columns, `acked_by`, `acked_at` and `acked_until`
+   (migration `0010`), written and cleared together. An alert is acknowledged when its row is
+   firing and `acked_at` is set. Every transition out of firing, and every new firing, clears
+   them. A row from before the migration reads as not acknowledged. The acknowledgement survives
+   a restart, and re-evaluation (`AlertEngine.rescope`) keeps it while the alert keeps firing.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
-     admin, an **Acknowledge** button with a select beside it: until it clears (the
+     admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
      default), 1 hour, 4 hours, 1 day.
-   * An acknowledged alert shows "Acknowledged `<time>`", then " by `<email>`" when the API
-     answers `by`, then ", until `<time>`" when it has an end, and an operator or admin sees
-     **Withdraw acknowledgement**.
-   * The dashboard banner and the Alerts badge in the navigation count only firing alerts that
-     are not acknowledged.
-   * A refused request shows the API's reason; changes show only once the server has
-     confirmed them.
+   * An acknowledged alert shows "Acknowledged `<date and time>`", then " by `<email>`" when
+     the API answers `by`, then ", until `<date and time>`" when it has an end, in the site's
+     timezone and the user's clock, as the history's times are. An operator or admin sees
+     **Withdraw acknowledgement** on it.
+   * A refused request shows the API's reason next to the alert; changes show only once the
+     server has confirmed them.
+   * The banner, the navigation badge and device cards count acknowledged alerts as before.
 
 ## Threat model
 
 **What crosses the boundary:** requests from signed-in users' browsers to the two new routes.
 An acknowledgement silences reminders for every user, so it is a change that affects others.
+Any operator can do it, for up to 365 days or until the alert clears. What limits that: the
+audit row; the alert keeps showing everywhere, with when and by whom; an escalation to critical
+ends it; and any operator can withdraw it.
 
-**Refused:**
+**Refused**, checked in this order:
 
 1. A viewer calling either route: 403, nothing written.
 2. Either route without the CSRF header: 403.
-3. A body with an unknown key, a missing `rule_id` or `device_id`, or a `for` that is not a
-   duration from 1 minute to 365 days or null: 422, nothing written.
+3. A body with an unknown key, a missing or non-string `rule_id` or `device_id`, a missing
+   `for` on `ack`, or a `for` that is not null or a duration from 1 minute to 365 days: 422,
+   nothing written.
 4. Acknowledging an alert that is not firing, or withdrawing one that is not acknowledged: 404.
-
-The acknowledger's email is shown only to users of the same site, and only when the site has
-more than one user.
 
 ## Acceptance criteria
 
@@ -93,27 +122,34 @@ Criteria 1 to 7 are tests that fail before the change.
 
 1. An operator acknowledges a firing alert until it clears: no reminder at any later tick, an
    `alert.ack` audit row naming them, and `GET /alerts` shows the acknowledgement with `by` on
-   a two-user site and without it on a one-user site.
-2. Acknowledged for 1 hour: no reminder before the hour; at the first tick after it, one
-   `reminder` that is pushed, and the alert is no longer acknowledged.
+   a two-user site and with `by` null on a one-user site. A second acknowledgement by another
+   user replaces who, when and until.
+2. Acknowledged for 1 hour on a rule with no `repeat`: no reminder before the hour; past it,
+   `GET /alerts` answers it as not acknowledged, and the next tick emits one `reminder` that is
+   pushed.
 3. While acknowledged: an escalation to warning is stored and not pushed; an escalation to
-   critical is pushed and ends the acknowledgement; resolving ends it, and the next breach
-   fires unacknowledged.
-4. Withdrawing: audited, and a reminder is due at once when `repeat` has passed.
+   critical is pushed and ends the acknowledgement; resolving ends it, and the next breach fires
+   unacknowledged; a built-in's severity change keeps it.
+4. Withdrawing: audited, answers 204, and the next tick sends a reminder when `repeat` has
+   passed since the last notification pushed; withdrawing an unacknowledged alert answers 404.
 5. An acknowledgement survives a restart and a rule edit that keeps the alert firing, and ends
-   with an edit that ends the alert.
-6. Each refusal of the Threat model, with a test that fails when its check is removed.
-7. The UI: the Acknowledge button and select for an operator and none for a viewer; the
-   acknowledged line with and without `by`; Withdraw; the banner and the navigation badge
-   counting unacknowledged alerts only. Component tests.
-8. `docs/api/openapi.json` regenerated; the migration's tests pass on SQLite and TimescaleDB;
-   the running app shows an alert acknowledged and withdrawn; CHANGELOG, README and
-   `docs/architecture.md` (section 6) describe acknowledging.
+   with an edit that ends the alert and with deleting the rule. A pending alert answers
+   `acknowledged: null`.
+6. Each refusal of the Threat model, with a test that fails when its check is removed, and the
+   order 403 before 422 before 404. A failing audit write leaves nothing changed.
+7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
+   the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
+   reason. Component tests.
+8. `docs/api/openapi.json` regenerated, including the `alert-ack` event in the `/events`
+   description; the migration's tests pass on SQLite and TimescaleDB, and a firing row from
+   before it reads as not acknowledged; the running app shows an alert acknowledged and
+   withdrawn; CHANGELOG, README and `docs/architecture.md` (section 6) describe acknowledging.
 
 ## Out of scope
 
 * A per-user snooze, rejected by D10.
-* Acknowledging from a push notification's action button.
+* Acknowledging from a push notification's action button, or closing notifications already on
+  users' devices when an alert is acknowledged.
 * Per-device alert control (N9 to N12): the next spec.
 * Acknowledging a pending alert.
 
@@ -125,13 +161,14 @@ None yet.
 
 * Acknowledging needs the operator role, as device control does: viewers read, and an
   acknowledgement silences everyone.
-* The acknowledgement lives in three nullable `alert_state` columns, `acked_by`, `acked_at`
-  and `acked_until` (migration `0010`), as the alert's level does, rather than in a table of
-  its own: there is at most one per alert, and it ends with the alert.
+* The acknowledgement lives on the alert's state row rather than in a table of its own: there
+  is at most one per alert, and it ends with the alert.
 * No new event kinds: the audit log records who acknowledged and withdrew, and the history
-  already shows the `reminder` that ends a timed acknowledgement.
+  shows the `reminder` that ends a timed acknowledgement. The end of an acknowledgement by
+  escalation or resolving is visible as that event.
 * "Can see alerts" counts the site's users, today those in `auth.users`: every user has at
-  least the viewer role, and every role sees the Alerts page.
-* The routes take the rule and device in the body rather than the path, as a rule id and a
-  device id together make an awkward path.
+  least the viewer role, and every role sees the Alerts page. On a lan-only site the
+  acknowledger is the lan identity.
+* The withdrawal is a `POST` to its own path rather than a `DELETE` with a body, which some
+  proxies drop.
 * The durations offered are 1 hour, 4 hours and 1 day; the API takes any duration in its limits.
