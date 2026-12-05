@@ -111,7 +111,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | O1 | `setup`, `check`, `build`, `up`, `down`, `restart` | terminal | stays terminal | C1: they manage the stack the UI runs on |
 | O2 | `status`, `logs` | terminal | open: read-only status and logs in Admin | Needs the app to see other containers' health and logs without the Docker socket (C1) |
 | O3 | `backup`, `restore` | terminal | open: backup download in Admin; restore stays terminal | A backup holds every secret, so a download is a high-value target |
-| O4 | `pair` | terminal, and Admin > Pair devices when `features.pairing` is on | already in the UI | Turns on with S7 |
+| O4 | `pair` | terminal, and Admin > Pair devices when `features.pairing` is on | already in the UI | Admins turn pairing on with S7 ([spec](../specs/features-switch.md)) |
 | O5 | `sim` | terminal, dev only | stays terminal | Dev tool |
 | O6 | `ca` | terminal | open: show the CA path or offer a download on Settings in `local` mode | |
 
@@ -120,7 +120,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | ID | Settings | Today | Proposed | Notes |
 |---|---|---|---|---|
 | E1 | All of `.env.example`, plus the variables in X4 | env | env; document X4 (two of its seven now; #150 holds three, two are shell-only) | C1. Read-only display in the UI where useful (the channel and coordinator already show in Settings > About) |
-| E2 | `Settings` fields in `app/src/zbui/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | code default; reachable only by editing `compose.yaml` | env, passed through by `render_app` into `data/app.env` and validated by setup; the three `mqtt_*` stay fixed ([spec](../specs/env-passthrough.md), Out of scope) | Fixes X2. `log_level` could later also be UI (site) |
+| E2 | `Settings` fields in `app/src/zbui/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | code default; reachable only by editing `compose.yaml` | env, passed through by `render_app` into `data/app.env` and validated by setup; the three `mqtt_*` stay fixed ([spec](../specs/env-passthrough.md), Out of scope) | Fixes X2. `log_level` could later also be UI (site). `metrics_enabled` seeds the `features` area until its switch, then is UI (site) (D8) |
 | E3 | `ZBUI_SESSION_LIFETIME`, `ZBUI_Z2M_PROXY_ROUTE` | env | env | Rendered into Pomerium's config by setup (C1) |
 | E4 | `ZBUI_ZIGBEE_CHANNEL` | env | env | C4, ADR-0008 |
 
@@ -134,7 +134,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
-| S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5) | C3 |
+| S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
 | S8 | `devices.<x>.label` | file | UI (site) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
 
@@ -250,6 +250,16 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   the UI." The limits are N9 to N14: a device's own severity, threshold and on or off for each
   alert, without hiding the device; severity tiers on one property; and snoozing or
   acknowledging an alert.
+* **D8. Every app-level on/off switch in the UI** (owner, 2026-12-04): "I want the switch in
+  the UI", then "I want all switches in the UI". Asked which, the owner chose every app-level
+  switch: `features.control` and `features.pairing` (D5), `metrics_enabled`, and the built-in
+  alerts' on/off settings in `alerts.defaults` (`offline`, and a null `stale_after` or
+  `battery_low`). It moves S7 ahead of the alerts work and adds metrics to the `features` area.
+  The built-in alerts' switches go with `alerts.defaults`, under the alerts area's own switch
+  (ADR-0018), as the first part of step 3. Rejected, by the owner: the development-only API
+  docs page, which loads third-party script onto zbui's origin and stays a `.env` setting; and
+  the stack's switches in `.env` (`ZBUI_Z2M_PROXY_ROUTE`, `ZBUI_ZIGBEE_RTSCTS`), which need
+  Docker access from the app (C1).
 
 ## Open decisions
 
@@ -263,11 +273,12 @@ Proposed:
 1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/zbui/issues/147)), E2 and X4.
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
-3. **ADR-0018 phase 2, alerts:** S5 with N2, N3, and N9 to N14 (D7).
+3. **The `features` switch (D8)**, then **ADR-0018 phase 2, alerts:** S7 with metrics
+   first; then S5 with N2, N3, the built-in alerts' on/off switches, and N9 to N14 (D7).
 4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
-5. **Security-weighted work:** S4 (D4) and S7 (D5), then O2, O3.
+5. **Security-weighted work:** S4 (D4), then O2, O3.
 6. **Larger features, each decided on its own:** N7, U3.
 
 ## Assumptions
