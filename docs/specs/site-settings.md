@@ -44,7 +44,8 @@ for other users, what the API refuses, and what is left for later.
    stored, the built-in `DEFAULT_PREFS` apply, so a new install behaves as today.
 2. **What a user gets.** A user's preferences are, key by key: what they saved, else the site
    default, else the built-in value. `merged_prefs` takes the defaults in force as well as the
-   stored row, and every caller passes them: `GET /me`, both preference writes, and push
+   stored row, and its callers pass them: `GET /me` (`me`), both preference writes (`PATCH`
+   through `patched_prefs`, and `PUT`, which today answers its body unmerged) and push
    delivery (`Notifier.on_alert`). A changed default applies to the next notification and the
    next `GET /me`. The values in force are held in memory by one service, loaded at start and
    replaced on each change, as `Features` holds its values.
@@ -53,13 +54,15 @@ for other users, what the API refuses, and what is left for later.
    /me/preferences` replaces them with the keys the body sends; today it stores the validated
    body, so keys it leaves out are stored at the schema's defaults (`PushPrefs`,
    `DisplayPrefs`), and from now on they follow the site's. Both answer the merged result
-   (Behavior 2). This supersedes user-prefs.md, Behavior 1, on what `PUT` stores and answers.
+   (Behavior 2). This supersedes user-prefs.md, Behavior 1, on what `PATCH` and `PUT` store
+   and answer and on `merged_prefs` filling every missing key from the built-in defaults.
 4. **Rows saved before this change.** A migration removes, from every user's stored
    preferences, each of the keys in Behavior 1 whose stored value equals its built-in value in
-   `DEFAULT_PREFS`, and a `push` or `display` object left empty. Nothing a user sees changes
-   at the upgrade, since no site default is stored yet; from then on a site default reaches
-   every key a user had left at, or set back to, the built-in value. Muted rules and locations
-   and `units` are untouched. The owner chose this on 2026-12-05 ("Strip once at upgrade")
+   `DEFAULT_PREFS` (a copy of those values as they are at this migration, so a later change to
+   the constant changes nothing it does; a key is compared when present, null included), and a
+   `display` object left empty. Nothing a user sees changes at the upgrade, since no site
+   default is stored yet; from then on a site default reaches every key a user had left at, or
+   set back to, the built-in value. Muted rules and locations and `units` are untouched. The owner chose this on 2026-12-05 ("Strip once at upgrade")
    over leaving saved rows alone, which would leave every user who had saved once outside the
    defaults, and over a per-setting "use the site's default" control.
 5. **Open pages follow.** A change publishes the `site` event; the web app then reloads
@@ -159,7 +162,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
    restart. After `npm run build`, `web/dist` holds no manifest and `web/dist/sw.js` does not
    name one. API test, the build check, and the existing proxy check of public files.
 8. The UI: both groups save, show refusals, keep unsaved edits across a reload and announce;
-   the meta tags follow `GET /site`; the section is not shown to an operator or viewer; the
+   the meta tags follow `GET /site`, a description holding markup set as the attribute's text
+   with no element created; the section is not shown to an operator or viewer; the
    `site` event reloads `/me`, and a reload that began before a save is not applied.
    Component tests.
 9. e2e: an admin changes the default theme and the description; a user with no saved
@@ -188,8 +192,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   Alerts, which already hold the site-wide settings.
 * The migration is numbered after the newest on `main` when it is written (0009), and is
   renumbered to follow the alerts migrations if those merge first.
-* The manifest reads the site name through the same accessor as `GET /site`, so it follows
-  the `site` switch (D3) when that lands.
+* One accessor, `site_name`, answers the site name to `GET /site`, the manifest and the test
+  notification, which read `s.cfg.site.name` each today, so the `site` switch (D3) changes one
+  place.
 * Display defaults are included although the plan's N6 row names notifications only: the
   owner's goal reads "Each user sets their own notifications and display; admins set the
   site's defaults."
