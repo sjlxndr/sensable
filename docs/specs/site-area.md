@@ -32,11 +32,12 @@ refuses, and what an admin sees.
 3. Each takes a file edit and `./zbui up`. `Plan.timezone` in `app/src/zbui/setup.py` copies the
    zone (from `TZ`, else the file) and nothing reads it (C2).
 4. The app image's zone database lacks names browsers use. Python's `ZoneInfo` in the image
-   (`python:3.13-slim`, Debian trixie, no `tzdata` package) refuses 18 of the 418 names that
-   `Intl.supportedValuesOf('timeZone')` lists in Node, among them `Asia/Calcutta`,
-   `Europe/Kiev` and `America/Buenos_Aires`: Debian moved those link names out of its base zone
-   data. It accepts `Factory` and `localtime`, which `Intl` cannot format, so a page given one
-   throws on every time it shows (`dateTime` in `web/src/lib/format.ts`).
+   (`python:3.13-slim` on Debian trixie, with Debian's `tzdata` but not `tzdata-legacy`, and no
+   `tzdata` Python package) refuses 18 of the 418 names that `Intl.supportedValuesOf('timeZone')`
+   lists in Node, among them `Asia/Calcutta`, `Europe/Kiev` and `America/Buenos_Aires`: Debian
+   moved those link names into `tzdata-legacy`. It accepts `Factory` and `localtime`, which
+   `Intl` cannot format, so a page given one throws on every time it shows (`dateTime` in
+   `web/src/lib/format.ts`).
 
 ## Behavior
 
@@ -64,11 +65,14 @@ refuses, and what an admin sees.
    7), and the change publishes `site` once.
    * `name`: 1 to 100 characters, none in Unicode categories Cc, Cf, Zl or Zp, as the app's
      description.
-   * `timezone`: `UTC`, or an Area/Location name (`Europe/Paris`, `America/Argentina/Salta`,
-     `Etc/GMT+5`) that the app's zone database knows (`ZoneInfo`). This leaves out `Factory` and
-     `localtime`, which `Intl` cannot format, and bare names such as `GMT`, which `UTC` covers.
-     The app depends on the `tzdata` package, so the database knows every name browsers list
-     (Problem 4): with it, each of the 418 loads.
+   * `timezone`: exactly `UTC`, or a name containing `/` (`Europe/Paris`,
+     `America/Argentina/Salta`, `Etc/GMT+5`) that does not start with `posix/` or `right/` and
+     that the app's zone database loads (`ZoneInfo`). This leaves out `Factory`, `localtime` and
+     `posixrules`, which `Intl` cannot format, and bare names such as `GMT`, which `UTC` covers.
+     The app depends on the `tzdata` package (`tzdata>=2026.6`), so the database knows every
+     name in Node's list at this writing (Problem 4): with it, each of the 418 loads. A browser
+     whose list is newer than the package can offer a name the API refuses; the refusal is shown
+     beside the group.
    * Neither may be null, and `site` takes no other key. A body holding `site`, even `{}`,
      counts as holding it for the 409 before the switch.
 6. **Effects.** Every reader takes the value in force at the time of the request, with no
@@ -85,8 +89,8 @@ refuses, and what an admin sees.
    * After it, a Name field and a Time zone list: `UTC` first, then the browser's zone names
      (`Intl.supportedValuesOf('timeZone')`, which omits `UTC`), and the zone in force when the
      list lacks it. **Save** works as in the section's other groups (site-settings.md,
-     Behavior 8): a refusal is shown beside the group with what was typed
-     kept, a save is announced, and a reload on the `site` event keeps unsaved edits.
+     Behavior 8): a refusal is shown beside the group with what was typed kept, a save is
+     announced, and a reload on the `site` event keeps unsaved edits.
 
 ## Threat model
 
@@ -109,9 +113,9 @@ suite's `pip-audit` scans it with the rest.
 3. `POST /site/import` after the switch, and a `PATCH` holding `site` before it: 409, nothing
    written.
 4. A `site` object with a name that is empty, longer than 100 characters, or holds a character
-   in Unicode categories Cc, Cf, Zl or Zp; a zone that is not `UTC` or an Area/Location name
-   (`Factory`, `localtime`, `GMT`), or that `ZoneInfo` does not know; null for either; a value
-   that is not a string; or another key: 422, nothing written.
+   in Unicode categories Cc, Cf, Zl or Zp; a zone that Behavior 5's rule refuses (`Factory`,
+   `localtime`, `posixrules`, `GMT`, `posix/Europe/Paris`, `America`, `Etc/GMT+13`); null for
+   either; a value that is not a string; or another key: 422, nothing written.
 5. The name reaching a page as markup: it is serialized as JSON in the manifest, and the web
    app sets it as text (`document.title`, and Svelte's text interpolation in the header), never
    as HTML. An API test sends a name holding markup and reads it back from the manifest as the
@@ -136,12 +140,13 @@ Criteria 1 to 6 are tests that fail before the change.
    publishes `site` once, and `GET /site`, the manifest and the test notification's title answer
    the new values with no restart.
 5. Each refusal of the Threat model, with a test that fails when the refusing check is removed;
-   among them, every name in a fixed copy of Node's `Intl.supportedValuesOf('timeZone')` list
-   is accepted, and `Factory` and `localtime` are refused.
+   among them, `UTC` and every name in a fixed copy of Node's
+   `Intl.supportedValuesOf('timeZone')` list are accepted, and each zone Refusal 4 names is
+   refused. After the switch, `site: {}` changes nothing and writes no audit row.
 6. `dataclasses.fields(Plan)` has no `timezone`, and setup's existing tests pass.
 7. The group: the switch with its confirmation; the fields after it; save, refusal, kept edits
-   and the announcement; the zone in force offered when the browser's list lacks it. Component
-   tests.
+   and the announcement; `UTC` first in the list, and selectable and saved after another zone;
+   the zone in force offered when the browser's list lacks it. Component tests.
 8. e2e: an admin switches the area and renames the site; another user's open page shows the new
    title, and the manifest answers the new name. With a screenshot. The test runs before the
    tests named `_last`, and renames the site back before it ends; the area stays switched for
@@ -169,9 +174,9 @@ Criteria 1 to 6 are tests that fail before the change.
   the operator's own, its name is checked for nothing but being a string today, and it already
   reaches the same places. The file's zone validator stays as it is; a file zone that `PATCH`
   would refuse (`Factory`) breaks pages before the switch as it does today.
-* Implemented specs that name `site.timezone` (heater-cycles.md, location-panels.md,
-  site-settings.md, config-reload.md) and ADR-0014 describe what was true when written; they
-  are not edited.
+* Implemented specs that name `site.name` or `site.timezone` (heater-cycles.md,
+  location-panels.md, site-settings.md, config-reload.md) and ADR-0014 describe what was true
+  when written; they are not edited.
 * An install with the example's `site` section logs Behavior 3's warning at every start after
   the switch until the section is removed, as one with a `features` section does.
 * The group sits first in the Site section, since the name is what the section is named for.
