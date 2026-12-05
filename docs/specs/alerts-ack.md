@@ -46,13 +46,14 @@ pushes.
      or no alert, answers 404.
    * Acknowledging an acknowledged alert replaces all three values: who, when and until, which
      may be earlier than before.
-   * The write updates only the three acknowledgement columns, and only where the stored row
-     still fires, in one transaction with its audit row (`alert.ack`, the target
-     `<rule id>|<device id>`, the detail `{"for": "<duration>"}` in `fmt_duration`'s form, or
-     `{"for": null}`). Once that commits, the alert in memory takes the acknowledgement if it
-     still fires. So an alert that resolves concurrently either resolves first, and the update
-     matches no row and the request answers 404 with nothing written, or resolves after, and its
-     own write clears the acknowledgement. A failing audit write leaves nothing changed.
+   * Whether the alert fires is decided from the engine's state, which `GET /alerts` also
+     reads, and the acknowledgement is written as Behavior 6 says, in one transaction with its
+     audit row (`alert.ack`, the target `<rule id>|<device id>`, the detail
+     `{"for": "<duration>"}` in `fmt_duration`'s form, or `{"for": null}`). A failing audit
+     write leaves nothing changed, in the engine or the database. An alert that resolves while
+     the request is in flight either resolves first, and the request answers 404, or resolves
+     after, and its own save clears the acknowledgement; the response then shows the alert as
+     it was acknowledged.
    * It sends the `alert-ack` event, `{"rule_id", "device_id"}`, so open pages refetch
      `/alerts`.
 2. **Withdrawing it.** `POST /api/v1/alerts/unack` with `{"rule_id", "device_id"}` (operator)
@@ -79,8 +80,9 @@ pushes.
 4. **When the time runs out.** An acknowledgement whose `until` has passed no longer counts
    (Behavior 6): `GET /alerts` answers it as not acknowledged, withdrawing it answers 404, and
    a new acknowledgement replaces it. At the next tick (every 30 seconds), if the alert still
-   fires and was not acknowledged again, the engine clears it and emits a `reminder` ("Still
-   active: `<name>`"), whether or not the alert has a `repeat`. It is pushed through each
+   fires and was not acknowledged again, the engine clears it and, unless a notification went
+   out after `until` (an escalation in the gap), emits a `reminder` ("Still active:
+   `<name>`"), whether or not the alert has a `repeat`. It is pushed through each
    user's usual filters (minimum severity, mutes, the hourly cap), and restarts the reminder
    clock.
 5. **What users see.** `GET /api/v1/alerts` answers `acknowledged` on each alert: null when it
@@ -93,6 +95,14 @@ pushes.
    this one test. Every transition out of firing, and every new firing, clears them. A row from
    before the migration reads as not acknowledged. The acknowledgement survives a restart, and
    re-evaluation (`AlertEngine.rescope`) keeps it while the alert keeps firing.
+
+   The engine's state in memory is the source of truth, as it is for every other column of
+   `alert_state`: the acknowledgement is three more fields of `AlertState`, and every save
+   writes the whole row. Saves take one engine-wide save lock and read the row from memory once
+   they hold it, so the stored row ends as memory is whatever order saves were started in. The
+   two routes take the same lock, check and change memory with no wait between, and write the
+   row and the audit row in one transaction; if that fails, memory gets its previous values
+   back before the lock is released.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
      admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
@@ -142,13 +152,15 @@ Criteria 1 to 7 are tests that fail before the change.
    except the one to critical; resolving ends it, and the next breach fires unacknowledged; a
    built-in's severity change keeps it.
 4. Withdrawing: audited, answers 204, and the next tick sends a reminder when `repeat` has
-   passed since the last notification pushed; withdrawing an unacknowledged alert answers 404.
+   passed since `last_notified_at`; withdrawing an unacknowledged or expired acknowledgement
+   answers 404, and so does a second withdrawal.
 5. An acknowledgement survives a restart and a rule edit that keeps the alert firing, and ends
    with an edit that ends the alert and with deleting the rule. A pending alert answers
    `acknowledged: null`.
 6. Each refusal of the Threat model, with a test that fails when its check is removed, and the
-   order 403 before 422 before 404. A failing audit write leaves nothing changed. An alert whose
-   stored row no longer fires when the update runs answers 404 with nothing written.
+   order 403 before 422 before 404. A failing audit write leaves nothing changed in memory or the
+   database. Two saves of one alert started in one order and committed in the other leave the
+   stored row as memory is.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
    the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
    reason; a refetch of `/alerts` on the `alert-ack` event. Component tests.
