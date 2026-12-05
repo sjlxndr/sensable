@@ -17,9 +17,10 @@ see.
 * D10 says the alert shows who acknowledged it only "when more than one user can see alerts",
   while every change that affects others is audited with its actor. Resolved: the audit row
   always names the actor; only what the API answers to users hides it (Behavior 5).
-* The goal wants the terminal only for bootstrap, and `auth.users` is a bootstrap setting (C1),
-  so the count of users who can see alerts comes from the file. That is the only source of
-  users there is; it changes with a restart, as it does today.
+* Whether more than one user can see alerts depends on the site's users, which today come only
+  from `auth.users` in the file (C2) and change with a restart, while plan row S4 and D4 move
+  viewers and operators into zbui later. Resolved: the count is taken from wherever the site's
+  users come from at the time of the request, which is the file until S4 lands.
 
 ## Problem
 
@@ -129,8 +130,8 @@ None yet.
   its own: there is at most one per alert, and it ends with the alert.
 * No new event kinds: the audit log records who acknowledged and withdrew, and the history
   already shows the `reminder` that ends a timed acknowledgement.
-* "Can see alerts" counts the users in `auth.users`: every listed user has at least the viewer
-  role, and every role sees the Alerts page.
+* "Can see alerts" counts the site's users, today those in `auth.users`: every user has at
+  least the viewer role, and every role sees the Alerts page.
 * The routes take the rule and device in the body rather than the path, as a rule id and a
   device id together make an awkward path.
 * The durations offered are 1 hour, 4 hours and 1 day; the API takes any duration in its limits.
