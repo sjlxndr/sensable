@@ -125,7 +125,9 @@ After each committed change, without a restart:
   stale, battery) today, so it is extended to return those of a hidden device to ok as well,
   through the same `_transition`.
 * Unhiding a device starts evaluating it again: threshold and battery alerts on its next
-  reading, stale on the next `tick`, offline on its next availability message.
+  reading, stale on the next `tick`, and offline at once when its last availability is offline
+  ([alerts-per-device.md](alerts-per-device.md), Behavior 7), or else on its next availability
+  message.
 * A changed stale-after is used by the next `tick` to raise a stale alert. A stale alert that
   is already firing clears, as today, on the device's next reading.
 * Signed-in clients get a `site` SSE event, which already reloads the site, the devices and the

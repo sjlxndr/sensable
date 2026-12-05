@@ -664,8 +664,9 @@ def test_manage_alerts_last(browser: Browser) -> None:
     levels, sees it fire and escalate on simulated readings, and deletes it; alerts-ack.md
     criterion 8: in between, acknowledges the alert for an hour and withdraws it;
     alerts-per-device.md criterion 10: then gives greenhouse_th its own levels, which ease the
-    alert, and turns its alerts off, which ends it. The switch is one-way, so this runs last.
-    Leaves greenhouse_th reporting its simulated values, with its alerts off."""
+    alert, turns its alerts off, which ends it, and back on, which fires it again on the next
+    reading. The switch is one-way, so this runs last. Leaves greenhouse_th reporting its
+    simulated values."""
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     page.goto(f"{BASE}/admin")
@@ -731,14 +732,22 @@ def test_manage_alerts_last(browser: Browser) -> None:
         page.get_by_label("Raise alerts for this device").uncheck()
         expect(page.get_by_text("Alerts are off for")).to_be_visible()
         page.goto(f"{BASE}/alerts")
-        expect(page.get_by_text("Resolved: E2E heat")).to_be_visible(timeout=20000)
+        resolved = page.get_by_text("Resolved: E2E heat")
+        expect(resolved).to_have_count(1, timeout=20000)
+        page.goto(f"{BASE}/devices/{th}")
+        page.get_by_label("Raise alerts for this device").check()
+        expect(page.get_by_text("Alerts are on for")).to_be_visible()
+        page.goto(f"{BASE}/alerts")
+        firing = active.filter(has_text="Since")
+        expect(firing).to_have_count(1, timeout=20000)
+        expect(firing).to_contain_text("warning")
 
         page.goto(f"{BASE}/admin")
         section.get_by_role("button", name="Delete E2E heat").click()
         page.get_by_role("dialog").get_by_role("button", name="Delete").click()
         expect(section.get_by_role("status")).to_contain_text("Rule E2E heat deleted.")
         page.goto(f"{BASE}/alerts")
-        expect(page.get_by_text("Resolved: E2E heat")).to_be_visible(timeout=20000)
+        expect(resolved).to_have_count(2, timeout=20000)
         expect(
             page.get_by_role("listitem").filter(has_text="E2E heat").filter(has_text="Since")
         ).to_have_count(0)
