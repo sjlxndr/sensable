@@ -329,6 +329,40 @@ export interface AlertsConfig {
   rules: AlertRuleConfig[];
 }
 
+/** A device's own setting of a rule or built-in alert; null uses the site's
+ * (docs/specs/alerts-per-device.md). */
+export interface AlertOverride {
+  on: boolean;
+  severity: Severity | null;
+  percent: number | null;
+  levels: Record<Severity, AlertLevel> | null;
+}
+
+export interface DeviceAlertRule {
+  id: string;
+  name: string;
+  kind: 'threshold' | 'offline' | 'stale' | 'battery';
+  property: string | null;
+  direction: 'above' | 'below' | null;
+  /** Whether the rule matches the device. */
+  applies: boolean;
+  /** What the device uses with no override. */
+  site: {
+    on: boolean;
+    severity: Severity | null;
+    percent: number | null;
+    after: string | null;
+    levels: Record<Severity, AlertLevel> | null;
+  };
+  override: AlertOverride | null;
+}
+
+/** GET /devices/{id}/alerts. */
+export interface DeviceAlerts {
+  off: boolean;
+  rules: DeviceAlertRule[];
+}
+
 /** What switching alerts to the database copies (GET /alerts/import). */
 export interface AlertsImport {
   settings: AlertSettings;

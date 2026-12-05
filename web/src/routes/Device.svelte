@@ -3,6 +3,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
+  import DeviceAlerts from '../components/DeviceAlerts.svelte';
   import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
@@ -293,6 +294,9 @@
       {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
         <!-- A fresh instance per device: its fields keep an edit across reloads of this device. -->
         {#key device.id}<DeviceSettings {device} />{/key}
+      {/if}
+      {#if app.has('admin') && device.in_catalog && app.site?.alerts_source === 'database'}
+        {#key device.id}<DeviceAlerts {device} />{/key}
       {/if}
       {#if app.has('admin')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>
