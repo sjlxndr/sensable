@@ -37,13 +37,13 @@ how, what the API refuses, and what an admin sees before data is deleted.
    area with one one-way switch from the file to zbui's database, as ADR-0018's phase 3
    groups them. Until the switch they come from `config/zbui.yaml` as today; after it the
    database sets all three and the file does not.
-2. **The switch.** `GET /api/v1/site/units-retention/import` answers what the switch would copy,
-   `{"units": {"temperature"}, "retention": {"raw_messages", "readings"}}`, the values in force,
-   durations in `fmt_duration`'s form (`30d`), and writes nothing. `POST` to the same path
-   stores them and marks the area switched in one transaction with one audit row
+2. **The switch.** `GET /api/v1/site/units-retention/import` (admin) answers what the switch
+   would copy, `{"units": {"temperature"}, "retention": {"raw_messages", "readings"}}`, the
+   values in force, durations in `fmt_duration`'s form (`30d`), and writes nothing. `POST` to
+   the same path stores them and marks the area switched in one transaction with one audit row
    (`units_retention.import`, the copied values as detail), publishes `site`, and answers the
-   copied values. Both answer 409 once switched. The `POST` takes the lock `PATCH /site/settings`
-   takes, so of two concurrent switches one answers 409.
+   copied values. Both answer 409 once switched. The `POST` takes the lock `PATCH
+   /site/settings` takes, so of two concurrent switches one answers 409.
 3. **After the switch the file is ignored.** At start, the app logs a warning when
    `config/zbui.yaml` holds a `units` or `retention` section, naming what it ignores.
 4. **Reading.** `GET /api/v1/site/settings` gains `units: {temperature}`,
@@ -54,25 +54,33 @@ how, what the API refuses, and what an admin sees before data is deleted.
    answers 409 and writes nothing, the other keys included; an invalid body answers 422 first.
    After it, each changed key writes one audit row (`site_settings.update`, target
    `units.temperature`, `retention.raw_messages` or `retention.readings`, detail
-   `{"value": ...}`), in the transaction that stores the values, and the change publishes `site`
-   once.
+   `{"value": ...}`, and for a retention key also `"was"`, the value it replaced), in the
+   transaction that stores the values, and the change publishes `site` once. `{}` for either
+   changes nothing and writes no row.
    * `temperature`: `celsius` or `fahrenheit`.
    * `raw_messages`: a duration (`parse_duration`'s forms: `36h`, `30d`) from 1 day to 3650 days.
-   * `readings`: a duration from 2 days to 3650 days. Charts of two days or less draw raw
-     readings (`route.py` in the chart kind), so less would leave them empty.
+   * `readings`: a duration from 2 days to 3650 days. Charts of the last two days or less draw
+     raw readings (`route.py` in the chart kind), so less would leave the shortest presets
+     empty.
    * Neither may be null, and no other key is taken. A body holding `units` or `retention`, even
      `{}`, counts as holding it for the 409.
-   * The file's `Retention` takes the same bounds, so the switch never copies a value `PATCH`
-     would refuse; a file outside them fails `./zbui check` and the app's start.
-6. **What would be deleted.** `GET /api/v1/site/retention/impact?raw_messages=<d>&readings=<d>`
-   (admin) answers, for the durations given (each optional, defaulting to the value in force),
-   `{"raw_messages": n, "readings": n}`: how many raw messages are older than now minus
-   `raw_messages`, and how many readings the next prune would delete (older than now minus
-   `readings` and already rolled up, as `Storage.prune` decides). It writes nothing. Durations
-   are validated as in Behavior 5 (422).
+   * The file's `Retention` keeps its validation as it is, so no install that loads today stops
+     loading. The switch copies the file's values as they are, as the other switches do, and
+     `PATCH` checks only the keys it is sent.
+6. **What would be deleted.** `GET
+   /api/v1/site/units-retention/impact?raw_messages=<d>&readings=<d>` (admin) answers, for the
+   durations given (each optional, defaulting to the value in force), `{"raw_messages": n,
+   "readings": n}`: how many raw messages are older than now minus `raw_messages`, and how many
+   readings the next prune would delete (older than now minus `readings` and already rolled up,
+   as `Storage.prune` decides; none while nothing has been rolled up). Rows already past the
+   period in force and not yet pruned are counted too. It writes nothing. Each duration given is
+   validated as in Behavior 5 (422, an empty value included); other query parameters are
+   ignored, as on every route.
 7. **Effects.** Every reader takes the value in force at the time it reads, with no restart:
-   `GET /site`'s `units`, the push renderer's fallback unit, and `_maintenance`'s prune, whose
-   next run (within 10 minutes) uses the new retention.
+   `GET /site`'s `units`, the push renderer's fallback unit (`Notifier` reads it through a
+   callable, as it reads the user defaults), and the maintenance prune, whose next run (within
+   10 minutes) uses the new retention. One pass of `_maintenance`'s loop is a function of its
+   own, `maintain_once(s)`, which tests call.
 8. **The UI.** The Admin page's Site section gains a "Units and retention" group, after
    "Name and time zone".
    * Before the switch it shows the unit and both periods in force and says they come from
@@ -81,14 +89,18 @@ how, what the API refuses, and what an admin sees before data is deleted.
    * After it: a Temperature list (Celsius, Fahrenheit), and Raw messages and Readings as a
      number of days, with **Save**. Users who chose their own unit keep it; the list's help says
      so.
+   * **Save** sends only the fields the admin changed. A period in force that is not a whole
+     number of days (`36h`) shows its days rounded down and is sent only if edited, as whole
+     days.
    * Saving a shorter period for either first asks for confirmation, from `GET .../impact` with
-     the values being saved: "This deletes 1,234 raw messages and 56,789 readings within 10
-     minutes. Hourly averages are kept. It cannot be undone." **Delete and save** saves; Cancel
+     the values being saved. It names the counts and what goes with them: "This deletes about
+     1,234 raw messages and 56,789 readings within 10 minutes. Readings older than 90 days are
+     gone: charts of two days or less further back, and appliance cycles before then, show
+     nothing. Hourly averages are kept. It cannot be undone." **Delete and save** saves; Cancel
      keeps the form as typed. A save that shortens nothing, or only changes the unit, asks
      nothing.
    * Refusals, the save announcement and kept edits across a `site` reload work as in the
-     section's other groups (site-settings.md, Behavior 8). A period that is not a whole number
-     of days in force shows its days rounded down, and saving writes whole days.
+     section's other groups (site-settings.md, Behavior 8).
 
 ## Threat model
 
@@ -98,7 +110,8 @@ how, what the API refuses, and what an admin sees before data is deleted.
 **Accepted (ADR-0018, C4):** an admin session can shorten retention, which deletes stored data
 at the next prune; before this change that took host access to `config/zbui.yaml`. What limits
 it: the bounds of Behavior 5 (readings kept at least 2 days, hourly rollups never deleted), the
-confirmation naming the counts, and the audit row with who made the change. An admin session
+confirmation naming the counts and what goes empty, and the audit row with who made the change
+and the value it replaced. An admin session
 can also change every user's default unit, which no one's own preference loses to.
 
 **Refused:**
@@ -108,15 +121,16 @@ can also change every user's default unit, which no one's own preference loses t
 3. The `POST` import after the switch, and a `PATCH` holding `units` or `retention` before it:
    409, nothing written.
 4. A temperature other than the two; a duration that does not parse, or is outside its
-   bounds; null; a value that is not a string; another key: 422, nothing written. Likewise for
-   the impact route's query.
+   bounds; null; a value that is not a string; another key: 422, nothing written. Likewise a
+   duration in the impact route's query.
 
 The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and secret scanning
 (gitleaks), so there is no scanning finding to file.
 
 ## Acceptance criteria
 
-Criteria 1 to 6 are tests that fail before the change.
+Criteria 1 to 6 are tests, and each fails before the change except where it pins behavior that
+already holds (no warning for a file with neither section).
 
 1. Before the switch, `GET /site/settings` and the import preview answer the file's values,
    `units_retention_source` is `"config"`, and `GET /site` answers the file's unit.
@@ -126,19 +140,26 @@ Criteria 1 to 6 are tests that fail before the change.
 3. After the switch a changed file no longer changes the values across a restart, and the
    warning of Behavior 3 is logged; none is logged for a file with neither section.
 4. `PATCH` changes each key with one audit row per changed key and none for an unchanged one,
-   publishes `site` once; `GET /site`'s unit, a push notification's rendered unit for a user
-   with no unit of their own, and the next `prune` call's durations follow with no restart.
+   publishes `site` once; a retention row carries `was`; `{}` for either writes nothing;
+   `GET /site`'s unit, a push notification's rendered unit for a user with no unit of their
+   own, and the durations `maintain_once` passes to `prune` follow with no restart, and after a
+   restart with a different file.
 5. Each refusal of the Threat model, with a test that fails when the refusing check is removed;
-   the bounds' edges (1 day and 2 days accepted, 23 hours and 47 hours refused, 3650 days
-   accepted and 3651 refused) for both the API and the file.
-6. The impact route counts raw messages and readings as `prune` would delete them, including
-   readings newer than the rollup watermark left out, and writes nothing.
+   the bounds' edges through the API (1 day and 2 days accepted, 23 hours and 47 hours
+   refused, 3650 days accepted and 3651 refused); an invalid body before the switch answers 422,
+   not 409; the switch copies a file's `12h` as it is.
+6. The impact route counts raw messages and readings as `prune` would delete them, with
+   readings newer than the rollup watermark left out and none counted while no watermark is
+   set, and writes nothing.
 7. The group: the switch and its confirmation; the fields after it; the deletion confirmation
    with the counts when a period shortens, none when nothing shortens; Cancel keeps the form;
-   refusal, kept edits and the announcement. Component tests.
+   refusal, kept edits and the announcement; an untouched `36h` is not sent when the unit is
+   saved. Component tests.
 8. e2e: an admin switches the area, changes the unit to Fahrenheit and a user with no unit of
-   their own sees °F; shortening readings shows the confirmation with counts. With a
-   screenshot. The test sets everything back.
+   their own sees °F; shortening readings shows the confirmation with counts, and Cancel
+   leaves it unsaved. With a screenshot. The test runs before the tests named `_last` and sets
+   the unit back; the area stays switched for the rest of the run, which reads units from
+   `GET /site`.
 9. Docs: CHANGELOG, README, `config/zbui.example.yaml`, `config/zbui.schema.json`,
    `docs/architecture.md`, the plan's S3 and S6 rows, `docs/api/openapi.json`, and this spec's
    Status.
@@ -150,6 +171,14 @@ Criteria 1 to 6 are tests that fail before the change.
 * A per-device or per-property retention.
 * Pruning at once on save; the next maintenance run does it.
 
+## Deferred
+
+* A chart window of two days or less further back than the readings period draws nothing,
+  where an hourly fallback could draw averages: [#171](https://github.com/sjlxndr/zbui/issues/171).
+* `Storage.prune` deletes everything past the cutoff in one transaction, so a large shortening
+  holds the database's write lock while it runs, as it does today for a shortening in the
+  file. Pruning in batches: [#172](https://github.com/sjlxndr/zbui/issues/172).
+
 ## Assumptions
 
 * The values live in the `kv` table, one `units_retention` row and a `units_retention.source`
@@ -158,5 +187,10 @@ Criteria 1 to 6 are tests that fail before the change.
 * Durations are stored and answered in `fmt_duration`'s form; the UI edits whole days.
 * The confirmation is the UI's, as the features area's confirmations are; the API does not
   demand a confirmation flag.
-* Bounds of 1 and 2 days to 3650 days; the live install's `30d` and `365d` pass.
+* Bounds of 1 and 2 days to 3650 days, for `PATCH` only; the live install's `30d` and `365d`
+  pass.
+* An install with the example's `units` and `retention` sections logs Behavior 3's warning at
+  every start after the switch until they are removed, as with the other areas.
+* Implemented specs that describe the site unit as file-only (site-settings.md, user-prefs.md)
+  are left as written.
 * This branch is stacked on #167 (`feature/site-area`), whose `SiteSettings` changes it extends.
