@@ -168,7 +168,7 @@
   {#if loadError}<div class="banner crit" role="alert">{loadError}</div>{/if}
   {#if data}
     <p>
-      <label>
+      <label class="check">
         <input type="checkbox" checked={!data.off} disabled={busy} onchange={setOff} />
         Raise alerts for this device
       </label>
@@ -180,20 +180,25 @@
       <fieldset oninput={() => (dirty[r.id] = true)} onchange={() => (dirty[r.id] = true)}>
         <legend>{r.name}</legend>
         <p class="small muted">{siteLine(r)}</p>
-        <label><input type="checkbox" bind:checked={d.own} /> Own setting for this device</label>
+        <label class="check">
+          <input type="checkbox" bind:checked={d.own} /> Own setting for this device
+        </label>
         {#if d.own}
-          <label><input type="checkbox" bind:checked={d.on} /> On</label>
+          <label class="check"><input type="checkbox" bind:checked={d.on} /> On</label>
           {#if r.kind === 'threshold'}
             {#each SEVERITIES as s (s)}
-              <span class="row">
-                <label><input type="checkbox" bind:checked={d.levels[s].on} /> {LABEL[s]}</label>
+              <div class="level">
+                <label class="check">
+                  <input type="checkbox" bind:checked={d.levels[s].on} />
+                  {LABEL[s]}
+                </label>
                 <input
                   type="number"
                   step="any"
                   aria-label="{LABEL[s]} value"
                   bind:value={d.levels[s].value}
                 />
-              </span>
+              </div>
             {/each}
           {:else}
             <label>
@@ -256,5 +261,21 @@
   }
   fieldset input[type='number'] {
     max-width: 8rem;
+  }
+  fieldset p {
+    margin: 0;
+  }
+  .check {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .level {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .level label {
+    min-width: 6rem;
   }
 </style>

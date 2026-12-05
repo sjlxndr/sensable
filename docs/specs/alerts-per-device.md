@@ -1,6 +1,6 @@
 # Spec: alert control per device
 
-Status: draft. Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+Status: implemented (PR #163). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 [alerts-ack.md](alerts-ack.md) (PR #162), and decision D7 of
 [the configurability plan](../plans/configurability.md), which lands with PR #158.
 
