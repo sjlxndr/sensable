@@ -193,7 +193,8 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
     for file rules today. A rule whose device is no longer known stays, matches nothing, and is
     listed with "device not found" until edited or deleted.
 13. **Reading for everyone.** `GET /api/v1/alert-rules` (viewer, for muting) lists the
-    built-ins that are on, then the rules with at least one level on, by name, each with its
+    built-ins that are on (for the site or, since [alerts-per-device.md](alerts-per-device.md),
+    for any device), then the rules with at least one level on, by name, each with its
     highest level that is on as `severity`. `GET /api/v1/site` answers `alerts_source`. The
     `site` event's causes in the `/events` description include alert changes.
 
@@ -276,7 +277,8 @@ Criteria 1 to 11 are tests that fail before the change.
 8. `GET /alert-events` returns `escalated` and `eased` events with their titles; push uses the
    alert's level for `min_severity`, urgency and sticky critical, sends nothing for `eased`,
    and applies the cap from the settings in force.
-9. `GET /alert-rules` lists the built-ins that are on and the rules with a level on, each at its
+9. `GET /alert-rules` lists the built-ins that are on (for the site or, since
+   alerts-per-device.md, for any device) and the rules with a level on, each at its
    highest level; a new rule named like a deleted one that fired, or whose id is still in a
    user's mutes, gets a new id; deleting a rule, and dropping one at the switch, removes it from
    users' mutes; a user can mute every rule and built-in.

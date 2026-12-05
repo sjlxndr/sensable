@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A device's own alert settings (docs/specs/alerts-per-device.md, Behavior 10). -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { get, send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
   import { app } from '../lib/state.svelte';
@@ -85,24 +86,29 @@
     return line;
   }
 
+  /** The override to store: a value left as the site's is sent as null, so it follows the
+   * site's later changes. */
   function body(r: DeviceAlertRule, d: Draft): Record<string, unknown> {
+    const site = r.site.levels;
+    const same =
+      site === null ||
+      SEVERITIES.every((s) => d.levels[s].on === site[s].on && d.levels[s].value === site[s].value);
     return {
       on: d.on,
       severity: d.severity || null,
-      percent: d.percent,
-      levels:
-        r.kind === 'threshold'
-          ? Object.fromEntries(SEVERITIES.map((s) => [s, { ...d.levels[s] }]))
-          : null,
+      percent: d.percent === r.site.percent ? null : d.percent,
+      levels: same ? null : Object.fromEntries(SEVERITIES.map((s) => [s, { ...d.levels[s] }])),
     };
   }
 
-  /** Runs a write; on success shows the device's settings and announces `done`. */
+  /** Runs a write; on success shows the device's settings and announces `done`. Focus then
+   * goes to the element with id `back()`, since the control was disabled while it ran. */
   async function run(
     fn: () => Promise<DeviceAlerts | null>,
     done: string,
     fail: (msg: string) => void,
     ok: () => void,
+    back: () => string,
   ): Promise<void> {
     busy = true;
     status = ''; // a repeated message must change the live region's text to be announced again
@@ -116,6 +122,8 @@
     } finally {
       busy = false;
     }
+    await tick();
+    document.getElementById(back())?.focus();
   }
 
   async function setOff(e: Event): Promise<void> {
@@ -130,6 +138,7 @@
         box.checked = !(data?.off ?? false);
       },
       () => {},
+      () => 'device-alerts-off',
     );
   }
 
@@ -146,11 +155,18 @@
       d.own ? `Saved ${r.name}.` : `${r.name} uses the site's setting.`,
       (m) => (errors[r.id] = m),
       () => (dirty[r.id] = false),
+      () => {
+        // A reload during the save can leave the rule no longer applying, and its group gone.
+        const button = document.getElementById(`device-alerts-save-${r.id}`);
+        if (!(button instanceof HTMLButtonElement)) return 'device-alerts';
+        return button.disabled ? `device-alerts-own-${r.id}` : button.id;
+      },
     );
   }
 
   async function remove(r: DeviceAlertRule): Promise<void> {
     delete errors[r.id];
+    const at = stranded.findIndex((x) => x.id === r.id);
     await run(
       async () => {
         await send<void>('DELETE', path(r));
@@ -159,17 +175,27 @@
       `Removed the setting of ${r.name}.`,
       (m) => (errors[r.id] = m),
       () => (dirty[r.id] = false),
+      () => {
+        const left = stranded[Math.min(at, stranded.length - 1)];
+        return left ? `device-alerts-remove-${left.id}` : 'device-alerts';
+      },
     );
   }
 </script>
 
 <div class="alerts">
-  <h3>Alerts</h3>
+  <h3 id="device-alerts" tabindex="-1">Alerts</h3>
   {#if loadError}<div class="banner crit" role="alert">{loadError}</div>{/if}
   {#if data}
     <p>
       <label class="check">
-        <input type="checkbox" checked={!data.off} disabled={busy} onchange={setOff} />
+        <input
+          id="device-alerts-off"
+          type="checkbox"
+          checked={!data.off}
+          disabled={busy}
+          onchange={setOff}
+        />
         Raise alerts for this device
       </label>
     </p>
@@ -181,7 +207,8 @@
         <legend>{r.name}</legend>
         <p class="small muted">{siteLine(r)}</p>
         <label class="check">
-          <input type="checkbox" bind:checked={d.own} /> Own setting for this device
+          <input id="device-alerts-own-{r.id}" type="checkbox" bind:checked={d.own} />
+          Own setting for this device
         </label>
         {#if d.own}
           <label class="check"><input type="checkbox" bind:checked={d.on} /> On</label>
@@ -218,6 +245,7 @@
         {/if}
         <span class="row">
           <button
+            id="device-alerts-save-{r.id}"
             type="button"
             disabled={busy || (!d.own && r.override === null)}
             onclick={() => save(r)}
@@ -236,6 +264,7 @@
           <li>
             <span>{r.name}</span>
             <button
+              id="device-alerts-remove-{r.id}"
               type="button"
               disabled={busy}
               aria-label="Remove {r.name}"

@@ -351,7 +351,7 @@
           "alerts"
         ],
         "summary": "Alert Rules",
-        "description": "The rules a user can mute (`push.muted_rules`): the built-in alerts that are on, then the rules with a level on, each with its highest level as `severity`.",
+        "description": "The rules a user can mute (`push.muted_rules`): the built-in alerts that are on for the site or for any device, then the rules with a level on, each with its highest level as `severity`.",
         "operationId": "alert_rules_api_v1_alert_rules_get",
         "responses": {
           "200": {

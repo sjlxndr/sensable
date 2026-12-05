@@ -217,6 +217,7 @@ test('a refused save keeps what was typed and shows the reason', async () => {
   await fireEvent.click(g.getByRole('button', { name: 'Save' }));
   await settle();
   expect(g.getByRole('alert').textContent).toContain('must rise');
+  expect(document.activeElement).toBe(g.getByRole('button', { name: 'Save' }));
   expect((g.getByLabelText('Warning value') as HTMLInputElement).value).toBe('50');
   expect(own('Greenhouse heat').checked).toBe(true);
 });
@@ -234,4 +235,95 @@ test('a reload on the site event keeps an unsaved edit', async () => {
   expect(within(group('Device offline')).getByText('Site: off, warning')).toBeTruthy();
   const g = within(group('Greenhouse heat'));
   expect((g.getByLabelText('Warning value') as HTMLInputElement).value).toBe('33');
+});
+
+test("an own setting that leaves a rule's levels as the site's sends none", async () => {
+  await shown();
+  await fireEvent.click(own('Greenhouse heat'));
+  const g = within(group('Greenhouse heat'));
+  await fireEvent.click(g.getByLabelText('On'));
+  await fireEvent.click(g.getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PUT', '/devices/0xsensor/alerts/greenhouse-heat', {
+    on: false,
+    severity: null,
+    percent: null,
+    levels: null,
+  });
+});
+
+test("an own setting that leaves battery low's percent as the site's sends none", async () => {
+  await shown();
+  await fireEvent.click(own('Battery low'));
+  const g = within(group('Battery low'));
+  await fireEvent.change(g.getByLabelText('Severity'), { target: { value: 'warning' } });
+  await fireEvent.click(g.getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PUT', '/devices/0xsensor/alerts/battery-low', {
+    on: true,
+    severity: 'warning',
+    percent: null,
+    levels: null,
+  });
+});
+
+test('a refused alerts-off shows the reason and keeps the box as it was', async () => {
+  await shown();
+  const box = screen.getByLabelText('Raise alerts for this device') as HTMLInputElement;
+  calls.send.mockRejectedValueOnce(new ApiError(409, 'alerts are managed in the file'));
+  await fireEvent.click(box);
+  await settle();
+  expect(screen.getByRole('alert').textContent).toContain('managed in the file');
+  expect(box.checked).toBe(true);
+  expect(document.activeElement).toBe(box);
+});
+
+test('focus returns to the control after each action, and to the heading after the last Remove', async () => {
+  answer.rules.push({
+    ...heat,
+    id: 'porch-heat',
+    name: 'Porch heat',
+    applies: false,
+    override: { on: false, severity: null, percent: null, levels: null },
+  });
+  const porch = answer.rules.at(-1)!;
+  answer.rules.push({ ...porch, id: 'shed-heat', name: 'Shed heat' });
+  answer.rules.push({ ...porch, id: 'barn-heat', name: 'Barn heat' });
+  await shown();
+  const box = screen.getByLabelText('Raise alerts for this device');
+  await fireEvent.click(box);
+  await settle();
+  expect(document.activeElement).toBe(box);
+  const save = within(group('Device offline')).getByRole('button', { name: 'Save' });
+  await fireEvent.click(own('Device offline'));
+  answer.rules[0]!.override = { on: true, severity: null, percent: null, levels: null };
+  await fireEvent.click(save);
+  await settle();
+  expect(document.activeElement).toBe(save);
+  await fireEvent.click(own('Device offline'));
+  answer.rules[0]!.override = null;
+  calls.send.mockResolvedValueOnce(undefined);
+  await fireEvent.click(save);
+  await settle();
+  expect(document.activeElement).toBe(own('Device offline'));
+  answer.rules[0]!.override = { on: true, severity: null, percent: null, levels: null };
+  app.site = { alerts_source: 'database' } as unknown as Site;
+  await settle();
+  await fireEvent.click(own('Device offline'));
+  calls.send.mockRejectedValueOnce(new ApiError(409, 'refused'));
+  await fireEvent.click(save);
+  await settle();
+  expect(document.activeElement).toBe(save); // a refused removal leaves Save enabled
+  const removing = async (name: string, id: string) => {
+    answer.rules = answer.rules.filter((r) => r.id !== id);
+    calls.send.mockResolvedValueOnce(undefined);
+    await fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }));
+    await settle();
+  };
+  await removing('Shed heat', 'shed-heat');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Barn heat' }));
+  await removing('Barn heat', 'barn-heat');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove Porch heat' }));
+  await removing('Porch heat', 'porch-heat');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Alerts' }));
 });

@@ -2,7 +2,7 @@
 
 Status: implemented (PR #163). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 [alerts-ack.md](alerts-ack.md) (PR #162), and decision D7 of
-[the configurability plan](../plans/configurability.md), which lands with PR #158.
+[the configurability plan](../plans/configurability.md).
 
 **Audience:** whoever implements or reviews plan items N9 to N12 (step 3 of the configurability
 plan) and issue #161. It says what an admin can set for one device, how the engine applies it,
@@ -146,11 +146,19 @@ raises `offline`, and `AlertEngine.rescope` re-evaluates only alerts that alread
       is checked, the override's fields: "On" and, for a built-in, a severity select ("Site's" or a
       severity) and for `battery-low` a percent; for a rule, each level's checkbox and value.
       **Save** stores the override; unchecking "Own setting for this device" and saving removes it.
+      The fields start at the override's values, or the site's when it has none. A severity left
+      at "Site's", a percent equal to the site's, and levels equal to the rule's are sent as
+      null, so they follow later changes to the site's values.
     * Overrides of rules that no longer match the device are listed under "Rules that no
       longer match", each with a **Remove** button.
     * A refused save shows the API's reason next to its group and keeps what was typed;
       changes show only once the server has confirmed them, are announced in a status region,
       and the section reloads on the `site` event without losing an unsaved edit.
+    * The alerts-off checkbox and the **Save** and **Remove** buttons are disabled while a
+      change is saving; then focus returns to the control used, or to the group's "Own setting
+      for this device" when its **Save** is now disabled, to the **Remove** after the one
+      removed (the one before it, for the last), or to the section's heading when none is left
+      or the group is gone.
 
 ## Threat model
 
@@ -214,8 +222,9 @@ Criteria 1 to 9 are tests that fail before the change.
    order of the list.
 9. The UI: the checkbox; a built-in's and a rule's override saved and removed; the site line;
    "Rules that no longer match" with Remove; a refused save keeping its fields and showing its
-   reason; the announcement; nothing for a viewer, an operator, or before the switch.
-   Component tests.
+   reason; a refused alerts-off restoring the checkbox; values left as the site's sent as null;
+   focus after each action; the announcement; nothing for a viewer, an operator, or before the
+   switch. Component tests.
 10. `docs/api/openapi.json` regenerated; the migration's tests pass on SQLite and
     TimescaleDB, and a new storage test file joins the TimescaleDB lists in
     `.github/local-suite` and AGENTS.md; the running app shows a device's override saved and a
@@ -242,8 +251,11 @@ Criteria 1 to 9 are tests that fail before the change.
 * An override can be set only for a rule that matches the device now; one that stops matching
   is kept rather than deleted, so moving a device out of a location and back keeps its
   settings.
-* Snoozing one device's alert is acknowledging it (alerts-ack.md); D10 rejected a per-user
-  snooze.
+* The UI sends a value left equal to the site's as null rather than a copy, so an own setting
+  made only to turn a rule off or change one built-in field keeps following the site's levels
+  and percent. Levels typed to equal the rule's follow it too.
+* Snoozing one device's alert is acknowledging it (alerts-ack.md); the plan's D10, which
+  lands with PR #158, rejected a per-user snooze.
 * An override of `on` true for a rule changes nothing while the rule matches; it is accepted so
   the UI can store levels without a second field.
 * A device's `device_alerts` row is never deleted with the device: it is one small row, and a

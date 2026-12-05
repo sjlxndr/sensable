@@ -216,6 +216,28 @@ def test_battery_low_fires_at_the_devices_percent(c: TestClient) -> None:
     assert events[0].as_dict()["below"] == 50
 
 
+def test_a_new_severity_moves_the_level_and_peak_so_the_alert_resolves_at_it(
+    c: TestClient,
+) -> None:
+    events = _events(c)
+    _available(c, "greenhouse_th", "offline")
+    _ok(c, "offline", {"on": True, "severity": "info"})
+    assert _active(c) == [(GH, "offline", "info")]
+    _available(c, "greenhouse_th", "online")
+    assert _seen(events) == [
+        (GH, "offline", "fired", "warning"),
+        (GH, "offline", "resolved", "info"),
+    ]
+
+
+def test_a_new_percent_re_evaluates_battery_low_from_its_last_value(c: TestClient) -> None:
+    events = _events(c)
+    c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+    assert _seen(events) == [(OUTDOOR, "battery-low", "fired", "info")]
+    _ok(c, "battery-low", {"on": True, "percent": 5}, OUTDOOR)
+    assert _seen(events)[-1] == (OUTDOOR, "battery-low", "resolved", "info")
+
+
 def test_stale_off_for_one_device(c: TestClient) -> None:
     _site(c, stale={"on": True, "severity": "warning", "after": "1h"})
     events = _events(c)
@@ -482,22 +504,63 @@ def test_each_write_is_audited_sends_site_and_answers_the_device(c: TestClient) 
     assert sent.count("site") == 4
 
 
-def test_a_failed_audit_write_changes_nothing(c: TestClient) -> None:
+@pytest.mark.parametrize("write", ["set_override", "delete_override", "set_off"])
+def test_a_failed_audit_write_changes_nothing(c: TestClient, write: str) -> None:
     _add(c)
+    _ok(c, HEAT, {"on": False})
     svc = _svc(c)
+    before = c.portal.call(svc.storage.load_device_alerts)
     real = svc.storage.save_device_alerts
 
     async def failing(*args: Any, **kw: Any) -> None:
-        await real(*args[:-1], ("admin@example.com", None, None, None))  # NOT NULL action
+        await real(*args[:-1], (ADMIN, None, None, None))  # NOT NULL action
 
     svc.storage.save_device_alerts = failing
+    admin, dev = svc.alert_admin, svc.registry.get(GH)
+    call: dict[str, tuple[Any, ...]] = {
+        "set_override": (admin.set_override, ADMIN, dev, HEAT, {"on": True}),
+        "delete_override": (admin.delete_override, ADMIN, dev, HEAT),
+        "set_off": (admin.set_off, ADMIN, dev, True),
+    }
     with pytest.raises(IntegrityError):
-        c.portal.call(
-            svc.alert_admin.set_override, ADMIN, svc.registry.get(GH), HEAT, {"on": False}
-        )
+        c.portal.call(*call[write])
     svc.storage.save_device_alerts = real
-    assert _entry(c, HEAT)["override"] is None
-    assert c.portal.call(svc.storage.load_device_alerts) == {}
+    assert _entry(c, HEAT)["override"]["on"] is False
+    assert _get(c)["off"] is False
+    assert c.portal.call(svc.storage.load_device_alerts) == before
+
+
+def test_a_failed_rule_delete_keeps_its_overrides(c: TestClient) -> None:
+    _add(c)
+    _ok(c, HEAT, {"on": False})
+    svc = _svc(c)
+    before = c.portal.call(svc.storage.load_device_alerts)
+    real = svc.storage.save_alerts
+
+    async def failing(*args: Any, **kw: Any) -> None:
+        await real(*args, **{**kw, "audits": [(ADMIN, None, None, None)]})  # NOT NULL action
+
+    svc.storage.save_alerts = failing
+    with pytest.raises(IntegrityError):
+        c.portal.call(svc.alert_admin.delete_rule, ADMIN, HEAT)
+    svc.storage.save_alerts = real
+    assert c.portal.call(svc.storage.load_device_alerts) == before
+    assert _entry(c, HEAT)["override"]["on"] is False
+
+
+def test_settings_are_kept_by_device_id_whatever_name_the_path_gives(c: TestClient) -> None:
+    _add(c)
+    _ok(c, HEAT, {"on": False}, "greenhouse_th")
+    assert _off(c, True, "greenhouse_th").status_code == 200
+    assert set(c.portal.call(_svc(c).storage.load_device_alerts)) == {GH}
+    renamed = [
+        {**d, "friendly_name": "gh_sensor"} if d.get("ieee_address") == GH else d
+        for d in bridge_devices()
+    ]
+    feed(c, f"{T}/bridge/devices", renamed)
+    out = _get(c, "gh_sensor")
+    assert out["off"] is True
+    assert next(x for x in out["rules"] if x["id"] == HEAT)["override"]["on"] is False
 
 
 # ---------------------------------------------------------------- refusals

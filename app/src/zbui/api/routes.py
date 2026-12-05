@@ -1297,7 +1297,8 @@ def _alert_out(s: Any, listed: dict[str, Any]) -> AlertOut:
     response_model=list[AlertRuleOut],
     tags=["alerts"],
     description="The rules a user can mute (`push.muted_rules`): the built-in alerts that are "
-    "on, then the rules with a level on, each with its highest level as `severity`.",
+    "on for the site or for any device, then the rules with a level on, each with its highest "
+    "level as `severity`.",
 )
 async def alert_rules(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertRuleOut]:
     return [

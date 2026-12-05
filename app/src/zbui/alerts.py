@@ -611,7 +611,9 @@ class AlertEngine:
         """Re-evaluate every active alert against the rules in force (docs/specs/
         alerts-switch.md, Behavior 7): end those of a hidden device, of a rule taken away, no
         longer matching, with no level on or with its property or direction changed, and of a
-        built-in turned off; move the rest to the level their last value now gives. With
+        built-in turned off, each with the device's own settings applied; move the rest to the
+        level their last value now gives; then raise `offline` for a device already offline
+        whose `offline` is on and not firing (docs/specs/alerts-per-device.md, Behavior 7). With
         ``reload``, first rebuild the rules from ``conf``, under the same lock, so no
         re-evaluation already running sees the new rules with the old ones' record."""
         now = now or utcnow()

@@ -196,6 +196,9 @@ folder deleted.
   they are derived per request from `readings` with `LAG()`, so they reach back as far as
   `retention.readings` ([spec](specs/chart-panel.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
+- `alert_rules` ([spec](specs/alerts-switch.md)) and `device_alerts`, a device's alerts off
+  and its own settings of rules and built-in alerts ([spec](specs/alerts-per-device.md)):
+  empty until an admin moves alerts into zbui
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 - `device_settings` (device, hidden, stale_after_seconds, designation JSON) and `panels` (id,
