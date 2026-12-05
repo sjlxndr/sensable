@@ -157,8 +157,8 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Key | Today | Proposed | Notes |
 |---|---|---|---|---|
-| S1 | `site.name` | file | UI (site), D3 decided | Setup does not read it; the app does, for the title and notifications |
-| S2 | `site.timezone` | file | UI (site), D3 decided | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
+| S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
 | S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |

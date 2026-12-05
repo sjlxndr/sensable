@@ -95,7 +95,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 
 ```yaml
 # config/zbui.example.yaml (sketch)
-site:
+site:                          # until an admin moves them into zbui (specs/site-area.md)
   name: "My Garden"            # shown in UI title / notifications
   timezone: America/Chicago    # all displayed times; storage and API are UTC
 units: { temperature: celsius } # UI default; users can override per account
