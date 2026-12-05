@@ -152,7 +152,7 @@ Criteria 1 to 8 are tests that fail before the change.
 ## Deferred
 
 * Turning pairing off does not close a permit-join window already open. Zigbee2MQTT closes it
-  at its time limit, at most 254 seconds (`PermitJoinIn`).
+  at its time limit, at most 254 seconds (`PermitJoinIn`); [#156](https://github.com/sjlxndr/zbui/issues/156).
 
 ## Assumptions
 
