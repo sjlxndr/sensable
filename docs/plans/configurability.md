@@ -293,11 +293,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 * **D9. Warning and critical levels within one rule** (owner, 2026-12-05): a threshold rule has
   a warning level and a critical level on the same property, and an admin turns each level on
   or off and sets its value. One alert per device and rule escalates from warning to critical
-  and back as the value crosses the levels, and clears below every level that is on. Rejected:
-  two rules for the two levels, which fires two alerts about one reading.
+  and back as the value crosses the levels, and clears once the value is back past every level
+  that is on. Rejected: two rules for the two levels, which fires two alerts about one reading.
+
 ## Open decisions
 
-None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7, N13,
+None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7,
 N14) are settled when their turn comes in the order of work.
 
 ## Order of work
