@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Site defaults for each user's preferences, and the installed app's description and color**
+  ([spec](docs/specs/site-settings.md)). **Admin → Site** sets the notification and display
+  preferences a user gets until they choose their own, and the description and theme color
+  the installed app shows. A change applies at once, open pages included, and each changed
+  value is audited with who made it. The upgrade removes, from saved preferences, the values
+  that equal the built-in defaults, so the site's defaults reach them; nothing a user sees
+  changes at the upgrade. Saving preferences now stores only what was sent. The web app
+  manifest is served by the app, named after the site. `GET`/`PATCH /api/v1/site/settings`.
 - **Turn device control, pairing and metrics on and off in zbui**
   ([spec](docs/specs/features-switch.md)). **Admin → Features** moves them, once and one-way,
   from `features` in `config/zbui.yaml` and `ZBUI_METRICS_ENABLED` into zbui's database. From

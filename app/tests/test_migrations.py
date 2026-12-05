@@ -128,3 +128,63 @@ def test_migration_0008_allows_home_panels_and_its_downgrade_deletes_them(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0009_strips_built_in_values_from_saved_prefs(settings: Settings) -> None:
+    ut = sa.table(
+        "users",
+        sa.column("id", sa.String()),
+        sa.column("email", sa.String()),
+        sa.column("prefs", JSONType),
+        sa.column("created_at", sa.DateTime(timezone=True)),
+    )
+    full_copy = {
+        "units": None,
+        "push": {
+            "enabled": True,
+            "min_severity": "critical",
+            "resolved": True,
+            "muted_rules": ["too-hot"],
+            "muted_locations": [],
+            "sticky_critical": False,
+        },
+        "display": {"theme": "system", "clock": None, "range_hours": 24},
+    }
+    rows = {
+        "full": full_copy,
+        "units": {"units": "fahrenheit", "display": {"theme": "dark", "clock": "24h"}},
+        "empty": {},
+    }
+    want = {
+        "full": {
+            "units": None,
+            "push": {
+                "min_severity": "critical",
+                "muted_rules": ["too-hot"],
+                "muted_locations": [],
+                "sticky_critical": False,
+            },
+        },
+        "units": {"units": "fahrenheit", "display": {"theme": "dark", "clock": "24h"}},
+        "empty": {},
+    }
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0008")
+            now = sa.func.now()
+            for k, v in rows.items():
+                await conn.execute(
+                    sa.insert(ut).values(id=k, email=f"{k}@example.com", prefs=v, created_at=now)
+                )
+            await conn.run_sync(migrate, command.upgrade, "0009")
+            got = {r.id: r.prefs for r in await conn.execute(sa.select(ut.c.id, ut.c.prefs))}
+            assert got == want
+            await conn.run_sync(migrate, command.downgrade, "0008")
+            got = {r.id: r.prefs for r in await conn.execute(sa.select(ut.c.id, ut.c.prefs))}
+            assert got == want
+        await eng.dispose()
+
+    asyncio.run(go())

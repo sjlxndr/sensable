@@ -104,7 +104,9 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   Each item picks one.
 * **C8. Build-time values.** The PWA manifest's name, icons and theme color, and the HTML
   `<title>`, are fixed when the image is built (`web/vite.config.ts`, `web/index.html`).
-  Making them configurable means serving the manifest from the app at run time.
+  Making them configurable means serving the manifest from the app at run time, which the app
+  does since [site-settings.md](../specs/site-settings.md) for the name, description and theme
+  color; the icons are still built in (#166).
 * **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
   another admin, and a stolen admin session persist itself. Today that also takes host access.
 * **C10. Per-device alert settings span two switches.** A device's own settings (`hidden`,
@@ -174,7 +176,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N3 | Battery-low hysteresis 5 and repeat 1 day | `"battery-low"` rule in `app/src/zbui/alerts.py` | UI (site), with S5 | The repeat ignores `alerts.defaults.repeat` today |
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/zbui/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/zbui/push.py` | fixed | Delivery mechanics, C6 |
-| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | |
+| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/zbui/push.py` | UI (site) | [spec](../specs/site-settings.md), with the display preferences |
 | N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
 | N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | [spec](../specs/user-prefs.md) |
 | N9 | Severity of a built-in alert for one device | `builtin` in `app/src/zbui/alerts.py`: offline and stale are warning, battery low is info, for every device | UI (site), per device | D7. N2 makes them editable for the whole site only |
@@ -205,7 +207,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
 | T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
-| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8 |
+| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md), icons deferred there |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
 
 ### Limits and timings

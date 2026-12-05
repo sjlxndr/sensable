@@ -49,6 +49,9 @@ cp config/zbui.example.yaml config/zbui.yaml
 # test (command-tracking.md).
 sed -i 's/^  pairing: false/  pairing: true /' config/zbui.yaml
 sed -i 's/^  control: false/  control: true /' config/zbui.yaml
+# A viewer who never saves a preference, for the site defaults test (site-settings.md).
+sed -i 's/^    # - email: family@example.com/    - email: family@example.com/' config/zbui.yaml
+sed -i 's/^    #   roles: \[viewer\]/      roles: [viewer]/' config/zbui.yaml
 # Same uid/gid the ./zbui wrapper uses, so containers can read the files setup writes.
 uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"
 if [[ "$uid" == 0 ]]; then uid="${ZBUI_UID:-1000}"; gid="${ZBUI_GID:-1000}"; fi
