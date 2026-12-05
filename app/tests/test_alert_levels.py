@@ -157,7 +157,7 @@ def test_push_follows_the_level(c: TestClient) -> None:
     _add(c)
     _temp(c, 26, T0)  # info: below the default minimum severity, warning
     _temp(c, 36, T0 + timedelta(minutes=1))
-    _temp(c, 26, T0 + timedelta(minutes=2))  # eased: no push
+    _temp(c, 31, T0 + timedelta(minutes=2))  # eased to warning, which passes the minimum: no push
     _temp(c, 20, T0 + timedelta(minutes=3))
     got = [(m["title"], m["severity"], m["urgency"], m["require_interaction"]) for m in sent]
     assert got == [

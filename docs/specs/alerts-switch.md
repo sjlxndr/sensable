@@ -326,3 +326,14 @@ None yet.
   told it started are told it ended.
 * Easing does not notify: the alert is still active, and the next escalation or reminder will.
 * The section goes on the Admin page, as Features did, until the Site settings page exists.
+* The built-in alerts, the default repeat and the cap save together with one "Save alert
+  settings" button rather than on each change, as most of them are typed values; the server
+  audits only the keys whose values changed.
+* A reload on the `site` event keeps unsaved edits in the settings form, so another admin's
+  change does not wipe what this admin is typing; the rule list always reloads.
+* The Alerts page's history shows each event's level in its badge (`resolved` for a resolved
+  one), and its stored title carries the kind.
+* `Locations.start`'s warning says the file's locations are ignored once alerts are switched,
+  and that they serve only as the ids the file's rules may name before.
+* The end-to-end check (criterion 12) runs last in `tests/e2e/test_e2e.py`, as the switch is
+  one-way.

@@ -2,6 +2,7 @@
 """The `alerts` area's switch, settings and rules (docs/specs/alerts-switch.md)."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -604,10 +605,35 @@ def test_writes_before_the_switch_are_refused(
         assert getattr(c, method)(path, **kw).status_code == 409
 
 
-def test_a_malformed_body_is_422_before_the_switch_too(settings: Settings) -> None:
+@pytest.mark.parametrize(
+    "over", [{"direction": "sideways"}, {"device": "d" * 65}, {"location": "bad\x07place"}]
+)
+def test_a_malformed_body_is_422_before_the_switch_too(
+    settings: Settings, over: dict[str, Any]
+) -> None:
     with _stack(settings) as c:
-        r = c.post("/api/v1/alert-rules", json=_rule(direction="sideways"), headers=H)
-        assert r.status_code == 422
+        r = c.post("/api/v1/alert-rules", json=_rule(**over), headers=H)
+        assert r.status_code == 422, r.text
+
+
+@pytest.mark.parametrize("where", ["hysteresis", "level"])
+def test_a_non_finite_number_is_refused(settings: Settings, where: str) -> None:
+    body = _rule()
+    if where == "hysteresis":
+        body["hysteresis"] = float("inf")
+    else:
+        body["levels"]["critical"] = _level(True, float("inf"))
+    with _stack(settings) as c:
+        _switch(c)
+        raw = json.dumps(body)  # allow_nan: the body carries the literal Infinity
+        assert "Infinity" in raw
+        r = c.post(
+            "/api/v1/alert-rules",
+            content=raw,
+            headers={**H, "Content-Type": "application/json"},
+        )
+        assert r.status_code == 422, r.text
+        assert len(c.get("/api/v1/alerts/settings").json()["rules"]) == 1
 
 
 BAD_RULES = [
