@@ -125,14 +125,17 @@ def notification_title(c: TestClient) -> str:
     c.get("/api/v1/me")
     user = c.portal.call(svc(c).storage.ensure_user, ADMIN, None)  # type: ignore[union-attr]
     sub = c.portal.call(  # type: ignore[union-attr]
-        svc(c).storage.add_push_subscription, user["id"], "https://push.example.net/a", "p", "a", "UA"
+        svc(c).storage.add_push_subscription,
+        user["id"],
+        "https://push.example.net/a",
+        "p",
+        "a",
+        "UA",
     )
     r = c.post(f"/api/v1/me/push-subscriptions/{sub['id']}/test", headers=H)
     assert r.status_code == 202, r.text
     title: str = sent[-1]["title"]
     return title
-
-
 
 
 # ---------------------------------------------------------------- before the switch
@@ -188,7 +191,9 @@ def test_concurrent_switches_copy_once(c: TestClient) -> None:
     site = svc(c).site_settings
 
     async def both() -> list[Any]:
-        return await asyncio.gather(site.import_(ADMIN), site.import_(ADMIN), return_exceptions=True)
+        return await asyncio.gather(
+            site.import_(ADMIN), site.import_(ADMIN), return_exceptions=True
+        )
 
     got = c.portal.call(both)  # type: ignore[union-attr]
     refused = [g for g in got if isinstance(g, Exception)]
@@ -294,10 +299,10 @@ def test_the_switch_needs_the_csrf_header(c: TestClient) -> None:
         {"name": "x" * 101},
         {"name": "two\nlines"},
         {"name": "tab\there"},
-        {"name": "right‮to left"},
-        {"name": "zero​width"},
-        {"name": "line separator"},
-        {"name": "para separator"},
+        {"name": "right\u202eto left"},
+        {"name": "zero\u200bwidth"},
+        {"name": "line\u2028separator"},
+        {"name": "para\u2029separator"},
         {"name": None},
         {"name": 5},
         {"timezone": None},
