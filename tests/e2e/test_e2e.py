@@ -737,6 +737,7 @@ def test_manage_alerts_last(browser: Browser) -> None:
         page.goto(f"{BASE}/devices/{th}")
         page.get_by_label("Raise alerts for this device").check()
         expect(page.get_by_text("Alerts are on for")).to_be_visible()
+        sim("set", "greenhouse_th", "temperature", "52")  # the next reading fires it again
         page.goto(f"{BASE}/alerts")
         firing = active.filter(has_text="Since")
         expect(firing).to_have_count(1, timeout=20000)
