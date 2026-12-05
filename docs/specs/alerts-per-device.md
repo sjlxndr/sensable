@@ -75,8 +75,9 @@ raises `offline`, and `AlertEngine.rescope` re-evaluates only alerts that alread
    rule with `levels` is evaluated at those levels; a built-in uses the device's `on`,
    `severity` and `percent` where set. Every reader of a device's rule uses this one answer,
    which keeps the rule's id: readings, availability, the tick (stale, pending, reminders),
-   re-evaluation (which asks whether a rule still applies by its id), the level an alert is
-   listed at, and the threshold a stored event and its push name.
+   re-evaluation (which must ask whether a rule still applies by its id, not by comparing the
+   rule itself), the level an alert is listed at, and the threshold a stored event and its
+   push name.
    * The mute list (`GET /alert-rules`, alerts-switch.md, Behavior 13) lists a built-in when it
      is on for the site or for any device, so a user can mute one a device turned on.
 6. **Changes apply at once.** After every change below, the engine re-evaluates active alerts
@@ -86,8 +87,9 @@ raises `offline`, and `AlertEngine.rescope` re-evaluates only alerts that alread
    * a built-in's new severity applies to the alert's level and peak, with no event;
    * a new `percent` re-evaluates `battery-low` from its last value.
 
-   As with a site-wide change (alerts-switch.md, criterion 6), an alert that is not active
-   starts at the device's next reading or tick, not at the change; `offline` is the exception
+   As with a site-wide change today, where re-evaluation covers only active alerts
+   (alerts-switch.md, Behavior 7), an alert that is not active starts at the device's next
+   reading or tick, not at the change; `offline` is the exception
    (Behavior 7).
 
    An acknowledgement lasts as alerts-ack.md says: it ends when the alert ends or escalates to
@@ -116,8 +118,9 @@ raises `offline`, and `AlertEngine.rescope` re-evaluates only alerts that alread
      `levels` for a rule); and `override`, the device's own (`on`, `severity`, `percent`,
      `levels`), or null. `applies` and `site` ignore `off`. The built-ins come first, in the
      order `offline`, `stale`, `battery-low`, then the rules that apply by name, then the
-     rest by name. `battery-low` is listed for every device, as whether a device has a battery
-     can be learned only from its messages (`_builtin_on`).
+     rest by name. `battery-low` is listed only for a battery-powered device
+     (`Device.battery_powered`, which Zigbee2MQTT's device list sets), as only one raises it
+     (`AlertEngine.on_values`).
    * `PATCH /api/v1/devices/{id}/alerts` with `{"off": true|false}` turns the device's alerts
      off or on. Audited as `device.alerts`, with the detail `{"off": ...}`, when the value
      changes.
@@ -167,7 +170,8 @@ ids and device ids arrive in the path.
 4. Before the switch, any of the routes: 409, nothing written.
 5. An unknown or hidden device: 404. A device not in Zigbee2MQTT's device list: 409.
 6. `PUT` naming a rule id that is neither a rule nor a built-in: 404. `PUT` of a rule that
-   does not match the device: 409. `DELETE` of an override the device does not hold: 404.
+   does not match the device, or of `battery-low` for a device that is not battery-powered:
+   409. `DELETE` of an override the device does not hold: 404.
 7. A field of the wrong kind (`levels` for a built-in, `severity` for a rule, `percent` for
    anything but `battery-low`), or levels that are on but not ordered for the rule's
    direction: 422, nothing written.
