@@ -57,15 +57,15 @@ Where locations are read today:
   would hide a dead edit. The app logs a warning at start. (The Locations section said so too
   until the owner removed that text on 2026-12-05.)
 * **Config alert rules name locations, and after the switch the UI owns them.**
-  `alerts.rules[].match.location` stays in the YAML. `SiteConfig._refs` keeps checking it
-  against the YAML's own `locations`, because `./zbui check` and the setup that `./zbui up`
-  runs both load the file without the database, and moving the check to app start would turn a
-  typo refused at setup into a container restarting in a loop. So after the switch the YAML's
-  `locations` still declares the ids its rules may name, and is otherwise not read: to write a
-  rule for a location created in the UI, the operator also lists that id in the YAML, as the
-  Locations section shows it. At app start in database mode, a rule naming an id the database
-  lacks is logged as an error and matches no device until a location with that id exists;
-  stopping the app instead would bring back the restart loop.
+  `alerts.rules[].match.location` stays in the YAML. `SiteConfig._refs` keeps checking it against
+  the YAML's own `locations`, because `./zbui check` and the setup that `./zbui up` runs both load
+  the file without the database, and moving the check to app start would turn a typo refused at
+  setup into a container restarting in a loop. So after the switch the YAML's `locations` still
+  declares the ids its rules may name, and is otherwise not read: to write a rule for a location
+  created in the UI, the operator also lists that id in the YAML; the Locations section shows each
+  location's id next to its name. At app start in database mode, a rule naming an id the database
+  lacks is logged as an error and matches no device until a location with that id exists; stopping
+  the app instead would bring back the restart loop.
 * **A UI delete can break a config rule.** Deleting a location that a config rule matches would
   make the next start fail. The delete is refused while a rule names it.
 * **Moving a device can strand an alert.** `rules_for` decides which rules are evaluated for a
