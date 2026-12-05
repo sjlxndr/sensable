@@ -191,6 +191,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The app image installs Debian's updates when it is built, so it no longer ships the base
+  image's OpenSSL 3.5.9 with its fixed high-severity vulnerabilities.
 - Muted rules and locations, which the API accepted, had no control in the UI (plan item X3).
 - `ZBUI_AUTH_VERIFIER=jwt-header` can start: setup had no way to give the app the key set URL
   it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the
