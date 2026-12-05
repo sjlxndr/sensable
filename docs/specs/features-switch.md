@@ -12,7 +12,7 @@ what the API refuses, and what an admin sees.
 Three app-level settings turn a capability on or off, and only the terminal can change them:
 
 1. `features.control` in `config/zbui.yaml` (`Features` in `app/src/zbui/config.py`): operators
-   may send commands to writable devices. Read by `send_command` in `app/src/zbui/api/routes.py`
+   may send commands to writable devices. Read by `command` in `app/src/zbui/api/routes.py`
    (`s.cfg.features.control`) and shown to the UI in `GET /site`.
 2. `features.pairing`: admins may open permit join and remove devices. Read by
    `require_pairing` in the same file, and shown in `GET /site`.
