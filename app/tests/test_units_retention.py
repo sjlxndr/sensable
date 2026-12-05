@@ -1,0 +1,462 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The temperature unit and retention move into zbui behind their one-way switch
+(docs/specs/units-retention.md)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from zbui.api.app import create_app
+from zbui.config import Settings, SiteConfig
+from zbui.push import generate_vapid_pem
+from zbui.storage.repo import ROLLUP_KEY, utcnow
+from zbui.storage.tables import audit_log, kv, messages, readings
+
+from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+
+H = {"X-Requested-With": "zbui", "Origin": "https://zbui.test"}
+URL = "/api/v1/site/settings"
+IMPORT = "/api/v1/site/units-retention/import"
+IMPACT = "/api/v1/site/units-retention/impact"
+ADMIN = "admin@example.com"
+UNITS = {"temperature": "fahrenheit"}
+RETENTION = {"raw_messages": "20d", "readings": "100d"}
+FILE = {"units": UNITS, "retention": RETENTION}
+ACTIONS = ["units_retention.import", "site_settings.update"]
+
+
+def file_config(**over: Any) -> SiteConfig:
+    return site_config(**{**FILE, **over})
+
+
+@contextmanager
+def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
+    app = create_app(settings, cfg or file_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://zbui.test") as c:
+        c.headers.update({"X-Test-User": ADMIN})
+        yield c
+
+
+@pytest.fixture
+def c(settings: Settings) -> Iterator[TestClient]:
+    with stack(settings) as client:
+        yield client
+
+
+def svc(c: TestClient) -> Any:
+    return c.app.state.svc  # type: ignore[attr-defined]
+
+
+def switch(c: TestClient, user: str = ADMIN) -> Any:
+    return c.post(IMPORT, headers={**H, "X-Test-User": user})
+
+
+def patch(c: TestClient, body: Any) -> Any:
+    return c.patch(URL, json=body, headers=H)
+
+
+def published(c: TestClient) -> list[str]:
+    sent: list[str] = []
+    bus = svc(c).bus
+    real = bus.publish
+
+    def spy(event: str, data: dict[str, Any]) -> None:
+        sent.append(event)
+        real(event, data)
+
+    bus.publish = spy
+    return sent
+
+
+def audits(c: TestClient) -> list[tuple[str, str, str | None, Any]]:
+    async def rows() -> list[tuple[str, str, str | None, Any]]:
+        async with svc(c).storage.engine.connect() as conn:
+            res = await conn.execute(
+                select(audit_log).where(audit_log.c.action.in_(ACTIONS)).order_by(audit_log.c.id)
+            )
+            return [(r.actor, r.action, r.target, r.detail) for r in res]
+
+    return c.portal.call(rows)  # type: ignore[union-attr,no-any-return]
+
+
+def kv_keys(c: TestClient) -> set[str]:
+    async def rows() -> set[str]:
+        async with svc(c).storage.engine.connect() as conn:
+            return {r.key for r in await conn.execute(select(kv.c.key))}
+
+    return c.portal.call(rows)  # type: ignore[union-attr,no-any-return]
+
+
+def in_force(c: TestClient) -> dict[str, Any]:
+    body = c.get(URL).json()
+    return {"units": body["units"], "retention": body["retention"]}
+
+
+def prune_calls(c: TestClient) -> list[tuple[timedelta, timedelta]]:
+    """The durations each `maintain_once` pass hands to `prune`."""
+    from zbui.api.app import maintain_once
+
+    calls: list[tuple[timedelta, timedelta]] = []
+
+    async def spy(raw: timedelta, keep: timedelta, now: datetime | None = None) -> None:
+        calls.append((raw, keep))
+
+    svc(c).storage.prune = spy
+    c.portal.call(maintain_once, svc(c))  # type: ignore[union-attr]
+    return calls
+
+
+def fired_body(c: TestClient) -> str:
+    """The body of the push the admin, who has no unit of their own, gets for the greenhouse
+    rule firing on 3 °C."""
+    feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+    n = svc(c).notifier
+    n.private_pem = generate_vapid_pem()
+    sent: list[dict[str, Any]] = []
+
+    async def fake_send(sub: dict[str, Any], msg: dict[str, Any], urgency: str = "normal") -> bool:
+        sent.append(msg)
+        return True
+
+    n.send = fake_send
+    c.get("/api/v1/me")
+    user = c.portal.call(svc(c).storage.ensure_user, ADMIN, None)  # type: ignore[union-attr]
+    c.portal.call(  # type: ignore[union-attr]
+        svc(c).storage.add_push_subscription,
+        user["id"],
+        "https://push.example.net/a",
+        "p",
+        "a",
+        "UA",
+    )
+    t0 = utcnow()
+    c.portal.call(  # type: ignore[union-attr]
+        svc(c).ingest.handle, "zigbee2mqtt/greenhouse_th", b'{"temperature": 3.0}', t0
+    )
+    c.portal.call(svc(c).alerts.tick, t0 + timedelta(minutes=11))  # type: ignore[union-attr]
+    [msg] = [m for m in sent if m["kind"] == "fired"]
+    body: str = msg["body"]
+    return body
+
+
+# ---------------------------------------------------------------- before the switch
+def test_before_the_switch_the_file_decides(c: TestClient) -> None:
+    body = c.get(URL).json()
+    assert body["units"] == UNITS
+    assert body["retention"] == RETENTION
+    assert body["units_retention_source"] == "config"
+    assert c.get("/api/v1/site").json()["units"] == UNITS
+    assert c.get(IMPORT).json() == FILE
+    assert audits(c) == []
+
+
+def test_before_the_switch_the_prune_takes_the_files_periods(c: TestClient) -> None:
+    assert prune_calls(c) == [(timedelta(days=20), timedelta(days=100))]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"units": {"temperature": "celsius"}},
+        {"retention": {"readings": "200d"}},
+        {"units": {}},
+        {"retention": {}},
+        {"retention": {"raw_messages": "40d"}, "branding": {"description": "Ours"}},
+    ],
+)
+def test_a_patch_holding_units_or_retention_before_the_switch_is_409(
+    c: TestClient, body: dict[str, Any]
+) -> None:
+    r = patch(c, body)
+    assert r.status_code == 409, r.text
+    assert audits(c) == []
+    assert not kv_keys(c) & {"units", "retention", "units_retention.source", "branding"}
+    assert in_force(c) == FILE
+
+
+def test_an_invalid_body_is_422_even_before_the_switch(c: TestClient) -> None:
+    assert patch(c, {"retention": {"readings": "1d"}}).status_code == 422
+    assert patch(c, {"units": {"temperature": "kelvin"}}).status_code == 422
+
+
+# ---------------------------------------------------------------- the switch
+def test_the_switch_copies_the_values_once(c: TestClient) -> None:
+    sent = published(c)
+    r = switch(c)
+    assert r.status_code == 200, r.text
+    assert r.json() == FILE
+    assert sent == ["site"]
+    assert audits(c) == [(ADMIN, "units_retention.import", None, FILE)]
+    body = c.get(URL).json()
+    assert body["units_retention_source"] == "database"
+    assert in_force(c) == FILE
+    assert body["site_source"] == "config"  # the name and time zone have their own switch
+    assert switch(c).status_code == 409
+    assert c.get(IMPORT).status_code == 409
+    assert len(audits(c)) == 1
+
+
+def test_concurrent_switches_copy_once(c: TestClient) -> None:
+    site = svc(c).site_settings
+
+    async def both() -> list[Any]:
+        return await asyncio.gather(
+            site.import_units_retention(ADMIN),
+            site.import_units_retention(ADMIN),
+            return_exceptions=True,
+        )
+
+    got = c.portal.call(both)  # type: ignore[union-attr]
+    refused = [g for g in got if isinstance(g, Exception)]
+    assert len(refused) == 1 and getattr(refused[0], "status", None) == 409
+    assert [a[1] for a in audits(c)] == ["units_retention.import"]
+
+
+def test_the_switch_copies_a_period_outside_the_bounds_as_it_is(settings: Settings) -> None:
+    cfg = file_config(retention={"raw_messages": "12h", "readings": "36h"})
+    with stack(settings, cfg) as c:
+        assert switch(c).json()["retention"] == {"raw_messages": "12h", "readings": "36h"}
+        assert prune_calls(c) == [(timedelta(hours=12), timedelta(hours=36))]
+        assert patch(c, {"units": {"temperature": "celsius"}}).status_code == 200
+        assert in_force(c)["retention"] == {"raw_messages": "12h", "readings": "36h"}
+        assert patch(c, {"retention": {"readings": "36h"}}).status_code == 422
+
+
+def test_after_the_switch_the_file_is_ignored(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+    changed = file_config(
+        units={"temperature": "celsius"}, retention={"raw_messages": "5d", "readings": "9d"}
+    )
+    with caplog.at_level(logging.WARNING), stack(settings, changed) as c:
+        assert in_force(c) == FILE
+        assert c.get("/api/v1/site").json()["units"] == UNITS
+        assert prune_calls(c) == [(timedelta(days=20), timedelta(days=100))]
+    warned = [r.getMessage() for r in caplog.records if "units-retention.md" in r.getMessage()]
+    assert any("units" in m and "retention" in m and "config/zbui.yaml" in m for m in warned)
+
+
+def test_no_warning_when_the_file_has_neither_section(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+    with caplog.at_level(logging.WARNING), stack(settings, site_config()):
+        pass
+    assert not [r for r in caplog.records if "units-retention.md" in r.getMessage()]
+
+
+# ---------------------------------------------------------------- changing
+def test_a_patch_changes_each_key_with_no_restart(settings: Settings) -> None:
+    with stack(settings, file_config(units={"temperature": "celsius"})) as c:
+        assert switch(c).status_code == 200
+        sent = published(c)
+        body = {
+            "units": {"temperature": "fahrenheit"},
+            "retention": {"raw_messages": "10d", "readings": "720h"},
+        }
+        r = patch(c, body)
+        assert r.status_code == 200, r.text
+        want = {"units": UNITS, "retention": {"raw_messages": "10d", "readings": "30d"}}
+        assert {"units": r.json()["units"], "retention": r.json()["retention"]} == want
+        assert sent.count("site") == 1
+        assert c.get("/api/v1/site").json()["units"] == UNITS
+        assert prune_calls(c) == [(timedelta(days=10), timedelta(days=30))]
+        assert audits(c)[1:] == [
+            (ADMIN, "site_settings.update", "units.temperature", {"value": "fahrenheit"}),
+            (
+                ADMIN,
+                "site_settings.update",
+                "retention.raw_messages",
+                {"value": "10d", "was": "20d"},
+            ),
+            (ADMIN, "site_settings.update", "retention.readings", {"value": "30d", "was": "100d"}),
+        ]
+        assert (
+            patch(c, {"retention": {"raw_messages": "10d", "readings": "31d"}}).status_code == 200
+        )
+        assert audits(c)[4:] == [
+            (ADMIN, "site_settings.update", "retention.readings", {"value": "31d", "was": "30d"})
+        ]
+
+
+def test_a_push_takes_the_site_unit_in_force(settings: Settings) -> None:
+    with stack(settings, file_config(units={"temperature": "celsius"})) as c:
+        assert switch(c).status_code == 200
+        assert patch(c, {"units": {"temperature": "fahrenheit"}}).status_code == 200
+        body = fired_body(c)
+        assert "°F" in body and "°C" not in body, body
+
+
+@pytest.mark.parametrize("empty", [{"units": {}}, {"retention": {}}])
+def test_an_empty_group_after_the_switch_changes_nothing(
+    c: TestClient, empty: dict[str, Any]
+) -> None:
+    assert switch(c).status_code == 200
+    sent = published(c)
+    assert patch(c, empty).status_code == 200
+    assert sent == []
+    assert len(audits(c)) == 1
+
+
+def test_a_change_survives_a_restart_with_a_different_file(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert patch(c, {"retention": {"readings": "50d"}}).status_code == 200
+    other = file_config(retention={"raw_messages": "3d", "readings": "4d"})
+    with stack(settings, other) as c:
+        assert in_force(c) == {"units": UNITS, "retention": {**RETENTION, "readings": "50d"}}
+        assert prune_calls(c) == [(timedelta(days=20), timedelta(days=50))]
+
+
+@pytest.mark.parametrize(
+    ("key", "accepted", "refused"),
+    [
+        ("raw_messages", ["1d", "24h", "3650d"], ["23h", "3651d"]),
+        ("readings", ["2d", "48h", "3650d"], ["47h", "1d", "3651d"]),
+    ],
+)
+def test_the_bounds(c: TestClient, key: str, accepted: list[str], refused: list[str]) -> None:
+    assert switch(c).status_code == 200
+    for v in accepted:
+        assert patch(c, {"retention": {key: v}}).status_code == 200, v
+    for v in refused:
+        assert patch(c, {"retention": {key: v}}).status_code == 422, v
+
+
+# ---------------------------------------------------------------- refusals
+@pytest.mark.parametrize("user", ["viewer@example.com", "op@example.com"])
+def test_only_an_admin_may_preview_switch_or_count(c: TestClient, user: str) -> None:
+    assert c.get(IMPORT, headers={"X-Test-User": user}).status_code == 403
+    assert switch(c, user).status_code == 403
+    assert c.get(IMPACT, headers={"X-Test-User": user}).status_code == 403
+    assert audits(c) == []
+    assert c.get(URL).json()["units_retention_source"] == "config"
+
+
+def test_the_switch_needs_the_csrf_header(c: TestClient) -> None:
+    r = c.post(IMPORT)
+    assert r.status_code == 403
+    assert r.json()["detail"] == "CSRF check failed"
+    assert audits(c) == []
+    assert c.get(URL).json()["units_retention_source"] == "config"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"units": {"temperature": "kelvin"}},
+        {"units": {"temperature": None}},
+        {"units": {"temperature": 1}},
+        {"units": {"scale": "celsius"}},
+        {"units": None},
+        {"retention": {"raw_messages": None}},
+        {"retention": {"raw_messages": 86400}},
+        {"retention": {"raw_messages": "30 days"}},
+        {"retention": {"raw_messages": ""}},
+        {"retention": {"readings": "-5d"}},
+        {"retention": {"rollups": "30d"}},
+        {"retention": None},
+    ],
+)
+def test_a_value_out_of_shape_is_422_and_writes_nothing(c: TestClient, body: Any) -> None:
+    assert switch(c).status_code == 200
+    r = patch(c, body)
+    assert r.status_code == 422, r.text
+    assert len(audits(c)) == 1
+    assert in_force(c) == FILE
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"raw_messages": "abc"},
+        {"raw_messages": ""},
+        {"raw_messages": "23h"},
+        {"readings": "1d"},
+        {"readings": "3651d"},
+    ],
+)
+def test_the_impact_route_refuses_a_duration_out_of_shape(c: TestClient, query: Any) -> None:
+    assert c.get(IMPACT, params=query).status_code == 422
+
+
+# ---------------------------------------------------------------- what would be deleted
+def seed(c: TestClient, *ages: timedelta) -> datetime:
+    """One raw message and one reading of the greenhouse sensor at each age; returns now."""
+    now = utcnow()
+    for age in ages:
+        c.portal.call(  # type: ignore[union-attr]
+            svc(c).storage.record_state,
+            "greenhouse_th",
+            "greenhouse_th",
+            now - age,
+            {"temperature": 20.0},
+            [("temperature", 20.0)],
+            {"temperature": 20.0},
+        )
+    return now
+
+
+def set_watermark(c: TestClient, at: datetime) -> None:
+    async def go() -> None:
+        async with svc(c).storage.engine.begin() as conn:
+            await svc(c).storage._set_kv(conn, ROLLUP_KEY, at.isoformat())
+
+    c.portal.call(go)  # type: ignore[union-attr]
+
+
+def counts(c: TestClient) -> tuple[int, int]:
+    async def go() -> tuple[int, int]:
+        async with svc(c).storage.engine.connect() as conn:
+            m = (await conn.execute(select(func.count()).select_from(messages))).scalar()
+            r = (await conn.execute(select(func.count()).select_from(readings))).scalar()
+            return int(m or 0), int(r or 0)
+
+    return c.portal.call(go)  # type: ignore[union-attr,no-any-return]
+
+
+AGES = (timedelta(days=40), timedelta(days=10), timedelta(hours=1))
+
+
+def test_the_impact_counts_what_prune_would_delete(c: TestClient) -> None:
+    now = seed(c, *AGES)
+    set_watermark(c, now - timedelta(hours=1, minutes=30))
+    r = c.get(IMPACT, params={"raw_messages": "20d", "readings": "5d"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"raw_messages": 1, "readings": 2}
+    assert counts(c) == (3, 3)
+    c.portal.call(svc(c).storage.prune, timedelta(days=20), timedelta(days=5))  # type: ignore[union-attr]
+    assert counts(c) == (2, 1)
+
+
+def test_the_impact_leaves_out_readings_not_yet_rolled_up(c: TestClient) -> None:
+    now = seed(c, *AGES)
+    set_watermark(c, now - timedelta(days=20))
+    assert c.get(IMPACT, params={"readings": "5d"}).json()["readings"] == 1
+
+
+def test_the_impact_counts_no_readings_before_the_first_rollup(c: TestClient) -> None:
+    seed(c, *AGES)
+    assert c.get(IMPACT, params={"raw_messages": "1d", "readings": "2d"}).json() == {
+        "raw_messages": 2,
+        "readings": 0,
+    }
+
+
+def test_the_impact_defaults_to_the_periods_in_force(c: TestClient) -> None:
+    now = seed(c, *AGES)
+    set_watermark(c, now)
+    assert c.get(IMPACT).json() == {"raw_messages": 1, "readings": 0}
+    assert counts(c) == (3, 3)
