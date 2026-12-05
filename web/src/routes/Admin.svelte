@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import DeviceSettingsSwitch from '../components/DeviceSettingsSwitch.svelte';
+  import Features from '../components/Features.svelte';
   import Locations from '../components/Locations.svelte';
   import Pairing from '../components/Pairing.svelte';
   import PanelEditor from '../components/PanelEditor.svelte';
@@ -23,6 +24,7 @@
     <PanelEditor {start} />
     <UnplacedPanels />
     <DeviceSettingsSwitch />
+    <Features />
     <Locations />
   </div>
 {/if}

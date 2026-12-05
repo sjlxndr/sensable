@@ -27,6 +27,7 @@ from ..config import Role, Settings, SiteConfig, load_site_config
 from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
+from ..features import Features
 from ..ingest import Ingest
 from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
@@ -68,6 +69,7 @@ class Services:
     panel_context: PanelContext
     commands: CommandTracker
     maintenance: MaintenanceTracker
+    features: Features
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
 
@@ -95,6 +97,8 @@ async def build_services(
     await device_settings_admin.start()
     await alerts.load()
     notifier = Notifier(settings, cfg, storage)
+    features = Features(cfg, settings, storage, bus)
+    await features.start()
     alerts.listeners.append(notifier.on_alert)
     await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
     ingest = Ingest(settings, registry, storage, alerts, bus)
@@ -116,6 +120,7 @@ async def build_services(
         ctx,
         ingest.commands,
         MaintenanceTracker(bus),
+        features,
     )
 
 
@@ -261,11 +266,11 @@ def create_app(
             resp.headers["Content-Security-Policy"] = DOCS_CSP
             return resp
 
-    if settings.metrics_enabled:
-
-        @app.get("/metrics", include_in_schema=False)
-        async def metrics() -> Response:
-            return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics(request: Request) -> Response:
+        if not request.app.state.svc.features.metrics:
+            return problems.problem(404, "not found")
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     _mount_spa(app, settings.static_dir)
     return app

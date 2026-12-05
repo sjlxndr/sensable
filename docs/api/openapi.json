@@ -75,6 +75,276 @@
         }
       }
     },
+    "/api/v1/features": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Get Features",
+        "description": "Device control, pairing and metrics: the values in force, where they come from, and who last changed each in zbui. Requires the admin role.",
+        "operationId": "get_features_api_v1_features_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Patch Features",
+        "description": "Turn device control, pairing or metrics on or off; a key left out keeps its value. Applies at once. 409 until `POST /features/import`. Requires the admin role.",
+        "operationId": "patch_features_api_v1_features_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeaturesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/features/import": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Preview Features Import",
+        "description": "What `POST /features/import` would copy; writes nothing. Requires the admin role.",
+        "operationId": "preview_features_import_api_v1_features_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Import Features",
+        "description": "Copy control and pairing from config/zbui.yaml, and metrics from `ZBUI_METRICS_ENABLED`, into the database, which sets them from then on. One-way. Requires the admin role.",
+        "operationId": "import_features_api_v1_features_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices": {
       "get": {
         "tags": [
@@ -3314,7 +3584,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings or panels change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels or features change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -4394,6 +4664,127 @@
         "additionalProperties": false,
         "type": "object",
         "title": "DisplayPrefs"
+      },
+      "FeatureChange": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "title": "By",
+            "description": "The admin's email."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "value": {
+            "type": "boolean",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "by",
+          "at",
+          "value"
+        ],
+        "title": "FeatureChange"
+      },
+      "FeaturesIn": {
+        "properties": {
+          "control": {
+            "type": "boolean",
+            "title": "Control"
+          },
+          "pairing": {
+            "type": "boolean",
+            "title": "Pairing"
+          },
+          "metrics": {
+            "type": "boolean",
+            "title": "Metrics"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FeaturesIn"
+      },
+      "FeaturesOut": {
+        "properties": {
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "description": "Operators may send commands to writable devices."
+          },
+          "pairing": {
+            "type": "boolean",
+            "title": "Pairing",
+            "description": "Admins may open permit join and remove devices."
+          },
+          "metrics": {
+            "type": "boolean",
+            "title": "Metrics",
+            "description": "Prometheus metrics at /metrics, with no role check."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Source"
+          },
+          "changed": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FeatureChange"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Changed",
+            "description": "Per key, the latest change in zbui; null before the switch."
+          }
+        },
+        "type": "object",
+        "required": [
+          "control",
+          "pairing",
+          "metrics",
+          "source",
+          "changed"
+        ],
+        "title": "FeaturesOut"
+      },
+      "FeaturesValues": {
+        "properties": {
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "description": "Operators may send commands to writable devices."
+          },
+          "pairing": {
+            "type": "boolean",
+            "title": "Pairing",
+            "description": "Admins may open permit join and remove devices."
+          },
+          "metrics": {
+            "type": "boolean",
+            "title": "Metrics",
+            "description": "Prometheus metrics at /metrics, with no role check."
+          }
+        },
+        "type": "object",
+        "required": [
+          "control",
+          "pairing",
+          "metrics"
+        ],
+        "title": "FeaturesValues"
       },
       "HiddenDeviceOut": {
         "properties": {
@@ -5570,6 +5961,15 @@
             "title": "Device Settings Source",
             "description": "`config` while config/zbui.yaml sets hidden, stale_after and panels; `database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
           },
+          "features_source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Features Source",
+            "description": "`config` while config/zbui.yaml and .env set control, pairing and metrics; `database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
+          },
           "stale_after_default": {
             "anyOf": [
               {
@@ -5599,6 +5999,7 @@
           "locations",
           "locations_source",
           "device_settings_source",
+          "features_source",
           "stale_after_default",
           "bridge",
           "version"

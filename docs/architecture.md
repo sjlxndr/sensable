@@ -81,8 +81,10 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
-7. **Pair.** With `features.pairing`, admins open permit join and remove devices through
-   `<base>/bridge/request/permit_join` and `<base>/bridge/request/device/remove`
+7. **Pair.** With pairing on (`features.pairing`, or **Admin → Features** once the `features`
+   area is managed in zbui, [spec](specs/features-switch.md)), admins open permit join and
+   remove devices through `<base>/bridge/request/permit_join` and
+   `<base>/bridge/request/device/remove`
    ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Join progress from `bridge/event` reaches
    every signed-in user over SSE as the `pairing` event, whatever the flag says.
 

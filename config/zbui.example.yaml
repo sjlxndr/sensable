@@ -22,9 +22,9 @@ units:
 
 auth:
   # Allowlist. Only these accounts can sign in; everyone else is denied by the proxy
-  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if
-  # features.control is on) < admin (also sees raw messages, optional Z2M route, and pairs
-  # and removes devices if features.pairing is on).
+  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if device
+  # control is on) < admin (also sees raw messages, optional Z2M route, and pairs and removes
+  # devices if pairing is on). Both are set under features below, or in Admin > Features.
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
   users:
     - email: you@example.com
@@ -123,6 +123,8 @@ alerts:
 
   max_notifications_per_hour: 20  # per user; extra alerts are summarized
 
+# Read until an admin moves control, pairing and metrics into zbui (Admin > Features); from
+# then on zbui's database sets them and this section is ignored (docs/specs/features-switch.md).
 features:
   control: false                # allow operators to switch writable devices from the UI (ADR-0010)
   pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)

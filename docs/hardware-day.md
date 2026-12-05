@@ -208,9 +208,11 @@ hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and 
 The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
 the token after sign-in.
 
-With `features.pairing: true` in `config/zbui.yaml` (then `./zbui up`), admins can pair from
-zbui itself instead: **Admin → Pair devices** opens joining with a countdown and lists devices
-as they join and finish their interview, and **Remove device** on a device's page unpairs it
+Admins can pair from zbui itself instead, once pairing is on: `features.pairing: true` in
+`config/zbui.yaml` (then `./zbui up`), or **Pairing** under **Admin → Features** once an admin
+has moved the `features` area into zbui ([spec](specs/features-switch.md)). **Admin → Pair
+devices** opens joining with a countdown and lists devices as they join and finish their
+interview, and **Remove device** on a device's page unpairs it
 ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Admin → Set up
 devices** lists it until it is renamed and, once locations are managed in zbui, given a
 location; its **Set up** button renames it in Zigbee2MQTT and, while each is managed in zbui,

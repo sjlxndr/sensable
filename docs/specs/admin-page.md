@@ -23,8 +23,10 @@ the gate reviewer. Operators land here to learn where the admin sections went.
   to a principal with the `admin` role, after Settings; viewers and operators see the three
   they see today.
 * For an admin, in this order (superseded: Set up devices now comes second,
-  [device-adoption.md](device-adoption.md)):
-  1. **Pair devices**, while `features.pairing` is on (`Pairing.svelte`, unchanged).
+  [device-adoption.md](device-adoption.md), and Features follows Device settings,
+  [features-switch.md](features-switch.md)):
+  1. **Pair devices**, while pairing is on (`features.pairing`, or Admin → Features once that
+     area is managed in zbui, [features-switch.md](features-switch.md); `Pairing.svelte`).
   2. **Edit panels**, below.
   3. **Panels without a location** (`UnplacedPanels.svelte`, unchanged).
   4. **Device settings** (`DeviceSettingsSwitch.svelte`, its text as under "Text that names a

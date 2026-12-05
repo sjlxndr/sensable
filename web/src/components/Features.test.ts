@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { ApiError } from '../lib/api';
+import { app } from '../lib/state.svelte';
+import type { Features as FeaturesBody, Site } from '../lib/types';
+import Features from './Features.svelte';
+
+const api = vi.hoisted(() => ({
+  gets: {} as Record<string, unknown>,
+  sent: [] as { method: string; path: string; body: unknown }[],
+  fail: null as Error | null,
+  answer: null as unknown,
+}));
+vi.mock('../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../lib/api')>()),
+  get: (path: string) => Promise.resolve(api.gets[path]),
+  send: (method: string, path: string, body?: unknown) => {
+    api.sent.push({ method, path, body });
+    return api.fail ? Promise.reject(api.fail) : Promise.resolve(api.answer);
+  },
+}));
+
+const settle = () => new Promise((done) => setTimeout(done));
+const AT = '2026-12-04T18:30:00Z';
+
+function body(over: Partial<FeaturesBody> = {}): FeaturesBody {
+  const change = (value: boolean) => ({ by: 'admin@example.com', at: AT, value });
+  return {
+    source: 'database',
+    control: false,
+    pairing: true,
+    metrics: false,
+    changed: { control: change(false), pairing: change(true), metrics: change(false) },
+    ...over,
+  };
+}
+
+function site(source: 'config' | 'database'): Site {
+  return { features_source: source, timezone: 'UTC' } as unknown as Site;
+}
+
+beforeEach(() => {
+  // jsdom has no modal dialogs; the dialog's content is in the page either way.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+  api.gets = {};
+  api.sent = [];
+  api.fail = null;
+  api.answer = null;
+  app.me = null;
+  app.reloadSite = vi.fn(() => Promise.resolve());
+});
+
+const dialog = (name: string) =>
+  [...document.querySelectorAll('dialog')].find((d) => d.textContent!.includes(name))!;
+const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
+
+test('before the switch it offers the switch, listing what it copies', async () => {
+  app.site = site('config');
+  api.gets['/features/import'] = { control: false, pairing: true, metrics: true };
+  render(Features);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage features in zbui' }));
+  await settle();
+  const d = dialog('This copies these values');
+  expect(d.open).toBe(true);
+  expect(text(d)).toContain('Device control: off');
+  expect(text(d)).toContain('Pairing: on');
+  expect(text(d)).toContain('Metrics: on');
+  expect(text(d)).toContain('This is one-way');
+  await fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
+  await settle();
+  expect(api.sent).toEqual([{ method: 'POST', path: '/features/import', body: undefined }]);
+  expect(app.reloadSite).toHaveBeenCalled();
+  expect(screen.getByRole('status').textContent).toContain('managed in zbui now');
+});
+
+test('after the switch, a checkbox per setting with its last change', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  render(Features);
+  await settle();
+  const control = screen.getByRole('checkbox', { name: 'Device control' }) as HTMLInputElement;
+  const pairing = screen.getByRole('checkbox', { name: 'Pairing' }) as HTMLInputElement;
+  const metrics = screen.getByRole('checkbox', { name: 'Metrics' }) as HTMLInputElement;
+  expect([control.checked, pairing.checked, metrics.checked]).toEqual([false, true, false]);
+  const hint = document.getElementById(control.getAttribute('aria-describedby')!)!;
+  expect(text(hint)).toContain('Turned off by admin@example.com, Dec 4, 2026');
+  expect(text(document.getElementById(pairing.getAttribute('aria-describedby')!)!)).toContain(
+    'Turned on by admin@example.com',
+  );
+});
+
+test('turning control on asks first, and saves only when confirmed', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  api.answer = body({ control: true });
+  render(Features);
+  await settle();
+  const control = screen.getByRole('checkbox', { name: 'Device control' }) as HTMLInputElement;
+  await fireEvent.click(control);
+  const d = dialog('Operators will be able to switch writable devices');
+  expect(d.open).toBe(true);
+  expect(api.sent).toEqual([]);
+  await fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+  await settle();
+  expect(api.sent).toEqual([{ method: 'PATCH', path: '/features', body: { control: true } }]);
+  expect(control.checked).toBe(true);
+  expect(screen.getByRole('status').textContent).toBe('Device control is on.');
+});
+
+test('cancelling the confirmation leaves it off and saves nothing', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body({ pairing: false });
+  render(Features);
+  await settle();
+  const pairing = screen.getByRole('checkbox', { name: 'Pairing' }) as HTMLInputElement;
+  await fireEvent.click(pairing);
+  expect(dialog('let new devices join').open).toBe(true);
+  await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await settle();
+  expect(pairing.checked).toBe(false);
+  expect(api.sent).toEqual([]);
+});
+
+test('turning a feature off, or metrics on, saves without asking', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  api.answer = body({ pairing: false });
+  render(Features);
+  await settle();
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Pairing' }));
+  await settle();
+  api.answer = body({ pairing: false, metrics: true });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Metrics' }));
+  await settle();
+  expect(api.sent.map((s) => s.body)).toEqual([{ pairing: false }, { metrics: true }]);
+  expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+});
+
+test('a failed save says so and shows the stored value again', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  api.fail = new ApiError(409, 'features come from config/zbui.yaml');
+  render(Features);
+  await settle();
+  const pairing = screen.getByRole('checkbox', { name: 'Pairing' }) as HTMLInputElement;
+  await fireEvent.click(pairing);
+  await settle();
+  expect(pairing.checked).toBe(true);
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Not saved: features come from config/zbui.yaml',
+  );
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
+test('reloads on the site event, so another admin’s change shows', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  render(Features);
+  await settle();
+  const metrics = screen.getByRole('checkbox', { name: 'Metrics' }) as HTMLInputElement;
+  expect(metrics.checked).toBe(false);
+  const other = { by: 'other@example.com', at: AT, value: true };
+  api.gets['/features'] = body({ metrics: true, changed: { ...body().changed, metrics: other } });
+  app.site = site('database'); // what reloadSite does on the `site` event
+  await settle();
+  expect(metrics.checked).toBe(true);
+  expect(text(document.getElementById(metrics.getAttribute('aria-describedby')!)!)).toContain(
+    'Turned on by other@example.com',
+  );
+});

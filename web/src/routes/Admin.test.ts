@@ -45,6 +45,7 @@ describe('the Administration page', () => {
       'Edit panels',
       'Panels with a missing location',
       'Device settings',
+      'Features',
       'Locations',
     ]);
   });
@@ -76,6 +77,7 @@ describe('the Administration page', () => {
       'Edit panels',
       'Panels with a missing location',
       'Device settings',
+      'Features',
       'Locations',
     ]);
   });

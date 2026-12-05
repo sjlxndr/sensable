@@ -7,6 +7,7 @@
     title,
     action,
     onconfirm,
+    oncancel,
     children,
   }: {
     id: string;
@@ -14,6 +15,8 @@
     /** The confirming button's text; without it the dialog only informs, with a Close button. */
     action?: string;
     onconfirm?: () => void;
+    /** Called when the dialog closes without the action. */
+    oncancel?: () => void;
     children?: Snippet;
   } = $props();
 
@@ -38,7 +41,9 @@
   }
 
   function closed(): void {
-    if (!acted) opener?.focus();
+    if (acted) return;
+    opener?.focus();
+    oncancel?.();
   }
 </script>
 

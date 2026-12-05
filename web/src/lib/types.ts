@@ -40,6 +40,8 @@ export interface Site {
   locations_source: 'config' | 'database';
   /** `database` once an admin moved panels and device settings out of config/zbui.yaml. */
   device_settings_source: 'config' | 'database';
+  /** `database` once an admin moved control, pairing and metrics into zbui. */
+  features_source: 'config' | 'database';
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
   bridge: {
@@ -240,4 +242,25 @@ export interface Me {
   prefs: Prefs;
   vapid_public_key: string | null;
   push_subscriptions: PushSubscription[];
+}
+
+/** Device control, pairing and metrics (docs/specs/features-switch.md). */
+export interface FeatureValues {
+  control: boolean;
+  pairing: boolean;
+  metrics: boolean;
+}
+
+export type FeatureKey = keyof FeatureValues;
+
+export interface FeatureChange {
+  by: string;
+  at: string;
+  value: boolean;
+}
+
+export interface Features extends FeatureValues {
+  source: 'config' | 'database';
+  /** Per key, the latest change in zbui; null before the switch. */
+  changed: Record<FeatureKey, FeatureChange | null>;
 }

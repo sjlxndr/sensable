@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Turn device control, pairing and metrics on and off in zbui**
+  ([spec](docs/specs/features-switch.md)). **Admin → Features** moves them, once and one-way,
+  from `features` in `config/zbui.yaml` and `ZBUI_METRICS_ENABLED` into zbui's database. From
+  then on admins switch each on and off there, with no restart; turning control or pairing on
+  asks first, and each shows who last changed it. `GET`/`PATCH /api/v1/features` and
+  `/api/v1/features/import`.
 - **Your own preferences on Settings** ([spec](docs/specs/user-prefs.md)). Mute alert rules and
   locations (a muted location includes the locations inside it); choose whether critical alerts
   stay on screen until dismissed; pick a theme (system, light or dark) and a 12- or 24-hour
