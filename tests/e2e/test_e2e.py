@@ -526,7 +526,7 @@ def test_rename_the_site_in_zbui(browser: Browser) -> None:
     )
 
     def rename(name: str) -> None:
-        naming.get_by_label("Name").fill(name)
+        naming.get_by_label("Name", exact=True).fill(name)
         naming.get_by_role("button", name="Save name and time zone").click()
         expect(section.get_by_role("status")).to_have_text("Name and time zone saved.")
 
