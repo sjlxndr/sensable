@@ -168,11 +168,11 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
 
 11. **Changing rules.** `POST /api/v1/alert-rules` adds a rule, `PUT /api/v1/alert-rules/{id}`
     replaces one, and `DELETE /api/v1/alert-rules/{id}` removes one, admin only.
-    * A new rule's id is a slug of its name, given a numeric suffix when it equals a built-in's id,
-      another rule's, a rule id in the event history, or a rule id in any user's `muted_rules`,
-      so a deleted rule's history and mutes never attach to a new rule, even when a page loaded
-      before the deletion writes the old id back. It never changes, so mutes and alert states
-      survive a rename.
+    * A new rule's id is a slug of its name, given a numeric suffix when it equals a built-in's
+      id, another rule's, a rule id in the event history, or a rule id in any user's
+      `muted_rules`, so a deleted rule's history and mutes never attach to a new rule, even when
+      a page loaded before the deletion writes the old id back. It never changes, so mutes and
+      alert states survive a rename.
     * Every change is audited (`alert_rule.add`, `alert_rule.update`, `alert_rule.delete`, and
       `alerts.settings` for Behavior 10), applies to the next reading and the next tick without
       a restart, re-evaluates as in Behavior 7, and sends the `site` event.
