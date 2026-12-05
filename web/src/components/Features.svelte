@@ -147,8 +147,7 @@
   {:else if !managed}
     <p class="small muted">
       Device control and pairing come from config/zbui.yaml, and metrics from
-      <code>ZBUI_METRICS_ENABLED</code> in .env. Manage them in zbui instead to turn each on and off
-      here.
+      <code>ZBUI_METRICS_ENABLED</code> in .env. Manage them in zbui instead to turn each on and off here.
     </p>
     <p>
       <button disabled={busy} onclick={openSwitch}>Manage features in zbui</button>

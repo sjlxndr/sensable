@@ -65,7 +65,7 @@ and the stack's switches stay in `.env` (D8).
    reads the value in force on each request: off, it answers a 404 problem response, as an
    unknown path does; on, 200 with the Prometheus text. zbui checks no role for `/metrics`, as
    today; in the default stack the proxy admits only listed users to it.
-8. **The UI.** A Features section on the Admin page.
+8. **The UI.** A Features section on the Admin page, after Device settings.
    * Before the switch, it says the three settings come from `config/zbui.yaml` and `.env`, and
      offers "Manage features in zbui". That opens a confirmation listing the values to be
      copied and saying the switch is one-way.
