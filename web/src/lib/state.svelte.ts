@@ -146,6 +146,16 @@ class AppState {
     }
   }
 
+  /** The site alone: a bridge change between the first load and the stream opening was sent
+   * to no stream. Panels are left as they are, so charts do not fetch again. */
+  private async loadSite(): Promise<void> {
+    try {
+      this.site = await get<Site>('/site');
+    } catch {
+      /* next event or reconnect will retry */
+    }
+  }
+
   async loadPanels(): Promise<void> {
     try {
       this.panels = await get<Panel[]>('/panels');
@@ -208,7 +218,8 @@ class AppState {
         void this.load();
         this.resyncs++;
       } else {
-        void this.reloadSite();
+        void this.loadSite();
+        void this.loadDevices().then(() => this.refreshAlerts());
         void this.loadCommands();
         void this.loadMaintenance();
       }
