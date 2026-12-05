@@ -49,10 +49,9 @@ pushes.
    * Whether the alert fires is decided as `GET /alerts` lists it (`AlertEngine.active`), and
      the acknowledgement is written as Behavior 6 says, in one transaction with its audit row
      (`alert.ack`, the target `<rule id>|<device id>`, the detail `{"for": "<duration>"}` in
-     `fmt_duration`'s form, or `{"for": null}`). A failing audit write leaves nothing changed,
-     in the engine or the database. An alert that resolves while the request is in flight either
-     resolves first, and the request answers 404, or resolves after, and its own save clears the
-     acknowledgement; the response then shows the alert as it was acknowledged.
+     `fmt_duration`'s form, or `{"for": null}`). An alert that resolves while the request is in
+     flight either resolves first, and the request answers 404, or resolves after, and its own
+     save clears the acknowledgement; the response then shows the alert as it was acknowledged.
    * It sends the `alert-ack` event, `{"rule_id", "device_id"}`, so open pages refetch
      `/alerts`.
 2. **Withdrawing it.** `POST /api/v1/alerts/unack` with `{"rule_id", "device_id"}` (operator)
@@ -105,9 +104,10 @@ pushes.
      rule's rows takes the same lock. So the stored rows end as memory is, whatever order the
      saves were started in.
    * Both routes check the alert and change its three fields in memory with no wait between,
-     then save it through `save_state` with their audit row in the same transaction. If that
-     save fails, the fields get their previous values back. Anything that changes the alert
-     meanwhile changes memory and saves after it, so the stored row ends as memory is.
+     then save it through `save_state` with their audit row in the same transaction. Anything
+     that changes the alert meanwhile changes memory and saves after it, so the stored row ends
+     as memory is. The acknowledge route answers from the alert as it stood right after the
+     change, before the save.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
      admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
@@ -163,11 +163,10 @@ Criteria 1 to 7 are tests that fail before the change.
    with an edit that ends the alert and with deleting the rule. A pending alert answers
    `acknowledged: null`.
 6. Each refusal of the Threat model, with a test that fails when its check is removed, and the
-   order 403 before 422 before 404. A failing audit write leaves nothing changed in memory or the
-   database. Two saves of one alert started in one order and committed in the other leave the
-   stored row as memory is; a save queued before `rescope` removes its alert writes no row; an
-   alert that resolves, or escalates to critical, while an acknowledgement is being saved ends
-   unacknowledged in memory and in the database.
+   order 403 before 422 before 404. Two saves of one alert started in one order and committed in
+   the other leave the stored row as memory is; a save queued before `rescope` removes its alert
+   writes no row; an alert that resolves, or escalates to critical, while an acknowledgement is
+   being saved ends unacknowledged in memory and in the database.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
    the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
    reason; a refetch of `/alerts` on the `alert-ack` event. Component tests.
@@ -201,7 +200,8 @@ None yet.
   least the viewer role, and every role sees the Alerts page.
 * The withdrawal is a `POST` to its own path rather than a `DELETE` with a body, which some
   proxies drop.
-* While an acknowledgement's save is in flight, memory already holds it, so if that save then
-  fails, an escalation in the same moment may have gone unpushed. That needs a failing database
-  and a reading within the same write, and is accepted.
+* A save that fails leaves memory changed and unsaved, as any alert-state save does today: the
+  request answers 500, the change has no audit row, and it is saved by the alert's next save or
+  lost at a restart. Undoing it would need its own handling of a failing database, which no
+  other alert state has.
 * The durations offered are 1 hour, 4 hours and 1 day; the API takes any duration in its limits.
