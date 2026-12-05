@@ -25,6 +25,33 @@ The requirement as stated by the owner on 2026-12-03: **make everything configur
 How far the goal reaches is decision D1, settled below: settable in the UI wherever someone
 would plausibly change it.
 
+The goal as set by the owner on 2026-12-05, which says what D1 and the later decisions add up
+to: **run zbui from the browser.**
+
+Anything an operator or user would plausibly change is changed in the zbui UI: who can use it,
+what it alerts on and how loudly, what it shows and how, and which capabilities are on. A change
+takes effect without a restart. A change that affects other people is recorded with who made
+it. The terminal remains only for what the UI cannot safely own: bringing the stack up, its
+network and identity settings, and recovery.
+
+Done when:
+
+1. No routine change needs `config/zbui.yaml`, `.env` or a `./zbui` command. Each area of the
+   config file has moved into zbui behind its one-way switch, and the file only seeds a fresh
+   install.
+2. Every on/off capability has a switch in the UI: device control, pairing, metrics, and each
+   built-in alert (D8).
+3. Alerts are controlled per device: severity, threshold, on or off, and snooze or acknowledge
+   (D7).
+4. Each user sets their own notifications and display; admins set the site's defaults.
+5. A change that widens what others can do is confirmed first, audited, and shown to the other
+   admins (D4, D5).
+6. The UI shows controls, not explanations of where settings used to live.
+
+Stays out: bootstrap settings (domain, TLS, ports, identity provider), because a bad edit locks
+everyone out (C1); granting the admin role (D4); the API docs page and the stack's switches
+(D8); translation (D6); values that are not real choices (C6).
+
 ## Relation to existing decisions
 
 * [ADR-0018](../adr/0018-manage-site-config-from-the-zbui-ui.md) already plans moving
