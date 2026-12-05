@@ -467,7 +467,7 @@ class AlertConfigAdmin:
         self.conf.load(
             AlertSettings.model_validate(settings), [Rule.model_validate(r) for r in rules]
         )
-        self.alerts.reload()
+        self.alerts.reload(fresh=True)  # the file's rules were never in force here
         if "alerts" in self.cfg.model_fields_set:
             log.warning(
                 "ignoring the alerts section of config/zbui.yaml: rules and alert settings are "
@@ -503,8 +503,7 @@ class AlertConfigAdmin:
             raise AlertConfigError(409, SWITCH_FIRST)
 
     async def _applied(self, *, levels: bool = False) -> None:
-        self.alerts.reload()
-        await self.alerts.rescope()
+        await self.alerts.rescope(reload=True)
         if levels:
             await self.alerts.store_levels()
         self.bus.publish("site", {})

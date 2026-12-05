@@ -22,7 +22,10 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: (path: string) => Promise.resolve(structuredClone(api.gets[path])),
+  get: (path: string) =>
+    api.gets[path] instanceof Error
+      ? Promise.reject(api.gets[path])
+      : Promise.resolve(structuredClone(api.gets[path])),
   send: (method: string, path: string, body?: unknown) => {
     api.sent.push({ method, path, body });
     return api.fail ? Promise.reject(api.fail) : Promise.resolve(api.answer);
@@ -289,4 +292,60 @@ test('reloads on the site event, keeping unsaved settings edits', async () => {
   await settle();
   expect(screen.getByRole('button', { name: 'Edit Renamed elsewhere' })).toBeTruthy();
   expect(field('Below percent').value).toBe('15');
+});
+
+test('the form takes focus, and gives it back to what opened it', async () => {
+  await managed();
+  await fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+  await settle();
+  expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await settle();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add rule' }));
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Greenhouse heat' }));
+  await settle();
+  await fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+  await settle();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit Greenhouse heat' }));
+});
+
+test('after a delete, focus moves to the rules heading', async () => {
+  await managed();
+  await fireEvent.click(screen.getByRole('button', { name: 'Delete Greenhouse heat' }));
+  await settle();
+  api.gets['/alerts/settings'] = config({ rules: [] });
+  await fireEvent.click(
+    within(dialog('Its active alerts resolve')).getByRole('button', { name: 'Delete' }),
+  );
+  await settle();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rules' }));
+});
+
+test('a rule naming a known device by friendly name shows that device', async () => {
+  api.gets['/alerts/settings'] = config({ rules: [{ ...RULE, device: 'greenhouse_th' }] });
+  await managed();
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Greenhouse heat' }));
+  const device = screen.getByLabelText('Device') as HTMLSelectElement;
+  expect(device.value).toBe('greenhouse_th');
+  expect(device.selectedOptions[0]!.textContent!.trim()).toBe(
+    'Greenhouse sensor (named greenhouse_th)',
+  );
+});
+
+test('a save whose reload fails says so rather than that it saved', async () => {
+  await managed();
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Greenhouse heat' }));
+  api.gets['/alerts/settings'] = new ApiError(500, 'database unavailable');
+  await fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+  await settle();
+  expect(screen.getByRole('alert').textContent).toBe('database unavailable');
+  expect(screen.getByRole('status').textContent).toBe('');
+});
+
+test('the battery percent takes a decimal, as the file and the API do', async () => {
+  await managed();
+  const percent = field('Below percent');
+  await fireEvent.input(percent, { target: { value: '12.5' } });
+  expect(percent.validity.stepMismatch).toBe(false);
 });

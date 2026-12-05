@@ -143,7 +143,7 @@ alert_events = Table(
     Column("ts", UTCDateTime(), nullable=False, index=True),
     Column("rule_id", String(128), nullable=False),
     Column("device_id", String(64), nullable=False),
-    Column("kind", String(16), nullable=False),  # fired | resolved | reminder
+    Column("kind", String(16), nullable=False),  # fired | escalated | eased | resolved | reminder
     Column("severity", String(16), nullable=False),
     Column("title", Text, nullable=False),
     Column("body", Text, nullable=False),

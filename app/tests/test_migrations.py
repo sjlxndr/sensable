@@ -176,8 +176,18 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
             await conn.run_sync(migrate, command.upgrade, "0009")
             assert {"severity", "peak"} <= await conn.run_sync(columns, "alert_state")
             assert "alert_rules" in await conn.run_sync(lambda c: sa.inspect(c).get_table_names())
+            kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", JSONType))
+            switched = [
+                {"key": "alerts.source", "value": "database"},
+                {"key": "alerts.settings", "value": {}},
+                {"key": "features.source", "value": "database"},
+            ]
+            await conn.execute(sa.insert(kv), switched)
             await conn.run_sync(migrate, command.downgrade, "0008")
             assert {"severity", "peak"}.isdisjoint(await conn.run_sync(columns, "alert_state"))
+            keys = [r[0] for r in await conn.execute(sa.select(kv.c.key))]
+            assert keys == ["features.source"]  # the area is no longer switched
+            await conn.execute(sa.delete(kv))
             await conn.run_sync(migrate, command.upgrade, "0009")
         await eng.dispose()
 

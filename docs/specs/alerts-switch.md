@@ -1,6 +1,7 @@
 # Spec: alert settings and rules managed in zbui
 
-Status: draft. Cites decisions D9 and D10 of the configurability plan, which land with PR #158.
+Status: implemented (PR #159). Cites decisions D9 and D10 of the configurability plan, which
+land with PR #158.
 
 **Audience:** whoever implements or reviews the first part of step 3 of
 [the configurability plan](../plans/configurability.md) (items S5, N2 and N3, the built-in
@@ -303,7 +304,8 @@ Criteria 1 to 11 are tests that fail before the change.
 
 ## Deferred
 
-None yet.
+* Turning `offline` on raises nothing for a device already offline until its next availability
+  message ([#161](https://github.com/sjlxndr/zbui/issues/161)).
 
 ## Assumptions
 
@@ -338,3 +340,10 @@ None yet.
   and that they serve only as the ids the file's rules may name before.
 * The end-to-end check (criterion 12) runs last in `tests/e2e/test_e2e.py`, as the switch is
   one-way.
+* A body of the right shape that names an unknown device or location, or would be the 201st
+  rule, answers 409 before the switch: those checks need the area's stored state, so only the
+  shape is checked first (Behavior 11).
+* `start` rebuilds the engine's rules fresh: before the switch the file's rules were in force,
+  but after it they never were, so a restart must not read a rule edited in zbui as changed.
+* Downgrading migration `0009` removes `alerts.source` and `alerts.settings`, so the file sets
+  alerts again rather than a switched area with no rules.

@@ -250,10 +250,14 @@ def alerts_out(s: Any) -> AlertsOut:
         dev = s.registry.get(r.device)
         return dev is not None and not dev.removed
 
+    # Each rule is built unvalidated: before the switch the file's values may lie outside the
+    # limits the switch clamps them to.
     return AlertsOut(
         source=conf.source,
         settings=conf.settings,
-        rules=[AlertRuleConfigOut(**r.model_dump(), device_found=found(r)) for r in conf.rules],
+        rules=[
+            AlertRuleConfigOut.model_construct(**dict(r), device_found=found(r)) for r in conf.rules
+        ],
     )
 
 

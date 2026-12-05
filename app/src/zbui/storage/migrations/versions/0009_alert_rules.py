@@ -4,7 +4,8 @@
 `alert_rules` holds the rules once the `alerts` area is switched. `alert_state` gains the
 alert's current level (`severity`) and the highest it reached while firing (`peak`); both are
 null on rows written before this revision, which read as the rule's one level or the built-in's
-severity. The downgrade drops the table and the columns; the database's rules are lost.
+severity. The downgrade drops the table and the columns, losing the database's rules, and
+removes `alerts.source` and `alerts.settings` from `kv`, so the file sets alerts again.
 
 Revision ID: 0009
 Revises: 0008
@@ -36,6 +37,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Without its rules the area cannot stay switched: the file sets alerts again.
+    op.execute(sa.text("DELETE FROM kv WHERE key IN ('alerts.settings', 'alerts.source')"))
     with op.batch_alter_table("alert_state") as batch:
         batch.drop_column("peak")
         batch.drop_column("severity")

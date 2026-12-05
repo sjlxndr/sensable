@@ -210,7 +210,7 @@ class AlertEngine:
         self.reload(fresh=True)
         self.states: dict[str, AlertState] = {}
         self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
-        self.lock = asyncio.Lock()  # re-evaluation only
+        self.lock = asyncio.Lock()  # re-evaluation, and the rule swap before it
 
     def reload(self, *, fresh: bool = False) -> None:
         """Rebuild the rules from ``conf``. Unless ``fresh``, remember the rules as they were,
@@ -423,6 +423,7 @@ class AlertEngine:
                 await self._set(rule, dev, st, "firing", top, now, v, "fired")
             else:
                 st.level, st.value = top, v
+                await self.storage.save_alert_state(st.row())
         else:
             await self._firing(rule, dev, st, v, now)
 
@@ -502,13 +503,17 @@ class AlertEngine:
             return s.stale.on
         return s.battery_low.on
 
-    async def rescope(self, now: datetime | None = None) -> None:
+    async def rescope(self, now: datetime | None = None, *, reload: bool = False) -> None:
         """Re-evaluate every active alert against the rules in force (docs/specs/
         alerts-switch.md, Behavior 7): end those of a hidden device, of a rule taken away, no
         longer matching, with no level on or with its property or direction changed, and of a
-        built-in turned off; move the rest to the level their last value now gives."""
+        built-in turned off; move the rest to the level their last value now gives. With
+        ``reload``, first rebuild the rules from ``conf``, under the same lock, so no
+        re-evaluation already running sees the new rules with the old ones' record."""
         now = now or utcnow()
         async with self.lock:
+            if reload:
+                self.reload()
             gone, self._gone = self._gone, {}
             prev, self._prev = self._prev, {}
             for st in list(self.states.values()):

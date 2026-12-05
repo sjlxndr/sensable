@@ -227,8 +227,9 @@ level ([spec](specs/alerts-switch.md)).
   report from the device within `stale_after`; state Z2M only republishes does not count, see
   [the republished-state spec](specs/republished-state.md)), offline (Z2M availability),
   battery low.
-- **Rate limiting:** notify on transition to firing and on resolve; re-notify at most every
-  `repeat`; global per-user cap (e.g. 10/hour) with a digest when exceeded.
+- **Rate limiting:** notify on transition to firing, on escalation to a higher level and on
+  resolve, not on easing to a lower one; re-notify at most every `repeat`; global per-user
+  cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
   location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.

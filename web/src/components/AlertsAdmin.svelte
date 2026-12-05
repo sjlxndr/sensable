@@ -36,15 +36,19 @@
   let switchConfirm = $state<Confirm>();
   let deleteConfirm = $state<Confirm>();
   let heading = $state<HTMLHeadingElement>();
+  let rulesHeading = $state<HTMLHeadingElement>();
 
   const copy = (s: AlertSettings): AlertSettings => JSON.parse(JSON.stringify(s));
 
-  async function load(): Promise<void> {
+  /** Whether the reload succeeded; on failure the list is stale and `error` says why. */
+  async function load(): Promise<boolean> {
     try {
       config = await get<AlertsConfig>('/alerts/settings');
       if (!dirty) draft = copy(config.settings);
+      return true;
     } catch (e) {
       error = refusal(e);
+      return false;
     }
   }
 
@@ -130,22 +134,38 @@
     editing = r;
   }
 
+  /** Once the form has gone, focus what opened it: Add rule, or the rule's Edit button. */
+  async function focusAfterForm(was: AlertRuleConfig | 'new'): Promise<void> {
+    await tick();
+    const id = was === 'new' ? 'alert-rule-add' : `alert-rule-edit-${was.id}`;
+    (document.getElementById(id) ?? rulesHeading)?.focus();
+  }
+
+  function cancelForm(): void {
+    const was = editing;
+    editing = null;
+    if (was) void focusAfterForm(was);
+  }
+
   async function saveRule(spec: AlertRuleSpec): Promise<void> {
-    if (!editing) return;
+    const was = editing;
+    if (!was) return;
     busy = true;
     formError = null;
     status = '';
+    let saved = false;
     try {
-      if (editing === 'new') await send('POST', '/alert-rules', spec);
-      else await send('PUT', `/alert-rules/${encodeURIComponent(editing.id)}`, spec);
+      if (was === 'new') await send('POST', '/alert-rules', spec);
+      else await send('PUT', `/alert-rules/${encodeURIComponent(was.id)}`, spec);
       editing = null;
-      await load();
-      status = `Rule ${spec.name} saved.`;
+      saved = true;
+      if (await load()) status = `Rule ${spec.name} saved.`;
     } catch (e) {
       formError = `Not saved: ${refusal(e)}`;
     } finally {
       busy = false;
     }
+    if (saved) await focusAfterForm(was);
   }
 
   async function askDelete(r: AlertRuleConfig): Promise<void> {
@@ -163,14 +183,16 @@
     try {
       await send('DELETE', `/alert-rules/${encodeURIComponent(r.id)}`);
       if (editing !== 'new' && editing?.id === r.id) editing = null;
-      await load();
-      status = `Rule ${r.name} deleted.`;
+      if (await load()) status = `Rule ${r.name} deleted.`;
     } catch (e) {
       error = `Not deleted: ${refusal(e)}`;
     } finally {
       busy = false;
       deleting = null;
     }
+    await tick();
+    // Confirm leaves focus alone after its action, and a deleted rule's button is gone.
+    rulesHeading?.focus();
   }
 </script>
 
@@ -225,6 +247,7 @@
         <input
           id="battery-percent"
           type="number"
+          step="any"
           min="1"
           max="99"
           bind:value={draft.battery_low.percent}
@@ -265,7 +288,7 @@
       <p><button type="submit" disabled={busy}>Save alert settings</button></p>
     </form>
 
-    <h3>Rules</h3>
+    <h3 tabindex="-1" bind:this={rulesHeading}>Rules</h3>
     {#if config.rules.length}
       <ul class="rules">
         {#each config.rules as r (r.id)}
@@ -276,7 +299,12 @@
               <div class="small muted">{describe(r)}</div>
             </div>
             <div class="row">
-              <button aria-label="Edit {r.name}" disabled={busy} onclick={() => edit(r)}>
+              <button
+                id="alert-rule-edit-{r.id}"
+                aria-label="Edit {r.name}"
+                disabled={busy}
+                onclick={() => edit(r)}
+              >
                 Edit
               </button>
               <button aria-label="Delete {r.name}" disabled={busy} onclick={() => askDelete(r)}>
@@ -296,11 +324,13 @@
           error={formError}
           {busy}
           onsubmit={saveRule}
-          oncancel={() => (editing = null)}
+          oncancel={cancelForm}
         />
       {/key}
     {:else}
-      <p><button disabled={busy} onclick={() => edit('new')}>Add rule</button></p>
+      <p>
+        <button id="alert-rule-add" disabled={busy} onclick={() => edit('new')}>Add rule</button>
+      </p>
     {/if}
   {:else if !managed}
     <p class="small muted">

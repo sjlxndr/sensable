@@ -114,6 +114,8 @@ def test_escalation_resets_the_reminder_clock(c: TestClient) -> None:
     assert _seen(events) == [("fired", "info"), ("escalated", "warning")]
     c.portal.call(tick, T0 + timedelta(hours=1, minutes=51))
     assert _seen(events)[2:] == [("reminder", "warning")]
+    stored = c.get("/api/v1/alert-events", params={"device_id": GH}).json()["items"]
+    assert stored[0]["title"] == "Still active: Greenhouse heat"
 
 
 def test_events_are_stored_with_their_titles(c: TestClient) -> None:
@@ -190,3 +192,15 @@ def test_alert_events_returns_the_new_kinds(c: TestClient) -> None:
     r = c.get("/api/v1/alert-events")
     assert r.status_code == 200, r.text
     assert {"escalated", "eased"} <= {e["kind"] for e in r.json()["items"]}
+
+
+def test_a_pending_alerts_raised_level_survives_a_restart(settings: Settings) -> None:
+    with _stack(settings) as c:
+        _switch(c)
+        _add(c, hold="10m")
+        _temp(c, 26, T0)
+        _temp(c, 36, T0 + timedelta(minutes=1))
+    with _stack(settings) as c:
+        c.portal.call(_svc(c).alerts.tick, T0 + timedelta(minutes=10))
+        stored = c.get("/api/v1/alert-events", params={"device_id": GH}).json()["items"]
+        assert [(e["kind"], e["severity"]) for e in stored] == [("fired", "critical")]

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Adding or editing one alert rule (docs/specs/alerts-switch.md, Behavior 14). -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { app } from '../lib/state.svelte';
   import type { AlertRuleConfig, AlertRuleSpec, Severity } from '../lib/types';
 
@@ -51,7 +52,14 @@
   const devices = $derived(
     Object.values(app.devices).sort((a, b) => a.label.localeCompare(b.label)),
   );
-  const unknownDevice = $derived(start?.device && !app.devices[start.device] ? start.device : null);
+  /** A device the rule names other than by a known id: by friendly name, or one not found. */
+  const named = $derived(start?.device && !app.devices[start.device] ? start.device : null);
+  const namedDevice = $derived(
+    named ? Object.values(app.devices).find((d) => d.friendly_name === named) : undefined,
+  );
+
+  let nameInput = $state<HTMLInputElement>();
+  onMount(() => nameInput?.focus());
   const properties = $derived(
     [
       ...new Set(
@@ -88,7 +96,7 @@
 <form class="rule-form" onsubmit={submit} aria-labelledby={id('heading')}>
   <h3 id={id('heading')}>{rule ? `Edit ${rule.name}` : 'Add rule'}</h3>
   <label for={id('name')}>Name</label>
-  <input id={id('name')} bind:value={name} maxlength="60" required />
+  <input id={id('name')} bind:this={nameInput} bind:value={name} maxlength="60" required />
 
   <label for={id('location')}>Location</label>
   <select id={id('location')} bind:value={location}>
@@ -99,7 +107,11 @@
   <label for={id('device')}>Device</label>
   <select id={id('device')} bind:value={device}>
     <option value="">Any device</option>
-    {#if unknownDevice}<option value={unknownDevice}>{unknownDevice} (not found)</option>{/if}
+    {#if named}
+      <option value={named}>
+        {namedDevice ? `${namedDevice.label} (named ${named})` : `${named} (not found)`}
+      </option>
+    {/if}
     {#each devices as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
   </select>
 

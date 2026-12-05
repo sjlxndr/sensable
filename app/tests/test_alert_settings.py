@@ -755,3 +755,121 @@ def test_unknown_and_built_in_ids_are_404(settings: Settings, rule_id: str) -> N
         _switch(c)
         assert c.put(f"/api/v1/alert-rules/{rule_id}", json=_rule(), headers=H).status_code == 404
         assert c.delete(f"/api/v1/alert-rules/{rule_id}", headers=H).status_code == 404
+
+
+# ---------------------------------------------------------------- restarts, edits, battery
+def _body(rule: dict[str, Any], **over: Any) -> dict[str, Any]:
+    return {**{k: v for k, v in rule.items() if k not in ("id", "device_found")}, **over}
+
+
+def test_a_restart_keeps_the_alerts_of_a_rule_edited_after_the_switch(settings: Settings) -> None:
+    humid = {
+        "info": _level(False, None),
+        "warning": _level(True, 80),
+        "critical": _level(False, None),
+    }
+    with _stack(settings) as c:
+        _switch(c)
+        rule = c.get("/api/v1/alerts/settings").json()["rules"][0]
+        body = _body(rule, property="humidity", direction="above", hold="0s", levels=humid)
+        assert c.put(f"/api/v1/alert-rules/{rule['id']}", json=body, headers=H).status_code == 200
+        c.portal.call(_svc(c).ingest.handle, f"{T}/greenhouse_th", b'{"humidity": 90}', T0)
+        assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
+    with _stack(settings) as c:
+        assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
+        kinds = [e["kind"] for e in c.get("/api/v1/alert-events").json()["items"]]
+        assert kinds == ["fired"]
+
+
+def test_before_the_switch_settings_answer_the_files_values_as_written(
+    settings: Settings,
+) -> None:
+    long = {"name": "x" * 90, "property": "temperature", "above": 50, "for": "30s"}
+    with _stack(settings, _cfg([long])) as c:
+        r = c.get("/api/v1/alerts/settings")
+        assert r.status_code == 200, r.text
+        (rule,) = r.json()["rules"]
+        assert (len(rule["name"]), rule["hold"]) == (90, "30s")
+
+
+def test_a_rule_dropped_at_the_switch_leaves_users_mutes(settings: Settings) -> None:
+    endless = {"name": "Endless", "property": "temperature", "above": float("inf")}
+    with _stack(settings, _cfg([COLD, endless])) as c:
+        assert _mute(c, ["endless", "greenhouse-too-cold"]) == 200
+        _switch(c)
+        muted = c.get("/api/v1/me").json()["prefs"]["push"]["muted_rules"]
+        assert muted == ["greenhouse-too-cold"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {
+            "direction": "below",
+            "levels": {
+                "info": _level(True, 35),
+                "warning": _level(True, 33),
+                "critical": _level(True, 32),
+            },
+        },
+        {"location": "porch"},
+        {"location": None, "device": OUTDOOR},
+    ],
+)
+def test_an_edit_that_unmatches_or_turns_a_rule_round_ends_its_alert(
+    settings: Settings, change: dict[str, Any]
+) -> None:
+    with _stack(settings) as c:
+        _switch(c)
+        events = _events(c)
+        rule = _add(c)
+        _temp(c, 31, T0)
+        r = c.put(f"/api/v1/alert-rules/{rule['id']}", json=_body(rule, **change), headers=H)
+        assert r.status_code == 200, r.text
+        assert [(e.kind, e.severity) for e in events] == [
+            ("fired", "warning"),
+            ("resolved", "warning"),
+        ]
+        assert c.get("/api/v1/alerts").json() == []
+
+
+def test_an_edit_that_unbreaches_a_pending_alert_ends_it_silently(settings: Settings) -> None:
+    with _stack(settings) as c:
+        _switch(c)
+        events = _events(c)
+        rule = _add(c, hold="10m")
+        _temp(c, 31, T0)
+        assert [a["state"] for a in c.get("/api/v1/alerts").json()] == ["pending"]
+        higher = {s: _level(True, v) for s, v in (("info", 40), ("warning", 45), ("critical", 50))}
+        r = c.put(f"/api/v1/alert-rules/{rule['id']}", json=_body(rule, levels=higher), headers=H)
+        assert r.status_code == 200, r.text
+        assert events == []
+        assert c.get("/api/v1/alerts").json() == []
+
+
+def test_battery_low_follows_its_hysteresis_and_repeat(settings: Settings) -> None:
+    with _stack(settings) as c:
+        _switch(c)
+        battery = {
+            "on": True,
+            "severity": "warning",
+            "percent": 20,
+            "hysteresis": 5,
+            "repeat": "2h",
+        }
+        r = c.patch(
+            "/api/v1/alerts/settings", json={"battery_low": battery, "repeat": None}, headers=H
+        )
+        assert r.status_code == 200, r.text
+        events = _events(c)
+        handle = _svc(c).ingest.handle
+        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 19}', T0)
+        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(minutes=1))
+        c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=2, minutes=1))
+        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 26}', T0 + timedelta(hours=3))
+        got = [(e.rule.id, e.kind) for e in events if e.rule.id == "battery-low"]
+        assert got == [
+            ("battery-low", "fired"),
+            ("battery-low", "reminder"),
+            ("battery-low", "resolved"),
+        ]
