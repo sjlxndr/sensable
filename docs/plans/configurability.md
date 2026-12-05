@@ -181,7 +181,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N10 | Turn a built-in alert off for one device | `alerts.defaults.offline` and `alerts.defaults.battery_low` are site-wide only. A device's `stale_after` must be 1 minute to 365 days (`check_stale_after` in `app/src/zbui/device_settings.py`), and an empty one falls back to the site default (`_stale_after` in `app/src/zbui/alerts.py`), so no device can turn stale off alone | UI (site), per device | D7, C10 |
 | N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/zbui/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
 | N12 | A device's own threshold in place of a location or site-wide rule | `rules_for` in `app/src/zbui/alerts.py` applies every rule in `alerts.rules` that matches, so a rule matching the device adds to a location rule on the same property rather than replacing it | UI (site), with S5 | D7, C10 |
-| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5; open: tiers within one rule, or two rules that the UI makes easy to write | D7 |
+| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5: levels within one rule (D9) | D7 |
 | N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI; open: per user or site-wide (C7) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
 
 ### Display, time and units
@@ -290,6 +290,11 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   the stack's switches in `.env` (`ZBUI_Z2M_PROXY_ROUTE`, `ZBUI_ZIGBEE_RTSCTS`), which need
   Docker access from the app (C1).
 
+* **D9. Warning and critical levels within one rule** (owner, 2026-12-05): a threshold rule has
+  a warning level and a critical level on the same property, and an admin turns each level on
+  or off and sets its value. One alert per device and rule escalates from warning to critical
+  and back as the value crosses the levels, and clears below every level that is on. Rejected:
+  two rules for the two levels, which fires two alerts about one reading.
 ## Open decisions
 
 None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7, N13,
