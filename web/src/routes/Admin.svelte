@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import AlertsAdmin from '../components/AlertsAdmin.svelte';
   import DeviceSettingsSwitch from '../components/DeviceSettingsSwitch.svelte';
   import Features from '../components/Features.svelte';
   import Locations from '../components/Locations.svelte';
@@ -25,6 +26,7 @@
     <UnplacedPanels />
     <DeviceSettingsSwitch />
     <Features />
+    <AlertsAdmin />
     <Locations />
   </div>
 {/if}

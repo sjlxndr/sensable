@@ -40,7 +40,7 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 ```bash
 git clone <this repo> zbui && cd zbui
 cp .env.example .env                       # deployment settings
-cp config/zbui.example.yaml config/zbui.yaml   # your users, locations, alert rules
+cp config/zbui.example.yaml config/zbui.yaml   # your users; locations and alert rules to start
 $EDITOR .env config/zbui.yaml
 ./zbui up                                   # validates config, generates secrets, starts everything
 ```
@@ -76,7 +76,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | File | What goes there | In git? |
 |---|---|---|
 | `.env` | domain, TLS mode, sign-in provider, coordinator port and type, Zigbee channel | **no** |
-| `config/zbui.yaml` | site name, **allowed users and roles**, locations (until an admin moves them into zbui), device labels, alert rules | **no** |
+| `config/zbui.yaml` | site name, **allowed users and roles**, device labels, and locations and alert rules until an admin moves each into zbui | **no** |
 | `secrets/` | generated passwords and keys | **no** |
 | `data/` | databases, Zigbee network state, certificates | **no** |
 

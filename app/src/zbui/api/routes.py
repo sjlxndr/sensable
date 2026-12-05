@@ -1304,7 +1304,8 @@ async def test_sub(
     description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), and `site` when locations, device settings, panels or features change "
+    "without `error`), and `site` when locations, device settings, panels, features or alert "
+    "rules and settings change "
     "(refetch `/site`, `/devices` and `/panels`). "
     "Clients refetch on reconnect.",
 )

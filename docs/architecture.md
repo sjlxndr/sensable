@@ -155,8 +155,13 @@ everything against a JSON Schema, failing fast with a line-numbered error.
 
 Locations and each device's `location` come from this file until an admin chooses **Admin →
 Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
-database, which sets them from then on; the file's `locations` ids still say which ids alert
-rules may name.
+database, which sets them from then on; the file's `locations` ids still say which ids the
+file's alert rules may name.
+
+Alert rules, the built-in alerts' settings, the default repeat and the notification cap follow
+it too: **Admin → Alerts → Manage alerts in zbui** copies the `alerts` section into the
+database, after which admins add, edit and delete rules and turn each built-in alert on or off
+there, with no restart ([spec](specs/alerts-switch.md)).
 
 Each device's `hidden`, `stale_after` and `designation`, and the top-level `panels`, follow the
 same pattern with a switch of their own, **Admin → Device settings → Manage device settings
@@ -213,7 +218,10 @@ SQLite and TimescaleDB (plain PostgreSQL is not tested; see
 ## 6. Alerting
 
 Per (rule, device) state machine: `ok → pending (condition true, waiting out "for") → firing →
-ok (only after crossing the clear threshold)`. That gives hysteresis and debounce.
+ok (only after crossing the clear threshold)`. That gives hysteresis and debounce. A rule has up
+to three levels, info, warning and critical, each on or off with its own value; one alert per
+rule and device moves between them, escalating at once and easing back one hysteresis past a
+level ([spec](specs/alerts-switch.md)).
 
 - **Rule types:** threshold (any numeric property, `above`/`below` + clear bound), stale (no
   report from the device within `stale_after`; state Z2M only republishes does not count, see

@@ -42,6 +42,8 @@ export interface Site {
   device_settings_source: 'config' | 'database';
   /** `database` once an admin moved control, pairing and metrics into zbui. */
   features_source: 'config' | 'database';
+  /** `config` while config/zbui.yaml sets alert rules and settings; `database` after the switch. */
+  alerts_source: 'config' | 'database';
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
   bridge: {
@@ -162,6 +164,8 @@ export interface Series {
   items: Point[];
 }
 
+export type Severity = 'info' | 'warning' | 'critical';
+
 export interface Alert {
   rule_id: string;
   rule_name: string;
@@ -181,8 +185,9 @@ export interface AlertEvent {
   ts: string;
   rule_id: string;
   device_id: string;
-  kind: 'fired' | 'resolved' | 'reminder';
-  severity: string;
+  kind: 'fired' | 'escalated' | 'eased' | 'resolved' | 'reminder';
+  /** The alert's level; for `resolved`, the highest it reached. */
+  severity: Severity;
   title: string;
   body: string;
   value: number | null;
@@ -263,4 +268,62 @@ export interface Features extends FeatureValues {
   source: 'config' | 'database';
   /** Per key, the latest change in zbui; null before the switch. */
   changed: Record<FeatureKey, FeatureChange | null>;
+}
+
+/** Alert rules and settings managed in zbui (docs/specs/alerts-switch.md). */
+export interface AlertLevel {
+  on: boolean;
+  value: number | null;
+}
+
+export interface AlertRuleSpec {
+  name: string;
+  /** A device id; null matches every device. */
+  device: string | null;
+  /** A location id; null matches every location. */
+  location: string | null;
+  property: string;
+  direction: 'above' | 'below';
+  levels: Record<Severity, AlertLevel>;
+  hysteresis: number;
+  /** How long a breach lasts before it fires (`10m`); `0s` fires at once. */
+  hold: string;
+  /** Null: the default repeat. */
+  repeat: string | null;
+}
+
+export interface AlertRuleConfig extends AlertRuleSpec {
+  id: string;
+  /** False when the rule names a device zbui does not know; it matches nothing. */
+  device_found: boolean;
+}
+
+export interface AlertSettings {
+  offline: { on: boolean; severity: Severity };
+  stale: { on: boolean; severity: Severity; after: string | null };
+  battery_low: {
+    on: boolean;
+    severity: Severity;
+    percent: number;
+    hysteresis: number;
+    repeat: string | null;
+  };
+  /** Null: no reminders. */
+  repeat: string | null;
+  max_notifications_per_hour: number;
+}
+
+export interface AlertsConfig {
+  source: 'config' | 'database';
+  settings: AlertSettings;
+  rules: AlertRuleConfig[];
+}
+
+/** What switching alerts to the database copies (GET /alerts/import). */
+export interface AlertsImport {
+  settings: AlertSettings;
+  rules: (AlertRuleSpec & { id: string })[];
+  unresolved: string[];
+  adjusted: { rule: string | null; field: string; value: unknown }[];
+  dropped: { rule: string; reason: string }[];
 }

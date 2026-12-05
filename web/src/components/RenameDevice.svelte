@@ -88,7 +88,8 @@
     {#if info?.name_refs.length}
       <div class="banner warn">
         <strong>
-          These entries in config/zbui.yaml use the current name and will stop matching:
+          These config/zbui.yaml entries and alert rules use the current name and will stop
+          matching:
         </strong>
         <ul>
           {#each info.name_refs as ref (ref)}<li><code>{ref}</code></li>{/each}

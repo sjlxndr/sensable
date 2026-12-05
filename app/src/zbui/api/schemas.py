@@ -328,8 +328,8 @@ class AlertEventOut(BaseModel):
 class DeviceNameOut(BaseModel):
     name: str = Field(description="Zigbee2MQTT friendly name.")
     name_refs: list[str] = Field(
-        description="Config paths naming the device by this friendly name; a rename leaves them "
-        "matching nothing."
+        description="Config paths and alert rules (`alert rule <name>`) naming the device by this "
+        "friendly name; a rename leaves them matching nothing."
     )
     id_label: str | None = Field(
         description="`devices.<IEEE address>.label`, which zbui shows for the device after a "

@@ -4083,7 +4083,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels or features change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features or alert rules and settings change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -5224,7 +5224,7 @@
             },
             "type": "array",
             "title": "Name Refs",
-            "description": "Config paths naming the device by this friendly name; a rename leaves them matching nothing."
+            "description": "Config paths and alert rules (`alert rule <name>`) naming the device by this friendly name; a rename leaves them matching nothing."
           },
           "id_label": {
             "anyOf": [

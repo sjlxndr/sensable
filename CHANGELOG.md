@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Manage alerts in zbui** ([spec](docs/specs/alerts-switch.md)). **Admin → Alerts** moves
+  alert rules, the built-in offline, stale and battery-low alerts, the default repeat and the
+  notification cap, once and one-way, from `alerts` in `config/zbui.yaml` into zbui's database.
+  From then on admins add, edit and delete rules, and turn each built-in alert on or off with
+  its severity, with no restart; every change is audited. A rule has info, warning and critical
+  levels, each on or off with its own value: an alert escalates and eases between them, and
+  push and the Alerts page show its level. `GET`/`PATCH /api/v1/alerts/settings`,
+  `/api/v1/alerts/import` and `POST`/`PUT`/`DELETE /api/v1/alert-rules`.
 - **Turn device control, pairing and metrics on and off in zbui**
   ([spec](docs/specs/features-switch.md)). **Admin → Features** moves them, once and one-way,
   from `features` in `config/zbui.yaml` and `ZBUI_METRICS_ENABLED` into zbui's database. From

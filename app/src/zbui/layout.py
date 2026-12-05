@@ -134,10 +134,16 @@ class Locations:
         self.layout.load(*await self.storage.load_locations())
         dev_locs = sum(1 for d in self.cfg.devices.values() if d.location)
         if self.cfg.locations or dev_locs:
+            role = (
+                "are ignored"
+                if self.alerts.conf.database
+                else "serve only as the ids the file's alert rules may name"
+            )
             log.warning(
-                "config/zbui.yaml no longer sets locations (ADR-0017): its %d locations serve "
-                "only as the ids alert rules may name, and its %d device locations are ignored",
+                "config/zbui.yaml no longer sets locations (ADR-0017): its %d locations %s, and "
+                "its %d device locations are ignored",
                 len(self.cfg.locations),
+                role,
                 dev_locs,
             )
         for r in [] if self.alerts.conf.database else self.cfg.alerts.rules:
