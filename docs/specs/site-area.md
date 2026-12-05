@@ -73,6 +73,11 @@ refuses, and what an admin sees.
      name in Node's list at this writing (Problem 4): with it, each of the 418 loads. A browser
      whose list is newer than the package can offer a name the API refuses; the refusal is shown
      beside the group.
+
+     One function holds this rule, and the file's validator (`Site` in `app/src/zbui/config.py`,
+     today `ZoneInfo` alone) uses it too, so the switch never copies a zone `PATCH` would refuse.
+     A file naming `GMT`, `EST` or `Factory` now fails `./zbui check` and the app's start, with
+     the message the file's validator gives today.
    * Neither may be null, and `site` takes no other key. A body holding `site`, even `{}`,
      counts as holding it for the 409 before the switch.
 6. **Effects.** Every reader takes the value in force at the time of the request, with no
@@ -142,7 +147,11 @@ Criteria 1 to 6 are tests that fail before the change.
 5. Each refusal of the Threat model, with a test that fails when the refusing check is removed;
    among them, `UTC` and every name in a fixed copy of Node's
    `Intl.supportedValuesOf('timeZone')` list are accepted, and each zone Refusal 4 names is
-   refused. After the switch, `site: {}` changes nothing and writes no audit row.
+   refused. After the switch, `site: {}` changes nothing and writes no audit row. The 418-name
+   test loads zones with the system's zone data off the search path
+   (`zoneinfo.reset_tzpath(to=[])`), so it fails without the `tzdata` package; the `posix/`
+   and `right/` test points the search path at a fixture directory holding a `posix/` tree, so
+   it fails without the prefix check. The file's validator refuses each zone Refusal 4 names.
 6. `dataclasses.fields(Plan)` has no `timezone`, and setup's existing tests pass.
 7. The group: the switch with its confirmation; the fields after it; save, refusal, kept edits
    and the announcement; `UTC` first in the list, and selectable and saved after another zone;
@@ -151,10 +160,11 @@ Criteria 1 to 6 are tests that fail before the change.
    title, and the manifest answers the new name. With a screenshot. The test runs before the
    tests named `_last`, and renames the site back before it ends; the area stays switched for
    the rest of the run, and the tests after it read the name from `GET /site`.
-9. Docs: CHANGELOG, README (the `config/zbui.yaml` row), `config/zbui.example.yaml` (which keeps
-   its `site` section as a fresh install's seed), `docs/architecture.md` (the example config),
-   `config/zbui.schema.json` (the `Site` field descriptions say the file seeds them until the
-   switch), the plan's S1 and S2 rows, `docs/api/openapi.json`, and this spec's Status.
+9. `tzdata>=2026.6` is in `app/pyproject.toml`'s dependencies. Docs: CHANGELOG, README (the
+   `config/zbui.yaml` row), `config/zbui.example.yaml` (which keeps its `site` section as a
+   fresh install's seed), `docs/architecture.md` (the example config), `config/zbui.schema.json`
+   (the `Site` field descriptions say the file seeds them until the switch), the plan's S1 and
+   S2 rows, `docs/api/openapi.json`, and this spec's Status.
 
 ## Out of scope
 
@@ -170,10 +180,10 @@ Criteria 1 to 6 are tests that fail before the change.
   its one lock, rather than a service of its own: one section, one `PATCH`, one lock.
 * 100 characters for the name: the manifest's `short_name` is the name too, and a browser
   shortens a long one itself.
-* The switch copies the file's values as they are, as the features switch does: the file is
-  the operator's own, its name is checked for nothing but being a string today, and it already
-  reaches the same places. The file's zone validator stays as it is; a file zone that `PATCH`
-  would refuse (`Factory`) breaks pages before the switch as it does today.
+* The switch copies the file's values as they are, as the features switch does. The file's
+  name is checked for nothing but being a string, as today: the file is the operator's own,
+  and its name already reaches the same places. Its zone is checked by Behavior 5's rule, so a
+  copied zone is one `PATCH` accepts; the one deployment's `America/Chicago` passes.
 * Implemented specs that name `site.name` or `site.timezone` (heater-cycles.md,
   location-panels.md, site-settings.md, config-reload.md) and ADR-0014 describe what was true
   when written; they are not edited.
