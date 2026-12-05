@@ -22,9 +22,9 @@ units:
 
 auth:
   # Allowlist. Only these accounts can sign in; everyone else is denied by the proxy
-  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if
-  # features.control is on) < admin (also sees raw messages, optional Z2M route, and pairs
-  # and removes devices if features.pairing is on).
+  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if device
+  # control is on) < admin (also sees raw messages, optional Z2M route, and pairs and removes
+  # devices if pairing is on). Both are set under features below, or in Admin > Features.
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
   users:
     - email: you@example.com
