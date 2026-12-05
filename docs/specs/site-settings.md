@@ -62,9 +62,10 @@ for other users, what the API refuses, and what is left for later.
    the constant changes nothing it does; a key is compared when present, null included), and a
    `display` object left empty. Nothing a user sees changes at the upgrade, since no site
    default is stored yet; from then on a site default reaches every key a user had left at, or
-   set back to, the built-in value. Muted rules and locations and `units` are untouched. The owner chose this on 2026-12-05 ("Strip once at upgrade")
-   over leaving saved rows alone, which would leave every user who had saved once outside the
-   defaults, and over a per-setting "use the site's default" control.
+   set back to, the built-in value. Muted rules and locations and `units` are untouched. The
+   owner chose this on 2026-12-05 ("Strip once at upgrade") over leaving saved rows alone,
+   which would leave every user who had saved once outside the defaults, and over a
+   per-setting "use the site's default" control.
 5. **Open pages follow.** A change publishes the `site` event; the web app then reloads
    `GET /me` with the site, so an open page applies new display defaults without a reload. A
    reload that began before a preference save (`savePrefs` in `web/src/lib/prefs.ts`) is not
