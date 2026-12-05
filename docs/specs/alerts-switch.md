@@ -55,10 +55,13 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
    * A zero keeps its meaning: a rule's `repeat` of 0 becomes blank (the default repeat), and
      a default `repeat` of 0 becomes blank (no reminders).
    * Any other value outside the limits of Behavior 9 is clamped to the nearest limit. A name
-     over 60 characters is cut to 60 and trimmed, and control characters are removed from it;
-     a name left empty becomes the rule's id.
-   * A rule whose property breaks the limits, or whose `above` or `below` is not finite, is
-     dropped, as is every rule after the 200th.
+     has its control characters removed, then is cut to 60 characters, then trimmed as
+     `clean_text` trims; a name left empty becomes the rule's id, cut to 60 characters.
+   * A rule is dropped when its property breaks the limits, its `above`, `below` or
+     `hysteresis` is not finite, its `match.location` names no location in zbui, or its
+     unresolved `match.device` is over 64 characters or holds control characters; so is every
+     rule after the 200th. A dropped rule's active alerts end as a deleted rule's do
+     (Behavior 7).
    * `POST /api/v1/alerts/import` stores all of it and marks the area switched in one
      transaction, with one audit row (`alerts.import`), sends the `site` event so open pages
      reload, and re-evaluates active alerts (Behavior 7). Both import routes answer 409 once
@@ -121,17 +124,17 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
      `repeat` (or the default repeat; none when that is blank).
    * `GET /alerts`, the event history, push (`min_severity`, urgency, sticky critical) and the
      UI use the alert's level as its severity.
-7. **Re-evaluation after a change.** After the switch and after every change (Behaviors 10 to
-   12), the engine re-evaluates every active alert against the settings now in force, using the
-   alert's last value: a level turned off or moved is handled as in Behavior 5 (easing or
-   resolving with the usual events).
+7. **Re-evaluation after a change.** After the switch, after every change (Behaviors 10 and 11),
+   and after a location is deleted or moved, the engine re-evaluates every active alert against
+   the settings now in force, using the alert's last value: a level turned off or moved is
+   handled as in Behavior 5 (easing or resolving with the usual events).
    * An alert ends when its rule is deleted, its device no longer matches, its rule has no
      level on, its rule's property or direction changed, its built-in alert is turned off, or,
      for `stale`, the default stale-after is blanked and its device has none of its own. A
      firing alert ends with a `resolved` event, as `rescope` ends one today; a pending one
      returns to ok with no event.
-   * A deleted rule's `alert_state` rows are deleted. The firing-alerts gauge counts only
-     alerts whose rule still exists.
+   * A deleted rule's `alert_state` rows are deleted, and its id is removed from every user's
+     `muted_rules`. The firing-alerts gauge counts only alerts whose rule still exists.
    * A built-in's new severity applies to its active alerts at once, as both their level and
      their peak, with no event of its own.
 
@@ -151,9 +154,10 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
    365 days, except `for`, which may be 0, and a blank repeat or default stale-after; hysteresis
    0 or more; the cap 1 to 1000 per hour; battery percent 1 to 99; a name per `clean_text` in
    `app/src/zbui/text.py` (1 to 60 characters, no control characters); a property 1 to 64
-   characters with no control characters; a device that is a known device's id; at most 200
-   rules. `muted_rules` in `UserPrefs` (`schemas.py`) takes up to 210 ids, so every rule and
-   built-in can be muted.
+   characters with no control characters; a device that is a known device's id, or, for an
+   imported rule, the unresolved device it already names; at most 200 rules. `muted_rules` in
+   `PushPrefs` (`schemas.py`) takes up to 210 ids, so a user can mute all 200 rules and the 3
+   built-ins.
 10. **Changing settings.** `GET /api/v1/alerts/settings` (admin) answers the source, the
     built-in settings, the default repeat, the cap and every rule.
     `PATCH /api/v1/alerts/settings` changes any of the built-in settings, the default repeat
@@ -165,18 +169,19 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
 11. **Changing rules.** `POST /api/v1/alert-rules` adds a rule, `PUT /api/v1/alert-rules/{id}`
     replaces one, and `DELETE /api/v1/alert-rules/{id}` removes one, admin only.
     * A new rule's id is a slug of its name, given a numeric suffix when it equals a built-in's
-      id, another rule's, a rule id in the event history, or a rule id in any user's
-      `muted_rules`, so a deleted rule's history and mutes never attach to a new rule. It never
+      id, another rule's, or a rule id in the event history, so a deleted rule's history never
+      attaches to a new rule; its mutes are removed when it is deleted (Behavior 7). It never
       changes, so mutes and alert states survive a rename.
     * Every change is audited (`alert_rule.add`, `alert_rule.update`, `alert_rule.delete`, and
       `alerts.settings` for Behavior 10), applies to the next reading and the next tick without
       a restart, re-evaluates as in Behavior 7, and sends the `site` event.
     * One alerts lock serializes the switch and every alert write: the check, the stored write
-      and its audit row, which commit together or not at all. A write that names a location,
-      and a location delete, take the locations lock first and the alerts lock second, so a
-      rule never ends up naming a deleted location. Re-evaluation runs after the lock is
-      released, as `rescope` does for its other callers (`DeviceSettings`, `Locations`, and the
-      app's start in `app/src/zbui/api/app.py`), and reads the settings in force when it runs.
+      and its audit row, which commit together or not at all. The switch, a write that names a
+      location, and a location delete take the locations lock first and the alerts lock second,
+      so a rule never ends up naming a deleted location. Re-evaluation runs inside the write,
+      under its locks, as `DeviceSettingsAdmin` (`app/src/zbui/device_settings.py`) and
+      `Locations` (`app/src/zbui/layout.py`) call `rescope` inside theirs; `rescope` takes no
+      lock of its own.
     * The body is validated before the switch is checked: a malformed body answers 422 before
       and after the switch; a valid one answers 409 before it.
 12. **What a rule matches.** A rule matches all devices, the devices in one location (and the
@@ -205,9 +210,10 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
     * Delete asks for confirmation. A refused save shows the API's reason next to the form and
       keeps what was typed. Saves show only once the server has confirmed them.
     * Alerts and events show their level, and events their stored title (Behavior 6).
-    * The rename dialog (`RenameDevice.svelte`) heads its list of references so that it covers
-      database alert rules as well as config entries, and `DeviceNameOut.name_refs`'s
-      description says the same.
+    * The rename dialog (`RenameDevice.svelte`) introduces its list of references with a line
+      that covers database alert rules as well as config entries, and
+      `DeviceNameOut.name_refs`'s description says the same. `name_refs` is given the
+      database's rules rather than reading them itself.
 
 ## Threat model
 
@@ -235,14 +241,16 @@ The local suite already runs dependency and secret scanning.
 
 Criteria 1 to 11 are tests that fail before the change.
 
-1. Before the switch, the engine and the routes behave as today. `GET /alerts/import`
-   answers the copy, with a `severity: info` file rule as one info level, the built-ins as in
-   Behavior 2, an unknown `match.device` in `unresolved`, a rule matching a device and a
-   location kept as both, a 90-character name and a 2000 cap in `adjusted`, a rule `repeat`
-   and a default `stale_after` of 0 copied as blank, and a non-finite threshold in `dropped`.
-2. `POST /alerts/import` copies everything in one transaction with one audit row; a firing
-   alert stays firing at the level it had; a second switch answers 409, and two concurrent
-   switches leave one switch and one audit row; `GET /site` answers `alerts_source: database`.
+1. Before the switch, the engine and the routes behave as today, except that a stored reminder's
+   title is "Still active: `<name>`" (Behavior 6). `GET /alerts/import` answers the copy, with a
+   `severity: info` file rule as one info level, the built-ins as in Behavior 2, an unknown
+   `match.device` in `unresolved`, a rule matching a device and a location kept as both, a
+   90-character name and a 2000 cap in `adjusted`, a rule `repeat` and a default `stale_after`
+   of 0 copied as blank, and a non-finite threshold and a missing location in `dropped`.
+2. `POST /alerts/import` copies everything in one transaction with one audit row; a firing alert
+   stays firing at the level it had, and a dropped rule's firing alert resolves; a second switch
+   answers 409, and two concurrent switches leave one switch and one audit row; `GET /site`
+   answers `alerts_source: database`.
 3. After the switch and a restart, a valid change to the file's `alerts` section changes
    nothing, the warning is logged, and every reader in Behavior 3 uses the database's settings.
 4. Levels, `above` and `below` each: a value crossing info, then warning, then critical fires
@@ -266,8 +274,8 @@ Criteria 1 to 11 are tests that fail before the change.
    alert's level for `min_severity`, urgency and sticky critical, sends nothing for `eased`,
    and applies the cap from the settings in force.
 9. `GET /alert-rules` lists the built-ins that are on and the rules with a level on, each at its
-   highest level; a new rule named like a deleted one that fired, or that a user had muted, gets
-   a new id; a user can mute every rule and built-in.
+   highest level; a new rule named like a deleted one that fired gets a new id; deleting a rule
+   removes it from users' mutes; a user can mute every rule and built-in.
 10. Each refusal of the Threat model, with a test that fails when the refusing check is
     removed, and 422-before-409 ordering.
 11. The Alerts section: the switch and its confirmation; the built-in controls; adding,
@@ -304,7 +312,8 @@ None yet.
   switch. `alert_state` gains `severity` (the alert's level) and `peak` (the highest level it
   reached while firing), both nullable. A null in either reads as the rule's one level for a
   rule (every rule from before the switch has exactly one), and as the built-in's current
-  severity for a built-in; the engine writes both on the alert's next change.
+  severity for a built-in. The switch's re-evaluation writes both for every active alert, so a
+  null never outlives the switch.
 * `hysteresis` is per rule, as in the file, and applies to every level.
 * Out-of-limit file values are clamped or dropped at import rather than refused, so the switch
   never sends an admin back to the terminal; the confirmation lists every one.
