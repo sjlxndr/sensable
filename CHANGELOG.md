@@ -9,8 +9,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **Name the site and set its time zone in zbui** ([spec](docs/specs/site-area.md)). Under
   **Admin → Site**, an admin moves the name and time zone from `config/zbui.yaml` into zbui
-  with a one-way switch, then changes them there: the page title, the installed app's name,
-  notifications and every displayed time follow at once, and each change is audited.
+  with a one-way switch, then changes them there: open pages' titles and times, notifications
+  and the app's manifest follow at once, and each change is audited. An installed app shows
+  the new name when its platform next reads the manifest.
   `GET`, `POST /api/v1/site/import`; `site` in `PATCH /api/v1/site/settings`.
 - **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
   gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on

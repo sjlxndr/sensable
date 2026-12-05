@@ -1,6 +1,6 @@
 # Spec: the site name and time zone move into zbui
 
-Status: draft.
+Status: implemented (PR #167).
 
 **Audience:** whoever implements or reviews items S1 and S2 of
 [the configurability plan](../plans/configurability.md) (decision D3), and later whoever moves
@@ -48,8 +48,8 @@ refuses, and what an admin sees.
    `{"name": str, "timezone": str}`, the values in force, and writes nothing. `POST
    /api/v1/site/import` stores them and marks the area switched in one transaction with one
    audit row (`site.import`, the copied values as detail), publishes the `site` event, and
-   answers the copied values. Both answer 409 once the area is switched. They take the lock
-   `PATCH /site/settings` takes, so of two concurrent switches one answers 409.
+   answers the copied values. Both answer 409 once the area is switched. The `POST` takes the
+   lock `PATCH /site/settings` takes, so of two concurrent switches one answers 409.
 3. **After the switch the file is ignored.** At start, the app logs a warning when
    `config/zbui.yaml` holds a `site` section (`"site" in cfg.model_fields_set`), naming what it
    ignores.

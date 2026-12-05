@@ -79,9 +79,9 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   starts.** Setup renders the Pomerium allow and admin policies from `auth.users` (`Plan.users`
   in `app/src/zbui/setup.py`) and refuses an empty list. Users in the database would leave
   Pomerium's allowlist stale until setup re-runs; the app checks the list a second time on its
-  own (`cfg.auth.find` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup sets
-  `Plan.timezone` from `TZ` in `.env`, falling back to `site.timezone`, and nothing it renders
-  reads it; setup does not read `site.name`.
+  own (`cfg.auth.find` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup's only
+  read of it was `Plan.timezone`, which nothing it rendered used and which went with the `site`
+  switch ([spec](../specs/site-area.md)); setup does not read `site.name`.
 * **C3. `features` are safety opt-ins that require host access** (ADR-0010: control
   "increases the impact of a bug or stolen session"). Moving them to the UI hands that decision
   to an admin session, which is what the opt-in guards against. ADR-0018 left this open for
