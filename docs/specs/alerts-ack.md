@@ -98,21 +98,16 @@ pushes.
    The engine's state in memory is the source of truth, as it is for every other column of
    `alert_state`: the acknowledgement is three more fields of `AlertState`, and every save
    writes the whole row.
-   * One save lock, separate from `AlertEngine.lock`, serializes every write of
-     `alert_state`. Every save, and `delete_alert_states`, goes through one engine method that
-     takes it, then looks the state up by key in `AlertEngine.states`: it deletes the row when
-     the key is absent, and otherwise writes the row of what the key holds. So the stored rows
-     end as memory is, whatever order the saves were started in.
-   * Each `AlertState` carries a version, in memory only, that every change to it increases.
-   * The routes take only the save lock, never `AlertEngine.lock`, and hold it until they
-     finish. They check that the alert is firing and listed (`AlertEngine.active`), note its
-     version, then write its row with the new acknowledgement, built from a copy, and the audit
-     row in one transaction. After the commit, with no wait, they apply the acknowledgement to
-     memory if the same object at the same version is still there, and they answer from the
-     copy. A failure before the commit leaves memory as it was; when the commit's outcome is
-     unknown (an error or cancellation once it has started), the row is written again from
-     memory before the lock is released. Nothing in memory shows an acknowledgement that was
-     not stored, and nothing stored keeps one that memory does not have.
+   * One save lock, separate from `AlertEngine.lock`, serializes the engine's writes of
+     `alert_state`. Every save goes through one engine method, `AlertEngine.save_state`, which
+     takes the lock and then reads the state by key from `AlertEngine.states`: it deletes the
+     row when the key is absent, and otherwise writes the row of what the key holds. Deleting a
+     rule's rows takes the same lock. So the stored rows end as memory is, whatever order the
+     saves were started in.
+   * Both routes check the alert and change its three fields in memory with no wait between,
+     then save it through `save_state` with their audit row in the same transaction. If that
+     save fails, the fields get their previous values back. Anything that changes the alert
+     meanwhile changes memory and saves after it, so the stored row ends as memory is.
 7. **The UI.**
    * On the Alerts page, each firing alert that is not acknowledged has, for an operator or
      admin, an **Acknowledge** button beside a select labelled "For": until it clears (the
@@ -171,7 +166,7 @@ Criteria 1 to 7 are tests that fail before the change.
    order 403 before 422 before 404. A failing audit write leaves nothing changed in memory or the
    database. Two saves of one alert started in one order and committed in the other leave the
    stored row as memory is; a save queued before `rescope` removes its alert writes no row; an
-   alert that resolves, or escalates to critical, while an acknowledgement is being written ends
+   alert that resolves, or escalates to critical, while an acknowledgement is being saved ends
    unacknowledged in memory and in the database.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
    the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
@@ -206,4 +201,7 @@ None yet.
   least the viewer role, and every role sees the Alerts page.
 * The withdrawal is a `POST` to its own path rather than a `DELETE` with a body, which some
   proxies drop.
+* While an acknowledgement's save is in flight, memory already holds it, so if that save then
+  fails, an escalation in the same moment may have gone unpushed. That needs a failing database
+  and a reading within the same write, and is accepted.
 * The durations offered are 1 hour, 4 hours and 1 day; the API takes any duration in its limits.
