@@ -383,3 +383,20 @@ describe('designation', () => {
     expect(screen.getByRole('region', { name: 'Device' }).textContent).not.toContain('Probed');
   });
 });
+
+// docs/specs/user-prefs.md, rule 6
+describe('the history range', () => {
+  test("starts at the user's saved range", () => {
+    app.me = { roles: ['viewer'], prefs: { display: { range_hours: 168 } } } as unknown as Me;
+    render(DevicePage, { id: 'a' });
+    const range = screen.getByRole('group', { name: 'Time range' });
+    const on = within(range)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(on.map((b) => b.textContent!.trim())).toEqual(['7 days']);
+    expect(pending.every((r) => r.path.includes('/readings'))).toBe(true);
+    const from = new URLSearchParams(pending[0]!.path.split('?')[1]).get('from')!;
+    const to = new URLSearchParams(pending[0]!.path.split('?')[1]).get('to')!;
+    expect((Date.parse(to) - Date.parse(from)) / 3600_000).toBe(168);
+  });
+});

@@ -1,41 +1,86 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Me, Site } from '../lib/types';
+import type { AlertRule, Me, Prefs, Site } from '../lib/types';
 import SettingsPage from './Settings.svelte';
 
 vi.mock('../panels/registry', async () => ({
   PANEL_KINDS: { probe: (await import('../testing/probes')).probe },
 }));
+
+const RULES: AlertRule[] = [
+  { id: 'offline', name: 'Device offline', kind: 'offline', severity: 'warning' },
+  { id: 'too-hot', name: 'Too hot', kind: 'threshold', severity: 'critical' },
+];
+const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: () => Promise.resolve([]),
+  get: (path: string) => Promise.resolve(path === '/alert-rules' ? RULES : []),
+  send: (method: string, path: string, body: unknown) => {
+    sent.push({ method, path, body });
+    const p = app.me!.prefs;
+    const b = body as Partial<{ push: object; display: object }>;
+    return Promise.resolve({
+      ...p,
+      ...b,
+      push: { ...p.push, ...b.push },
+      display: { ...p.display, ...b.display },
+    });
+  },
 }));
 vi.mock('../lib/push', async (actual) => ({
   ...(await actual<typeof import('../lib/push')>()),
   pushSupport: () => ({ ok: false, reason: 'unsupported' }),
 }));
 
+const prefs = (): Prefs => ({
+  units: null,
+  push: {
+    enabled: true,
+    min_severity: 'warning',
+    resolved: true,
+    muted_rules: [],
+    muted_locations: ['gone'],
+    sticky_critical: true,
+  },
+  display: { theme: 'system', clock: null, range_hours: 24 },
+});
+
+const settle = () => new Promise((done) => setTimeout(done));
+
+beforeEach(() => {
+  sent.length = 0;
+  app.site = {
+    locations: [
+      { id: 'house', name: 'House', parent: null },
+      { id: 'kitchen', name: 'Kitchen', parent: 'house' },
+      { id: 'shed', name: 'Shed', parent: null },
+    ],
+    units: { temperature: 'celsius' },
+    timezone: 'UTC',
+    device_settings_source: 'database',
+    features: { control: false, pairing: true, push: false },
+    bridge: { state: 'online', mqtt_connected: true },
+  } as unknown as Site;
+  app.me = {
+    email: 'a@example.com',
+    roles: ['admin'],
+    prefs: prefs(),
+    vapid_public_key: null,
+    push_subscriptions: [],
+  } as unknown as Me;
+  app.panels = [];
+});
+
+afterEach(() => {
+  app.me = null;
+  app.site = null;
+});
+
 describe('Settings', () => {
   test("holds an admin's own settings and About, and no admin section", () => {
-    app.site = {
-      locations: [],
-      units: { temperature: 'celsius' },
-      timezone: 'UTC',
-      device_settings_source: 'database',
-      features: { control: false, pairing: true, push: false },
-      bridge: { state: 'online', mqtt_connected: true },
-    } as unknown as Site;
-    app.me = {
-      email: 'a@example.com',
-      roles: ['admin'],
-      prefs: { units: null, push: { enabled: false, min_severity: 'warning' } },
-      vapid_public_key: null,
-      push_subscriptions: [],
-    } as unknown as Me;
-    app.panels = [];
     render(SettingsPage);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Account',
@@ -43,5 +88,99 @@ describe('Settings', () => {
       'Notifications',
       'About',
     ]);
+  });
+});
+
+// docs/specs/user-prefs.md, rule 2
+describe('mutes', () => {
+  const mute = () => screen.getByRole('group', { name: 'Mute' });
+
+  test('lists every rule and every location, the tree shown by indent', async () => {
+    render(SettingsPage);
+    await settle();
+    const boxes = within(mute()).getAllByRole('checkbox');
+    expect(boxes.map((b) => b.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual(
+      ['Device offline (warning)', 'Too hot (critical)', 'House', 'Kitchen', 'Shed'],
+    );
+    const kitchen = within(mute()).getByRole('checkbox', { name: 'Kitchen' });
+    expect(kitchen.closest('li')!.parentElement!.closest('li')!.textContent).toContain('House');
+  });
+
+  test('ticking a rule saves it to the rule mutes, and clearing it takes it out', async () => {
+    render(SettingsPage);
+    await settle();
+    await fireEvent.click(within(mute()).getByRole('checkbox', { name: /Too hot/ }));
+    await settle();
+    await fireEvent.click(within(mute()).getByRole('checkbox', { name: /Too hot/ }));
+    await settle();
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/me/preferences', body: { push: { muted_rules: ['too-hot'] } } },
+      { method: 'PATCH', path: '/me/preferences', body: { push: { muted_rules: [] } } },
+    ]);
+  });
+
+  test('ticking a location saves it, keeping an id that names no location', async () => {
+    render(SettingsPage);
+    await settle();
+    await fireEvent.click(within(mute()).getByRole('checkbox', { name: 'House' }));
+    await settle();
+    expect(sent).toEqual([
+      {
+        method: 'PATCH',
+        path: '/me/preferences',
+        body: { push: { muted_locations: ['gone', 'house'] } },
+      },
+    ]);
+    expect(within(mute()).getByRole('checkbox', { name: 'House' })).toHaveProperty('checked', true);
+  });
+});
+
+// docs/specs/user-prefs.md, rules 5, 7 and 8
+describe('one key per save', () => {
+  test('sticky critical alerts', async () => {
+    render(SettingsPage);
+    await fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Keep critical alerts on screen until I dismiss them' }),
+    );
+    await settle();
+    expect(sent.map((s) => s.body)).toEqual([{ push: { sticky_critical: false } }]);
+  });
+
+  test('clock', async () => {
+    render(SettingsPage);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Clock' }), {
+      target: { value: '24h' },
+    });
+    await settle();
+    expect(sent.map((s) => s.body)).toEqual([{ display: { clock: '24h' } }]);
+  });
+
+  test('clock back to the browser default', async () => {
+    app.me!.prefs.display.clock = '12h';
+    render(SettingsPage);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Clock' }), {
+      target: { value: '' },
+    });
+    await settle();
+    expect(sent.map((s) => s.body)).toEqual([{ display: { clock: null } }]);
+  });
+
+  test('theme', async () => {
+    render(SettingsPage);
+    const theme = screen.getByRole('combobox', { name: 'Theme' }) as HTMLSelectElement;
+    expect([...theme.options].map((o) => o.textContent)).toEqual(['System', 'Light', 'Dark']);
+    await fireEvent.change(theme, { target: { value: 'dark' } });
+    await settle();
+    expect(sent.map((s) => s.body)).toEqual([{ display: { theme: 'dark' } }]);
+    expect(app.me!.prefs.display.theme).toBe('dark');
+  });
+
+  test('temperature unit', async () => {
+    render(SettingsPage);
+    await fireEvent.change(screen.getByRole('combobox', { name: /Temperature unit/ }), {
+      target: { value: 'fahrenheit' },
+    });
+    await settle();
+    expect(sent.map((s) => s.body)).toEqual([{ units: 'fahrenheit' }]);
   });
 });

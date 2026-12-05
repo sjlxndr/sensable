@@ -40,6 +40,14 @@ describe('panels on a location', () => {
     expect(section('Probe one').textContent).toContain('Probe drawing over 24 hours');
   });
 
+  // docs/specs/user-prefs.md, rule 6
+  test("starts at the user's saved range", () => {
+    app.me = { roles: ['viewer'], prefs: { display: { range_hours: 720 } } } as unknown as Me;
+    app.panels = [panel('p1', 'Probe one')];
+    render(LocationPage, { id: 'greenhouse' });
+    expect(section('Probe one').textContent).toContain('Probe drawing over 720 hours');
+  });
+
   test("says when none of a panel's devices are available", () => {
     app.panels = [panel('p1', 'Probe one', { available: false, settings: null })];
     render(LocationPage, { id: 'greenhouse' });

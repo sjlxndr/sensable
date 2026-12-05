@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Device, Location, Panel, Site } from '../lib/types';
+import type { Device, Location, Me, Panel, Site } from '../lib/types';
 import Dashboard from './Dashboard.svelte';
 
 vi.mock('../panels/registry', async () => ({
@@ -64,6 +64,14 @@ beforeEach(() => {
 });
 
 describe('the home page', () => {
+  // docs/specs/user-prefs.md, rule 6
+  test("starts at the user's saved range", () => {
+    app.me = { roles: ['viewer'], prefs: { display: { range_hours: 8760 } } } as unknown as Me;
+    app.panels = [panel('cmp', 'Compare', null)];
+    render(Dashboard);
+    expect(screen.getByText('Probe drawing over 8760 hours')).toBeTruthy();
+  });
+
   test('is headed as the home page', () => {
     render(Dashboard);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Test Site: home');
