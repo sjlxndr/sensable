@@ -108,8 +108,8 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
 ## Threat model
 
 * **What crosses the boundary:** the body of `PUT` and `PATCH /me/preferences`, sent by any
-  signed-in user (viewer and up), and stored on that user's own row. `GET /alert-rules` sends rule metadata to
-  any viewer.
+  signed-in user (viewer and up), and stored on that user's own row. `GET /alert-rules` sends
+  rule metadata to any viewer.
 * **Who controls it:** the signed-in user, or a page acting with their session.
   Cross-site requests are already refused by the CSRF check (`Origin` and `X-Requested-With`,
   `test_csrf` in `app/tests/test_api.py`), and a user writes only their own row (the route
