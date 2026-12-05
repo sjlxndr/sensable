@@ -77,7 +77,7 @@ refuses, and what an admin sees.
      One function holds this rule, and the file's validator (`Site` in `app/src/zbui/config.py`,
      today `ZoneInfo` alone) uses it too, so the switch never copies a zone `PATCH` would refuse.
      A file naming `GMT`, `EST` or `Factory` now fails `./zbui check` and the app's start, with
-     the message the file's validator gives today.
+     a message stating the rule (`UTC`, or a zone name such as `America/Chicago`).
    * Neither may be null, and `site` takes no other key. A body holding `site`, even `{}`,
      counts as holding it for the 409 before the switch.
 6. **Effects.** Every reader takes the value in force at the time of the request, with no
@@ -150,8 +150,10 @@ Criteria 1 to 6 are tests that fail before the change.
    refused. After the switch, `site: {}` changes nothing and writes no audit row. The 418-name
    test loads zones with the system's zone data off the search path
    (`zoneinfo.reset_tzpath(to=[])`), so it fails without the `tzdata` package; the `posix/`
-   and `right/` test points the search path at a fixture directory holding a `posix/` tree, so
-   it fails without the prefix check. The file's validator refuses each zone Refusal 4 names.
+   and `right/` test points the search path at a fixture directory holding
+   `posix/Europe/Paris` and `right/Europe/Paris`, so it fails without the prefix check. Both
+   call `ZoneInfo.clear_cache()` before and after, since `ZoneInfo` caches by name across the
+   test run, and restore the search path with `zoneinfo.reset_tzpath()`. The file's validator refuses each zone Refusal 4 names.
 6. `dataclasses.fields(Plan)` has no `timezone`, and setup's existing tests pass.
 7. The group: the switch with its confirmation; the fields after it; save, refusal, kept edits
    and the announcement; `UTC` first in the list, and selectable and saved after another zone;
