@@ -296,10 +296,11 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   that is on. Rejected: two rules for the two levels, which fires two alerts about one reading.
 * **D10. Acknowledge an alert for the whole site** (owner, 2026-12-05): acknowledging an active
   alert stops its reminders for everyone, until it clears or for a chosen time, and the alert
-  shows who acknowledged it and when. It notifies again when it escalates to critical (D9), when
-  it clears and fires again, or when the chosen time runs out while it is still active.
-  Rejected: a per-user snooze, which overlaps N1's mutes and leaves no one able to see that an
-  alert is being handled, and both together.
+  shows when it was acknowledged, and by whom when more than one user can see alerts (owner,
+  2026-12-05). It notifies again when it escalates to critical (D9), when it clears and fires
+  again, or when the chosen time runs out while it is still active. Rejected: a per-user snooze,
+  which overlaps N1's mutes and leaves no one able to see that an alert is being handled, and
+  both together.
 
 ## Open decisions
 
