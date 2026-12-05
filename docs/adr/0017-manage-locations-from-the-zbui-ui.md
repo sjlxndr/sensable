@@ -190,17 +190,17 @@ header; `GET /site` and `GET /devices` keep their viewer access. "Refused in con
     zbui", which explains that the switch is one-way and that `config/zbui.yaml` stops setting
     locations, shows what criterion 2's preview would copy and any unresolved keys, asks for
     confirmation, then switches.
-16. **UI: manage.** In database mode the section adds, renames, re-parents, reorders (with move
-    up and move down buttons) and deletes locations, shows refusals from the API as errors, and
-    says the YAML no longer sets locations. In database mode the device page also gives
-    admins a location select. Both meet WCAG 2.2 AA: every control has a visible label or
-    accessible name, errors and results are announced, reordering needs no dragging, and focus
-    stays on the moved row's button after a move. A Playwright test in `tests/e2e/test_e2e.py`
-    switches, creates a location, moves it with the keyboard and checks focus and the announced
-    status, and moves a device from its page. Since the switch is one-way and changes the
-    shared stack, it runs after every test that needs locations from the config file (only the
-    adoption test of [device-adoption.md](../specs/device-adoption.md) follows it) and moves the
-    device back to its original location before it ends.
+16. **UI: manage.** In database mode the section adds, renames, re-parents, reorders (with move up
+    and move down buttons) and deletes locations, and shows refusals from the API as errors; it no
+    longer also says the YAML stops setting locations (owner, 2026-12-05). In database mode the
+    device page also gives admins a location select. Both meet WCAG 2.2 AA: every control has a
+    visible label or accessible name, errors and results are announced, reordering needs no
+    dragging, and focus stays on the moved row's button after a move. A Playwright test in
+    `tests/e2e/test_e2e.py` switches, creates a location, moves it with the keyboard and checks
+    focus and the announced status, and moves a device from its page. Since the switch is one-way
+    and changes the shared stack, it runs after every test that needs locations from the config file
+    (only the adoption test of [device-adoption.md](../specs/device-adoption.md) follows it) and
+    moves the device back to its original location before it ends.
 17. **Storage.** Alembic migration `0003` adds `locations` (`id` primary key, `name`, `parent`,
     `position`) and `device_locations` (`device_id` primary key, `location_id`), with no foreign
     keys: the app keeps them consistent inside its transactions. The storage tests for them run
