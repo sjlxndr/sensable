@@ -188,3 +188,22 @@ describe('one key per save', () => {
     expect(sent.map((s) => s.body)).toEqual([{ units: 'fahrenheit' }]);
   });
 });
+
+// docs/specs/user-prefs.md, rule 7
+describe('times on Settings', () => {
+  test("follow the user's clock", () => {
+    app.me!.prefs.display.clock = '24h';
+    app.me!.push_subscriptions = [
+      {
+        id: 's1',
+        endpoint_host: 'push.example.net',
+        user_agent: null,
+        created_at: '2026-01-01T15:05:00Z',
+      },
+    ] as Me['push_subscriptions'];
+    render(SettingsPage);
+    const added = screen.getByText(/^added /).textContent!;
+    expect(added).toContain('15:05');
+    expect(added).not.toMatch(/PM/i);
+  });
+});

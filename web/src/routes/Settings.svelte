@@ -277,7 +277,9 @@
           <li class="row spread">
             <span class="small">
               {s.user_agent?.slice(0, 60) ?? s.endpoint_host}<br />
-              <span class="muted">added {dateTime(s.created_at, app.site?.timezone)}</span>
+              <span class="muted">
+                added {dateTime(s.created_at, app.site?.timezone, app.clock)}
+              </span>
             </span>
             <span class="row">
               <button onclick={() => test(s.id)}>Test</button>

@@ -190,7 +190,7 @@
     if (!last) return 'no readings';
     const u = displayUnit(line.unit, temp);
     const v = `${formatNumber(convert(last.value!, line.unit, temp).value, u)} ${u}`.trim();
-    return `latest ${v} at ${dateTime(last.ts, app.site?.timezone)}`;
+    return `latest ${v} at ${dateTime(last.ts, app.site?.timezone, app.clock)}`;
   }
 
   function periods(s: ChartData['shade'][number]): string {
