@@ -1,6 +1,6 @@
 # Spec: the site's default preferences and how the installed app presents itself
 
-Status: draft.
+Status: implemented (PR #164).
 
 **Audience:** whoever implements or reviews items N6 and T5 of
 [the configurability plan](../plans/configurability.md) (decision D2), and later whoever adds
