@@ -185,7 +185,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 ## Deferred
 
 * T5's icons: an upload needs a decision on resizing (a server-side image library in the app
-  image, or one upload per size) before it is specified.
+  image, or one upload per size) before it is specified
+  ([#166](https://github.com/sjlxndr/zbui/issues/166)).
 
 ## Assumptions
 
@@ -202,3 +203,7 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * `push.enabled` has a site default too: it is a real choice for a site whose users should opt
   in.
 * `short_name` is the site name, as `name` is; a browser shortens a long one itself.
+* The optimistic preference edit moves from `savePrefs` into `app.editPrefs`, which counts
+  edits; `reloadSite` applies a `/me` answer only when no edit happened while it was in flight.
+* The e2e site config adds the example's commented `family@example.com` viewer (`run.sh`), the
+  user with no saved preferences that criterion 9 needs.
