@@ -75,6 +75,146 @@
         }
       }
     },
+    "/api/v1/site/settings": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Get Site Settings",
+        "description": "The site's default preferences and how the installed app presents itself (docs/specs/site-settings.md). Requires the admin role.",
+        "operationId": "get_site_settings_api_v1_site_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Patch Site Settings",
+        "description": "Change any of the site's default preferences, the app's description or its theme color; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. Requires the admin role.",
+        "operationId": "patch_site_settings_api_v1_site_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/features": {
       "get": {
         "tags": [
@@ -3210,6 +3350,7 @@
           "me"
         ],
         "summary": "Put Prefs",
+        "description": "Replace your preferences with the keys sent; a key left out takes the site's default. Returns all of them.",
         "operationId": "put_prefs_api_v1_me_preferences_put",
         "requestBody": {
           "content": {
@@ -3584,7 +3725,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels or features change (refetch `/site`, `/devices` and `/panels`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -3937,6 +4078,58 @@
           "severity"
         ],
         "title": "AlertRuleOut"
+      },
+      "Branding": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "theme_color": {
+            "type": "string",
+            "title": "Theme Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "theme_color"
+        ],
+        "title": "Branding"
+      },
+      "BrandingIn": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Shown where the app is installed and in the public manifest."
+          },
+          "theme_color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme Color",
+            "description": "`#rrggbb`, stored in lowercase."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BrandingIn"
       },
       "BridgeOut": {
         "properties": {
@@ -4619,6 +4812,107 @@
           "designation"
         ],
         "title": "DeviceSettingsOut"
+      },
+      "DisplayDefaults": {
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "title": "Theme"
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "12h",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock"
+          },
+          "range_hours": {
+            "type": "integer",
+            "enum": [
+              24,
+              168,
+              720,
+              8760
+            ],
+            "title": "Range Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "theme",
+          "clock",
+          "range_hours"
+        ],
+        "title": "DisplayDefaults"
+      },
+      "DisplayDefaultsIn": {
+        "properties": {
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "system",
+                  "light",
+                  "dark"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "12h",
+                  "24h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock",
+            "description": "null follows the browser's locale."
+          },
+          "range_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  24,
+                  168,
+                  720,
+                  8760
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Hours"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DisplayDefaultsIn"
       },
       "DisplayPrefs": {
         "properties": {
@@ -5663,6 +5957,95 @@
         ],
         "title": "PropertyOut"
       },
+      "PushDefaults": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "min_severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Min Severity"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved"
+          },
+          "sticky_critical": {
+            "type": "boolean",
+            "title": "Sticky Critical"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "min_severity",
+          "resolved",
+          "sticky_critical"
+        ],
+        "title": "PushDefaults"
+      },
+      "PushDefaultsIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Severity"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved"
+          },
+          "sticky_critical": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sticky Critical"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PushDefaultsIn"
+      },
       "PushKeys": {
         "properties": {
           "p256dh": {
@@ -5988,6 +6371,10 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "branding": {
+            "$ref": "#/components/schemas/Branding",
+            "description": "How the installed app presents itself (docs/specs/site-settings.md)."
           }
         },
         "type": "object",
@@ -6002,9 +6389,98 @@
           "features_source",
           "stale_after_default",
           "bridge",
-          "version"
+          "version",
+          "branding"
         ],
         "title": "SiteOut"
+      },
+      "SiteSettingsIn": {
+        "properties": {
+          "user_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserDefaultsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "branding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrandingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SiteSettingsIn"
+      },
+      "SiteSettingsOut": {
+        "properties": {
+          "user_defaults": {
+            "$ref": "#/components/schemas/UserDefaults",
+            "description": "The defaults for the preferences a user has not set themselves."
+          },
+          "branding": {
+            "$ref": "#/components/schemas/Branding",
+            "description": "The installed app's description and theme color."
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_defaults",
+          "branding"
+        ],
+        "title": "SiteSettingsOut"
+      },
+      "UserDefaults": {
+        "properties": {
+          "push": {
+            "$ref": "#/components/schemas/PushDefaults"
+          },
+          "display": {
+            "$ref": "#/components/schemas/DisplayDefaults"
+          }
+        },
+        "type": "object",
+        "required": [
+          "push",
+          "display"
+        ],
+        "title": "UserDefaults"
+      },
+      "UserDefaultsIn": {
+        "properties": {
+          "push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushDefaultsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisplayDefaultsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UserDefaultsIn"
       },
       "PanelIn": {
         "additionalProperties": false,

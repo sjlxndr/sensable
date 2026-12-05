@@ -200,14 +200,22 @@ def _pushes(settings: Settings, defaults: dict[str, Any], own: dict[str, Any]) -
         return len([m for m in sent if m["kind"] == "fired"])
 
 
+CRITICAL = {"push": {"min_severity": "critical"}}
+
+
+@pytest.mark.parametrize(
+    ("defaults", "own", "n"),
+    [
+        ({}, {}, 1),
+        (CRITICAL, {}, 0),
+        (CRITICAL, {"push": {"min_severity": "warning"}}, 1),
+        ({"push": {"enabled": False}}, {}, 0),
+    ],
+)
 def test_push_delivery_uses_the_site_default_unless_the_user_saved_their_own(
-    settings: Settings,
+    settings: Settings, defaults: dict[str, Any], own: dict[str, Any], n: int
 ) -> None:
-    assert _pushes(settings, {}, {}) == 1
-    critical = {"push": {"min_severity": "critical"}}
-    assert _pushes(settings, critical, {}) == 0
-    assert _pushes(settings, critical, {"push": {"min_severity": "warning"}}) == 1
-    assert _pushes(settings, {"push": {"enabled": False}}, {}) == 0
+    assert _pushes(settings, defaults, own) == n
 
 
 # ---------------------------------------------------------------- the admin routes
@@ -364,10 +372,10 @@ def test_a_patch_needs_the_csrf_header(c: TestClient) -> None:
         {"branding": {"description": "x" * 201}},
         {"branding": {"description": "two\nlines"}},
         {"branding": {"description": "tab\there"}},
-        {"branding": {"description": "right‮to left"}},
-        {"branding": {"description": "zero​width"}},
-        {"branding": {"description": "line separator"}},
-        {"branding": {"description": "para separator"}},
+        {"branding": {"description": "right\u202eto left"}},
+        {"branding": {"description": "zero\u200bwidth"}},
+        {"branding": {"description": "line\u2028separator"}},
+        {"branding": {"description": "para\u2029separator"}},
         {"branding": {"description": None}},
     ],
 )
