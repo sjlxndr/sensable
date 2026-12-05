@@ -7,6 +7,19 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
+  gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
+  or off, severity, and battery-low's percent), in place of the site's, or turns every alert
+  off for it while it stays on the dashboard. Changes apply at once and are audited.
+  `GET`, `PATCH /api/v1/devices/{id}/alerts`, and `PUT`, `DELETE
+  /api/v1/devices/{id}/alerts/{rule_id}`.
+- **Acknowledge an alert for everyone** ([spec](docs/specs/alerts-ack.md)). On the Alerts page
+  an operator acknowledges a firing alert until it clears or for 1 hour, 4 hours or a day: its
+  reminders stop for every user, and an escalation below critical is shown but not pushed. An
+  escalation to critical or the alert ending ends the acknowledgement, and when its time runs
+  out a reminder goes out. The alert shows when it was acknowledged, and by whom on a site with
+  more than one user; any operator can withdraw it, and both are audited.
+  `POST /api/v1/alerts/ack` and `/api/v1/alerts/unack`, and an `alert-ack` live event.
 - **Manage alerts in zbui** ([spec](docs/specs/alerts-switch.md)). **Admin → Alerts** moves
   alert rules, the built-in offline, stale and battery-low alerts, the default repeat and the
   notification cap, once and one-way, from `alerts` in `config/zbui.yaml` into zbui's database.
@@ -209,6 +222,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- Turning the offline alert on, for the site or for one device, now raises it at once for a
+  device that is already offline, rather than at the device's next availability message
+  ([#161](https://github.com/sjlxndr/zbui/issues/161)).
 - The app image installs Debian's updates when it is built, so it no longer ships the base
   image's OpenSSL 3.5.9 with its fixed high-severity vulnerabilities.
 - Muted rules and locations, which the API accepted, had no control in the UI (plan item X3).

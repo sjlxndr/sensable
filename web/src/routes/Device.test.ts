@@ -402,3 +402,55 @@ describe('the history range', () => {
     expect((Date.parse(to) - Date.parse(from)) / 3600_000).toBe(168);
   });
 });
+
+// docs/specs/alerts-per-device.md, Behavior 10: admins only, for a device Zigbee2MQTT lists, once
+// alerts are managed in zbui; after the Settings section.
+describe('the Alerts section', () => {
+  const site = (alerts: 'config' | 'database', settings: 'config' | 'database' = 'database') =>
+    ({
+      device_settings_source: settings,
+      locations_source: 'config',
+      alerts_source: alerts,
+      features: { control: false, pairing: false, push: false },
+    }) as unknown as Site;
+  const heading = () => screen.queryByRole('heading', { name: 'Alerts', level: 3 });
+
+  test('is shown to an admin after the Settings section', () => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site('database');
+    render(DevicePage, { id: 'a' });
+    const settings = screen.getByRole('heading', { name: 'Settings', level: 3 });
+    expect(
+      settings.compareDocumentPosition(heading()!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test('is shown without the Settings section while device settings are in the file', () => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site('database', 'config');
+    render(DevicePage, { id: 'a' });
+    expect(heading()).toBeTruthy();
+  });
+
+  test.each(['operator', 'viewer'])('is not shown to an %s', (role) => {
+    app.me = testMe([role], { units: 'celsius' });
+    app.site = site('database');
+    render(DevicePage, { id: 'a' });
+    expect(heading()).toBeNull();
+  });
+
+  test('is not shown before alerts are managed in zbui', () => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site('config');
+    render(DevicePage, { id: 'a' });
+    expect(heading()).toBeNull();
+  });
+
+  test('is not shown for a device Zigbee2MQTT no longer lists', () => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site('database');
+    app.devices = { a: { ...device('a'), in_catalog: false } };
+    render(DevicePage, { id: 'a' });
+    expect(heading()).toBeNull();
+  });
+});

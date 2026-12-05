@@ -22,6 +22,7 @@ from .tables import (
     alert_rules,
     alert_state,
     audit_log,
+    device_alerts,
     device_locations,
     device_settings,
     devices,
@@ -45,6 +46,10 @@ FEATURES_SOURCE_KEY = "features.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SETTINGS_KEYS = ("user_defaults", "branding")
+
+
+Audit = tuple[str, str, str | None, dict[str, Any] | None]
+"""An audit row: actor, action, target and detail."""
 
 
 def utcnow() -> datetime:
@@ -465,10 +470,18 @@ class Storage:
         async with self.engine.connect() as conn:
             return [dict(r) for r in (await conn.execute(select(alert_state))).mappings()]
 
-    async def save_alert_state(self, row: dict[str, Any]) -> None:
+    async def save_alert_state(self, row: dict[str, Any], audit: Audit | None = None) -> None:
+        """Write an alert's state, and the audit row ``audit`` with it in one transaction."""
         async with self.engine.begin() as conn:
             await conn.execute(delete(alert_state).where(alert_state.c.key == row["key"]))
             await conn.execute(insert(alert_state).values(**row))
+            if audit is not None:
+                actor, action, target, detail = audit
+                await conn.execute(
+                    insert(audit_log).values(
+                        ts=utcnow(), actor=actor, action=action, target=target, detail=detail
+                    )
+                )
 
     async def add_alert_event(self, row: dict[str, Any]) -> int:
         async with self.engine.begin() as conn:
@@ -651,10 +664,14 @@ class Storage:
         audits: Sequence[tuple[str, str, str | None, dict[str, Any] | None]],
         switch: bool = False,
         unmute: Sequence[str] = (),
+        devices: dict[str, dict[str, Any] | None] | None = None,
     ) -> None:
         """Replace the settings and every rule, remove ``unmute`` from every user's muted
-        rules, and write the audit rows, in one transaction."""
+        rules, write each of ``devices``' alert settings (``_write_device_alerts``), and write
+        the audit rows, in one transaction."""
         async with self.engine.begin() as conn:
+            for device_id, row in (devices or {}).items():
+                await self._write_device_alerts(conn, device_id, row)
             await self._set_kv(conn, ALERTS_KEY, settings)
             if switch:
                 await self._set_kv(conn, ALERTS_SOURCE_KEY, "database")
@@ -685,6 +702,34 @@ class Storage:
                         ts=now, actor=actor, action=action, target=target, detail=detail
                     )
                 )
+
+    async def load_device_alerts(self) -> dict[str, dict[str, Any]]:
+        """Each device's ``{"off", "overrides"}`` (docs/specs/alerts-per-device.md)."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(device_alerts))).mappings().all()
+        return {r["device_id"]: {"off": r["off"], "overrides": r["overrides"]} for r in rows}
+
+    async def save_device_alerts(
+        self, device_id: str, row: dict[str, Any] | None, audit: Audit
+    ) -> None:
+        """Write one device's alert settings and the audit row, in one transaction."""
+        async with self.engine.begin() as conn:
+            await self._write_device_alerts(conn, device_id, row)
+            actor, action, target, detail = audit
+            await conn.execute(
+                insert(audit_log).values(
+                    ts=utcnow(), actor=actor, action=action, target=target, detail=detail
+                )
+            )
+
+    @staticmethod
+    async def _write_device_alerts(
+        conn: AsyncConnection, device_id: str, row: dict[str, Any] | None
+    ) -> None:
+        """Replace the device's row with ``{"off", "overrides"}``, or delete it for None."""
+        await conn.execute(delete(device_alerts).where(device_alerts.c.device_id == device_id))
+        if row is not None:
+            await conn.execute(insert(device_alerts).values(device_id=device_id, **row))
 
     async def rule_ids_in_use(self) -> set[str]:
         """Rule ids in the event history or in any user's muted rules."""

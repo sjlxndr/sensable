@@ -196,6 +196,9 @@ folder deleted.
   they are derived per request from `readings` with `LAG()`, so they reach back as far as
   `retention.readings` ([spec](specs/chart-panel.md))
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
+- `alert_rules` ([spec](specs/alerts-switch.md)) and `device_alerts`, a device's alerts off
+  and its own settings of rules and built-in alerts ([spec](specs/alerts-per-device.md)):
+  empty until an admin moves alerts into zbui
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 - `device_settings` (device, hidden, stale_after_seconds, designation JSON) and `panels` (id,
@@ -232,6 +235,15 @@ level ([spec](specs/alerts-switch.md)).
   cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
   location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
+- **Acknowledging:** an operator acknowledges a firing alert for the whole site, until it
+  clears or for a time: no reminders, and no push for an escalation below critical, until it
+  escalates to critical, ends or the time runs out, which sends one reminder
+  ([spec](specs/alerts-ack.md)).
+- **Per device:** an admin can give a device its own setting of a rule (on or off, its own
+  levels) or of a built-in alert (on or off, severity, battery-low's percent), in place of the
+  site's, or turn every alert off for it while it stays visible
+  ([spec](specs/alerts-per-device.md)). Re-evaluation after any change also raises `offline`
+  for a device already offline once it is on for that device.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
 ## 7. Auth: proxy evaluation

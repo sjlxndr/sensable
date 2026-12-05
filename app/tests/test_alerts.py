@@ -246,7 +246,10 @@ def test_a_restart_returns_to_ok_the_alerts_of_a_built_in_rule_turned_off(
         assert [e for e in _stored(c, OUTDOOR) if e[1] == "resolved"] == resolved
     with _stack(settings, _defaults(stale_after=stale_off)) as c:
         svc = c.app.state.svc  # type: ignore[attr-defined]
-        assert svc.alerts.active() == []
+        # offline is on again and the device is still offline (alerts-per-device.md, Behavior 7)
+        assert [(a["rule_id"], a["device_id"]) for a in svc.alerts.active()] == [
+            ("offline", OUTDOOR)
+        ]
 
 
 def test_a_restart_keeps_the_battery_alert_of_a_device_zigbee2mqtt_does_not_list(

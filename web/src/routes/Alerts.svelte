@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { get } from '../lib/api';
+  import { tick } from 'svelte';
+  import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { AlertEvent, Page } from '../lib/types';
+  import type { Alert, AlertAck, AlertEvent, Page } from '../lib/types';
 
   let events = $state<AlertEvent[]>([]);
   let cursor = $state<string | null>(null);
@@ -24,10 +25,80 @@
   });
 
   const sev = (s: string) => (s === 'critical' ? 'crit' : s === 'warning' ? 'warn' : 'info');
+
+  const SPANS: [string, string][] = [
+    ['', 'until it clears'],
+    ['1h', '1 hour'],
+    ['4h', '4 hours'],
+    ['1d', '1 day'],
+  ];
+  const key = (a: Alert) => `${a.rule_id}|${a.device_id}`;
+  let spans = $state<Record<string, string>>({});
+  let errors = $state<Record<string, string>>({});
+  let busy = $state<Record<string, boolean>>({});
+  let status = $state('');
+  const when = (iso: string) => dateTime(iso, app.site?.timezone, app.clock);
+  const acknowledged = (k: AlertAck) =>
+    `Acknowledged ${when(k.at)}` +
+    (k.by ? ` by ${k.by}` : '') +
+    (k.until ? `, until ${when(k.until)}` : '');
+
+  function replace(a: Alert, next: Alert): void {
+    app.alerts = app.alerts.map((x) => (key(x) === key(a) ? next : x));
+  }
+
+  const control = (a: Alert, what: 'ack' | 'unack') => `${what}-${a.rule_id}-${a.device_id}`;
+  const named = (a: Alert) => `${a.rule_name} on ${a.device_label}`;
+
+  /** Run the request; on success show its result, announce ``done`` and focus the control that
+   * replaced the one used; on a refusal show the reason and read the alerts again. */
+  async function act(
+    a: Alert,
+    run: () => Promise<Alert>,
+    done: string,
+    next: 'ack' | 'unack',
+  ): Promise<void> {
+    const k = key(a);
+    busy[k] = true;
+    try {
+      replace(a, await run());
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      errors[k] = e.detail;
+      void app.refreshAlerts();
+      return;
+    } finally {
+      busy[k] = false;
+    }
+    delete errors[k];
+    status = done;
+    await tick();
+    document.getElementById(control(a, next))?.focus();
+  }
+
+  const ids = (a: Alert) => ({ rule_id: a.rule_id, device_id: a.device_id });
+  const acknowledge = (a: Alert) =>
+    act(
+      a,
+      () => send<Alert>('POST', '/alerts/ack', { ...ids(a), for: spans[key(a)] || null }),
+      `Acknowledged ${named(a)}.`,
+      'unack',
+    );
+  const withdraw = (a: Alert) =>
+    act(
+      a,
+      async () => {
+        await send<void>('POST', '/alerts/unack', ids(a));
+        return { ...a, acknowledged: null };
+      },
+      `Withdrew the acknowledgement of ${named(a)}.`,
+      'ack',
+    );
 </script>
 
 <h1>Alerts</h1>
 <h2>Active</h2>
+<p class="sr-only" role="status">{status}</p>
 {#if app.alerts.length}
   <ul class="list">
     {#each app.alerts as a (a.rule_id + a.device_id)}
@@ -40,6 +111,46 @@
             {a.state === 'pending' ? 'Pending since' : 'Since'}
             {ago(a.since, app.now)}
           </div>
+          {#if a.acknowledged}
+            <div class="small">{acknowledged(a.acknowledged)}</div>
+          {/if}
+          {#if a.state === 'firing' && app.has('operator')}
+            <div class="row ack">
+              {#if a.acknowledged}
+                <button
+                  id={control(a, 'unack')}
+                  disabled={busy[key(a)]}
+                  aria-label="Withdraw acknowledgement of {a.rule_name} on {a.device_label}"
+                  onclick={() => withdraw(a)}
+                >
+                  Withdraw acknowledgement
+                </button>
+              {:else}
+                <label>
+                  For
+                  <select
+                    aria-label="For how long to acknowledge {a.rule_name} on {a.device_label}"
+                    bind:value={() => spans[key(a)] ?? '', (v) => (spans[key(a)] = v)}
+                  >
+                    {#each SPANS as [value, text] (value)}
+                      <option {value}>{text}</option>
+                    {/each}
+                  </select>
+                </label>
+                <button
+                  id={control(a, 'ack')}
+                  disabled={busy[key(a)]}
+                  aria-label="Acknowledge {a.rule_name} on {a.device_label}"
+                  onclick={() => acknowledge(a)}
+                >
+                  Acknowledge
+                </button>
+              {/if}
+            </div>
+          {/if}
+          {#if errors[key(a)]}
+            <p class="error small" role="alert">{errors[key(a)]}</p>
+          {/if}
         </div>
         <span class="badge {a.state === 'pending' ? 'muted' : sev(a.severity)}">
           {a.state === 'pending' ? 'pending' : a.severity}
@@ -72,6 +183,11 @@
 {/if}
 
 <style>
+  .ack {
+    gap: 8px;
+    margin-top: 4px;
+    flex-wrap: wrap;
+  }
   .list {
     list-style: none;
     padding: 0;

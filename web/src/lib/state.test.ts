@@ -306,6 +306,16 @@ describe('site events', () => {
   });
 });
 
+describe('alert events', () => {
+  test('an alert-ack event reads the alerts again', async () => {
+    await started();
+    api.calls.length = 0;
+    FakeEventSource.all[0]!.emit('alert-ack', { rule_id: 'r', device_id: 'd' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.calls).toEqual(['/alerts']);
+  });
+});
+
 describe('panels', () => {
   const heater = { kind: 'probe', id: 'heater', location_id: 'greenhouse', title: 'Heater' };
 

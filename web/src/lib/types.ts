@@ -195,6 +195,16 @@ export interface Alert {
   location: string | null;
   property: string | null;
   value: number | null;
+  /** Null unless the alert fires and is acknowledged (docs/specs/alerts-ack.md). */
+  acknowledged: AlertAck | null;
+}
+
+export interface AlertAck {
+  at: string;
+  /** Null: until the alert clears. */
+  until: string | null;
+  /** Null unless the site has more than one user. */
+  by: string | null;
 }
 
 export interface AlertEvent {
@@ -334,6 +344,40 @@ export interface AlertsConfig {
   source: 'config' | 'database';
   settings: AlertSettings;
   rules: AlertRuleConfig[];
+}
+
+/** A device's own setting of a rule or built-in alert; null uses the site's
+ * (docs/specs/alerts-per-device.md). */
+export interface AlertOverride {
+  on: boolean;
+  severity: Severity | null;
+  percent: number | null;
+  levels: Record<Severity, AlertLevel> | null;
+}
+
+export interface DeviceAlertRule {
+  id: string;
+  name: string;
+  kind: 'threshold' | 'offline' | 'stale' | 'battery';
+  property: string | null;
+  direction: 'above' | 'below' | null;
+  /** Whether the rule matches the device. */
+  applies: boolean;
+  /** What the device uses with no override. */
+  site: {
+    on: boolean;
+    severity: Severity | null;
+    percent: number | null;
+    after: string | null;
+    levels: Record<Severity, AlertLevel> | null;
+  };
+  override: AlertOverride | null;
+}
+
+/** GET /devices/{id}/alerts. */
+export interface DeviceAlerts {
+  off: boolean;
+  rules: DeviceAlertRule[];
 }
 
 /** What switching alerts to the database copies (GET /alerts/import). */

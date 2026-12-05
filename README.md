@@ -7,7 +7,9 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
   sensors get charts and alerts out of the box; plugs, valves and other sensors show whatever
   they report, with no code changes.
 - **Alerts that don't nag.** Thresholds on any reading, plus offline, stale and low-battery
-  alerts. Each has a hold time, hysteresis and re-notify limits.
+  alerts. Each has a hold time, hysteresis and re-notify limits, can be set differently or
+  turned off for one device, and someone handling one can acknowledge it to stop its reminders
+  for everyone.
 - **Installable phone app (PWA)** with push notifications. Works on Android, and on iPhone/iPad
   once added to the Home Screen (iOS 16.4+).
 - **Safe to put on the Internet.** Sign-in through Google, GitHub, Microsoft or any OpenID Connect

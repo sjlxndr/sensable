@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from .. import __version__
-from ..alert_config import AlertConfigError, Rule, RuleSpec
+from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
 from ..config import Panel, Role, fmt_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
@@ -30,6 +30,7 @@ from ..storage.repo import utcnow
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
+    AlertAckIn,
     AlertEventOut,
     AlertOut,
     AlertRuleConfigOut,
@@ -37,10 +38,13 @@ from .schemas import (
     AlertSettingsIn,
     AlertsImportOut,
     AlertsOut,
+    AlertUnackIn,
     BridgeOut,
     CommandIn,
     CommandIntent,
     CommandOut,
+    DeviceAlertsIn,
+    DeviceAlertsOut,
     DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
@@ -371,6 +375,34 @@ async def delete_alert_rule(rule_id: str, p: Admin, s: Annotated[Any, Depends(sv
         await s.alert_admin.delete_rule(p.email, rule_id)
     except AlertConfigError as exc:
         raise _alerts_call(exc) from None
+
+
+@router.post(
+    "/alerts/ack",
+    response_model=AlertOut,
+    tags=["alerts"],
+    description="Acknowledge a firing alert for the whole site, for `for` or until it clears: "
+    "no reminders, and no push for an escalation below critical, until it escalates to "
+    "critical, ends or its time runs out. Requires the operator role. 404 when no such alert "
+    "fires.",
+)
+async def ack_alert(body: AlertAckIn, p: Operator, s: Annotated[Any, Depends(svc)]) -> AlertOut:
+    listed = await s.alerts.acknowledge(body.rule_id, body.device_id, p.email, body.for_)
+    if listed is None:
+        raise ApiError(404, "no such alert is firing")
+    return _alert_out(s, listed)
+
+
+@router.post(
+    "/alerts/unack",
+    status_code=204,
+    tags=["alerts"],
+    description="Withdraw an alert's acknowledgement. Requires the operator role. 404 when it "
+    "is not acknowledged.",
+)
+async def unack_alert(body: AlertUnackIn, p: Operator, s: Annotated[Any, Depends(svc)]) -> None:
+    if not await s.alerts.unacknowledge(body.rule_id, body.device_id, p.email):
+        raise ApiError(404, "the alert is not acknowledged")
 
 
 # ---------------------------------------------------------------- features
@@ -755,6 +787,91 @@ async def update_device_settings(
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return settings_out(e)
+
+
+def _device_alerts(s: Any, device_id: str) -> Device:
+    """The device for a per-device alert route: 409 before the switch, then 404 for an unknown
+    or hidden device (docs/specs/alerts-per-device.md, Threat model)."""
+    try:
+        s.alert_admin.need_database()
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return get_device(s, device_id)
+
+
+def _device_alerts_out(s: Any, d: Device) -> DeviceAlertsOut:
+    try:
+        return DeviceAlertsOut.model_validate(s.alert_admin.device_view(d))
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+
+
+@router.get(
+    "/devices/{device_id}/alerts",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="The device's own alert settings: whether its alerts are off, and each "
+    "built-in and rule that applies to it, or that it overrides, with the site's values and "
+    "the device's override. Requires the admin role and alerts managed in zbui.",
+)
+async def get_device_alerts(
+    device_id: str, _: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    return _device_alerts_out(s, _device_alerts(s, device_id))
+
+
+@router.patch(
+    "/devices/{device_id}/alerts",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="Turn every alert off or on for the device, which stays visible. Applies at "
+    "once. Requires the admin role and alerts managed in zbui.",
+)
+async def patch_device_alerts(
+    device_id: str, body: DeviceAlertsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.set_off(p.email, d, body.off)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return _device_alerts_out(s, d)
+
+
+@router.put(
+    "/devices/{device_id}/alerts/{rule_id}",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="Set the device's own setting of a built-in alert (`on`, `severity`, and "
+    "`percent` for `battery-low`) or of a rule that matches it (`on`, `levels`); a null field "
+    "uses the site's. Applies at once. Requires the admin role and alerts managed in zbui.",
+)
+async def put_device_alert(
+    device_id: str, rule_id: str, body: Override, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.set_override(p.email, d, rule_id, body)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return _device_alerts_out(s, d)
+
+
+@router.delete(
+    "/devices/{device_id}/alerts/{rule_id}",
+    status_code=204,
+    tags=["alerts"],
+    description="Remove the device's own setting of the rule, so it uses the site's. Requires "
+    "the admin role and alerts managed in zbui.",
+)
+async def delete_device_alert(
+    device_id: str, rule_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> None:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.delete_override(p.email, d, rule_id)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
 
 
 @router.get(
@@ -1193,7 +1310,15 @@ async def list_maintenance(
     description="Alerts currently pending or firing.",
 )
 async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertOut]:
-    return [AlertOut(**a) for a in s.alerts.active()]
+    return [_alert_out(s, a) for a in s.alerts.active()]
+
+
+def _alert_out(s: Any, listed: dict[str, Any]) -> AlertOut:
+    """The alert, naming who acknowledged it only when more than one user can see alerts."""
+    ack = listed["acknowledged"]
+    if ack is not None and len(s.cfg.auth.users) <= 1:
+        ack = {**ack, "by": None}
+    return AlertOut(**{**listed, "acknowledged": ack})
 
 
 @router.get(
@@ -1201,7 +1326,8 @@ async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[Aler
     response_model=list[AlertRuleOut],
     tags=["alerts"],
     description="The rules a user can mute (`push.muted_rules`): the built-in alerts that are "
-    "on, then the rules with a level on, each with its highest level as `severity`.",
+    "on for the site or for any device, then the rules with a level on, each with its highest "
+    "level as `severity`.",
 )
 async def alert_rules(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[AlertRuleOut]:
     return [
@@ -1342,7 +1468,8 @@ async def test_sub(
     "/events",
     tags=["live"],
     response_class=StreamingResponse,
-    description="Server-Sent Events: `state`, `availability`, `alert`, `catalog`, "
+    description="Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an "
+    "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
     "without `error`), and `site` when locations, device settings, panels, features, alert "
