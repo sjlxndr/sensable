@@ -7,7 +7,9 @@ date: 2026-11-29
 
 Superseded in part by [docs/plans/configurability.md](../plans/configurability.md): `site`
 moves to the UI behind its own switch, because setup does not use it after all (D3), and
-`features` move to the UI in phase 4 (D5), which settles the open decision below.
+`features` move to the UI in phase 4 (D5), which settles the open decision below. Phase 4
+runs before phase 2 and takes `metrics_enabled` from `.env` with it (D8,
+[docs/specs/features-switch.md](../specs/features-switch.md)).
 
 ## Audience
 
