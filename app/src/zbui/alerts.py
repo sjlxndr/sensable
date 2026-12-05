@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-r"""Alert rule engine.
+r"""Alert rule engine (docs/specs/alerts-switch.md).
 
-Per (rule, device) state machine::
+One state machine per (rule, device), at one of the rule's levels::
 
-    ok --breach--> pending --held for `for`--> firing --crossed clear bound--> ok
-         (for=0 goes straight to firing)          \--every `repeat`--> reminder
+    ok --breach--> pending --held for `hold`--> firing --back past every level--> ok
+         (hold=0 goes straight to firing)          | \--every `repeat`--> reminder
+                                                   |--higher level breached--> escalated
+                                                   \--back past its level--> eased
 
-Hysteresis comes from the separate clear bound; debounce from ``for``. State is persisted
-so a restart neither forgets nor re-fires active alerts.
+A level is breached by a value past it, and left once the value is ``hysteresis`` back past
+it. State is persisted so a restart neither forgets nor re-fires active alerts.
 """
 
 from __future__ import annotations
 
 import asyncio
+import builtins
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -21,7 +24,9 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from prometheus_client import Gauge
 
-from .config import SiteConfig, ThresholdRule
+from .alert_config import RANK, AlertConfig
+from .alert_config import Rule as RuleDef
+from .config import SiteConfig
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -37,6 +42,18 @@ ALERTS_FIRING = Gauge("zbui_alerts_firing", "Alerts currently firing")
 
 Kind = Literal["threshold", "offline", "stale", "battery"]
 State = Literal["ok", "pending", "firing"]
+EventKind = Literal["fired", "escalated", "eased", "resolved", "reminder"]
+
+
+def title(kind: EventKind, name: str, severity: str) -> str:
+    """One title for the stored event and the push."""
+    if kind == "reminder":
+        return f"Still active: {name}"
+    if kind in ("escalated", "eased"):
+        return f"{name}: now {severity}"
+    if kind == "resolved":
+        return f"Resolved: {name}"
+    return name
 
 
 @dataclass(slots=True)
@@ -44,23 +61,62 @@ class Rule:
     id: str
     kind: Kind
     name: str
-    severity: str = "warning"
+    levels: tuple[tuple[str, float | None], ...]
+    """The levels that are on, from info to critical, with their values (None: no value)."""
     property: str | None = None
-    above: float | None = None
-    below: float | None = None
+    direction: Literal["above", "below"] | None = None
     hysteresis: float = 0.0
     hold: timedelta = timedelta(0)
     repeat: timedelta | None = None
+    device: str | None = None
+    location: str | None = None
 
-    def breach(self, v: float) -> bool:
-        if self.below is not None:
-            return v < self.below
-        return self.above is not None and v > self.above
+    @builtins.property  # the field `property` shadows the builtin in this class body
+    def severity(self) -> str:
+        """The highest level that is on."""
+        return self.levels[-1][0] if self.levels else "info"
 
-    def cleared(self, v: float) -> bool:
-        if self.below is not None:
-            return v >= self.below + self.hysteresis
-        return self.above is not None and v <= self.above - self.hysteresis
+    def value_of(self, severity: str) -> float | None:
+        return next((v for s, v in self.levels if s == severity), None)
+
+    def _past(self, v: float, bound: float) -> bool:
+        return v > bound if self.direction == "above" else v < bound
+
+    def breached(self, v: float) -> str | None:
+        """The highest level ``v`` breaches."""
+        hit = [s for s, bound in self.levels if bound is not None and self._past(v, bound)]
+        return hit[-1] if hit else None
+
+    def back_past(self, severity: str, v: float) -> bool:
+        bound = self.value_of(severity)
+        if bound is None:
+            return True
+        if self.direction == "above":
+            return v <= bound - self.hysteresis
+        return v >= bound + self.hysteresis
+
+    def held(self, current: str, v: float) -> str | None:
+        """The highest level, no higher than ``current``, that ``v`` is not back past."""
+        for s, _ in reversed(self.levels):
+            if RANK[s] <= RANK[current] and not self.back_past(s, v):
+                return s
+        return None
+
+
+def _rule(r: RuleDef, default_repeat: timedelta | None) -> Rule:
+    return Rule(
+        id=r.id,
+        kind="threshold",
+        name=r.name,
+        levels=tuple(r.levels.on()),
+        property=r.property,
+        direction=r.direction,
+        hysteresis=r.hysteresis,
+        hold=r.hold,
+        repeat=r.repeat or default_repeat,
+        device=r.device,
+        location=r.location,
+    )
 
 
 @dataclass(slots=True)
@@ -71,15 +127,30 @@ class AlertState:
     since: datetime = field(default_factory=utcnow)
     value: float | None = None
     last_notified_at: datetime | None = None
+    level: str | None = None
+    peak: str | None = None
 
     @property
     def key(self) -> str:
         return f"{self.rule_id}|{self.device_id}"
 
+    def row(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "rule_id": self.rule_id,
+            "device_id": self.device_id,
+            "state": self.state,
+            "since": self.since,
+            "value": self.value,
+            "last_notified_at": self.last_notified_at,
+            "severity": self.level,
+            "peak": self.peak,
+        }
+
 
 @dataclass(slots=True)
 class AlertEvent:
-    kind: Literal["fired", "resolved", "reminder"]
+    kind: EventKind
     rule: Rule
     device: Device
     ts: datetime
@@ -90,14 +161,17 @@ class AlertEvent:
     location_id: str | None
     location_path: frozenset[str]
     """The device's location and every location containing it."""
+    severity: str
+    """The alert's level; for ``resolved``, the highest it reached while firing."""
 
     def as_dict(self) -> dict[str, Any]:
+        bound = self.rule.value_of(self.severity)
         return {
             "kind": self.kind,
             "rule_id": self.rule.id,
             "rule_name": self.rule.name,
             "rule_kind": self.rule.kind,
-            "severity": self.rule.severity,
+            "severity": self.severity,
             "device_id": self.device.id,
             "device_label": self.label,
             "location": self.location,
@@ -105,26 +179,10 @@ class AlertEvent:
             "property": self.rule.property,
             "value": self.value,
             "unit": self.unit,
-            "above": self.rule.above,
-            "below": self.rule.below,
+            "above": bound if self.rule.direction == "above" else None,
+            "below": bound if self.rule.direction == "below" else None,
             "ts": self.ts.isoformat(),
         }
-
-
-def _threshold(r: ThresholdRule, default_repeat: timedelta) -> Rule:
-    assert r.id is not None
-    return Rule(
-        id=r.id,
-        kind="threshold",
-        name=r.name,
-        severity=r.severity,
-        property=r.property,
-        above=r.above,
-        below=r.below,
-        hysteresis=r.hysteresis,
-        hold=r.for_,
-        repeat=r.repeat or default_repeat,
-    )
 
 
 class AlertEngine:
@@ -136,31 +194,59 @@ class AlertEngine:
         bus: Bus,
         layout: Layout,
         settings: DeviceSettings,
+        conf: AlertConfig,
     ) -> None:
         self.cfg = cfg
+        self.conf = conf
         self.settings = settings
         self.layout = layout
         self.registry = registry
         self.storage = storage
         self.bus = bus
-        d = cfg.alerts.defaults
-        self.rules = {r.id: _threshold(r, d.repeat) for r in cfg.alerts.rules if r.id}
-        self.builtin = {
-            "offline": Rule("offline", "offline", "Device offline", "warning", repeat=d.repeat),
-            "stale": Rule("stale", "stale", "No recent data", "warning", repeat=d.repeat),
+        self.rules: dict[str, Rule] = {}
+        self.builtin: dict[str, Rule] = {}
+        self._prev: dict[str, Rule] = {}
+        self._gone: dict[str, Rule] = {}
+        self.reload(fresh=True)
+        self.states: dict[str, AlertState] = {}
+        self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
+        self.lock = asyncio.Lock()  # re-evaluation only
+
+    def reload(self, *, fresh: bool = False) -> None:
+        """Rebuild the rules from ``conf``. Unless ``fresh``, remember the rules as they were,
+        so the next ``rescope`` can end what a change took away."""
+        s = self.conf.settings
+        default = s.repeat
+        b = s.battery_low
+        builtin = {
+            "offline": Rule(
+                "offline",
+                "offline",
+                "Device offline",
+                ((s.offline.severity, None),),
+                repeat=default,
+            ),
+            "stale": Rule(
+                "stale", "stale", "No recent data", ((s.stale.severity, None),), repeat=default
+            ),
             "battery-low": Rule(
                 "battery-low",
                 "battery",
                 "Battery low",
-                "info",
+                ((b.severity, b.percent),),
                 property="battery",
-                below=d.battery_low,
-                hysteresis=5,
-                repeat=timedelta(days=1),
+                direction="below",
+                hysteresis=b.hysteresis,
+                repeat=b.repeat or default,
             ),
         }
-        self.states: dict[str, AlertState] = {}
-        self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
+        rules = {r.id: _rule(r, default) for r in self.conf.rules}
+        if not fresh:
+            self._prev.update({k: v for k, v in self.rules.items() if k not in self._prev})
+            self._gone.update({k: v for k, v in self.rules.items() if k not in rules})
+            for k in rules:
+                self._gone.pop(k, None)
+        self.rules, self.builtin = rules, builtin
 
     async def load(self) -> None:
         for row in await self.storage.load_alert_states():
@@ -171,15 +257,24 @@ class AlertEngine:
                 row["since"],
                 row["value"],
                 row["last_notified_at"],
+                row.get("severity"),
+                row.get("peak"),
             )
             self.states[st.key] = st
         self._update_gauge()
 
+    def _rule_of(self, rule_id: str) -> Rule | None:
+        return self.rules.get(rule_id) or self.builtin.get(rule_id)
+
+    def _level(self, st: AlertState, rule: Rule) -> str:
+        """The alert's level; a row from before levels existed is at the rule's."""
+        return st.level or rule.severity
+
     def listed_rules(self) -> list[Rule]:
-        """The rules a user can mute: the built-ins the config leaves on, ``stale`` always
-        (any device may have its own ``stale_after``), then the config's rules in order."""
-        on = [r for k, r in self.builtin.items() if k == "stale" or self._site_on(k)]
-        return on + list(self.rules.values())
+        """The rules a user can mute: the built-ins that are on, then the rules with a level
+        on, in the order ``AlertConfig.rules`` gives them."""
+        on = [r for k, r in self.builtin.items() if self._site_on(k)]
+        return on + [r for r in self.rules.values() if r.levels]
 
     # ------------------------------------------------------------------ matching
     def rules_for(self, dev: Device) -> list[Rule]:
@@ -187,14 +282,14 @@ class AlertEngine:
             return []
         locs = self.layout.ancestors(self.layout.location_of(dev))
         out = []
-        for cr in self.cfg.alerts.rules:
-            m = cr.match
-            if m.device and m.device not in (dev.friendly_name, dev.id):
+        for r in self.rules.values():
+            if not r.levels:
                 continue
-            if m.location and m.location not in locs:
+            if r.device and r.device not in (dev.friendly_name, dev.id):
                 continue
-            if cr.id:
-                out.append(self.rules[cr.id])
+            if r.location and r.location not in locs:
+                continue
+            out.append(r)
         return out
 
     def _label(self, dev: Device) -> tuple[str, str | None, str | None]:
@@ -211,60 +306,69 @@ class AlertEngine:
         return st
 
     # ------------------------------------------------------------------ transitions
-    async def _transition(
+    async def _set(
         self,
         rule: Rule,
         dev: Device,
         st: AlertState,
         new: State,
+        level: str | None,
         now: datetime,
         value: float | None,
+        kind: EventKind | None = None,
     ) -> None:
-        old = st.state
-        st.state, st.since, st.value = new, now, value
-        kind: Literal["fired", "resolved"] | None = None
-        if new == "firing" and old != "firing":
-            kind = "fired"
+        severity = level or "info"
+        if kind == "resolved":
+            severity = st.peak or st.level or rule.severity
+        if new != st.state:
+            st.since = now
+        st.state, st.value = new, value
+        if kind in ("fired", "escalated"):
             st.last_notified_at = now
-        elif new == "ok" and old == "firing":
-            kind = "resolved"
-        await self.storage.save_alert_state(
-            {
-                "key": st.key,
-                "rule_id": st.rule_id,
-                "device_id": st.device_id,
-                "state": st.state,
-                "since": st.since,
-                "value": st.value,
-                "last_notified_at": st.last_notified_at,
-            }
-        )
+        if new == "firing":
+            assert level is not None
+            st.level = level
+            st.peak = (
+                level
+                if kind == "fired" or st.peak is None
+                else max(st.peak, level, key=RANK.__getitem__)
+            )
+        elif new == "pending":
+            st.level, st.peak = level, None
+        else:
+            st.level, st.peak = None, None
+        await self.storage.save_alert_state(st.row())
         if kind:
-            await self._emit(kind, rule, dev, now, value)
+            await self._emit(kind, rule, dev, now, value, severity)
         self._update_gauge()
+
+    async def _end(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
+        """Return the alert to ok: a firing one with ``resolved``, a pending one silently."""
+        kind: EventKind | None = "resolved" if st.state == "firing" else None
+        await self._set(rule, dev, st, "ok", None, now, st.value, kind)
 
     async def _emit(
         self,
-        kind: Literal["fired", "resolved", "reminder"],
+        kind: EventKind,
         rule: Rule,
         dev: Device,
         now: datetime,
         value: float | None,
+        severity: str,
     ) -> None:
         label, loc, loc_id = self._label(dev)
         spec = dev.properties.get(rule.property or "")
         unit = spec.unit if spec else None
         path = frozenset(self.layout.ancestors(loc_id))
-        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id, path)
-        title = f"{rule.name}" if kind != "resolved" else f"Resolved: {rule.name}"
+        ev = AlertEvent(kind, rule, dev, now, value, unit, label, loc, loc_id, path, severity)
         await self.storage.add_alert_event(
             {
                 "ts": now,
                 "rule_id": rule.id,
                 "device_id": dev.id,
                 "kind": kind,
-                "severity": rule.severity,
-                "title": title,
+                "severity": severity,
+                "title": title(kind, rule.name, severity),
                 "body": label,
                 "value": value,
             }
@@ -278,34 +382,55 @@ class AlertEngine:
                 log.exception("alert listener failed")
 
     def _update_gauge(self) -> None:
-        ALERTS_FIRING.set(sum(1 for s in self.states.values() if s.state == "firing"))
+        ALERTS_FIRING.set(
+            sum(
+                1
+                for s in self.states.values()
+                if s.state == "firing" and self._rule_of(s.rule_id) is not None
+            )
+        )
 
     # ------------------------------------------------------------------ inputs
+    async def _firing(
+        self, rule: Rule, dev: Device, st: AlertState, v: float, now: datetime
+    ) -> None:
+        current = self._level(st, rule)
+        top = rule.breached(v)
+        if top is not None and RANK[top] > RANK[current]:
+            await self._set(rule, dev, st, "firing", top, now, v, "escalated")
+            return
+        keep = rule.held(current, v)
+        if keep is None:
+            await self._set(rule, dev, st, "ok", None, now, v, "resolved")
+        elif keep != current:
+            await self._set(rule, dev, st, "firing", keep, now, v, "eased")
+        else:
+            st.value = v
+
     async def _eval_value(self, rule: Rule, dev: Device, v: float, now: datetime) -> None:
         st = self._state(rule, dev)
+        top = rule.breached(v)
         if st.state == "ok":
-            if rule.breach(v):
-                await self._transition(
-                    rule, dev, st, "firing" if not rule.hold else "pending", now, v
-                )
+            if top is not None:
+                if rule.hold:
+                    await self._set(rule, dev, st, "pending", top, now, v)
+                else:
+                    await self._set(rule, dev, st, "firing", top, now, v, "fired")
         elif st.state == "pending":
-            if not rule.breach(v):
-                await self._transition(rule, dev, st, "ok", now, v)
+            if top is None:
+                await self._set(rule, dev, st, "ok", None, now, v)
             elif now - st.since >= rule.hold:
-                await self._transition(rule, dev, st, "firing", now, v)
+                await self._set(rule, dev, st, "firing", top, now, v, "fired")
             else:
-                st.value = v
-        elif st.state == "firing":
-            if rule.cleared(v):
-                await self._transition(rule, dev, st, "ok", now, v)
-            else:
-                st.value = v
+                st.level, st.value = top, v
+        else:
+            await self._firing(rule, dev, st, v, now)
 
     async def on_values(self, dev: Device, values: dict[str, float], now: datetime) -> None:
         stale = self.builtin["stale"]
         st = self.states.get(f"{stale.id}|{dev.id}")
         if st and st.state != "ok":
-            await self._transition(stale, dev, st, "ok", now, None)
+            await self._end(stale, dev, st, now)
         if self.settings.hidden(dev):
             return
         rules = self.rules_for(dev)
@@ -321,9 +446,9 @@ class AlertEngine:
         rule = self.builtin["offline"]
         st = self._state(rule, dev)
         if state == "offline" and st.state != "firing":
-            await self._transition(rule, dev, st, "firing", now, None)
+            await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
         elif state == "online" and st.state == "firing":
-            await self._transition(rule, dev, st, "ok", now, None)
+            await self._set(rule, dev, st, "ok", None, now, None, "resolved")
 
     async def tick(self, now: datetime | None = None) -> None:
         """Periodic: pending→firing after hold, stale detection, reminders."""
@@ -331,20 +456,23 @@ class AlertEngine:
         for dev in list(self.registry.by_id.values()):
             if self.settings.hidden(dev) or dev.removed:
                 continue
+            if not self._builtin_on("stale", dev):
+                continue
             stale_after = self._stale_after(dev)
             if stale_after and dev.last_seen and now - dev.last_seen > stale_after:
                 rule = self.builtin["stale"]
                 st = self._state(rule, dev)
                 if st.state != "firing":
-                    await self._transition(rule, dev, st, "firing", now, None)
+                    await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
         for st in list(self.states.values()):
             d = self.registry.by_id.get(st.device_id)
-            r = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
+            r = self._rule_of(st.rule_id)
             if d is None or r is None:
                 continue
             dev, rule = d, r
             if st.state == "pending" and now - st.since >= rule.hold:
-                await self._transition(rule, dev, st, "firing", now, st.value)
+                level = self._level(st, rule)
+                await self._set(rule, dev, st, "firing", level, now, st.value, "fired")
             elif (
                 st.state == "firing"
                 and rule.repeat
@@ -352,58 +480,103 @@ class AlertEngine:
                 and now - st.last_notified_at >= rule.repeat
             ):
                 st.last_notified_at = now
-                await self.storage.save_alert_state(
-                    {
-                        "key": st.key,
-                        "rule_id": st.rule_id,
-                        "device_id": st.device_id,
-                        "state": st.state,
-                        "since": st.since,
-                        "value": st.value,
-                        "last_notified_at": now,
-                    }
-                )
-                await self._emit("reminder", rule, dev, now, st.value)
+                await self.storage.save_alert_state(st.row())
+                await self._emit("reminder", rule, dev, now, st.value, self._level(st, rule))
 
     def _stale_after(self, dev: Device) -> timedelta | None:
-        return self.settings.of(dev).stale_after or self.cfg.alerts.defaults.stale_after
+        return self.settings.of(dev).stale_after or self.conf.stale_after_default
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
-        """Whether the config turns the built-in rule `offline`, `battery-low` or `stale` on for
-        the device. Not whether the device has a battery: a device Zigbee2MQTT does not list
-        learns that only from its own messages, which a restart forgets."""
+        """Whether the built-in rule `offline`, `battery-low` or `stale` is on for the device.
+        Not whether the device has a battery: a device Zigbee2MQTT does not list learns that
+        only from its own messages, which a restart forgets."""
         if rule_id == "stale":
-            return bool(self._stale_after(dev))
+            return self._site_on("stale") and bool(self._stale_after(dev))
         return self._site_on(rule_id)
 
     def _site_on(self, rule_id: str) -> bool:
-        """Whether the config turns the built-in rule `offline` or `battery-low` on."""
-        d = self.cfg.alerts.defaults
-        return d.offline if rule_id == "offline" else d.battery_low is not None
+        s = self.conf.settings
+        if rule_id == "offline":
+            return s.offline.on
+        if rule_id == "stale":
+            return s.stale.on
+        return s.battery_low.on
 
     async def rescope(self, now: datetime | None = None) -> None:
-        """Return to ok every pending or firing alert of a hidden device, every config-rule
-        alert whose device the rule no longer matches, and every built-in alert whose rule the
-        config turns off for its device."""
+        """Re-evaluate every active alert against the rules in force (docs/specs/
+        alerts-switch.md, Behavior 7): end those of a hidden device, of a rule taken away, no
+        longer matching, with no level on or with its property or direction changed, and of a
+        built-in turned off; move the rest to the level their last value now gives."""
         now = now or utcnow()
-        for st in list(self.states.values()):
-            rule = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
-            dev = self.registry.by_id.get(st.device_id)
-            if st.state == "ok" or rule is None or dev is None:
+        async with self.lock:
+            gone, self._gone = self._gone, {}
+            prev, self._prev = self._prev, {}
+            for st in list(self.states.values()):
+                dev = self.registry.by_id.get(st.device_id)
+                if st.rule_id in gone:
+                    if st.state != "ok" and dev is not None:
+                        await self._end(gone[st.rule_id], dev, st, now)
+                    del self.states[st.key]
+                    continue
+                rule = self._rule_of(st.rule_id)
+                if st.state == "ok" or rule is None or dev is None:
+                    continue
+                old = prev.get(st.rule_id)
+                if (
+                    self.settings.hidden(dev)
+                    or (rule.kind == "threshold" and rule not in self.rules_for(dev))
+                    or (st.rule_id in self.builtin and not self._builtin_on(st.rule_id, dev))
+                    or (
+                        old is not None
+                        and (old.property, old.direction) != (rule.property, rule.direction)
+                    )
+                ):
+                    await self._end(rule, dev, st, now)
+                elif rule.kind in ("offline", "stale", "battery"):
+                    await self._builtin_level(rule, dev, st, now)
+                elif st.value is not None:
+                    await self._reevaluate(rule, dev, st, st.value, now)
+            for rule_id in gone:
+                await self.storage.delete_alert_states(rule_id)
+            self._update_gauge()
+
+    async def _builtin_level(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
+        if st.level not in (None, rule.severity):
+            st.level = rule.severity
+            st.peak = rule.severity if st.state == "firing" else None
+            await self.storage.save_alert_state(st.row())
+        if rule.kind == "battery" and st.value is not None:
+            await self._reevaluate(rule, dev, st, st.value, now)
+
+    async def _reevaluate(
+        self, rule: Rule, dev: Device, st: AlertState, v: float, now: datetime
+    ) -> None:
+        if st.state == "pending":
+            top = rule.breached(v)
+            if top is None:
+                await self._set(rule, dev, st, "ok", None, now, v)
+            else:
+                st.level = top
+        else:
+            await self._firing(rule, dev, st, v, now)
+
+    async def store_levels(self) -> None:
+        """Write each active alert's level, so none reads from before levels existed."""
+        for st in self.states.values():
+            rule = self._rule_of(st.rule_id)
+            if st.state == "ok" or rule is None or st.level is not None:
                 continue
-            if (
-                self.settings.hidden(dev)
-                or (st.rule_id in self.rules and rule not in self.rules_for(dev))
-                or (st.rule_id in self.builtin and not self._builtin_on(st.rule_id, dev))
-            ):
-                await self._transition(rule, dev, st, "ok", now, st.value)
+            st.level = rule.severity
+            if st.state == "firing":
+                st.peak = st.peak or rule.severity
+            await self.storage.save_alert_state(st.row())
 
     def active(self) -> list[dict[str, Any]]:
         out = []
         for st in self.states.values():
             if st.state == "ok":
                 continue
-            rule = self.rules.get(st.rule_id) or self.builtin.get(st.rule_id)
+            rule = self._rule_of(st.rule_id)
             dev = self.registry.by_id.get(st.device_id)
             if rule is None or dev is None:
                 continue
@@ -413,7 +586,7 @@ class AlertEngine:
                     "rule_id": rule.id,
                     "rule_name": rule.name,
                     "rule_kind": rule.kind,
-                    "severity": rule.severity,
+                    "severity": self._level(st, rule),
                     "state": st.state,
                     "since": st.since,
                     "device_id": dev.id,

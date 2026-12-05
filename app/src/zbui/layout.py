@@ -140,7 +140,7 @@ class Locations:
                 len(self.cfg.locations),
                 dev_locs,
             )
-        for r in self.cfg.alerts.rules:
+        for r in [] if self.alerts.conf.database else self.cfg.alerts.rules:
             if r.match.location and self.layout.find(r.match.location) is None:
                 log.error(
                     "rule %r matches location %r, which does not exist; locations are managed "
@@ -260,11 +260,12 @@ class Locations:
             locs = self.layout.locations
             if any(x.parent == loc_id for x in locs):
                 raise LocationError(409, "location has child locations; move or delete them first")
-            rules = [r.id or "" for r in self.cfg.alerts.rules if r.match.location == loc_id]
+            rules = self.alerts.conf.naming(loc_id)
             if rules:
-                raise LocationError(
-                    409, f"config/zbui.yaml alert rules match this location: {', '.join(rules)}"
+                where = (
+                    "alert rules" if self.alerts.conf.database else "config/zbui.yaml alert rules"
                 )
+                raise LocationError(409, f"{where} match this location: {', '.join(rules)}")
             named = [p.id for p in self.panels.all() if p.location == loc_id]
             if named and self.panels.database:
                 raise LocationError(409, "location has panels; move or delete them first")

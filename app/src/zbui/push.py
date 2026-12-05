@@ -18,7 +18,10 @@ from prometheus_client import Counter
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
+from .alerts import title
+
 if TYPE_CHECKING:
+    from .alert_config import AlertConfig
     from .alerts import AlertEvent
     from .config import Settings, SiteConfig
     from .storage.repo import Storage
@@ -97,18 +100,15 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
         )
     else:
         val = format_value(ev.value, ev.unit, units_pref)
-        bound = r.below if r.below is not None else r.above
-        cmp = "below" if r.below is not None else "above"
-        limit = format_value(bound, ev.unit, units_pref)
+        limit = format_value(r.value_of(ev.severity), ev.unit, units_pref)
         body = f"{where}: {r.property} {val}" + (
-            f" ({cmp} {limit})" if ev.kind != "resolved" else " — back in range"
+            f" ({r.direction} {limit})" if ev.kind != "resolved" else " — back in range"
         )
-    prefix = {"fired": "", "reminder": "Still active: ", "resolved": "Resolved: "}[ev.kind]
     return {
-        "title": prefix + r.name,
+        "title": title(ev.kind, r.name, ev.severity),
         "body": body,
         "tag": f"{r.id}|{ev.device.id}",  # replaces the previous notification for this alert
-        "severity": r.severity,
+        "severity": ev.severity,
         "kind": ev.kind,
         "url": f"/devices/{ev.device.id}",
         "ts": ev.ts.isoformat(),
@@ -116,8 +116,11 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
 
 
 class Notifier:
-    def __init__(self, settings: Settings, cfg: SiteConfig, storage: Storage) -> None:
+    def __init__(
+        self, settings: Settings, cfg: SiteConfig, storage: Storage, conf: AlertConfig
+    ) -> None:
         self.cfg = cfg
+        self.conf = conf
         self.storage = storage
         self.private_pem: bytes | None = None
         self.public_key: str | None = None
@@ -138,14 +141,14 @@ class Notifier:
         now = time.monotonic()
         while window and now - window[0] > 3600:
             window.popleft()
-        if len(window) >= self.cfg.alerts.max_notifications_per_hour:
+        if len(window) >= self.conf.cap:
             self._suppressed[user_id] += 1
             return False
         window.append(now)
         return True
 
     async def on_alert(self, ev: AlertEvent) -> None:
-        if not self.enabled:
+        if not self.enabled or ev.kind == "eased":
             return
         allow = {u.email.lower() for u in self.cfg.auth.users}
         for user in await self.storage.list_users():
@@ -155,7 +158,7 @@ class Notifier:
             p = prefs["push"]
             if not p["enabled"]:
                 continue
-            if SEVERITY_RANK.get(ev.rule.severity, 1) < SEVERITY_RANK.get(p["min_severity"], 1):
+            if SEVERITY_RANK.get(ev.severity, 1) < SEVERITY_RANK.get(p["min_severity"], 1):
                 continue
             if ev.kind == "resolved" and not p["resolved"]:
                 continue
@@ -168,12 +171,12 @@ class Notifier:
                 continue
             msg = render(ev, prefs["units"] or self.cfg.units.temperature)
             msg["require_interaction"] = (
-                ev.rule.severity == "critical" and ev.kind != "resolved" and p["sticky_critical"]
+                ev.severity == "critical" and ev.kind != "resolved" and p["sticky_critical"]
             )
             extra = self._suppressed.pop(user["id"], 0)
             if extra:
                 msg["body"] += f" (+{extra} more alerts suppressed by rate limit)"
-            urgency = "high" if ev.rule.severity == "critical" else "normal"
+            urgency = "high" if ev.severity == "critical" else "normal"
             for sub in subs:
                 await self.send(sub, msg, urgency=urgency)
 

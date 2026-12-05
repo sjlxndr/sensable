@@ -17,6 +17,7 @@ from ..designations.kind import STATE_WINDOW, DesignationType, unknown_kind
 from ..discovery import discover
 
 if TYPE_CHECKING:
+    from ..alert_config import AlertConfig
     from ..config import Panel, SiteConfig
     from ..device_settings import DeviceSettings
     from ..registry import Device, Registry
@@ -70,8 +71,10 @@ class PanelContext:
         registry: Registry,
         settings: DeviceSettings,
         types: dict[str, DesignationType],
+        alerts: AlertConfig,
     ) -> None:
         self.cfg = cfg
+        self.alerts = alerts
         self.storage = storage
         self.registry = registry
         self.settings = settings
@@ -93,11 +96,7 @@ class PanelContext:
         return self.types[d.kind]
 
     def stale(self, dev: Device) -> timedelta:
-        return (
-            self.settings.of(dev).stale_after
-            or self.cfg.alerts.defaults.stale_after
-            or STATE_WINDOW
-        )
+        return self.settings.of(dev).stale_after or self.alerts.stale_after_default or STATE_WINDOW
 
     def now(self) -> datetime:
         return utcnow()

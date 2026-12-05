@@ -17,6 +17,7 @@ from .registry import Device, Registry
 from .text import CONTROL, trim
 
 if TYPE_CHECKING:
+    from .alert_config import AlertConfig
     from .device_settings import DeviceSettings
     from .layout import Layout
     from .panels.kind import PanelKind
@@ -66,8 +67,10 @@ def name_refs(
     settings: DeviceSettings,
     layout: Layout,
     kinds: dict[str, PanelKind],
+    alerts: AlertConfig,
 ) -> list[str]:
-    """Config paths naming the device by friendly name, which a rename leaves pointing nowhere.
+    """What names the device by friendly name, which a rename leaves pointing nowhere: config
+    paths, and ``alert rule <name>`` for a rule in zbui's database.
 
     Only what the file still sets counts: once device settings come from the database, an entry
     counts for its ``label``, or its ``location`` while locations still come from the file, and
@@ -81,9 +84,12 @@ def name_refs(
         not settings.database or bool(ov.label) or (bool(ov.location) and not layout.database)
     )
     refs = [f"devices.{name}"] if in_effect else []
-    refs += [
-        f"alerts.rules.{r.id}.match.device" for r in cfg.alerts.rules if r.match.device == name
-    ]
+    if alerts.database:
+        refs += [f"alert rule {r.name}" for r in alerts.rules if r.device == name]
+    else:
+        refs += [
+            f"alerts.rules.{r.id}.match.device" for r in cfg.alerts.rules if r.match.device == name
+        ]
     if not settings.database:
         for p in cfg.panels:
             refs += [

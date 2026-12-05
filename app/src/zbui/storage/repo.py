@@ -19,6 +19,7 @@ from ..catalog import placeholder_id
 from . import migrate
 from .tables import (
     alert_events,
+    alert_rules,
     alert_state,
     audit_log,
     device_locations,
@@ -41,6 +42,8 @@ LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
 FEATURES_KEY = "features"
 FEATURES_SOURCE_KEY = "features.source"
+ALERTS_KEY = "alerts.settings"
+ALERTS_SOURCE_KEY = "alerts.source"
 
 
 def utcnow() -> datetime:
@@ -604,6 +607,71 @@ class Storage:
         )
         async with self.engine.connect() as conn:
             return [dict(r) for r in (await conn.execute(q)).mappings()]
+
+    # ---------------------------------------------------------------- alerts area
+    async def load_alerts(self) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+        """The stored settings and rules once the area is switched (docs/specs/alerts-switch.md)."""
+        if await self._get_kv(ALERTS_SOURCE_KEY) != "database":
+            return None
+        settings: dict[str, Any] = await self._get_kv(ALERTS_KEY)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(alert_rules.c.id, alert_rules.c.spec))).all()
+        return settings, [{**spec, "id": rule_id} for rule_id, spec in rows]
+
+    async def save_alerts(
+        self,
+        settings: dict[str, Any],
+        rules: Sequence[dict[str, Any]],
+        *,
+        audits: Sequence[tuple[str, str, str | None, dict[str, Any] | None]],
+        switch: bool = False,
+        unmute: Sequence[str] = (),
+    ) -> None:
+        """Replace the settings and every rule, remove ``unmute`` from every user's muted
+        rules, and write the audit rows, in one transaction."""
+        async with self.engine.begin() as conn:
+            await self._set_kv(conn, ALERTS_KEY, settings)
+            if switch:
+                await self._set_kv(conn, ALERTS_SOURCE_KEY, "database")
+            await conn.execute(delete(alert_rules))
+            if rules:
+                await conn.execute(
+                    insert(alert_rules),
+                    [
+                        {"id": r["id"], "spec": {k: v for k, v in r.items() if k != "id"}}
+                        for r in rules
+                    ],
+                )
+            if unmute:
+                gone = set(unmute)
+                for uid, prefs in (await conn.execute(select(users.c.id, users.c.prefs))).all():
+                    muted = (prefs or {}).get("push", {}).get("muted_rules") or []
+                    if gone & set(muted):
+                        push = {**prefs["push"], "muted_rules": [m for m in muted if m not in gone]}
+                        await conn.execute(
+                            update(users)
+                            .where(users.c.id == uid)
+                            .values(prefs={**prefs, "push": push})
+                        )
+            now = utcnow()
+            for actor, action, target, detail in audits:
+                await conn.execute(
+                    insert(audit_log).values(
+                        ts=now, actor=actor, action=action, target=target, detail=detail
+                    )
+                )
+
+    async def rule_ids_in_use(self) -> set[str]:
+        """Rule ids in the event history or in any user's muted rules."""
+        async with self.engine.connect() as conn:
+            ids = set((await conn.scalars(select(alert_events.c.rule_id).distinct())).all())
+            for prefs in (await conn.scalars(select(users.c.prefs))).all():
+                ids.update((prefs or {}).get("push", {}).get("muted_rules") or [])
+        return ids
+
+    async def delete_alert_states(self, rule_id: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(alert_state).where(alert_state.c.rule_id == rule_id))
 
     # ---------------------------------------------------------------- audit
     async def audit(
