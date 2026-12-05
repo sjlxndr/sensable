@@ -315,8 +315,9 @@ None yet.
   switch. `alert_state` gains `severity` (the alert's level) and `peak` (the highest level it
   reached while firing), both nullable. A null in either reads as the rule's one level for a
   rule (every rule from before the switch has exactly one), and as the built-in's current
-  severity for a built-in. The switch writes both for every active alert, so a null never
-  outlives the switch on one; an ok row holds no level, and both are null there.
+  severity for a built-in. The switch writes `severity` for every active alert and `peak` for
+  every firing one, so neither null outlives the switch where it means something; a pending
+  alert has no peak, and an ok row holds neither.
 * `hysteresis` is per rule, as in the file, and applies to every level.
 * Out-of-limit file values are clamped or dropped at import rather than refused, so the switch
   never sends an admin back to the terminal; the confirmation lists every one.
