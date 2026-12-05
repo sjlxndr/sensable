@@ -305,7 +305,8 @@ Criteria 1 to 11 are tests that fail before the change.
 ## Deferred
 
 * Turning `offline` on raises nothing for a device already offline until its next availability
-  message ([#161](https://github.com/sjlxndr/zbui/issues/161)).
+  message ([#161](https://github.com/sjlxndr/zbui/issues/161)); fixed by
+  [alerts-per-device.md](alerts-per-device.md), Behavior 7.
 
 ## Assumptions
 

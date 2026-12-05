@@ -236,6 +236,11 @@ level ([spec](specs/alerts-switch.md)).
   clears or for a time: no reminders, and no push for an escalation below critical, until it
   escalates to critical, ends or the time runs out, which sends one reminder
   ([spec](specs/alerts-ack.md)).
+- **Per device:** an admin can give a device its own setting of a rule (on or off, its own
+  levels) or of a built-in alert (on or off, severity, battery-low's percent), in place of the
+  site's, or turn every alert off for it while it stays visible
+  ([spec](specs/alerts-per-device.md)). Re-evaluation after any change also raises `offline`
+  for a device already offline once it is on for that device.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
 ## 7. Auth: proxy evaluation

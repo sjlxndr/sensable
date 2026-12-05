@@ -662,8 +662,10 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
 def test_manage_alerts_last(browser: Browser) -> None:
     """alerts-switch.md criterion 12: an admin switches alerts to zbui, adds a rule with three
     levels, sees it fire and escalate on simulated readings, and deletes it; alerts-ack.md
-    criterion 8: in between, acknowledges the alert for an hour and withdraws it. The switch is
-    one-way, so this runs last. Leaves greenhouse_th reporting its simulated values."""
+    criterion 8: in between, acknowledges the alert for an hour and withdraws it;
+    alerts-per-device.md criterion 10: then gives greenhouse_th its own levels, which ease the
+    alert, and turns its alerts off, which ends it. The switch is one-way, so this runs last.
+    Leaves greenhouse_th reporting its simulated values, with its alerts off."""
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     page.goto(f"{BASE}/admin")
@@ -714,6 +716,22 @@ def test_manage_alerts_last(browser: Browser) -> None:
         alert.get_by_role("button", name="Withdraw acknowledgement of E2E heat").click()
         expect(alert.get_by_role("button", name="Acknowledge E2E heat")).to_be_visible()
         expect(alert).not_to_contain_text("Acknowledged")
+
+        page.goto(f"{BASE}/devices/{th}")
+        own = page.get_by_role("group", name="E2E heat")
+        expect(own).to_contain_text("Site: info above 40, warning above 45, critical above 50")
+        own.get_by_label("Own setting for this device").check()
+        own.get_by_label("Critical value").fill("60")
+        own.get_by_role("button", name="Save").click()
+        expect(page.get_by_text("Saved E2E heat.")).to_be_visible()
+        page.screenshot(path=SHOTS / "device-alerts.png", full_page=True)
+        page.goto(f"{BASE}/alerts")
+        expect(page.get_by_text("E2E heat: now warning")).to_be_visible(timeout=20000)
+        page.goto(f"{BASE}/devices/{th}")
+        page.get_by_label("Raise alerts for this device").uncheck()
+        expect(page.get_by_text("Alerts are off for")).to_be_visible()
+        page.goto(f"{BASE}/alerts")
+        expect(page.get_by_text("Resolved: E2E heat")).to_be_visible(timeout=20000)
 
         page.goto(f"{BASE}/admin")
         section.get_by_role("button", name="Delete E2E heat").click()

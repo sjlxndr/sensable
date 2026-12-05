@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
+  gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
+  or off, severity, and battery-low's percent), in place of the site's, or turns every alert
+  off for it while it stays on the dashboard. Changes apply at once and are audited.
+  `GET`, `PATCH /api/v1/devices/{id}/alerts`, and `PUT`, `DELETE
+  /api/v1/devices/{id}/alerts/{rule_id}`.
 - **Acknowledge an alert for everyone** ([spec](docs/specs/alerts-ack.md)). On the Alerts page
   an operator acknowledges a firing alert until it clears or for 1 hour, 4 hours or a day: its
   reminders stop for every user, and an escalation below critical is shown but not pushed. An
@@ -206,6 +212,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- Turning the offline alert on, for the site or for one device, now raises it at once for a
+  device that is already offline, rather than at the device's next availability message
+  ([#161](https://github.com/sjlxndr/zbui/issues/161)).
 - Muted rules and locations, which the API accepted, had no control in the UI (plan item X3).
 - `ZBUI_AUTH_VERIFIER=jwt-header` can start: setup had no way to give the app the key set URL
   it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the
