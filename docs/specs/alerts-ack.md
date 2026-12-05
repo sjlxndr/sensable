@@ -202,4 +202,5 @@ None yet.
   request answers 500, the change has no audit row, and it is saved by the alert's next save or
   lost at a restart. Undoing it would need its own handling of a failing database, which no
   other alert state has.
+* `alert.unack` audit rows carry no detail: the target names the alert.
 * The durations offered are 1 hour, 4 hours and 1 day; the API takes any duration in its limits.
