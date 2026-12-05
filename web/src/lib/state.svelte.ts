@@ -67,7 +67,8 @@ class AppState {
   private opened = false;
   /** Bumped by each preference edit; a /me reload begun before one is not applied. */
   private prefsEdits = 0;
-  /** Preference saves not yet answered; no /me reload is applied while one is in flight. */
+  /** Preference saves not yet answered; a /me reload sent or answered while one is in flight
+   * is not applied. */
   private prefsSaving = 0;
 
   /** Shows a preference change at once, ahead of its save (`savePrefs`), which ends with
@@ -85,6 +86,7 @@ class AppState {
     };
   }
 
+  /** A save `editPrefs` began has been answered, or has failed. */
   prefsSaved(): void {
     this.prefsSaving--;
   }
@@ -136,8 +138,9 @@ class AppState {
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
       const edits = this.prefsEdits;
+      const quiet = this.prefsSaving === 0;
       const me = await get<Me>('/me');
-      if (edits === this.prefsEdits && this.prefsSaving === 0) this.me = me;
+      if (quiet && edits === this.prefsEdits && this.prefsSaving === 0) this.me = me;
     } catch {
       /* next event or reconnect will retry */
     }

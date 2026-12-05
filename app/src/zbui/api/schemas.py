@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from typing import Any, ClassVar, Generic, Literal, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
 
 from pydantic import (
     AwareDatetime,
@@ -590,8 +590,8 @@ class BrandingIn(_Partial):
         max_length=200,
         description="Shown where the app is installed and in the public manifest.",
     )
-    theme_color: str | SkipJsonSchema[None] = Field(
-        None, pattern=r"^#[0-9a-fA-F]{6}$", description="`#rrggbb`, stored in lowercase."
+    theme_color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | SkipJsonSchema[None] = Field(
+        None, description="`#rrggbb`, stored in lowercase."
     )
 
     @field_validator("description")

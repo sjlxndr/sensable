@@ -490,7 +490,8 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
         expect(section.get_by_role("status")).to_have_text("App details saved.")
 
     save("dark", "E2E watch")
-    viewer.wait_for_function(f"{scheme} === 'dark'", timeout=10000)
+    html = viewer.locator("html")
+    expect(html).to_have_attribute("style", re.compile("color-scheme: dark"), timeout=10000)
     expect(viewer.locator('meta[name="description"]')).to_have_attribute("content", "E2E watch")
     manifest = viewer.evaluate(
         "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
@@ -500,7 +501,7 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     section.screenshot(path=SHOTS / "site-settings.png")
 
     save("system", "Zigbee sensor monitoring and alerts")
-    viewer.wait_for_function(f"{scheme} === ''", timeout=10000)
+    expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
 
 
 def test_manage_locations_last(browser: Browser) -> None:

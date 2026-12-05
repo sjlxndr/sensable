@@ -265,6 +265,9 @@ def test_the_published_schema_allows_null_only_for_the_clock(c: TestClient) -> N
         if {"type": "null"} in prop.get("anyOf", [])
     }
     assert nullable == {"DisplayDefaultsIn.clock"}
+    branding = schemas["BrandingIn"]["properties"]
+    assert branding["theme_color"]["pattern"] == "^#[0-9a-fA-F]{6}$"
+    assert (branding["description"]["minLength"], branding["description"]["maxLength"]) == (1, 200)
 
 
 def test_a_patch_of_values_in_force_writes_and_publishes_nothing(c: TestClient) -> None:

@@ -286,6 +286,24 @@ describe('site events', () => {
     expect(app.me!.prefs.display.theme).toBe('light');
     responses['/me'] = { roles: ['viewer'], prefs: {} };
   });
+
+  test('a /me reload sent while a save is in flight is not applied after the save ends', async () => {
+    responses['/me'] = { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    const app = await started();
+    app.editPrefs({ display: { theme: 'dark' } });
+    const held = deferred();
+    pending['/me'] = async () => {
+      await held.promise;
+      return { roles: ['viewer'], prefs: { display: { theme: 'system' } } };
+    };
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    app.prefsSaved();
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.me!.prefs.display.theme).toBe('dark');
+    responses['/me'] = { roles: ['viewer'], prefs: {} };
+  });
 });
 
 describe('panels', () => {
