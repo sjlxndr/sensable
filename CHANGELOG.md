@@ -119,7 +119,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - The Admin page's Features, Device settings and Locations sections no longer repeat, once
-  managed in zbui, that config/zbui.yaml stops setting them; the controls say it.
+  managed in zbui, that config/zbui.yaml stops setting them. The start-up warning still does.
 - The home page draws each location's panels in place of its device cards; a location with no
   panels still shows its cards, and its page still lists every device. A panel may have no
   location (`location: null` in `config/zbui.yaml`, or "None (home page)" in the panel

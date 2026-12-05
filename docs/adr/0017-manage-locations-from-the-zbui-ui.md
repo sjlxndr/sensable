@@ -54,7 +54,8 @@ Where locations are read today:
   order in the file's `locations`, and every `devices.<key>.location`, stop taking effect; the
   `locations` ids still declare what alert rules may name (next bullet). Refusing a file that
   still holds them would force an edit on every install that switches; ignoring them silently
-  would hide a dead edit. The app logs a warning at start, and the Locations section says so.
+  would hide a dead edit. The app logs a warning at start. (The Locations section said so too
+  until the owner removed that text on 2026-12-05.)
 * **Config alert rules name locations, and after the switch the UI owns them.**
   `alerts.rules[].match.location` stays in the YAML. `SiteConfig._refs` keeps checking it
   against the YAML's own `locations`, because `./zbui check` and the setup that `./zbui up`
