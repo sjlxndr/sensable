@@ -3,6 +3,7 @@
   import AlertsAdmin from '../components/AlertsAdmin.svelte';
   import DeviceSettingsSwitch from '../components/DeviceSettingsSwitch.svelte';
   import Features from '../components/Features.svelte';
+  import SiteSettings from '../components/SiteSettings.svelte';
   import Locations from '../components/Locations.svelte';
   import Pairing from '../components/Pairing.svelte';
   import PanelEditor from '../components/PanelEditor.svelte';
@@ -27,6 +28,7 @@
     <DeviceSettingsSwitch />
     <Features />
     <AlertsAdmin />
+    <SiteSettings />
     <Locations />
   </div>
 {/if}

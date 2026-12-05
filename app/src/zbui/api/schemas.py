@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime
-from typing import Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
 
 from pydantic import (
     AwareDatetime,
@@ -17,6 +18,7 @@ from pydantic import (
     StrictInt,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
 
@@ -203,6 +205,9 @@ class SiteOut(BaseModel):
     )
     bridge: BridgeOut
     version: str
+    branding: Branding = Field(
+        description="How the installed app presents itself (docs/specs/site-settings.md)."
+    )
 
 
 class PropertyOut(BaseModel):
@@ -441,9 +446,14 @@ class PermitJoinOut(BaseModel):
     device: str | None = Field(description="Id of the router joining is open through.")
 
 
+Theme = Literal["system", "light", "dark"]
+Clock = Literal["12h", "24h"]
+RangeHours = Literal[24, 168, 720, 8760]
+
+
 class PushPrefs(BaseModel):
     enabled: bool = True
-    min_severity: Literal["info", "warning", "critical"] = "warning"
+    min_severity: Severity = "warning"
     resolved: bool = True
     muted_rules: list[str] = Field(default_factory=list, max_length=210)
     muted_locations: list[str] = Field(
@@ -459,11 +469,11 @@ class PushPrefs(BaseModel):
 
 
 class DisplayPrefs(BaseModel):
-    theme: Literal["system", "light", "dark"] = "system"
-    clock: Literal["12h", "24h"] | None = Field(
+    theme: Theme = "system"
+    clock: Clock | None = Field(
         None, description="12- or 24-hour time; null follows the browser's locale."
     )
-    range_hours: Literal[24, 168, 720, 8760] = Field(
+    range_hours: RangeHours = Field(
         24, description="The time range charts start at, in hours; the last one picked."
     )
 
@@ -630,3 +640,101 @@ class AlertSettingsIn(BaseModel):
     @classmethod
     def _not_null(cls, v: Any) -> Any:
         return _present(v)
+
+
+# ---------------------------------------------------------------- site settings
+
+
+class PushDefaults(BaseModel):
+    enabled: bool
+    min_severity: Severity
+    resolved: bool
+    sticky_critical: bool
+
+
+class DisplayDefaults(BaseModel):
+    theme: Theme
+    clock: Clock | None
+    range_hours: RangeHours
+
+
+class UserDefaults(BaseModel):
+    push: PushDefaults
+    display: DisplayDefaults
+
+
+class Branding(BaseModel):
+    description: str
+    theme_color: str
+
+
+class SiteSettingsOut(BaseModel):
+    user_defaults: UserDefaults = Field(
+        description="The defaults for the preferences a user has not set themselves."
+    )
+    branding: Branding = Field(description="The installed app's description and theme color.")
+
+
+class _Partial(BaseModel):
+    """A patch: any subset of the keys, none of them null but those in ``nullable``."""
+
+    model_config = {"extra": "forbid"}
+    nullable: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_null(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            bad = sorted(k for k, v in data.items() if v is None and k not in cls.nullable)
+            if bad:
+                raise ValueError(f"{', '.join(bad)} may not be null")
+        return data
+
+
+class PushDefaultsIn(_Partial):
+    enabled: StrictBool | SkipJsonSchema[None] = None
+    min_severity: Severity | SkipJsonSchema[None] = None
+    resolved: StrictBool | SkipJsonSchema[None] = None
+    sticky_critical: StrictBool | SkipJsonSchema[None] = None
+
+
+class DisplayDefaultsIn(_Partial):
+    nullable = frozenset({"clock"})
+    theme: Theme | SkipJsonSchema[None] = None
+    clock: Clock | None = Field(None, description="null follows the browser's locale.")
+    range_hours: RangeHours | SkipJsonSchema[None] = None
+
+
+class UserDefaultsIn(_Partial):
+    push: PushDefaultsIn | SkipJsonSchema[None] = None
+    display: DisplayDefaultsIn | SkipJsonSchema[None] = None
+
+
+class BrandingIn(_Partial):
+    description: str | SkipJsonSchema[None] = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="Shown where the app is installed and in the public manifest.",
+    )
+    theme_color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | SkipJsonSchema[None] = Field(
+        None, description="`#rrggbb`, stored in lowercase."
+    )
+
+    @field_validator("description")
+    @classmethod
+    def _printable(cls, v: str | None) -> str | None:
+        # Control, format (bidi and zero-width) and line or paragraph separator characters.
+        if v is not None and any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in v):
+            raise ValueError("must be one line of printable text")
+        return v
+
+    @field_validator("theme_color")
+    @classmethod
+    def _lower(cls, v: str | None) -> str | None:
+        return v.lower() if v is not None else None
+
+
+class SiteSettingsIn(_Partial):
+    user_defaults: UserDefaultsIn | SkipJsonSchema[None] = None
+    branding: BrandingIn | SkipJsonSchema[None] = None

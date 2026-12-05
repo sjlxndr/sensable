@@ -41,7 +41,10 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    | `display.range_hours` | `24`, `168`, `720`, `8760` (the hours of `RANGES` in `web/src/lib/ranges.ts`) | `24` |
 
    `merged_prefs` fills every missing key with its default, merging `display` key by key as it
-   already merges `push`, so a user saved before this change reads back the defaults. `GET /me`
+   already merges `push`, so a user saved before this change reads back the defaults.
+   [site-settings.md](site-settings.md), Behavior 3, supersedes this rule on what `PATCH` and
+   `PUT` store and answer, and on the defaults `merged_prefs` fills from: a site default comes
+   before the built-in one. `GET /me`
    returns the merged preferences. `PUT /me/preferences` keeps replacing the whole object, as it
    does today, except that an unknown key inside `push`, which it used to drop, is now refused,
    as one at the top level or in `display` is.

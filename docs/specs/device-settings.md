@@ -234,8 +234,8 @@ Acceptance criteria. "Refused in config mode" means 409 with a detail naming the
     that the switch is one-way and that `config/zbui.yaml` stops setting panels, hidden and
     stale-after, shows criterion 3's preview with any unresolved and invalid entries, asks for
     confirmation, then switches; while `invalid` is not empty it says what to fix and does not
-    offer the switch. In database mode it says the YAML no longer sets these three settings and
-    lists the hidden devices, each with an "Unhide <label>" button.
+    offer the switch. In database mode it lists the hidden devices, each with an "Unhide <label>"
+    button; it no longer also says the YAML stops setting them (owner, 2026-12-05).
 20. **UI: device page.** In database mode, an admin on a device in the device list sees, in the
     Device section:
     * a Hide device button, with a confirmation, after which the app goes to the dashboard and

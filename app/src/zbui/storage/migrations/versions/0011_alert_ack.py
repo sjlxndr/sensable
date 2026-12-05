@@ -5,8 +5,8 @@
 when (`acked_until`, null for "until it clears"). Rows written before this revision have none,
 and read as not acknowledged. The downgrade drops the columns, ending every acknowledgement.
 
-Revision ID: 0010
-Revises: 0009
+Revision ID: 0011
+Revises: 0010
 """
 
 import sqlalchemy as sa
@@ -14,8 +14,8 @@ from alembic import op
 
 from zbui.storage.tables import UTCDateTime
 
-revision = "0010"
-down_revision = "0009"
+revision = "0011"
+down_revision = "0010"
 branch_labels = None
 depends_on = None
 

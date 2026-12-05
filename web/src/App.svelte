@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import { reauthenticate } from './lib/api';
+  import { applyBranding } from './lib/branding';
   import { navItems } from './lib/nav';
   import { untrack } from 'svelte';
   import { router } from './lib/router.svelte';
@@ -27,6 +28,10 @@
   $effect(() => {
     const n = firing.length;
     document.title = `${n ? `(${n}) ` : ''}${app.site?.name ?? 'zbui'}`;
+  });
+
+  $effect(() => {
+    if (app.site) applyBranding(document, app.site.branding);
   });
 
   // The system's theme until /me arrives, then the user's (docs/specs/user-prefs.md, rule 8).

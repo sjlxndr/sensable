@@ -45,6 +45,7 @@ FEATURES_KEY = "features"
 FEATURES_SOURCE_KEY = "features.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
+SITE_SETTINGS_KEYS = ("user_defaults", "branding")
 
 
 Audit = tuple[str, str, str | None, dict[str, Any] | None]
@@ -603,6 +604,30 @@ class Storage:
             await self._set_kv(conn, FEATURES_KEY, values)
             if switch:
                 await self._set_kv(conn, FEATURES_SOURCE_KEY, "database")
+            now = utcnow()
+            for actor, action, target, detail in audits:
+                await conn.execute(
+                    insert(audit_log).values(
+                        ts=now, actor=actor, action=action, target=target, detail=detail
+                    )
+                )
+
+    async def load_site_settings(self) -> dict[str, Any]:
+        """The stored site settings by key (docs/specs/site-settings.md); a key never set is
+        absent."""
+        async with self.engine.connect() as conn:
+            res = await conn.execute(select(kv).where(kv.c.key.in_(SITE_SETTINGS_KEYS)))
+            return {r.key: r.value for r in res}
+
+    async def save_site_settings(
+        self,
+        values: dict[str, Any],
+        audits: Sequence[tuple[str, str, str | None, dict[str, Any]]],
+    ) -> None:
+        """Store each of ``values`` under its key with the audit rows, in one transaction."""
+        async with self.engine.begin() as conn:
+            for key, value in values.items():
+                await self._set_kv(conn, key, value)
             now = utcnow()
             for actor, action, target, detail in audits:
                 await conn.execute(

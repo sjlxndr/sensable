@@ -131,7 +131,67 @@ def test_migration_0008_allows_home_panels_and_its_downgrade_deletes_them(
 
 
 @pytest.mark.empty_schema
-def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_rules_level(
+def test_migration_0009_strips_built_in_values_from_saved_prefs(settings: Settings) -> None:
+    ut = sa.table(
+        "users",
+        sa.column("id", sa.String()),
+        sa.column("email", sa.String()),
+        sa.column("prefs", JSONType),
+        sa.column("created_at", sa.DateTime(timezone=True)),
+    )
+    full_copy = {
+        "units": None,
+        "push": {
+            "enabled": True,
+            "min_severity": "critical",
+            "resolved": True,
+            "muted_rules": ["too-hot"],
+            "muted_locations": [],
+            "sticky_critical": False,
+        },
+        "display": {"theme": "system", "clock": None, "range_hours": 24},
+    }
+    rows = {
+        "full": full_copy,
+        "units": {"units": "fahrenheit", "display": {"theme": "dark", "clock": "24h"}},
+        "empty": {},
+    }
+    want = {
+        "full": {
+            "units": None,
+            "push": {
+                "min_severity": "critical",
+                "muted_rules": ["too-hot"],
+                "muted_locations": [],
+                "sticky_critical": False,
+            },
+        },
+        "units": {"units": "fahrenheit", "display": {"theme": "dark", "clock": "24h"}},
+        "empty": {},
+    }
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0008")
+            now = sa.func.now()
+            for k, v in rows.items():
+                await conn.execute(
+                    sa.insert(ut).values(id=k, email=f"{k}@example.com", prefs=v, created_at=now)
+                )
+            await conn.run_sync(migrate, command.upgrade, "0009")
+            got = {r.id: r.prefs for r in await conn.execute(sa.select(ut.c.id, ut.c.prefs))}
+            assert got == want
+            await conn.run_sync(migrate, command.downgrade, "0008")
+            got = {r.id: r.prefs for r in await conn.execute(sa.select(ut.c.id, ut.c.prefs))}
+            assert got == want
+        await eng.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_rules_level(
     settings: Settings,
 ) -> None:
     from datetime import UTC, datetime
@@ -156,7 +216,7 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0008")
+            await conn.run_sync(migrate, command.upgrade, "0009")
             assert {"severity", "peak"}.isdisjoint(await conn.run_sync(columns, "alert_state"))
             now = datetime(2026, 1, 1, tzinfo=UTC)
             await conn.execute(
@@ -173,7 +233,7 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
                     }
                 ],
             )
-            await conn.run_sync(migrate, command.upgrade, "0009")
+            await conn.run_sync(migrate, command.upgrade, "0010")
             assert {"severity", "peak"} <= await conn.run_sync(columns, "alert_state")
             assert "alert_rules" in await conn.run_sync(lambda c: sa.inspect(c).get_table_names())
             kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", JSONType))
@@ -183,12 +243,12 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
                 {"key": "features.source", "value": "database"},
             ]
             await conn.execute(sa.insert(kv), switched)
-            await conn.run_sync(migrate, command.downgrade, "0008")
+            await conn.run_sync(migrate, command.downgrade, "0009")
             assert {"severity", "peak"}.isdisjoint(await conn.run_sync(columns, "alert_state"))
             keys = [r[0] for r in await conn.execute(sa.select(kv.c.key))]
             assert keys == ["features.source"]  # the area is no longer switched
             await conn.execute(sa.delete(kv))
-            await conn.run_sync(migrate, command.upgrade, "0009")
+            await conn.run_sync(migrate, command.upgrade, "0010")
         await eng.dispose()
 
     asyncio.run(go())
@@ -216,7 +276,7 @@ def test_migration_0009_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
 
 
 @pytest.mark.empty_schema
-def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowledged(
+def test_migration_0011_adds_the_acknowledgement_and_an_old_row_reads_unacknowledged(
     settings: Settings,
 ) -> None:
     from datetime import UTC, datetime
@@ -244,7 +304,7 @@ def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0009")
+            await conn.run_sync(migrate, command.upgrade, "0010")
             assert acked.isdisjoint(await conn.run_sync(columns, "alert_state"))
             now = datetime(2026, 1, 1, tzinfo=UTC)
             await conn.execute(
@@ -263,11 +323,11 @@ def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
                     }
                 ],
             )
-            await conn.run_sync(migrate, command.upgrade, "0010")
+            await conn.run_sync(migrate, command.upgrade, "0011")
             assert acked <= await conn.run_sync(columns, "alert_state")
-            await conn.run_sync(migrate, command.downgrade, "0009")
+            await conn.run_sync(migrate, command.downgrade, "0010")
             assert acked.isdisjoint(await conn.run_sync(columns, "alert_state"))
-            await conn.run_sync(migrate, command.upgrade, "0010")
+            await conn.run_sync(migrate, command.upgrade, "0011")
         await eng.dispose()
 
     asyncio.run(go())
@@ -280,7 +340,7 @@ def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
 
 
 @pytest.mark.empty_schema
-def test_migration_0011_adds_device_alerts_and_its_downgrade_drops_them(
+def test_migration_0012_adds_device_alerts_and_its_downgrade_drops_them(
     settings: Settings,
 ) -> None:
     def tables(conn: sa.Connection) -> set[str]:
@@ -296,9 +356,9 @@ def test_migration_0011_adds_device_alerts_and_its_downgrade_drops_them(
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0010")
-            assert "device_alerts" not in await conn.run_sync(tables)
             await conn.run_sync(migrate, command.upgrade, "0011")
+            assert "device_alerts" not in await conn.run_sync(tables)
+            await conn.run_sync(migrate, command.upgrade, "0012")
             assert await conn.run_sync(columns, "device_alerts") == {
                 "device_id",
                 "off",
@@ -307,9 +367,9 @@ def test_migration_0011_adds_device_alerts_and_its_downgrade_drops_them(
             row = {"device_id": TH, "off": True, "overrides": {"offline": {"on": False}}}
             await conn.execute(sa.insert(da), [row])
             assert [dict(r) for r in (await conn.execute(sa.select(da))).mappings()] == [row]
-            await conn.run_sync(migrate, command.downgrade, "0010")
+            await conn.run_sync(migrate, command.downgrade, "0011")
             assert "device_alerts" not in await conn.run_sync(tables)
-            await conn.run_sync(migrate, command.upgrade, "0011")
+            await conn.run_sync(migrate, command.upgrade, "0012")
         await eng.dispose()
 
     asyncio.run(go())

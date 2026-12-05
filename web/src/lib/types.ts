@@ -57,6 +57,23 @@ export interface Site {
     mqtt_connected: boolean;
   };
   version: string;
+  branding: Branding;
+}
+
+/** How the installed app presents itself (docs/specs/site-settings.md). */
+export interface Branding {
+  description: string;
+  /** `#rrggbb`. */
+  theme_color: string;
+}
+
+/** `GET /site/settings`: the site's default preferences and its branding. */
+export interface SiteSettings {
+  user_defaults: {
+    push: Pick<PushPrefs, 'enabled' | 'min_severity' | 'resolved' | 'sticky_critical'>;
+    display: DisplayPrefs;
+  };
+  branding: Branding;
 }
 
 export interface Property {

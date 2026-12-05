@@ -4,8 +4,8 @@
 `device_alerts` holds, per device, whether its alerts are off and its overrides of rules and
 built-in alerts. The downgrade drops it, so every device uses the site's settings again.
 
-Revision ID: 0011
-Revises: 0010
+Revision ID: 0012
+Revises: 0011
 """
 
 import sqlalchemy as sa
@@ -13,8 +13,8 @@ from alembic import op
 
 from zbui.storage.tables import JSONType
 
-revision = "0011"
-down_revision = "0010"
+revision = "0012"
+down_revision = "0011"
 branch_labels = None
 depends_on = None
 

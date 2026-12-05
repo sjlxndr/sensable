@@ -244,7 +244,7 @@ Criteria 1 to 9 are tests that fail before the change.
 
 ## Assumptions
 
-* Per-device alert settings live in a new table, `device_alerts` (migration `0011`): one row
+* Per-device alert settings live in a new table, `device_alerts` (migration `0012`): one row
   per device holding `off` and its overrides as JSON keyed by rule id. A row with `off` false
   and no overrides is deleted.
 * The routes need the admin role, as rules and device settings do.
