@@ -124,7 +124,13 @@ test('an operator acknowledges a firing alert for the chosen time; a viewer cann
   expect(screen.queryByText(/^Acknowledged/)).toBeNull(); // not before the server confirms
   answer(firing({ acknowledged: { at: '2026-12-05T08:00:00Z', until: null, by: null } }));
   await settle();
-  expect(screen.getByText(/^Acknowledged/).textContent).toMatch(/^Acknowledged Dec 5, 2026/);
+  expect(screen.getByText(/^Acknowledged Dec/).textContent).toMatch(/^Acknowledged Dec 5, 2026/);
+  expect(screen.getByRole('status').textContent).toBe(
+    'Acknowledged Greenhouse heat on Greenhouse sensor.',
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: /^Withdraw acknowledgement/ }),
+  );
 });
 
 test('until it clears is sent as null', async () => {
@@ -170,12 +176,14 @@ test('the acknowledged line names who and until when the API does', async () => 
 test('an operator withdraws an acknowledgement, and a refusal shows its reason', async () => {
   as('operator');
   app.alerts = [firing({ acknowledged: { at: '2026-12-05T08:00:00Z', until: null, by: null } })];
+  const refresh = vi.spyOn(app, 'refreshAlerts').mockResolvedValue();
   render(AlertsPage);
   await settle();
   send.mockRejectedValueOnce(new ApiError(404, 'the alert is not acknowledged'));
   await fireEvent.click(screen.getByRole('button', { name: /^Withdraw acknowledgement/ }));
   await settle();
   expect(screen.getByRole('alert').textContent).toContain('the alert is not acknowledged');
+  expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/^Acknowledged/)).toBeTruthy();
   send.mockResolvedValueOnce(undefined);
   await fireEvent.click(screen.getByRole('button', { name: /^Withdraw acknowledgement/ }));
@@ -186,5 +194,9 @@ test('an operator withdraws an acknowledgement, and a refusal shows its reason',
   await settle();
   expect(screen.queryByText(/^Acknowledged/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByRole('button', { name: /^Acknowledge/ })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Acknowledge/ }));
+  expect(screen.getByRole('status').textContent).toBe(
+    'Withdrew the acknowledgement of Greenhouse heat on Greenhouse sensor.',
+  );
+  refresh.mockRestore();
 });

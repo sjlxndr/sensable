@@ -1,7 +1,8 @@
 # Spec: acknowledging an alert for the whole site
 
-Status: draft. Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and decision D10 of
-[the configurability plan](../plans/configurability.md), which lands with PR #158.
+Status: implemented (PR #162). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+decision D10 of [the configurability plan](../plans/configurability.md), which lands with
+PR #158.
 
 **Audience:** whoever implements or reviews plan item N14 (step 3 of the configurability plan),
 and whoever later adds per-device alert control (N9 to N12) beside it. It says what
@@ -114,8 +115,10 @@ pushes.
      the API answers `by`, then ", until `<date and time>`" when it has an end, in the site's
      timezone and the user's clock, as the history's times are. An operator or admin sees
      **Withdraw acknowledgement** on it.
-   * A refused request shows the API's reason next to the alert; changes show only once the
-     server has confirmed them.
+   * A refused request shows the API's reason next to the alert and reads the alerts again;
+     changes show only once the server has confirmed them. A change that succeeds is announced
+     in a status region, and focus moves to the control that replaced the one used: Withdraw
+     after acknowledging, Acknowledge after withdrawing.
    * The page's event stream refetches `/alerts` on `alert-ack`, as it does on `alert`, so
      every open page shows another user's acknowledgement (`web/src/lib/state.svelte.ts`).
    * The banner, the navigation badge and device cards count acknowledged alerts as before.
@@ -167,7 +170,8 @@ Criteria 1 to 7 are tests that fail before the change.
    being saved ends unacknowledged in memory and in the database.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
    the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
-   reason; a refetch of `/alerts` on the `alert-ack` event. Component tests.
+   reason and its refetch; the announcement and focus after each change; a refetch of `/alerts`
+   on the `alert-ack` event. Component tests.
 8. `docs/api/openapi.json` regenerated, including the `alert-ack` event in the `/events`
    description; the migration's tests pass on SQLite and TimescaleDB, and a firing row from
    before it reads as not acknowledged; the running app shows an alert acknowledged and

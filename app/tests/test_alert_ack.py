@@ -348,8 +348,10 @@ def test_the_routes_need_the_csrf_header(c: TestClient, path: str) -> None:
     body = {"rule_id": RULE, "device_id": GH, "for": None}
     if path.endswith("unack"):
         del body["for"]
-    r = c.post(path, json=body, headers={"X-Test-User": OP})
+    r = c.post(path, json=body, headers={"X-Test-User": "viewer@example.com"})
     assert r.status_code == 403
+    assert r.json()["detail"] == "CSRF check failed"  # checked before the role
+    assert c.post(path, json=body, headers={"X-Test-User": OP}).status_code == 403
     assert _acked(c) is None
 
 
@@ -378,6 +380,7 @@ def test_a_viewer_is_refused_before_the_body_is_read(c: TestClient, path: str) -
         {"device_id": GH, "for": None},
         {"rule_id": RULE, "for": None},
         {"rule_id": 7, "device_id": GH, "for": None},
+        {"rule_id": "r" * 129, "device_id": GH, "for": None},
         {"rule_id": RULE, "device_id": GH},
         {"rule_id": RULE, "device_id": GH, "for": "30s"},
         {"rule_id": RULE, "device_id": GH, "for": "366d"},

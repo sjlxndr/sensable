@@ -32,7 +32,7 @@ from prometheus_client import Gauge
 from .alert_config import RANK, AlertConfig
 from .alert_config import Rule as RuleDef
 from .config import SiteConfig, fmt_duration
-from .storage.repo import utcnow
+from .storage.repo import Audit, utcnow
 
 if TYPE_CHECKING:
     from .bus import Bus
@@ -376,11 +376,7 @@ class AlertEngine:
             await self._emit(kind, rule, dev, now, value, severity, acked)
         self._update_gauge()
 
-    async def save_state(
-        self,
-        st: AlertState,
-        audit: tuple[str, str, str | None, dict[str, Any] | None] | None = None,
-    ) -> None:
+    async def save_state(self, st: AlertState, audit: Audit | None = None) -> None:
         """Write the alert's row as memory holds it, in the order saves were started
         (docs/specs/alerts-ack.md, Behavior 6)."""
         async with self._save_lock:

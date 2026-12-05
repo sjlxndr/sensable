@@ -46,6 +46,10 @@ ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
 
 
+Audit = tuple[str, str, str | None, dict[str, Any] | None]
+"""An audit row: actor, action, target and detail."""
+
+
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -464,11 +468,7 @@ class Storage:
         async with self.engine.connect() as conn:
             return [dict(r) for r in (await conn.execute(select(alert_state))).mappings()]
 
-    async def save_alert_state(
-        self,
-        row: dict[str, Any],
-        audit: tuple[str, str, str | None, dict[str, Any] | None] | None = None,
-    ) -> None:
+    async def save_alert_state(self, row: dict[str, Any], audit: Audit | None = None) -> None:
         """Write an alert's state, and the audit row ``audit`` with it in one transaction."""
         async with self.engine.begin() as conn:
             await conn.execute(delete(alert_state).where(alert_state.c.key == row["key"]))
