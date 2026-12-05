@@ -541,6 +541,8 @@ def test_rename_the_site_in_zbui(browser: Browser) -> None:
 
     rename(before)
     expect(viewer).to_have_title(re.compile(f"{re.escape(before)}$"), timeout=10000)
+    viewer.context.close()
+    admin.context.close()
 
 
 def test_manage_locations_last(browser: Browser) -> None:
