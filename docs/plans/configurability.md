@@ -256,7 +256,9 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   alerts' on/off settings in `alerts.defaults` (`offline`, and a null `stale_after` or
   `battery_low`). It moves S7 ahead of the alerts work and adds metrics to the `features` area.
   The built-in alerts' switches go with `alerts.defaults`, under the alerts area's own switch
-  (ADR-0018), as the first part of step 3. Rejected, by the owner: the development-only API
+  (ADR-0018), as the first part of step 3. The `features` section sits on the Admin page
+  until the Site settings page exists (step 4), which amends D5's placement. Rejected, by the
+  owner: the development-only API
   docs page, which loads third-party script onto zbui's origin and stays a `.env` setting; and
   the stack's switches in `.env` (`ZBUI_Z2M_PROXY_ROUTE`, `ZBUI_ZIGBEE_RTSCTS`), which need
   Docker access from the app (C1).
@@ -273,8 +275,8 @@ Proposed:
 1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/zbui/issues/147)), E2 and X4.
    Small, and no decision depends on them.
 2. **Per-user preferences:** N1, N8, U2, U5, T1.
-3. **The `features` switch (D8)**, then **ADR-0018 phase 2, alerts:** S7 with metrics
-   first; then S5 with N2, N3, the built-in alerts' on/off switches, and N9 to N14 (D7).
+3. **S7 with metrics, behind the `features` switch (D8); then ADR-0018 phase 2, alerts:** S5
+   with N2, N3, the built-in alerts' on/off switches, and N9 to N14 (D7).
 4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
