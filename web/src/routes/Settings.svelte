@@ -44,7 +44,7 @@
       await savePrefs(patch);
       status = 'Saved.';
     } catch (e) {
-      status = e instanceof ApiError ? e.detail : String(e);
+      status = `Not saved: ${e instanceof ApiError ? e.detail : String(e)}`;
     }
   }
 

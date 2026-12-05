@@ -43,8 +43,8 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    `merged_prefs` fills every missing key with its default, merging `display` key by key as it
    already merges `push`, so a user saved before this change reads back the defaults. `GET /me`
    returns the merged preferences. `PUT /me/preferences` keeps replacing the whole object, as it
-   does today, but now refuses an unknown key inside `push` as it does at the top level and in
-   `display`, where before it dropped one.
+   does today, except that an unknown key inside `push`, which it used to drop, is now refused,
+   as one at the top level or in `display` is.
 
    **`PATCH /me/preferences`** is new: it takes any subset of the same keys (`units`, and any
    keys of `push` and `display`), applies them over the user's merged preferences, and stores
@@ -68,7 +68,8 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    `kind` and `severity`: the built-ins `offline` (left out when `alerts.defaults.offline` is
    false), `stale`, and `battery-low` (left out when `alerts.defaults.battery_low` is null),
    then each threshold rule in `alerts.rules` order. It returns nothing else about a rule. The
-   two left out match `_builtin_on` in `app/src/zbui/alerts.py`, which never raises them then.
+   two left out match `_site_on` in `app/src/zbui/alerts.py`, the check `_builtin_on` makes
+   before raising them.
 4. **A muted location covers the locations inside it.** An alert is not pushed to a user who
    has muted the device's location or any location that contains it. This replaces the
    direct-location match in `Notifier.on_alert`. The alert engine, which already holds the live
