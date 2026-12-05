@@ -47,6 +47,7 @@
   $effect(() => {
     void app.site; // reloaded on every `site` event, so another admin's change shows here
     if (!managed) return;
+    error = null;
     get<Features>('/features')
       .then((f) => (features = f))
       .catch((e) => (error = refusal(e)));
@@ -105,7 +106,7 @@
       await app.reloadSite();
       status = `${label(key)} is ${onOff(value)}.`;
     } catch (e) {
-      input.checked = !value;
+      input.checked = features ? features[key] : !value;
       error = `Not saved: ${refusal(e)}`;
     } finally {
       busy = false;

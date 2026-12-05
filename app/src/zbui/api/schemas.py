@@ -18,6 +18,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
@@ -450,9 +451,9 @@ class FeaturesOut(FeaturesValues):
 
 
 class FeaturesIn(BaseModel):
-    control: StrictBool | None = None
-    pairing: StrictBool | None = None
-    metrics: StrictBool | None = None
+    control: StrictBool | SkipJsonSchema[None] = None
+    pairing: StrictBool | SkipJsonSchema[None] = None
+    metrics: StrictBool | SkipJsonSchema[None] = None
 
     model_config = ConfigDict(extra="forbid")
 
