@@ -144,7 +144,9 @@ const flat = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
 
 test('before the switch it shows the values in force and offers the switch', async () => {
   calls.get.mockImplementation((path) =>
-    Promise.resolve(path === '/site/import' ? structuredClone(answer.site) : structuredClone(answer)),
+    Promise.resolve(
+      path === '/site/import' ? structuredClone(answer.site) : structuredClone(answer),
+    ),
   );
   await shown();
   const n = naming();
