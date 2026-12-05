@@ -182,7 +182,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/zbui/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
 | N12 | A device's own threshold in place of a location or site-wide rule | `rules_for` in `app/src/zbui/alerts.py` applies every rule in `alerts.rules` that matches, so a rule matching the device adds to a location rule on the same property rather than replacing it | UI (site), with S5 | D7, C10 |
 | N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5: levels within one rule (D9) | D7 |
-| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI; open: per user or site-wide (C7) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
+| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI, site-wide (D10) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
 
 ### Display, time and units
 
@@ -294,11 +294,17 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   or off and sets its value. One alert per device and rule escalates from warning to critical
   and back as the value crosses the levels, and clears once the value is back past every level
   that is on. Rejected: two rules for the two levels, which fires two alerts about one reading.
+* **D10. Acknowledge an alert for the whole site** (owner, 2026-12-05): acknowledging an active
+  alert stops its reminders for everyone, until it clears or for a chosen time, and the alert
+  shows who acknowledged it and when. It notifies again when it escalates to critical (D9), when
+  it clears and fires again, or when the chosen time runs out while it is still active.
+  Rejected: a per-user snooze, which overlaps N1's mutes and leaves no one able to see that an
+  alert is being handled, and both together.
 
 ## Open decisions
 
-None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7,
-N14) are settled when their turn comes in the order of work.
+None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7) are
+settled when their turn comes in the order of work.
 
 ## Order of work
 
