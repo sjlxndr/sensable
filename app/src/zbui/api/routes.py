@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 
 from .. import __version__
-from ..alert_config import AlertConfigError, Rule, RuleSpec
+from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
 from ..config import Panel, Role, fmt_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
@@ -43,6 +43,8 @@ from .schemas import (
     CommandIn,
     CommandIntent,
     CommandOut,
+    DeviceAlertsIn,
+    DeviceAlertsOut,
     DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
@@ -756,6 +758,91 @@ async def update_device_settings(
     except DeviceSettingsError as exc:
         raise settings_error(exc) from None
     return settings_out(e)
+
+
+def _device_alerts(s: Any, device_id: str) -> Device:
+    """The device for a per-device alert route: 409 before the switch, then 404 for an unknown
+    or hidden device (docs/specs/alerts-per-device.md, Threat model)."""
+    try:
+        s.alert_admin.need_database()
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return get_device(s, device_id)
+
+
+def _device_alerts_out(s: Any, d: Device) -> DeviceAlertsOut:
+    try:
+        return DeviceAlertsOut.model_validate(s.alert_admin.device_view(d))
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+
+
+@router.get(
+    "/devices/{device_id}/alerts",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="The device's own alert settings: whether its alerts are off, and each "
+    "built-in and rule that applies to it, or that it overrides, with the site's values and "
+    "the device's override. Requires the admin role and alerts managed in zbui.",
+)
+async def get_device_alerts(
+    device_id: str, _: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    return _device_alerts_out(s, _device_alerts(s, device_id))
+
+
+@router.patch(
+    "/devices/{device_id}/alerts",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="Turn every alert off or on for the device, which stays visible. Applies at "
+    "once. Requires the admin role and alerts managed in zbui.",
+)
+async def patch_device_alerts(
+    device_id: str, body: DeviceAlertsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.set_off(p.email, d, body.off)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return _device_alerts_out(s, d)
+
+
+@router.put(
+    "/devices/{device_id}/alerts/{rule_id}",
+    response_model=DeviceAlertsOut,
+    tags=["alerts"],
+    description="Set the device's own setting of a built-in alert (`on`, `severity`, and "
+    "`percent` for `battery-low`) or of a rule that matches it (`on`, `levels`); a null field "
+    "uses the site's. Applies at once. Requires the admin role and alerts managed in zbui.",
+)
+async def put_device_alert(
+    device_id: str, rule_id: str, body: Override, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceAlertsOut:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.set_override(p.email, d, rule_id, body)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
+    return _device_alerts_out(s, d)
+
+
+@router.delete(
+    "/devices/{device_id}/alerts/{rule_id}",
+    status_code=204,
+    tags=["alerts"],
+    description="Remove the device's own setting of the rule, so it uses the site's. Requires "
+    "the admin role and alerts managed in zbui.",
+)
+async def delete_device_alert(
+    device_id: str, rule_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> None:
+    d = _device_alerts(s, device_id)
+    try:
+        await s.alert_admin.delete_override(p.email, d, rule_id)
+    except AlertConfigError as exc:
+        raise _alerts_call(exc) from None
 
 
 @router.get(

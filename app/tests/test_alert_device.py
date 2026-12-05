@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Alert control per device (docs/specs/alerts-per-device.md)."""
 
+import json
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from typing import Any
@@ -13,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from zbui.config import Settings
 
 from .conftest import bridge_devices, feed
+from .test_alert_ack import _beside
 from .test_alert_levels import _pushes
 from .test_alert_settings import (
     GH,
@@ -153,6 +155,15 @@ def test_own_levels_apply_to_the_device_and_others_keep_the_rules(c: TestClient)
     assert _seen(events, GH)[3:] == [(GH, HEAT, "escalated", "critical")]
 
 
+def test_a_reminder_names_the_devices_own_threshold(c: TestClient) -> None:
+    _add(c, repeat="1h")
+    events = _events(c)
+    _ok(c, HEAT, {"on": True, "levels": _levels(warning=40)})
+    _temp(c, 41, T0)
+    c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=1))
+    assert [(e.kind, e.as_dict()["above"]) for e in events] == [("fired", 40), ("reminder", 40)]
+
+
 def test_levels_with_none_on_raise_nothing(c: TestClient) -> None:
     _add(c)
     events = _events(c)
@@ -164,13 +175,11 @@ def test_levels_with_none_on_raise_nothing(c: TestClient) -> None:
 def test_events_and_pushes_name_the_devices_own_threshold(c: TestClient) -> None:
     _add(c)
     sent = _pushes(c)
-    events = _events(c)
+    events = _beside(c)
     _ok(c, HEAT, {"on": True, "levels": _levels(warning=40)})
     _temp(c, 41, T0)
     assert events[-1].as_dict()["above"] == 40
     assert "40" in sent[-1]["body"]
-    stored = c.get("/api/v1/alert-events?limit=5").json()["items"]
-    assert stored[0]["above"] == 40
 
 
 # ---------------------------------------------------------------- a built-in's override
@@ -190,6 +199,12 @@ def test_offline_off_for_one_device_and_on_for_another(c: TestClient) -> None:
     assert len(events) == 1  # a new severity is no event
     _available(c, "outdoor_th", "offline")
     assert len(events) == 1
+
+    _site(c, offline=OFFLINE_ON)
+    _ok(c, "offline", {"on": True, "severity": "info"}, GH)
+    _available(c, "greenhouse_th", "online")
+    _available(c, "greenhouse_th", "offline")
+    assert _seen(events, GH)[-1] == (GH, "offline", "fired", "info")
 
 
 def test_battery_low_fires_at_the_devices_percent(c: TestClient) -> None:
@@ -239,7 +254,7 @@ def test_alerts_off_ends_and_silences_a_device_that_stays_listed(c: TestClient) 
 # ---------------------------------------------------------------- offline at re-evaluation
 def test_turning_offline_on_raises_it_for_a_device_already_offline(c: TestClient) -> None:
     sent = _pushes(c)
-    events = _events(c)
+    events = _beside(c)
     _site(c, offline=OFFLINE_OFF)
     _available(c, "greenhouse_plug", "offline")
     assert events == []
@@ -346,6 +361,7 @@ def test_deleting_a_rule_deletes_its_overrides(c: TestClient) -> None:
     assert c.delete(f"/api/v1/alert-rules/{HEAT}", headers=H).status_code == 204
     assert HEAT not in [x["id"] for x in _get(c)["rules"]]
     assert _audits(c, "alert_rule.delete")[-1]["detail"] == {"overrides_deleted": [GH]}
+    assert c.portal.call(_svc(c).storage.load_device_alerts) == {}
     _add(c, name="Other")
     assert c.delete("/api/v1/alert-rules/other", headers=H).status_code == 204
     assert _audits(c, "alert_rule.delete")[-1]["detail"] is None
@@ -422,13 +438,14 @@ def test_get_lists_built_ins_then_matching_rules_then_the_rest(c: TestClient) ->
     assert heat["override"] is None
     battery = body["rules"][2]
     assert battery["site"] == {
-        "on": False,
+        "on": True,
         "severity": "info",
         "percent": 20,
         "after": None,
         "levels": None,
     }
-    assert body["rules"][1]["site"]["after"] is None
+    site = c.get("/api/v1/alerts/settings").json()["settings"]
+    assert body["rules"][1]["site"]["after"] == site["stale"]["after"] == "2h"
     assert "battery-low" not in [x["id"] for x in _get(c, PLUG)["rules"]]
 
     _off(c, True, OUTDOOR)
@@ -494,9 +511,9 @@ WRITES = [r for r in ROUTES if r[0] != "get"]
 
 
 def _call(c: TestClient, method: str, path: str, body: Any, **headers: str) -> Response:
-    kw: dict[str, Any] = {"headers": {**H, **headers}}
+    kw: dict[str, Any] = {"headers": {**H, **headers, "Content-Type": "application/json"}}
     if body is not None:
-        kw["json"] = body
+        kw["content"] = json.dumps(body)  # allow_nan: a body may carry the literal Infinity
     return c.request(method.upper(), path, **kw)
 
 
@@ -607,6 +624,8 @@ def test_refusals_come_in_the_threat_models_order(settings: Settings) -> None:
         path = "/api/v1/devices/0xdeadbeef00000000/alerts/no-such-rule"
         assert _call(c, "put", path, bad, **viewer).status_code == 403
         assert _call(c, "put", path, bad).status_code == 422
+        no_value = {**_levels(), "warning": {"on": True, "value": None}}
+        assert _call(c, "put", path, {"on": True, "levels": no_value}).status_code == 422
         assert _call(c, "put", path, {"on": True}).status_code == 409
         _switch(c)
         assert _call(c, "put", path, {"on": True}).status_code == 404

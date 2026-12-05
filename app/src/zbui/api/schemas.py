@@ -20,7 +20,17 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from ..alert_config import AlertSettings, Battery, Offline, Rule, Span, Stale
+from ..alert_config import (
+    AlertSettings,
+    Battery,
+    Levels,
+    Offline,
+    Override,
+    Rule,
+    Severity,
+    Span,
+    Stale,
+)
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
@@ -537,6 +547,40 @@ class MeOut(BaseModel):
 class AlertRuleConfigOut(Rule):
     device_found: bool = Field(
         description="False when the rule names a device zbui does not know; it matches nothing."
+    )
+
+
+class DeviceAlertsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    off: StrictBool = Field(description="True turns every alert off for the device.")
+
+
+class AlertSiteOut(BaseModel):
+    """What the device uses with no override of the rule."""
+
+    on: bool
+    severity: Severity | None = Field(description="A built-in's severity.")
+    percent: float | None = Field(description="`battery-low`'s threshold.")
+    after: Span | None = Field(description="`stale`'s default stale-after.")
+    levels: Levels | None = Field(description="A rule's levels.")
+
+
+class DeviceAlertRuleOut(BaseModel):
+    id: str
+    name: str
+    kind: Literal["threshold", "offline", "stale", "battery"]
+    property: str | None
+    direction: Literal["above", "below"] | None
+    applies: bool = Field(description="Whether the rule matches the device.")
+    site: AlertSiteOut
+    override: Override | None = Field(description="The device's own setting, or null.")
+
+
+class DeviceAlertsOut(BaseModel):
+    off: bool = Field(description="Whether every alert is off for the device.")
+    rules: list[DeviceAlertRuleOut] = Field(
+        description="The built-ins, then the rules that match the device by name, then the "
+        "rules it holds an override of that no longer match, by name."
     )
 
 

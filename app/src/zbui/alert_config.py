@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The `alerts` area: rules, the built-in alerts' settings, the default repeat and the
-notification cap (docs/specs/alerts-switch.md).
+notification cap (docs/specs/alerts-switch.md), and each device's own alert settings
+(docs/specs/alerts-per-device.md).
 
 ``AlertConfig`` answers what is in force: the `alerts` section of ``config/zbui.yaml`` until an
 admin switches the area into zbui's database, then the database. ``AlertConfigAdmin`` is the
@@ -14,7 +15,7 @@ import asyncio
 import itertools
 import logging
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
@@ -39,8 +40,8 @@ if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
     from .layout import Layout, Locations
-    from .registry import Registry
-    from .storage.repo import Storage
+    from .registry import Device, Registry
+    from .storage.repo import Audit, Storage
 
 log = logging.getLogger(__name__)
 
@@ -123,6 +124,9 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Percent = Annotated[float, BeforeValidator(_number), Field(ge=1, le=99)]
+
+
 # ---------------------------------------------------------------- rules
 class Level(_Model):
     on: StrictBool
@@ -174,19 +178,26 @@ class RuleSpec(_Model):
 
     @model_validator(mode="after")
     def _levels(self) -> RuleSpec:
-        on = []
-        for sev in SEVERITIES:
-            lv: Level = getattr(self.levels, sev)
-            if lv.on:
-                if lv.value is None:
-                    raise ValueError(f"level {sev} is on, so it needs a value")
-                on.append(lv.value)
-        rising = self.direction == "above"
-        for a, b in itertools.pairwise(on):
-            if (b <= a) if rising else (b >= a):
-                order = "rise" if rising else "fall"
-                raise ValueError(f"the levels that are on must {order} from info to critical")
+        _values_given(self.levels)
+        check_order(self.levels, self.direction)
         return self
+
+
+def _values_given(levels: Levels) -> None:
+    for sev in SEVERITIES:
+        lv: Level = getattr(levels, sev)
+        if lv.on and lv.value is None:
+            raise ValueError(f"level {sev} is on, so it needs a value")
+
+
+def check_order(levels: Levels, direction: str) -> None:
+    """Refuse levels that are on but not strictly ordered for ``direction``."""
+    on = [v for _, v in levels.on()]
+    rising = direction == "above"
+    for a, b in itertools.pairwise(on):
+        if (b <= a) if rising else (b >= a):
+            order = "rise" if rising else "fall"
+            raise ValueError(f"the levels that are on must {order} from info to critical")
 
 
 class Rule(RuleSpec):
@@ -224,6 +235,44 @@ class AlertSettings(_Model):
 
 
 SETTING_KEYS = tuple(AlertSettings.model_fields)
+
+
+# ---------------------------------------------------------------- per device
+class Override(_Model):
+    """A device's own setting of one rule or built-in alert; a null field uses the site's
+    (docs/specs/alerts-per-device.md, Behaviors 2 and 3)."""
+
+    on: StrictBool
+    severity: Severity | None = Field(default=None, description="A built-in's severity.")
+    percent: Percent | None = Field(default=None, description="`battery-low`'s threshold.")
+    levels: Levels | None = Field(default=None, description="A rule's levels.")
+
+    @model_validator(mode="after")
+    def _values(self) -> Override:
+        if self.levels is not None:
+            _values_given(self.levels)
+        return self
+
+
+@dataclass(frozen=True)
+class DeviceAlerts:
+    off: bool = False
+    overrides: dict[str, Override] = field(default_factory=dict)
+
+    def row(self) -> dict[str, Any] | None:
+        """The stored row, or None when there is nothing to store."""
+        if not self.off and not self.overrides:
+            return None
+        dumped = {k: v.model_dump(mode="json") for k, v in self.overrides.items()}
+        return {"off": self.off, "overrides": dumped}
+
+
+NO_DEVICE_ALERTS = DeviceAlerts()
+
+
+def device_alerts_of(row: dict[str, Any]) -> DeviceAlerts:
+    overrides = {k: Override.model_validate(v) for k, v in row["overrides"].items()}
+    return DeviceAlerts(bool(row["off"]), overrides)
 
 
 # ---------------------------------------------------------------- the file
@@ -274,6 +323,7 @@ class AlertConfig:
         self.database = False
         self._settings: AlertSettings | None = None
         self._rules: dict[str, Rule] = {}
+        self._devices: dict[str, DeviceAlerts] = {}
 
     def load(self, settings: AlertSettings, rules: list[Rule]) -> None:
         self.database = True
@@ -309,6 +359,20 @@ class AlertConfig:
     @property
     def stale_after_default(self) -> timedelta | None:
         return self.settings.stale.after
+
+    @property
+    def devices(self) -> dict[str, DeviceAlerts]:
+        return dict(self._devices)
+
+    def device(self, device_id: str) -> DeviceAlerts:
+        return self._devices.get(device_id, NO_DEVICE_ALERTS)
+
+    def set_devices(self, changed: dict[str, DeviceAlerts]) -> None:
+        for device_id, d in changed.items():
+            if d.row() is None:
+                self._devices.pop(device_id, None)
+            else:
+                self._devices[device_id] = d
 
     def naming(self, location: str) -> list[str]:
         """The ids of the rules that name ``location``."""
@@ -467,6 +531,8 @@ class AlertConfigAdmin:
         self.conf.load(
             AlertSettings.model_validate(settings), [Rule.model_validate(r) for r in rules]
         )
+        stored_devices = await self.storage.load_device_alerts()
+        self.conf.set_devices({k: device_alerts_of(v) for k, v in stored_devices.items()})
         self.alerts.reload(fresh=True)  # the file's rules were never in force here
         if "alerts" in self.cfg.model_fields_set:
             log.warning(
@@ -498,7 +564,7 @@ class AlertConfigAdmin:
             await self._applied(levels=True)
             return plan
 
-    def _need_database(self) -> None:
+    def need_database(self) -> None:
         if not self.conf.database:
             raise AlertConfigError(409, SWITCH_FIRST)
 
@@ -512,20 +578,28 @@ class AlertConfigAdmin:
         self,
         settings: AlertSettings,
         rules: list[Rule],
-        audit: tuple[str, str, str | None, dict[str, Any] | None],
+        audit: Audit,
         unmute: list[str] | None = None,
+        devices: dict[str, DeviceAlerts] | None = None,
     ) -> None:
+        devices = devices or {}
         await self.storage.save_alerts(
             settings.model_dump(mode="json"),
             [r.model_dump(mode="json") for r in rules],
             audits=[audit],
             unmute=unmute or [],
+            devices={k: d.row() for k, d in devices.items()},
         )
         self.conf.load(settings, rules)
+        self.conf.set_devices(devices)
+
+    def _overrides_of(self, rule_id: str) -> dict[str, DeviceAlerts]:
+        """The devices holding an override of the rule, by id."""
+        return {k: d for k, d in self.conf.devices.items() if rule_id in d.overrides}
 
     async def update_settings(self, actor: str, fields: dict[str, Any]) -> AlertSettings:
         async with self.lock:
-            self._need_database()
+            self.need_database()
             current = self.conf.settings
             changed = {k: v for k, v in fields.items() if getattr(current, k) != v}
             if changed:
@@ -547,7 +621,7 @@ class AlertConfigAdmin:
     async def add_rule(self, actor: str, body: RuleSpec | dict[str, Any]) -> Rule:
         spec = body if isinstance(body, RuleSpec) else RuleSpec.model_validate(body)
         async with self.locations.lock, self.lock:
-            self._need_database()
+            self.need_database()
             rules = self.conf.rules
             if len(rules) >= MAX_RULES:
                 raise AlertConfigError(422, f"at most {MAX_RULES} rules")
@@ -571,28 +645,185 @@ class AlertConfigAdmin:
 
     async def update_rule(self, actor: str, rule_id: str, spec: RuleSpec) -> Rule:
         async with self.locations.lock, self.lock:
-            self._need_database()
+            self.need_database()
             current = self._get(rule_id)
             self._check_refs(spec, current)
             rule = Rule(id=rule_id, **spec.model_dump())
             rules = [rule if r.id == rule_id else r for r in self.conf.rules]
+            detail = rule.model_dump(mode="json")
+            cleared: dict[str, DeviceAlerts] = {}
+            if (current.property, current.direction) != (rule.property, rule.direction):
+                for k, d in self._overrides_of(rule_id).items():
+                    ov = d.overrides[rule_id]
+                    if ov.levels is not None:
+                        ov = ov.model_copy(update={"levels": None})
+                        cleared[k] = replace(d, overrides={**d.overrides, rule_id: ov})
+            if cleared:
+                detail["overrides_cleared"] = sorted(cleared)
             await self._save(
                 self.conf.settings,
                 rules,
-                (actor, "alert_rule.update", rule_id, rule.model_dump(mode="json")),
+                (actor, "alert_rule.update", rule_id, detail),
+                devices=cleared,
             )
             await self._applied()
             return rule
 
     async def delete_rule(self, actor: str, rule_id: str) -> None:
         async with self.locations.lock, self.lock:
-            self._need_database()
+            self.need_database()
             self._get(rule_id)
             rules = [r for r in self.conf.rules if r.id != rule_id]
+            held = {
+                k: replace(d, overrides={x: v for x, v in d.overrides.items() if x != rule_id})
+                for k, d in self._overrides_of(rule_id).items()
+            }
             await self._save(
                 self.conf.settings,
                 rules,
-                (actor, "alert_rule.delete", rule_id, None),
+                (
+                    actor,
+                    "alert_rule.delete",
+                    rule_id,
+                    {"overrides_deleted": sorted(held)} if held else None,
+                ),
                 unmute=[rule_id],
+                devices=held,
             )
             await self._applied()
+
+    # ------------------------------------------------------------ per device
+    def _device(self, dev: Device) -> DeviceAlerts:
+        self.need_database()
+        if not dev.in_catalog:
+            raise AlertConfigError(409, "device is not in Zigbee2MQTT's device list")
+        return self.conf.device(dev.id)
+
+    def _listed(self, rule_id: str, dev: Device) -> bool:
+        """Whether a built-in is offered for the device: `battery-low` only to a battery one."""
+        return rule_id != "battery-low" or dev.battery_powered
+
+    def device_view(self, dev: Device) -> dict[str, Any]:
+        """The device's alert settings as `GET /devices/{id}/alerts` answers them."""
+        own = self._device(dev)
+        s = self.conf.settings
+        built: dict[str, Offline | Stale | Battery] = {
+            "offline": s.offline,
+            "stale": s.stale,
+            "battery-low": s.battery_low,
+        }
+        out = []
+        for rule_id in ("offline", "stale", "battery-low"):
+            if not self._listed(rule_id, dev):
+                continue
+            b = built[rule_id]
+            site = {
+                "on": b.on,
+                "severity": b.severity,
+                "percent": s.battery_low.percent if rule_id == "battery-low" else None,
+                "after": s.stale.after if rule_id == "stale" else None,
+                "levels": None,
+            }
+            engine = self.alerts.builtin[rule_id]
+            out.append(
+                self._entry(engine.id, engine.name, engine.kind, None, None, True, site, own)
+            )
+        matching: list[dict[str, Any]] = []
+        rest: list[dict[str, Any]] = []
+        for r in self.conf.rules:
+            applies = self.alerts.applies(r.id, dev)
+            if not applies and r.id not in own.overrides:
+                continue
+            site = {"on": True, "severity": None, "percent": None, "after": None}
+            entry = self._entry(
+                r.id, r.name, "threshold", r.property, r.direction, applies, site, own
+            )
+            entry["site"]["levels"] = r.levels
+            (matching if applies else rest).append(entry)
+        return {"off": own.off, "rules": [*out, *matching, *rest]}
+
+    @staticmethod
+    def _entry(
+        rule_id: str,
+        name: str,
+        kind: str,
+        prop: str | None,
+        direction: str | None,
+        applies: bool,
+        site: dict[str, Any],
+        own: DeviceAlerts,
+    ) -> dict[str, Any]:
+        return {
+            "id": rule_id,
+            "name": name,
+            "kind": kind,
+            "property": prop,
+            "direction": direction,
+            "applies": applies,
+            "site": dict(site),
+            "override": own.overrides.get(rule_id),
+        }
+
+    async def _store_device(self, dev: Device, new: DeviceAlerts, audit: Audit) -> None:
+        await self.storage.save_device_alerts(dev.id, new.row(), audit)
+        self.conf.set_devices({dev.id: new})
+        await self.alerts.rescope()
+        self.bus.publish("site", {})
+
+    async def set_off(self, actor: str, dev: Device, off: bool) -> None:
+        async with self.locations.lock, self.lock:
+            own = self._device(dev)
+            if own.off == off:
+                return
+            await self._store_device(
+                dev, replace(own, off=off), (actor, "device.alerts", dev.id, {"off": off})
+            )
+
+    def _check_override(self, rule_id: str, dev: Device, ov: Override) -> None:
+        if rule_id in BUILTIN_RULE_IDS:
+            if not self._listed(rule_id, dev):
+                raise AlertConfigError(409, "the device has no battery")
+            if ov.levels is not None:
+                raise AlertConfigError(422, "levels: only a rule has levels")
+            if ov.percent is not None and rule_id != "battery-low":
+                raise AlertConfigError(422, "percent: only battery-low has a percent")
+            return
+        rule = self.conf.rule(rule_id)
+        if rule is None:
+            raise AlertConfigError(404, f"no rule {rule_id!r}")
+        if not self.alerts.applies(rule_id, dev):
+            raise AlertConfigError(409, f"rule {rule_id!r} does not match the device")
+        if ov.severity is not None:
+            raise AlertConfigError(422, "severity: a rule's severities are its levels")
+        if ov.percent is not None:
+            raise AlertConfigError(422, "percent: only battery-low has a percent")
+        if ov.levels is not None:
+            try:
+                check_order(ov.levels, rule.direction)
+            except ValueError as exc:
+                raise AlertConfigError(422, f"levels: {exc}") from None
+
+    async def set_override(
+        self, actor: str, dev: Device, rule_id: str, body: Override | dict[str, Any]
+    ) -> None:
+        ov = body if isinstance(body, Override) else Override.model_validate(body)
+        async with self.locations.lock, self.lock:
+            own = self._device(dev)
+            self._check_override(rule_id, dev, ov)
+            new = replace(own, overrides={**own.overrides, rule_id: ov})
+            audit = (
+                actor,
+                "alert_override.set",
+                f"{dev.id}|{rule_id}",
+                ov.model_dump(mode="json"),
+            )
+            await self._store_device(dev, new, audit)
+
+    async def delete_override(self, actor: str, dev: Device, rule_id: str) -> None:
+        async with self.locations.lock, self.lock:
+            own = self._device(dev)
+            if rule_id not in own.overrides:
+                raise AlertConfigError(404, f"the device holds no override of {rule_id!r}")
+            new = replace(own, overrides={k: v for k, v in own.overrides.items() if k != rule_id})
+            audit = (actor, "alert_override.delete", f"{dev.id}|{rule_id}", None)
+            await self._store_device(dev, new, audit)

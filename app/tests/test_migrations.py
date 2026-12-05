@@ -277,3 +277,39 @@ def test_migration_0010_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         got = [(a["state"], a["acknowledged"]) for a in c.get("/api/v1/alerts").json()]
         assert got == [("firing", None)]
+
+
+@pytest.mark.empty_schema
+def test_migration_0011_adds_device_alerts_and_its_downgrade_drops_them(
+    settings: Settings,
+) -> None:
+    def tables(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    da = sa.table(
+        "device_alerts",
+        sa.column("device_id", sa.String()),
+        sa.column("off", sa.Boolean()),
+        sa.column("overrides", sa.JSON()),
+    )
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0010")
+            assert "device_alerts" not in await conn.run_sync(tables)
+            await conn.run_sync(migrate, command.upgrade, "0011")
+            assert await conn.run_sync(columns, "device_alerts") == {
+                "device_id",
+                "off",
+                "overrides",
+            }
+            row = {"device_id": TH, "off": True, "overrides": {"offline": {"on": False}}}
+            await conn.execute(sa.insert(da), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(da))).mappings()] == [row]
+            await conn.run_sync(migrate, command.downgrade, "0010")
+            assert "device_alerts" not in await conn.run_sync(tables)
+            await conn.run_sync(migrate, command.upgrade, "0011")
+        await eng.dispose()
+
+    asyncio.run(go())

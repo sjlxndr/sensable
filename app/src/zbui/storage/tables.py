@@ -139,6 +139,16 @@ alert_rules = Table(
     Column("spec", JSONType, nullable=False),
 )
 
+# A device's own alert settings (docs/specs/alerts-per-device.md): whether its alerts are off,
+# and its overrides keyed by rule id. A row with neither is deleted.
+device_alerts = Table(
+    "device_alerts",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("off", Boolean, nullable=False),
+    Column("overrides", JSONType, nullable=False),
+)
+
 alert_events = Table(
     "alert_events",
     metadata,

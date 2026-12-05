@@ -15,6 +15,11 @@ A firing alert can be acknowledged for the whole site, until it clears or for a 
 (docs/specs/alerts-ack.md): no reminders, and no push for an escalation below critical, until
 it escalates to critical, ends, or its time runs out. The state in memory is the source of
 truth; every save writes it whole, through ``AlertEngine.save_state``.
+
+A device can override a rule or built-in alert, or have its alerts off
+(docs/specs/alerts-per-device.md). Every reader of a device's rule takes it from ``_rule_of``,
+``rules_for`` or ``builtin_for``, which apply the device's overrides and keep the rule's id;
+``builtin`` and ``rules`` hold the site's.
 """
 
 from __future__ import annotations
@@ -23,13 +28,13 @@ import asyncio
 import builtins
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from prometheus_client import Gauge
 
-from .alert_config import RANK, AlertConfig
+from .alert_config import RANK, AlertConfig, DeviceAlerts
 from .alert_config import Rule as RuleDef
 from .config import SiteConfig, fmt_duration
 from .storage.repo import Audit, utcnow
@@ -293,33 +298,74 @@ class AlertEngine:
             self.states[st.key] = st
         self._update_gauge()
 
-    def _rule_of(self, rule_id: str) -> Rule | None:
-        return self.rules.get(rule_id) or self.builtin.get(rule_id)
+    def _rule_of(self, rule_id: str, dev: Device | None) -> Rule | None:
+        """The rule with ``dev``'s override of it applied, whether or not it applies to the
+        device now; the site's rule when there is no device."""
+        rule = self.rules.get(rule_id) or self.builtin.get(rule_id)
+        if rule is None or dev is None:
+            return rule
+        return self._for_device(rule, dev)
+
+    def _own(self, dev: Device) -> DeviceAlerts:
+        return self.conf.device(dev.id)
+
+    def _for_device(self, rule: Rule, dev: Device) -> Rule:
+        ov = self._own(dev).overrides.get(rule.id)
+        if ov is None:
+            return rule
+        if rule.kind == "threshold":
+            return rule if ov.levels is None else replace(rule, levels=tuple(ov.levels.on()))
+        severity, value = rule.levels[0]
+        if rule.kind == "battery" and ov.percent is not None:
+            value = ov.percent
+        return replace(rule, levels=((ov.severity or severity, value),))
+
+    def builtin_for(self, rule_id: str, dev: Device) -> Rule:
+        return self._for_device(self.builtin[rule_id], dev)
 
     def _level(self, st: AlertState, rule: Rule) -> str:
         """The alert's level; a row from before levels existed is at the rule's."""
         return st.level or rule.severity
 
     def listed_rules(self) -> list[Rule]:
-        """The rules a user can mute: the built-ins that are on, then the rules with a level
-        on, in the order ``AlertConfig.rules`` gives them."""
-        on = [r for k, r in self.builtin.items() if self._site_on(k)]
+        """The rules a user can mute: the built-ins that are on for the site or for any
+        device, then the rules with a level on, in the order ``AlertConfig.rules`` gives
+        them."""
+        devices = self.conf.devices.values()
+        on = [
+            r
+            for k, r in self.builtin.items()
+            if self._site_on(k)
+            or any((ov := d.overrides.get(k)) is not None and ov.on for d in devices)
+        ]
         return on + [r for r in self.rules.values() if r.levels]
 
     # ------------------------------------------------------------------ matching
+    def _matches(self, r: Rule, dev: Device) -> bool:
+        if r.device and r.device not in (dev.friendly_name, dev.id):
+            return False
+        return not r.location or r.location in self.layout.ancestors(self.layout.location_of(dev))
+
+    def applies(self, rule_id: str, dev: Device) -> bool:
+        """Whether the site's rule matches the device with a level on, overrides aside."""
+        r = self.rules.get(rule_id)
+        return r is not None and bool(r.levels) and self._matches(r, dev)
+
     def rules_for(self, dev: Device) -> list[Rule]:
-        if self.settings.hidden(dev):
+        """The rules that apply to the device, with its overrides applied."""
+        own = self._own(dev)
+        if self.settings.hidden(dev) or own.off:
             return []
-        locs = self.layout.ancestors(self.layout.location_of(dev))
         out = []
         for r in self.rules.values():
-            if not r.levels:
+            if not r.levels or not self._matches(r, dev):
                 continue
-            if r.device and r.device not in (dev.friendly_name, dev.id):
+            ov = own.overrides.get(r.id)
+            if ov is not None and not ov.on:
                 continue
-            if r.location and r.location not in locs:
-                continue
-            out.append(r)
+            mine = self._for_device(r, dev)
+            if mine.levels:
+                out.append(mine)
         return out
 
     def _label(self, dev: Device) -> tuple[str, str | None, str | None]:
@@ -429,7 +475,7 @@ class AlertEngine:
             sum(
                 1
                 for s in self.states.values()
-                if s.state == "firing" and self._rule_of(s.rule_id) is not None
+                if s.state == "firing" and (s.rule_id in self.rules or s.rule_id in self.builtin)
             )
         )
 
@@ -471,7 +517,7 @@ class AlertEngine:
             await self._firing(rule, dev, st, v, now)
 
     async def on_values(self, dev: Device, values: dict[str, float], now: datetime) -> None:
-        stale = self.builtin["stale"]
+        stale = self.builtin_for("stale", dev)
         st = self.states.get(f"{stale.id}|{dev.id}")
         if st and st.state != "ok":
             await self._end(stale, dev, st, now)
@@ -479,7 +525,7 @@ class AlertEngine:
             return
         rules = self.rules_for(dev)
         if dev.battery_powered and self._builtin_on("battery-low", dev):
-            rules = [*rules, self.builtin["battery-low"]]
+            rules = [*rules, self.builtin_for("battery-low", dev)]
         for rule in rules:
             if rule.property in values:
                 await self._eval_value(rule, dev, values[rule.property], now)
@@ -487,7 +533,7 @@ class AlertEngine:
     async def on_availability(self, dev: Device, state: str, now: datetime) -> None:
         if not self._builtin_on("offline", dev) or self.settings.hidden(dev):
             return
-        rule = self.builtin["offline"]
+        rule = self.builtin_for("offline", dev)
         st = self._state(rule, dev)
         if state == "offline" and st.state != "firing":
             await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
@@ -504,13 +550,13 @@ class AlertEngine:
                 continue
             stale_after = self._stale_after(dev)
             if stale_after and dev.last_seen and now - dev.last_seen > stale_after:
-                rule = self.builtin["stale"]
+                rule = self.builtin_for("stale", dev)
                 st = self._state(rule, dev)
                 if st.state != "firing":
                     await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
         for st in list(self.states.values()):
             d = self.registry.by_id.get(st.device_id)
-            r = self._rule_of(st.rule_id)
+            r = self._rule_of(st.rule_id, d) if d is not None else None
             if d is None or r is None:
                 continue
             dev, rule = d, r
@@ -544,9 +590,14 @@ class AlertEngine:
         """Whether the built-in rule `offline`, `battery-low` or `stale` is on for the device.
         Not whether the device has a battery: a device Zigbee2MQTT does not list learns that
         only from its own messages, which a restart forgets."""
+        own = self._own(dev)
+        if own.off:
+            return False
+        ov = own.overrides.get(rule_id)
+        on = ov.on if ov is not None else self._site_on(rule_id)
         if rule_id == "stale":
-            return self._site_on("stale") and bool(self._stale_after(dev))
-        return self._site_on(rule_id)
+            return on and bool(self._stale_after(dev))
+        return on
 
     def _site_on(self, rule_id: str) -> bool:
         s = self.conf.settings
@@ -576,13 +627,16 @@ class AlertEngine:
                         await self._end(gone[st.rule_id], dev, st, now)
                     del self.states[st.key]
                     continue
-                rule = self._rule_of(st.rule_id)
+                rule = self._rule_of(st.rule_id, dev)
                 if st.state == "ok" or rule is None or dev is None:
                     continue
                 old = prev.get(st.rule_id)
                 if (
                     self.settings.hidden(dev)
-                    or (rule.kind == "threshold" and rule not in self.rules_for(dev))
+                    or (
+                        rule.kind == "threshold"
+                        and rule.id not in {r.id for r in self.rules_for(dev)}
+                    )
                     or (st.rule_id in self.builtin and not self._builtin_on(st.rule_id, dev))
                     or (
                         old is not None
@@ -594,10 +648,27 @@ class AlertEngine:
                     await self._builtin_level(rule, dev, st, now)
                 elif st.value is not None:
                     await self._reevaluate(rule, dev, st, st.value, now)
+            await self._raise_offline(now)
             for rule_id in gone:
                 async with self._save_lock:
                     await self.storage.delete_alert_states(rule_id)
             self._update_gauge()
+
+    async def _raise_offline(self, now: datetime) -> None:
+        """Fire `offline` for each device already offline that has it on and not firing
+        (docs/specs/alerts-per-device.md, Behavior 7)."""
+        for dev in list(self.registry.by_id.values()):
+            if (
+                dev.removed
+                or dev.availability != "offline"
+                or self.settings.hidden(dev)
+                or not self._builtin_on("offline", dev)
+            ):
+                continue
+            rule = self.builtin_for("offline", dev)
+            st = self._state(rule, dev)
+            if st.state != "firing":
+                await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
 
     async def _builtin_level(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
         if st.level not in (None, rule.severity):
@@ -622,7 +693,7 @@ class AlertEngine:
     async def store_levels(self) -> None:
         """Write each active alert's level, so none reads from before levels existed."""
         for st in self.states.values():
-            rule = self._rule_of(st.rule_id)
+            rule = self._rule_of(st.rule_id, self.registry.by_id.get(st.device_id))
             if st.state == "ok" or rule is None or st.level is not None:
                 continue
             st.level = rule.severity
@@ -634,8 +705,8 @@ class AlertEngine:
         """The alert as ``active`` lists it, or None when it is not listed."""
         if st.state == "ok":
             return None
-        rule = self._rule_of(st.rule_id)
         dev = self.registry.by_id.get(st.device_id)
+        rule = self._rule_of(st.rule_id, dev) if dev is not None else None
         if rule is None or dev is None:
             return None
         label, loc, _ = self._label(dev)

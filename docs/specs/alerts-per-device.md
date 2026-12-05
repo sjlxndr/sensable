@@ -75,9 +75,8 @@ raises `offline`, and `AlertEngine.rescope` re-evaluates only alerts that alread
    rule with `levels` is evaluated at those levels; a built-in uses the device's `on`,
    `severity` and `percent` where set. Every reader of a device's rule uses this one answer,
    which keeps the rule's id: readings, availability, the tick (stale, pending, reminders),
-   re-evaluation (which must ask whether a rule still applies by its id, not by comparing the
-   rule itself), the level an alert is listed at, and the threshold a stored event and its
-   push name.
+   re-evaluation (which asks whether a rule still applies by its id), the level an alert is
+   listed at, and the threshold the `alert` event (`AlertEvent.as_dict`) and its push name.
    * The mute list (`GET /alert-rules`, alerts-switch.md, Behavior 13) lists a built-in when it
      is on for the site or for any device, so a user can mute one a device turned on.
 6. **Changes apply at once.** After every change below, the engine re-evaluates active alerts
@@ -199,7 +198,7 @@ Criteria 1 to 9 are tests that fail before the change.
    alerts off and a removed one raise nothing; a restart with the device still offline and
    the alert already firing fires nothing new; a restart with a stored override and a firing
    alert at the override's level emits no event.
-5. Events: a stored event and its push name the device's own threshold; `GET /alert-rules`
+5. Events: the `alert` event and its push name the device's own threshold; `GET /alert-rules`
    lists a built-in turned on only for a device. An acknowledged alert stays acknowledged
    across an override change that keeps it firing below critical, and ends when the change
    escalates it to critical or ends it.

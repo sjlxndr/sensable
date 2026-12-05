@@ -2294,6 +2294,341 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Get Device Alerts",
+        "description": "The device's own alert settings: whether its alerts are off, and each built-in and rule that applies to it, or that it overrides, with the site's values and the device's override. Requires the admin role and alerts managed in zbui.",
+        "operationId": "get_device_alerts_api_v1_devices__device_id__alerts_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAlertsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Patch Device Alerts",
+        "description": "Turn every alert off or on for the device, which stays visible. Applies at once. Requires the admin role and alerts managed in zbui.",
+        "operationId": "patch_device_alerts_api_v1_devices__device_id__alerts_patch",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAlertsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAlertsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/alerts/{rule_id}": {
+      "put": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Put Device Alert",
+        "description": "Set the device's own setting of a built-in alert (`on`, `severity`, and `percent` for `battery-low`) or of a rule that matches it (`on`, `levels`); a null field uses the site's. Applies at once. Requires the admin role and alerts managed in zbui.",
+        "operationId": "put_device_alert_api_v1_devices__device_id__alerts__rule_id__put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAlertsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Delete Device Alert",
+        "description": "Remove the device's own setting of the rule, so it uses the site's. Requires the admin role and alerts managed in zbui.",
+        "operationId": "delete_device_alert_api_v1_devices__device_id__alerts__rule_id__delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/devices/{device_id}/properties/{prop}/readings": {
       "get": {
         "tags": [
@@ -4893,6 +5228,76 @@
         "title": "AlertSettingsIn",
         "description": "Any of the settings; a key left out keeps its value."
       },
+      "AlertSiteOut": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity",
+            "description": "A built-in's severity."
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent",
+            "description": "`battery-low`'s threshold."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After",
+            "description": "`stale`'s default stale-after."
+          },
+          "levels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Levels"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A rule's levels."
+          }
+        },
+        "type": "object",
+        "required": [
+          "on",
+          "severity",
+          "percent",
+          "after",
+          "levels"
+        ],
+        "title": "AlertSiteOut",
+        "description": "What the device uses with no override of the rule."
+      },
       "AlertUnackIn": {
         "properties": {
           "rule_id": {
@@ -5443,6 +5848,123 @@
           "intent"
         ],
         "title": "CommandOut"
+      },
+      "DeviceAlertRuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "threshold",
+              "offline",
+              "stale",
+              "battery"
+            ],
+            "title": "Kind"
+          },
+          "property": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Property"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "above",
+                  "below"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "applies": {
+            "type": "boolean",
+            "title": "Applies",
+            "description": "Whether the rule matches the device."
+          },
+          "site": {
+            "$ref": "#/components/schemas/AlertSiteOut"
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Override"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device's own setting, or null."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "property",
+          "direction",
+          "applies",
+          "site",
+          "override"
+        ],
+        "title": "DeviceAlertRuleOut"
+      },
+      "DeviceAlertsIn": {
+        "properties": {
+          "off": {
+            "type": "boolean",
+            "title": "Off",
+            "description": "True turns every alert off for the device."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "off"
+        ],
+        "title": "DeviceAlertsIn"
+      },
+      "DeviceAlertsOut": {
+        "properties": {
+          "off": {
+            "type": "boolean",
+            "title": "Off",
+            "description": "Whether every alert is off for the device."
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceAlertRuleOut"
+            },
+            "type": "array",
+            "title": "Rules",
+            "description": "The built-ins, then the rules that match the device by name, then the rules it holds an override of that no longer match, by name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "off",
+          "rules"
+        ],
+        "title": "DeviceAlertsOut"
       },
       "DeviceLocationIn": {
         "properties": {
@@ -6338,6 +6860,63 @@
           "severity"
         ],
         "title": "Offline"
+      },
+      "Override": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity",
+            "description": "A built-in's severity."
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "ge": 1,
+                "le": 99
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent",
+            "description": "`battery-low`'s threshold."
+          },
+          "levels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Levels"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A rule's levels."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "Override",
+        "description": "A device's own setting of one rule or built-in alert; a null field uses the site's\n(docs/specs/alerts-per-device.md, Behaviors 2 and 3)."
       },
       "Page_AlertEventOut_": {
         "properties": {
