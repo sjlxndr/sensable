@@ -2483,7 +2483,7 @@
           "devices"
         ],
         "summary": "Update Device Settings",
-        "description": "Hide or unhide the device, set or clear its stale-after, or set or remove its designation; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
+        "description": "Hide or unhide the device, set or clear its stale-after, set or remove its designation, or choose the readings its card shows; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
         "operationId": "update_device_settings_api_v1_devices__device_id__settings_patch",
         "parameters": [
           {
@@ -6487,6 +6487,21 @@
             ],
             "title": "Designation",
             "description": "Null when there is none or its type is not installed."
+          },
+          "card_properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Properties",
+            "description": "The readings chosen for the device's card, in order; the card leaves out any it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
           }
         },
         "type": "object",
@@ -6507,7 +6522,8 @@
           "properties",
           "state",
           "stale_after",
-          "designation"
+          "designation",
+          "card_properties"
         ],
         "title": "DeviceOut"
       },
@@ -6591,13 +6607,29 @@
             ],
             "title": "Designation",
             "description": "Null when there is none or its type is not installed."
+          },
+          "card_properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Properties",
+            "description": "The readings the device's card shows, in order; null for the automatic choice."
           }
         },
         "type": "object",
         "required": [
           "hidden",
           "stale_after",
-          "designation"
+          "designation",
+          "card_properties"
         ],
         "title": "DeviceSettingsOut"
       },
@@ -8784,6 +8816,23 @@
             ],
             "description": "One of the installed designation types. Null removes it; omit to leave it as is.",
             "title": "Designation"
+          },
+          "card_properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The readings the device's card shows, in order: one to four property names the device publishes, of type numeric, binary or enum, or one its stored list already holds. Null goes back to the automatic choice; omit to leave it as is.",
+            "title": "Card Properties"
           }
         },
         "title": "DeviceSettingsIn",

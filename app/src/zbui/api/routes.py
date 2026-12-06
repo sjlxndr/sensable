@@ -128,6 +128,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         state=d.state,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
+        card_properties=list(e.card_properties) if e.card_properties is not None else None,
     )
 
 
@@ -750,6 +751,7 @@ def settings_out(e: Any) -> DeviceSettingsOut:
         hidden=e.hidden,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
+        card_properties=list(e.card_properties) if e.card_properties is not None else None,
     )
 
 
@@ -803,9 +805,9 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     "/devices/{device_id}/settings",
     response_model=DeviceSettingsOut,
     tags=["devices"],
-    description="Hide or unhide the device, set or clear its stale-after, or set or remove its "
-    "designation; an omitted field is left as is. Works on a hidden device. Requires the admin "
-    "role and device settings managed in zbui.",
+    description="Hide or unhide the device, set or clear its stale-after, set or remove its "
+    "designation, or choose the readings its card shows; an omitted field is left as is. Works "
+    "on a hidden device. Requires the admin role and device settings managed in zbui.",
     openapi_extra=_body(DeviceSettingsIn),
 )
 async def update_device_settings(

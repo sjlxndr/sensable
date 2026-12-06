@@ -201,9 +201,9 @@ folder deleted.
   empty until an admin moves alerts into zbui
 - `locations` and `device_locations`: empty until an admin moves locations into zbui
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
-- `device_settings` (device, hidden, stale_after_seconds, designation JSON) and `panels` (id,
-  kind, location or null for the home page, position, title, settings JSON): empty until an
-  admin moves device settings into zbui
+- `device_settings` (device, hidden, stale_after_seconds, designation JSON, card_properties
+  JSON) and `panels` (id, kind, location or null for the home page, position, title, settings
+  JSON): empty until an admin moves device settings into zbui
   ([spec](specs/device-settings.md), [panels](specs/location-panels.md),
   [home page](specs/home-panels.md))
 

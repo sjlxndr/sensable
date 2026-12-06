@@ -126,6 +126,8 @@ export interface Device {
   /** The device's own stale-after (`30m`); null when it uses the site default. */
   stale_after: string | null;
   designation: Designation | null;
+  /** The readings chosen for the card, in order; null for the automatic choice. */
+  card_properties: string[] | null;
 }
 
 /**

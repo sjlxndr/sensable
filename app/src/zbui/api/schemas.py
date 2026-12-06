@@ -16,6 +16,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -123,6 +124,21 @@ class DeviceSettingsIn(_Forbid):
         description="One of the installed designation types. Null removes it; omit to leave it "
         "as is.",
     )
+    card_properties: list[StrictStr] | None = Field(
+        None,
+        min_length=1,
+        max_length=4,
+        description="The readings the device's card shows, in order: one to four property names "
+        "the device publishes, of type numeric, binary or enum, or one its stored list already "
+        "holds. Null goes back to the automatic choice; omit to leave it as is.",
+    )
+
+    @field_validator("card_properties")
+    @classmethod
+    def _once_each(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and len(set(v)) != len(v):
+            raise ValueError("each property may appear once")
+        return v
 
     @field_validator("designation")
     @classmethod
@@ -134,6 +150,9 @@ class DeviceSettingsOut(BaseModel):
     hidden: bool
     stale_after: str | None = Field(description="Null when the site default applies.")
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings the device's card shows, in order; null for the automatic choice."
+    )
 
 
 class HiddenDeviceOut(BaseModel):
@@ -280,6 +299,10 @@ class DeviceOut(BaseModel):
         description="The device's own stale-after; null when it uses the site default."
     )
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings chosen for the device's card, in order; the card leaves out any "
+        "it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
+    )
 
 
 class PointOut(BaseModel):

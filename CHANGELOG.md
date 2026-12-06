@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Choose what a device's card shows** ([spec](docs/specs/card-properties.md)). On a device's
+  page an admin picks up to four readings for its card, in order, or leaves it on Automatic.
+  Any reading the device publishes as a number, on/off or choice can be picked, diagnostic and
+  derived ones included. Needs device settings managed in zbui. `card_properties` on `PATCH
+  /api/v1/devices/{id}/settings` and on each device.
 - **Name the site and set its time zone in zbui** ([spec](docs/specs/site-area.md)). Under
   **Admin → Site**, an admin moves the name and time zone from `config/zbui.yaml` into zbui
   with a one-way switch, then changes them there: open pages' titles and times, notifications
