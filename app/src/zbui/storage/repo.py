@@ -33,6 +33,7 @@ from .tables import (
     push_subscriptions,
     readings,
     readings_hourly,
+    remote_settings,
     user_roles,
     users,
 )
@@ -869,6 +870,26 @@ class Storage:
     async def delete_alert_states(self, rule_id: str) -> None:
         async with self.engine.begin() as conn:
             await conn.execute(delete(alert_state).where(alert_state.c.rule_id == rule_id))
+
+    # ---------------------------------------------------------------- remote settings
+    async def load_remote_settings(self) -> list[dict[str, Any]]:
+        """Each device's latest request per setting (docs/specs/remote-settings.md)."""
+        async with self.engine.connect() as conn:
+            res = await conn.execute(select(remote_settings))
+            return [dict(r) for r in res.mappings()]
+
+    async def save_remote_request(self, row: dict[str, Any], audit: Audit | None = None) -> None:
+        """Replace the device's row for the setting, with the audit row, in one transaction."""
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                delete(remote_settings).where(
+                    remote_settings.c.device_id == row["device_id"],
+                    remote_settings.c.key == row["key"],
+                )
+            )
+            await conn.execute(insert(remote_settings).values(**row))
+            if audit is not None:
+                await self._audit_in(conn, *audit)
 
     # ---------------------------------------------------------------- audit
     async def audit(

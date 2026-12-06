@@ -76,7 +76,7 @@ _ID_RE = r"^[a-z0-9][a-z0-9_-]{0,62}$"
 
 class Role(StrEnum):
     viewer = "viewer"
-    operator = "operator"  # may send commands to writable devices (when features.control)
+    operator = "operator"  # may control devices and change their settings (features.control)
     admin = "admin"  # may view raw messages and admin-only routes
 
 
@@ -306,7 +306,9 @@ class Alerts(_Strict):
 
 class Features(_Strict):
     control: bool = Field(
-        False, description="Allow operators to send commands to writable devices (ADR-0010)."
+        False,
+        description="Allow operators to send commands to writable devices and change the "
+        "settings stored on devices (ADR-0010, ADR-0026).",
     )
     pairing: bool = Field(
         False,
@@ -454,6 +456,12 @@ class Settings(BaseSettings):
     # to this many sends in all (docs/specs/command-tracking.md).
     command_resend_after: float = Field(default=15.0, gt=0)
     command_max_sends: int = Field(default=3, ge=1)
+    # A remote settings request is resent at a report from the device once its last send is
+    # this old, up to this many sends, and ends not confirmed after the limit, in seconds
+    # (docs/specs/remote-settings.md).
+    remote_resend_after: float = Field(default=60.0, gt=0)
+    remote_max_sends: int = Field(default=10, ge=1)
+    remote_limit: float = Field(default=86400.0, gt=0)
 
     auth_verifier: Verifier = Verifier.pomerium
     auth_jwks_url: str | None = (

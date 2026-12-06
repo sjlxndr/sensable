@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .bus import Bus
@@ -38,6 +39,8 @@ class Features:
         self.settings = settings
         self.storage = storage
         self.bus = bus
+        # Called with the values in force after each change in zbui.
+        self.listeners: list[Callable[[dict[str, bool]], Awaitable[None]]] = []
         self.database = False
         self._values = {
             "control": cfg.features.control,
@@ -112,6 +115,8 @@ class Features:
             )
             self._values = values
             self.bus.publish("site", {})
+        for listener in self.listeners:
+            await listener(values)
 
     async def changed(self) -> dict[str, dict[str, Any] | None]:
         """Per key, the latest audit row that set it; all None before the switch."""

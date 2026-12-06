@@ -13,7 +13,7 @@
     {
       key: 'control',
       label: 'Device control',
-      hint: 'Operators can switch writable devices.',
+      hint: 'Operators can switch writable devices and change their settings.',
       risky: true,
     },
     {
@@ -185,7 +185,8 @@
   >
     {#if pending?.key === 'control'}
       <p>
-        Operators will be able to switch writable devices, such as plugs and valves, from {app.appName}.
+        Operators will be able to switch writable devices, such as plugs and valves, and change the
+        settings stored on devices, from {app.appName}.
       </p>
     {:else if pending?.key === 'pairing'}
       <p>Admins will be able to let new devices join the Zigbee network, and remove devices.</p>

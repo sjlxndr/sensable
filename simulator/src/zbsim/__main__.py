@@ -302,6 +302,9 @@ class Simulator:
             if new in ("ON", "OFF"):
                 d.state["state"] = new
                 d.last_report = -1e9
+        for prop, value in payload.items():
+            if d.apply(prop, value):
+                d.last_report = -1e9
 
     async def loop(self, c: aiomqtt.Client) -> None:
         last = time.time()

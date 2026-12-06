@@ -81,6 +81,12 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
+   Settings stored on a device (Zigbee2MQTT's `config` exposes it both reports and writes) are
+   changed through `PUT /api/v1/devices/{id}/remote-settings/{key}` instead, behind a transport
+   interface in `app/src/zbui/remote/` that a second radio can implement; a change is stored
+   and tracked until a report carries it, for up to a day
+   ([ADR-0026](adr/0026-remote-settings-behind-a-transport-interface.md),
+   [spec](specs/remote-settings.md)).
 7. **Pair.** With pairing on (`features.pairing`, or **Admin → Features** once the `features`
    area is managed in zbui, [spec](specs/features-switch.md)), admins open permit join and
    remove devices through `<base>/bridge/request/permit_join` and
@@ -408,5 +414,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | D18 | Device administration | One Administration page for admins; re-interview and reconfigure through Zigbee2MQTT's bridge API, no flag | [0022](adr/0022-device-administration-from-the-zbui-ui.md) |
 | D19 | Tracking what zbui asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
+| D20 | Changing settings on devices | Part of device control, behind a transport interface (Zigbee2MQTT first); stored and tracked until a report carries the value, resent when the device reports, up to a day | [0026](adr/0026-remote-settings-behind-a-transport-interface.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

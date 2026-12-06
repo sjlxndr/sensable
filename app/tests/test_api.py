@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from zbui.config import Settings
 
 from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
+from .test_commands import catalog
 
 H = {"X-Requested-With": "zbui"}
 
@@ -107,7 +108,7 @@ def test_control_enabled(settings: Settings) -> None:
     cfg = site_config(features={"control": True})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
     with TestClient(app, base_url="https://zbui.test") as c:
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        feed(c, "zigbee2mqtt/bridge/devices", catalog())
         sent = []
 
         async def fake_publish(name: str, payload: dict) -> None:  # type: ignore[type-arg]

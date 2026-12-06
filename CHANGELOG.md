@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Change settings on devices** ([spec](docs/specs/remote-settings.md),
+  [ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)). With device
+  control on, an operator changes a device's settings (a Zigbee device's `config` values, such as
+  temperature units or calibration) under **Settings on the device** on its page. A change is
+  kept until a report from the device carries it, sent again when the device next reports, and
+  shown as not confirmed after a day, across restarts. It goes through a transport interface,
+  so another radio such as LoRa can be added. `ZBUI_REMOTE_RESEND_AFTER`,
+  `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` change the three numbers. The commands route
+  no longer writes a property that is a setting.
 - **A 6-hour time range** for charts and panels, beside 24 hours, 7 days, 30 days and a year
   ([spec](docs/specs/user-prefs.md), rule 6). The range buttons now read 6 h, 24 h, 7 d, 30 d and
   1 y so all five fit on one line on a phone; screen readers still hear each in full.

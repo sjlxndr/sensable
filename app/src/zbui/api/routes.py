@@ -26,6 +26,7 @@ from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs, patched_prefs
 from ..registry import Device
+from ..remote import RemoteError
 from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
 from ..users import UsersError
@@ -77,6 +78,9 @@ from .schemas import (
     PropertyOut,
     PushSubscriptionIn,
     PushSubscriptionOut,
+    RemoteRequest,
+    RemoteSettingIn,
+    RemoteSettingOut,
     RenameIn,
     RenameOut,
     RetentionImpactOut,
@@ -1305,6 +1309,12 @@ async def command(
     if not s.features.control:
         raise ApiError(403, "device control is disabled (features.control)")
     d = get_device(s, device_id)
+    if s.remote.is_setting(d, body.property):
+        raise ApiError(
+            422,
+            f"{body.property!r} is a setting: change it with "
+            f"PUT /devices/{{id}}/remote-settings/{body.property}",
+        )
     _validate_command(d, body)
     payload = {body.property: body.value}
     topic = f"{s.ingest.base}/{d.friendly_name}/set"
@@ -1325,6 +1335,60 @@ async def command(
     if intent is None:
         return CommandOut(status="sent", topic=topic, payload=payload, intent=None)
     return CommandOut(status="pending", topic=topic, payload=payload, intent=intent)
+
+
+def _remote_out(s: Any, d: Device) -> list[RemoteSettingOut]:
+    out = []
+    for st in s.remote.settings(d):
+        req = s.remote.get(d.id, st.key)
+        out.append(
+            RemoteSettingOut(
+                **st.out(),
+                request=RemoteRequest.model_validate(req.out()) if req is not None else None,
+            )
+        )
+    return out
+
+
+@router.get(
+    "/devices/{device_id}/remote-settings",
+    response_model=list[RemoteSettingOut],
+    tags=["devices"],
+    description="The settings stored on the device that zbui can change, each with the device's "
+    "last reported value and its latest request. Empty when no transport writes the device's "
+    "settings.",
+)
+async def list_remote_settings(
+    device_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]
+) -> list[RemoteSettingOut]:
+    return _remote_out(s, get_device(s, device_id))
+
+
+@router.put(
+    "/devices/{device_id}/remote-settings/{key}",
+    response_model=RemoteRequest,
+    status_code=202,
+    tags=["devices"],
+    description="Change a setting stored on the device. Requires `features.control` and the "
+    "operator role. The request is tracked until a report from the device carries the value, "
+    "resent when the device next reports, and ends not confirmed after the limit "
+    "(`remote-setting` events).",
+)
+async def put_remote_setting(
+    device_id: str,
+    key: str,
+    body: RemoteSettingIn,
+    p: Operator,
+    s: Annotated[Any, Depends(svc)],
+) -> RemoteRequest:
+    if not s.features.control:
+        raise ApiError(403, "device control is disabled (features.control)")
+    d = get_device(s, device_id)
+    try:
+        req = await s.remote.request(d, key, body.value, p.email)
+    except RemoteError as exc:
+        raise ApiError(exc.status, exc.detail) from exc
+    return RemoteRequest.model_validate(req.out())
 
 
 @router.get(
@@ -1678,7 +1742,8 @@ async def test_sub(
     description="Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an "
     "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, "
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
-    "item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
+    "item), `remote-setting` when a request to change a setting on a device changes (the "
+    "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
     "without `error`), and `site` when locations, device settings, panels, features, alert "
     "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
     "`/me`). "

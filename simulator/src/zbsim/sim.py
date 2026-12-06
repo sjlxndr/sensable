@@ -44,6 +44,36 @@ class SimDevice:
     def is_router(self) -> bool:
         return self.spec["type"] == "Router"
 
+    def config(self) -> dict[str, dict[str, Any]]:
+        """The model's writable config exposes, by property."""
+        out = {}
+        for e in self.spec["definition"]["exposes"]:
+            for x in [e, *e.get("features", [])]:
+                if x.get("category") == "config" and x.get("access", 0) & 2 and "property" in x:
+                    out[x["property"]] = x
+        return out
+
+    def apply(self, prop: str, value: Any) -> bool:
+        """Set a writable config property, as the device would; False for a value it refuses."""
+        e = self.config().get(prop)
+        if e is None:
+            return False
+        if e["type"] == "enum":
+            ok = value in e.get("values", [])
+        elif e["type"] == "binary":
+            ok = value in (e.get("value_on"), e.get("value_off"))
+        elif e["type"] == "numeric":
+            ok = (
+                isinstance(value, int | float)
+                and not isinstance(value, bool)
+                and e.get("value_min", value) <= value <= e.get("value_max", value)
+            )
+        else:
+            ok = False
+        if ok:
+            self.state[prop] = value
+        return ok
+
 
 def make_device(name: str, model: str, profile: str, i: int) -> SimDevice:
     if model not in MODELS:
@@ -172,9 +202,9 @@ def step(
                 "humidity": round(h, 2),
                 "battery": int(battery),
                 "voltage": int(2400 + 7 * battery),
-                "temperature_units": "celsius",
-                "temperature_calibration": 0,
-                "humidity_calibration": 0,
+                "temperature_units": d.state.get("temperature_units", "celsius"),
+                "temperature_calibration": d.state.get("temperature_calibration", 0),
+                "humidity_calibration": d.state.get("humidity_calibration", 0),
                 "linkquality": lqi(rng, d.profile),
             }
         )
@@ -197,7 +227,7 @@ def step(
         d.state.update(
             {
                 "state": "ON" if on else "OFF",
-                "power_on_behavior": "previous",
+                "power_on_behavior": d.state.get("power_on_behavior", "previous"),
                 "power": power,
                 "voltage": round(120.5 + rng.gauss(0, 0.4), 1),
                 "current": round(power / 120.5, 3),

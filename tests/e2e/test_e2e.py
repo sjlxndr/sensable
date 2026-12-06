@@ -231,6 +231,39 @@ def test_device_command_shows_applied(browser: Browser) -> None:
     expect(control.get_by_role("status")).to_have_text("Applied.", timeout=20000)
 
 
+def test_device_setting_shows_applied(browser: Browser) -> None:
+    # docs/specs/remote-settings.md, criterion 6: the simulated sensor applies the setting and
+    # reports it, which ends the request as applied. Puts celsius back before it ends.
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    th = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+    page.goto(f"{BASE}/devices/{th}")
+    section = page.get_by_role("region", name="Settings on the device")
+    units = section.get_by_role("combobox", name="Temperature units")
+    form = section.locator("form").filter(
+        has=page.get_by_role("combobox", name="Temperature units")
+    )
+    for value in ("fahrenheit", "celsius"):
+        units.select_option(value)
+        form.get_by_role("button", name="Save").click()
+        # This round's own request, not the last round's, which also reads "Applied".
+        page.wait_for_function(
+            """async ([id, v]) => {
+                const r = await fetch(`/api/v1/devices/${id}/remote-settings`);
+                const s = (await r.json()).find((x) => x.key === 'temperature_units');
+                return s.request?.value === v && s.request.status === 'applied';
+            }""",
+            arg=[th, value],
+            polling=500,
+            timeout=20000,
+        )
+        expect(form.get_by_role("status")).to_contain_text("Applied", timeout=5000)
+        expect(form.get_by_role("button", name="Save")).to_be_focused()
+
+
 def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_role("figure", name="Greenhouse temperatures")).to_be_visible(timeout=20000)
@@ -317,7 +350,7 @@ def test_manage_device_settings(browser: Browser) -> None:
     # The plug's designation, copied by the switch, renamed on its device page; a refused name
     # is announced.
     page.goto(f"{BASE}/devices/{plug['id']}")
-    expect(page.get_by_role("region", name="Device")).to_contain_text("Appliance")
+    expect(page.get_by_role("region", name="Device", exact=True)).to_contain_text("Appliance")
     name = page.get_by_label("Appliance name")
     expect(name).to_have_value("Heater")
     name.fill("   ")
@@ -326,7 +359,7 @@ def test_manage_device_settings(browser: Browser) -> None:
     name.fill("Space heater")
     page.get_by_role("button", name="Save designation").click()
     expect(page.get_by_role("status").filter(has_text="Designation saved.")).to_be_visible()
-    expect(page.get_by_role("region", name="Device")).to_contain_text(
+    expect(page.get_by_role("region", name="Device", exact=True)).to_contain_text(
         "Space heater, running while power is above 50 W"
     )
 

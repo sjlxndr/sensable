@@ -163,7 +163,7 @@
       "properties": {
         "control": {
           "default": false,
-          "description": "Allow operators to send commands to writable devices (ADR-0010).",
+          "description": "Allow operators to send commands to writable devices and change the settings stored on devices (ADR-0010, ADR-0026).",
           "title": "Control",
           "type": "boolean"
         },

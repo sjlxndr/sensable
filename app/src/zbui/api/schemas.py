@@ -440,6 +440,39 @@ class CommandIn(BaseModel):
     value: Any
 
 
+class RemoteSettingIn(BaseModel):
+    value: Any = Field(description="A value the setting's description takes.")
+
+
+class RemoteRequest(BaseModel):
+    """A change asked of one setting of one device (docs/specs/remote-settings.md)."""
+
+    id: str = Field(description="A random UUID.")
+    device: str
+    key: str
+    value: Any
+    status: Literal["pending", "applied", "not_confirmed", "replaced", "cancelled", "failed"]
+    sends: int = Field(description="Sends so far, the first included.")
+    made_at: datetime
+    ended_at: datetime | None
+
+
+class RemoteSettingOut(BaseModel):
+    """A setting a transport can write on the device, with its latest request."""
+
+    key: str
+    label: str
+    type: Literal["number", "boolean", "choice"]
+    min: float | None
+    max: float | None
+    step: float | None
+    unit: str | None
+    choices: list[Any] | None
+    description: str | None
+    value: Any = Field(description="The device's last reported value; null when none.")
+    request: RemoteRequest | None
+
+
 class CommandIntent(BaseModel):
     """What zbui asked one property of one device to become (docs/specs/command-tracking.md)."""
 
@@ -531,7 +564,10 @@ class DisplayPrefs(BaseModel):
 
 
 class FeaturesValues(BaseModel):
-    control: bool = Field(description="Operators may send commands to writable devices.")
+    control: bool = Field(
+        description="Operators may send commands to writable devices and change the "
+        "settings stored on devices."
+    )
     pairing: bool = Field(description="Admins may open permit join and remove devices.")
     metrics: bool = Field(description="Prometheus metrics at /metrics, with no role check.")
 

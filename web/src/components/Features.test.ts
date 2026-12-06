@@ -107,6 +107,7 @@ test('turning control on asks first, and saves only when confirmed', async () =>
   const control = screen.getByRole('checkbox', { name: 'Device control' }) as HTMLInputElement;
   await fireEvent.click(control);
   const d = dialog('Operators will be able to switch writable devices');
+  expect(d.textContent!.replace(/\s+/g, ' ')).toContain('change the settings stored on devices');
   expect(d.open).toBe(true);
   expect(api.sent).toEqual([]);
   await fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));

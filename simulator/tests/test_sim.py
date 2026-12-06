@@ -498,3 +498,25 @@ def test_a_broker_error_reconnects(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(TimeoutError):
         asyncio.run(asyncio.wait_for(_sim().run(), 1.5))  # the first retry waits 1 s
     assert len(connections) == 2
+
+
+def test_a_set_applies_a_writable_config_property_and_the_next_steps_keep_it() -> None:
+    """docs/specs/remote-settings.md, Behavior 9."""
+    sim = _sim()
+    th = sim.devices["th"]
+    env = Environment(seed=1)
+    now = time.time()
+    step(th, env, now, now, 5)
+    assert th.state["temperature_units"] == "celsius"
+
+    async def go() -> None:
+        await sim.on_set(None, "th", {"temperature_units": "fahrenheit"})  # type: ignore[arg-type]
+        await sim.on_set(None, "th", {"temperature_calibration": 99})  # type: ignore[arg-type]
+        await sim.on_set(None, "th", {"humidity": 10})  # type: ignore[arg-type]
+
+    asyncio.run(go())
+    assert th.state["temperature_units"] == "fahrenheit"
+    assert th.state["temperature_calibration"] == 0  # out of range: ignored
+    out = step(th, env, now + 600, now + 600, 5)
+    assert out is not None and out["temperature_units"] == "fahrenheit"
+    assert out["humidity"] != 10  # not a config property: ignored

@@ -388,6 +388,27 @@ describe('tracked commands', () => {
     expect(reads()).toBe(3);
   });
 
+  test('holds the latest remote-setting request per device setting', async () => {
+    // docs/specs/remote-settings.md, Behavior 8.
+    const app = await started();
+    const es = FakeEventSource.all[0]!;
+    const r = {
+      id: 'r1',
+      device: 'd',
+      key: 'k',
+      value: 1,
+      status: 'pending',
+      sends: 1,
+      made_at: '2026-12-06T11:00:00Z',
+      ended_at: null,
+    };
+    es.emit('remote-setting', r);
+    expect(app.remoteRequests['d k']?.id).toBe('r1');
+    es.emit('remote-setting', { ...r, id: 'r2', made_at: '2026-12-06T11:05:00Z' });
+    es.emit('remote-setting', { ...r, status: 'replaced', ended_at: '2026-12-06T11:05:00Z' });
+    expect(app.remoteRequests['d k']?.id).toBe('r2');
+  });
+
   test('applies command events by id, an ended copy winning over a later pending one', async () => {
     const app = await started();
     const es = FakeEventSource.all[0]!;

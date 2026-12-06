@@ -2,6 +2,9 @@
 
 Status: implemented (PR #151).
 
+Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
+`ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` join the variables allowed with any verifier.
+
 **Audience:** whoever implements or reviews step 1 of
 [the configurability plan](../plans/configurability.md) (items X1, E2 and X4, issues #147 and
 #40), and later whoever adds an app setting or changes `render_app` in `app/src/zbui/setup.py`.
@@ -46,7 +49,7 @@ rendered JWKS URL and listener (#40).
 
    | Variable | Allowed when `ZBUI_AUTH_VERIFIER` is |
    |---|---|
-   | `ZBUI_LOG_LEVEL`, `ZBUI_METRICS_ENABLED`, `ZBUI_API_DOCS_ENABLED`, `ZBUI_COMMAND_RESEND_AFTER`, `ZBUI_COMMAND_MAX_SENDS` | any |
+   | `ZBUI_LOG_LEVEL`, `ZBUI_METRICS_ENABLED`, `ZBUI_API_DOCS_ENABLED`, `ZBUI_COMMAND_RESEND_AFTER`, `ZBUI_COMMAND_MAX_SENDS`, `ZBUI_REMOTE_RESEND_AFTER`, `ZBUI_REMOTE_MAX_SENDS`, `ZBUI_REMOTE_LIMIT` | any |
    | `ZBUI_AUTH_JWKS_URL`, `ZBUI_AUTH_AUDIENCE`, `ZBUI_AUTH_ISSUER`, `ZBUI_AUTH_JWT_HEADER`, `ZBUI_AUTH_EMAIL_CLAIM`, `ZBUI_AUTH_ALGORITHMS` | `jwt-header` |
    | `ZBUI_AUTH_LAN_CIDRS`, `ZBUI_AUTH_LAN_EMAIL` | `lan-only` |
 
