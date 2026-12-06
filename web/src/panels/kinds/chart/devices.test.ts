@@ -39,6 +39,7 @@ const dev = (
   stale_after: null,
   designation,
   card_properties: null,
+  stored_label: null,
 });
 
 const plug = dev('plug', 'Plug', [

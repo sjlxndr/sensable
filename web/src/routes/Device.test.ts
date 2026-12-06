@@ -92,6 +92,7 @@ function device(id: string): Device {
     stale_after: null,
     designation: null,
     card_properties: null,
+    stored_label: null,
   };
 }
 

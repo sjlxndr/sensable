@@ -61,9 +61,9 @@ devices:
   greenhouse_plug:
     location: greenhouse
     label: Greenhouse outlet
-    # stale_after, hidden and designation take effect from this file until an admin chooses
-    # Admin > Device settings > Manage device settings in zbui; from then on zbui sets them
-    # and these keys are ignored (docs/specs/device-settings.md).
+    # label, stale_after, hidden and designation take effect from this file until an admin
+    # chooses Admin > Device settings > Manage device settings in zbui; from then on zbui sets
+    # them and these keys are ignored (docs/specs/device-settings.md, device-labels.md).
     # stale_after: 30m          # override alerts.defaults.stale_after for this device
     # hidden: true              # hide from UI and alerts
     designation:                # what it supplies; charts shade it (docs/specs/chart-panel.md)

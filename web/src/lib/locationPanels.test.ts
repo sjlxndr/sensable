@@ -34,6 +34,7 @@ const dev = (id: string, label: string, location: Location | null): Device => ({
   stale_after: null,
   designation: null,
   card_properties: null,
+  stored_label: null,
 });
 
 const garden: Location = { id: 'garden', name: 'Garden', parent: null };
