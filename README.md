@@ -96,12 +96,13 @@ choice overrides, and the installed app's description and theme color
 from then on admins add and remove them there, and admins stay in `config/zbui.yaml`
 ([spec](docs/specs/users-in-zbui.md)).
 
-After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
-stack picks up the change: Pomerium reloads its routes, policies, IdP settings and certificate
-in place, and Compose recreates the app or Mosquitto when a file it reads only at start has
-changed. With nothing changed, it leaves every container running. After changing `ZBUI_TLS`, also
-run `./zbui restart pomerium`: an in-place switch to or from `acme` is untested
-([#69](https://github.com/sjlxndr/zbui/issues/69)).
+After changing `.env`, the admins in `config/zbui.yaml`, or an area of the file not yet moved into
+zbui, run `./zbui up`; an area moved into zbui is changed there, and editing the file no longer
+changes it. `./zbui up` re-runs setup, and the running stack picks up the change: Pomerium reloads
+its routes, policies, IdP settings and certificate in place, and Compose recreates the app or
+Mosquitto when a file it reads only at start has changed. With nothing changed, it leaves every
+container running. After changing `ZBUI_TLS`, also run `./zbui restart pomerium`: an in-place switch
+to or from `acme` is untested ([#69](https://github.com/sjlxndr/zbui/issues/69)).
 
 ## Hardware
 
