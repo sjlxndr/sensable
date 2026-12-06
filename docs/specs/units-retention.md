@@ -1,6 +1,6 @@
 # Spec: the temperature unit and retention move into zbui
 
-Status: implemented (PR #170).
+Status: implemented (PR #181).
 
 **Audience:** whoever implements or reviews items S3 and S6 of
 [the configurability plan](../plans/configurability.md) (ADR-0018 phase 3). It says what moves,
