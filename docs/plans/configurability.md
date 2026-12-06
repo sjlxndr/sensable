@@ -164,7 +164,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
-| S8 | `devices.<x>.label` | file | UI (site) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label |
+| S8 | `devices.<x>.label` | file | UI (site), in the database under the device-settings switch (D11) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
 
 ### Built-in alerts and notifications
@@ -303,6 +303,13 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   again, or when the chosen time runs out while it is still active. Rejected: a per-user snooze,
   which overlaps N1's mutes and leaves no one able to see that an alert is being handled, and
   both together.
+* **D11. Device labels in zbui's database** (owner, 2026-12-05): a device's label moves into
+  zbui's database under the device-settings switch, seeded once from `devices.<x>.label`,
+  including on an install whose device settings are already switched, so the names shown do not
+  change. Renaming in Zigbee2MQTT (ADR-0016) stays as it is. This supersedes ADR-0016's
+  rejection of a zbui-only label; a new ADR records it. Rejected: retiring labels so the
+  Zigbee2MQTT name is the only one (a rename changes MQTT topics, breaking other subscribers and
+  rules by name), and leaving labels file-only (the file would still set a routine value).
 
 ## Open decisions
 
