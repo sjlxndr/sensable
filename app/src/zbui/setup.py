@@ -122,7 +122,6 @@ class Plan:
     rtscts: bool
     channel: int
     base_topic: str
-    timezone: str
     simulator: bool
     timescale: bool
     z2m_route: bool
@@ -212,7 +211,6 @@ def build_plan(root: Path) -> Plan:
         rtscts=env.flag("ZBUI_ZIGBEE_RTSCTS"),
         channel=channel,
         base_topic=env.get("ZBUI_MQTT_BASE_TOPIC", "zigbee2mqtt"),
-        timezone=env.get("TZ", cfg.site.timezone),
         simulator="dev" in profiles,
         timescale="timescale" in profiles,
         z2m_route=env.flag("ZBUI_Z2M_PROXY_ROUTE"),
