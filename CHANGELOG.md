@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Choose what a device's card shows** ([spec](docs/specs/card-properties.md)). On a device's
+  page an admin picks up to four readings for its card, in order, or leaves it on Automatic.
+  Any reading the device publishes as a number, on/off or choice can be picked, diagnostic and
+  derived ones included. Needs device settings managed in zbui. `card_properties` on `PATCH
+  /api/v1/devices/{id}/settings` and on each device.
 - **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
   gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
   or off, severity, and battery-low's percent), in place of the site's, or turns every alert
