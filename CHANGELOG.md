@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Manage users in zbui** ([spec](docs/specs/users-in-zbui.md),
+  [ADR-0025](docs/adr/0025-pomerium-config-rendered-by-its-own-container.md)). **Admin → Users**
+  moves viewers and operators, once and one-way, from `auth.users` in `config/zbui.yaml` into
+  zbui's database; admins stay in the file. From then on admins add and remove users and change
+  their roles with no restart: adding someone or raising them to operator is confirmed first,
+  every change is audited, and the list shows who added and last changed each user. A removed
+  user is refused at once. A new `pomerium-render` service rewrites Pomerium's config from the
+  list within seconds. `GET`/`POST /api/v1/users`, `PATCH`/`DELETE /api/v1/users?email=`,
+  `GET`/`POST /api/v1/users/import`, and `users_source` in `GET /api/v1/site`.
 - **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
   gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
   or off, severity, and battery-low's percent), in place of the site's, or turns every alert

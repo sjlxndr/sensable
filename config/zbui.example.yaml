@@ -26,6 +26,9 @@ auth:
   # control is on) < admin (also sees raw messages, optional Z2M route, and pairs and removes
   # devices if pairing is on). Both are set under features below, or in Admin > Features.
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
+  # Admin > Users > Manage users in zbui is a one-way switch that copies the viewers and
+  # operators listed here into zbui, where admins add and remove them from then on; users
+  # without admin listed here are then ignored. Admins are always set here.
   users:
     - email: you@example.com
       roles: [admin]

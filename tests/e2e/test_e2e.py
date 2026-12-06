@@ -793,3 +793,63 @@ def test_manage_alerts_last(browser: Browser) -> None:
         ).to_have_count(0)
     finally:
         sim("clear", "greenhouse_th")
+
+
+def test_manage_users_last(browser: Browser) -> None:
+    """users-in-zbui.md criterion 9: an admin switches users into zbui and adds a viewer after
+    confirming; the viewer signs in through Pomerium once the renderer has rewritten its config,
+    sees the dashboard but not the Admin page; once removed, they are refused. The switch is
+    one-way, so this runs last."""
+    new = "newviewer@example.com"
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Users")
+    section.get_by_role("button", name="Manage users in zbui").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("family@example.com: viewer")
+    expect(dialog).to_contain_text("one-way")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_contain_text("managed in zbui now")
+    expect(section.get_by_text("Admins are added on the host.")).to_be_visible()
+
+    section.get_by_label("Email").fill(new)
+    section.get_by_role("button", name="Add user").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text(f"{new} will be able to sign in")
+    dialog.get_by_role("button", name="Add user").click()
+    expect(section.get_by_role("status")).to_have_text(f"Added {new}.")
+    section.screenshot(path=SHOTS / "users.png")
+
+    # Pomerium refuses the address until the renderer has written it and Pomerium reloaded.
+    viewer = browser.new_context().new_page()
+    viewer.goto(f"{IDP}/_test/set-email?email={new}")
+    for _ in range(30):
+        response = viewer.goto(BASE + "/")
+        if response is not None and response.status == 200:
+            break
+        viewer.wait_for_timeout(1000)
+    else:
+        pytest.fail(f"{new} was not let in within 30 s of being added")
+    expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    expect(viewer.get_by_role("link", name="Admin")).to_have_count(0)
+    viewer.goto(f"{BASE}/admin")
+    expect(viewer.get_by_text("Administration is for admins.")).to_be_visible()
+
+    section.get_by_role("button", name=f"Remove {new}").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("will no longer be able to sign in")
+    dialog.get_by_role("button", name="Remove").click()
+    expect(section.get_by_role("status")).to_have_text(f"Removed {new}.")
+    # The app refuses at once; Pomerium follows once it has reloaded.
+    status = viewer.evaluate(
+        "fetch('/api/v1/site',{headers:{Accept:'application/json'}}).then(r=>r.status)"
+    )
+    assert status == 403
+    for _ in range(30):
+        response = viewer.goto(BASE + "/")
+        if response is not None and response.status == 403:
+            break
+        viewer.wait_for_timeout(1000)
+    else:
+        pytest.fail(f"Pomerium still let {new} in 30 s after the removal")

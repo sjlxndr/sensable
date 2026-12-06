@@ -73,7 +73,8 @@ COMPOSE_FILE=compose.yaml ./zbui up >/dev/null || fail "./zbui up failed"
 [[ -z "$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
   --format '{{.Ports}}' | grep -- '->' || true)" ]] || fail "a container publishes a host port"
 echo "ok: ./zbui ignored the shell COMPOSE_FILE; no host port is published"
-dc up -d --wait app pomerium mosquitto simulator || fail "stack did not become healthy"
+dc up -d --wait app pomerium pomerium-render mosquitto simulator ||
+  fail "stack did not become healthy"
 
 dc run --rm checker || fail "proxy checks failed"
 

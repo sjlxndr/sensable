@@ -272,3 +272,11 @@ Behaviors 1 to 16, done when the acceptance criteria pass.
 * The new table is `user_roles` (email, role, added_by, added_at, changed_by, changed_at),
   separate from `users`, whose rows are created on first sign-in; its migration takes the next
   number on `main` when this merges.
+* After the file's admins, the users added in zbui are listed, and written to the list file, by
+  email.
+* "Sign-in proxy not updated: {reason}" takes its reason from the 503's detail when the failure
+  happens in the open page; `GET /users` carries no reason, so a page loaded afterwards says the
+  last change could not be written and the next change tries again.
+* The API and the renderer check an address with one function, `email_address` in
+  `app/src/zbui/text.py`.
+* `pomerium-render` disables the image's health check, which asks the web app it does not run.

@@ -30,7 +30,7 @@ links to them rather than repeating them.
 | `deploy/mosquitto/` | Static broker config; `./zbui setup` generates the password and ACL files under `data/` |
 | `config/` | `zbui.example.yaml` and its JSON Schema `zbui.schema.json`. `config/zbui.yaml` is site config and is never committed |
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
-| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
+| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in zbui (ADR-0025) |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
 | `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
 | `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown |

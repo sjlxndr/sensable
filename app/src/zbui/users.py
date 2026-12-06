@@ -8,9 +8,11 @@ viewers and operators added in zbui, whose list the app also writes for the Pome
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -123,13 +125,11 @@ class Users:
         self._entries = out
 
     @property
-    def _list_path(self) -> Any:
+    def _list_path(self) -> Path:
         return self.settings.users_dir / LIST_FILE
 
     def _write_list(self) -> None:
         """Raises ``OSError``; ``list_written`` says whether the last write succeeded."""
-        import json
-
         body = {"users": [{"email": r["email"], "role": r["role"]} for r in self._stored]}
         try:
             write_atomic(self._list_path, json.dumps(body, indent=1) + "\n")
