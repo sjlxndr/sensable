@@ -1,6 +1,6 @@
 # Spec: the app's own name, set in config/zbui.yaml
 
-Status: in progress.
+Status: implemented (PR #184).
 
 **Audience:** whoever reviews this change, and later whoever adds UI text that names the app.
 It says where the name comes from, where it is stored, and which text shows it.
@@ -94,9 +94,9 @@ Criteria 1 to 4 are tests that fail before the change.
 
 ## Out of scope
 
-* The static `<title>` in `web/index.html` and the service worker's fallback push title
-  (`web/src/sw.ts`): both are precached files, and the app replaces the title with the site's
-  name as soon as it loads.
+* The static `<title>` and `<noscript>` line in `web/index.html` and the service worker's fallback
+  push title (`web/src/sw.ts`): all are precached files, and the app replaces the title with the
+  site's name as soon as it loads.
 * The API docs page's title ("zbui API") and the OpenAPI descriptions, Pomerium's pages and
   cookie, the MQTT client id, the CSRF header's value, the command name and log lines.
 * Editing the name in zbui.

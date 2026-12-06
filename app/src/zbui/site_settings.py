@@ -34,9 +34,9 @@ def built_in_defaults() -> dict[str, dict[str, Any]]:
     return {g: {k: DEFAULT_PREFS[g][k] for k in keys} for g, keys in DEFAULT_KEYS.items()}
 
 
-SWITCH_FIRST = "the name and time zone are set in config/zbui.yaml; move them into zbui first"
+SWITCH_FIRST = "the name and time zone are set in config/zbui.yaml; move them here first"
 UNITS_RETENTION_FIRST = (
-    "the temperature unit and retention are set in config/zbui.yaml; move them into zbui first"
+    "the temperature unit and retention are set in config/zbui.yaml; move them here first"
 )
 
 

@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,7 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
+from zbui.config import Settings, SiteConfig, load_site_config
 from zbui.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, site_config
@@ -92,3 +94,29 @@ def test_a_name_clean_text_refuses_fails_validation(bad: str, why: str) -> None:
 
 def test_the_name_is_trimmed() -> None:
     assert named("  Garden Sense ").app_name == "Garden Sense"
+
+
+def test_a_name_over_60_characters_in_the_file_fails_loading(tmp_path: Path) -> None:
+    f = tmp_path / "zbui.yaml"
+    f.write_text("app_name: " + "x" * 61 + "\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="at most 60 characters"):
+        load_site_config(f)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"site": {"timezone": "UTC"}}, {"units": {"temperature": "celsius"}}],
+)
+def test_the_site_refusals_before_the_switch_do_not_name_the_software(
+    settings: Settings, body: dict[str, Any]
+) -> None:
+    # Behavior 5: the refusal keeps the file's name and drops the software's.
+    with stack(settings, named("Garden Sense")) as c:
+        r = c.patch(
+            "/api/v1/site/settings",
+            json=body,
+            headers={"X-Requested-With": "zbui", "Origin": "https://zbui.test"},
+        )
+        assert r.status_code == 409, r.text
+        assert "config/zbui.yaml" in r.json()["detail"]
+        assert re.search(r"(?<![/.\w])zbui(?![.\w])", r.json()["detail"]) is None

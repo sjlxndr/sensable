@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from 'vitest';
 import { GRACE_MS, latestFor, mergeIntent, mergeList, statusLine, type Intent } from './commands';
+import type { Property } from './types';
 
 // The app's own name (docs/specs/app-name.md).
 const NAME = 'Garden Sense';
-import type { Property } from './types';
 
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 
