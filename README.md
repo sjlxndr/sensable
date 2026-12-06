@@ -78,7 +78,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | File | What goes there | In git? |
 |---|---|---|
 | `.env` | domain, TLS mode, sign-in provider, coordinator port and type, Zigbee channel | **no** |
-| `config/zbui.yaml` | **allowed users and roles**, device labels, and the site name and time zone, locations and alert rules until an admin moves each into zbui | **no** |
+| `config/zbui.yaml` | **allowed users and roles**, device labels, and the site name and time zone, temperature unit, retention, locations and alert rules until an admin moves each into zbui | **no** |
 | `secrets/` | generated passwords and keys | **no** |
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
@@ -88,9 +88,11 @@ Z2M route, and pairs and removes devices when pairing is on). Device control and
 from `features` in `config/zbui.yaml`, and metrics from `ZBUI_METRICS_ENABLED`, until an admin
 moves them into zbui under **Admin → Features**; from then on admins turn each on and off there
 ([spec](docs/specs/features-switch.md)). **Admin → Site** sets the site's name and time zone
-once an admin moves them there from the file ([spec](docs/specs/site-area.md)), the defaults
-for each user's notification and display preferences, which a user's own choice overrides, and
-the installed app's description and theme color ([spec](docs/specs/site-settings.md)).
+([spec](docs/specs/site-area.md)) and its temperature unit and how long raw messages and
+readings are kept ([spec](docs/specs/units-retention.md)), each once an admin moves it there
+from the file. It also sets the defaults for each user's notification and display preferences,
+which a user's own choice overrides, and the installed app's description and theme color
+([spec](docs/specs/site-settings.md)).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
 stack picks up the change: Pomerium reloads its routes, policies, IdP settings and certificate

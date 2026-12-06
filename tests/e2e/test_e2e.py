@@ -545,6 +545,62 @@ def test_rename_the_site_in_zbui(browser: Browser) -> None:
     admin.context.close()
 
 
+def test_units_and_retention_in_zbui(browser: Browser) -> None:
+    """units-retention.md criterion 8: an admin moves the unit and retention into zbui and
+    changes the unit; another user with no unit of their own sees it. Shortening readings shows
+    the deletion confirmation, and Cancel leaves it unsaved. Puts the unit back; the area stays
+    switched, and later tests read the unit from `GET /site`."""
+    viewer = login(browser, "family@example.com")
+    expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    expect(viewer.locator("main")).to_contain_text("°C", timeout=20000)
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Site")
+    group = section.get_by_role("group", name="Units and retention")
+    group.get_by_role("button", name="Manage units and retention in zbui").click()
+    dialog = admin.get_by_role("dialog", name="Manage units and retention in zbui")
+    expect(dialog).to_contain_text("Temperature: Celsius")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(group.get_by_role("status")).to_have_text(
+        "The temperature unit and retention are managed in zbui now."
+    )
+    readings = group.get_by_label("Readings (days)")
+    kept = readings.input_value()
+
+    def save_unit(unit: str) -> None:
+        group.get_by_role("combobox").select_option(unit)
+        group.get_by_role("button", name="Save units and retention").click()
+        expect(group.get_by_role("status")).to_have_text("Units and retention saved.")
+
+    save_unit("fahrenheit")
+    expect(viewer.locator("main")).to_contain_text("°F", timeout=10000)
+    expect(viewer.locator("main")).not_to_contain_text("°C")
+
+    readings.fill("30")
+    group.get_by_role("button", name="Save units and retention").click()
+    deletion = admin.get_by_role("dialog", name="Delete stored data?")
+    expect(deletion).to_contain_text(
+        re.compile(
+            r"This deletes about [\d,]+ raw messages and [\d,]+\s+readings within 10 minutes"
+        )
+    )
+    expect(deletion).to_contain_text("Readings older than 30 days are gone")
+    deletion.screenshot(path=SHOTS / "units-retention.png")
+    deletion.get_by_role("button", name="Cancel").click()
+    expect(deletion).to_be_hidden()
+    expect(readings).to_have_value("30")
+    in_force = admin.evaluate("fetch('/api/v1/site/settings').then(r=>r.json())")
+    assert in_force["retention"]["readings"] == f"{kept}d"
+
+    readings.fill(kept)
+    save_unit("celsius")
+    expect(viewer.locator("main")).to_contain_text("°C", timeout=10000)
+    viewer.context.close()
+    admin.context.close()
+
+
 def test_manage_locations_last(browser: Browser) -> None:
     """ADR-0017 criteria 15 and 16, with Locations on the Administration page (admin-page.md
     criterion 12). The switch is one-way, so only the adoption test, which needs it, follows.

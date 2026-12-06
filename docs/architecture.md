@@ -98,7 +98,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 site:                          # until an admin moves them into zbui (specs/site-area.md)
   name: "My Garden"            # shown in UI title / notifications
   timezone: America/Chicago    # all displayed times; storage and API are UTC
-units: { temperature: celsius } # UI default; users can override per account
+units: { temperature: celsius } # default display unit, until moved into zbui (specs/units-retention.md)
 
 auth:
   verifier: pomerium           # pomerium | jwt-header | lan-only (ADR-0005)
@@ -186,7 +186,8 @@ folder deleted.
 ## 5. Storage
 
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
-- `messages` (device, ts, raw JSON) — retention configurable, default 30 days
+- `messages` (device, ts, raw JSON) — retention configurable, default 30 days, set under
+  **Admin → Site** once moved into zbui ([spec](specs/units-retention.md))
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
 - `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
 - Dew point and absolute humidity are stored in `readings` like reported properties, one row

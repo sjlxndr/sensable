@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Set the temperature unit and how long data is kept in zbui**
+  ([spec](docs/specs/units-retention.md)). Under **Admin → Site**, an admin moves the site's
+  temperature unit and the retention of raw messages and readings from `config/zbui.yaml` into
+  zbui with a one-way switch, then changes them there with no restart; each change is audited,
+  a retention change with the value it replaced. Saving a shorter period first shows how many
+  raw messages and readings the next prune deletes. Users who chose their own unit keep it.
+  `GET`, `POST /api/v1/site/units-retention/import`, `GET
+  /api/v1/site/units-retention/impact`; `units` and `retention` in `PATCH
+  /api/v1/site/settings`.
 - **Name the site and set its time zone in zbui** ([spec](docs/specs/site-area.md)). Under
   **Admin → Site**, an admin moves the name and time zone from `config/zbui.yaml` into zbui
   with a one-way switch, then changes them there: open pages' titles and times, notifications
