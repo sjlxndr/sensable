@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from zbui.api.app import create_app
 from zbui.config import Settings, SiteConfig
-from zbui.storage.tables import audit_log
+from zbui.storage.tables import alert_events, audit_log, device_settings, kv
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE, PROBE_TYPE
@@ -599,3 +599,184 @@ def test_only_an_admin_chooses_the_card(settings: Settings, who: dict[str, str])
         assert switch(c).status_code == 200
         assert card(c, ["power"], headers=who).status_code == 403
         assert device(c, PLUG)["card_properties"] is None
+
+
+# ---------------------------------------------------------------- labels (device-labels.md)
+def label(c: TestClient, body: Any, dev: str = PLUG, headers: dict[str, str] = H) -> Any:
+    return patch(c, dev, {"label": body}, headers)
+
+
+def labels_cfg(**devices: dict[str, Any]) -> SiteConfig:
+    """Only the given device entries, unlike ``config``."""
+    return site_config(kinds=KINDS, types=TYPES, devices=devices, panels=[HEATER])
+
+
+def forget_labels(c: TestClient) -> None:
+    """The state of an install switched before labels moved: no labels, no copy recorded."""
+
+    async def go() -> None:
+        async with svc(c).storage.engine.begin() as conn:
+            await conn.execute(kv.delete().where(kv.c.key == "device_settings.labels"))
+            await conn.execute(device_settings.update().values(label=None))
+
+    c.portal.call(go)  # type: ignore[union-attr]
+
+
+def has_kv(c: TestClient, key: str) -> bool:
+    async def go() -> bool:
+        async with svc(c).storage.engine.connect() as conn:
+            q = select(kv.c.key).where(kv.c.key == key)
+            return (await conn.execute(q)).first() is not None
+
+    return c.portal.call(go)  # type: ignore[union-attr]
+
+
+def test_label_is_stored_answered_and_audited(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert device(c, TH)["stored_label"] is None
+        assert device(c, TH)["label"] == "Greenhouse sensor"
+        assert switch(c).status_code == 200
+        seen = capture_bus(c)
+        r = label(c, "Heater outlet")
+        assert r.status_code == 200, r.text
+        assert r.json()["label"] == "Heater outlet"
+        assert seen.count("site") == 1
+        got = device(c, PLUG)
+        assert (got["label"], got["stored_label"]) == ("Heater outlet", "Heater outlet")
+        items = {d["id"]: d for d in c.get("/api/v1/devices").json()["items"]}
+        assert items[PLUG]["stored_label"] == "Heater outlet"
+        assert label(c, None).json()["label"] is None
+        got = device(c, PLUG)
+        assert (got["label"], got["stored_label"]) == ("greenhouse_plug", None)
+        assert [a["detail"] for a in audits(c, "device.settings")] == [
+            {"label": "Heater outlet"},
+            {"label": None},
+        ]
+        assert label(c, "  Space heater  ").json()["label"] == "Space heater"
+    with stack(settings) as c:
+        assert device(c, PLUG)["label"] == "Space heater"
+        renamed = [
+            {**d, "friendly_name": "porch_plug"} if d.get("ieee_address") == PLUG else d
+            for d in bridge_devices()
+        ]
+        feed(c, "zigbee2mqtt/bridge/devices", renamed)
+        assert device(c, PLUG)["label"] == "Space heater"
+
+
+@pytest.mark.parametrize("body", ["", "   ", "x" * 61, "a\x07b", 5, ["a"]])
+def test_label_refused(settings: Settings, body: Any) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        r = label(c, body)
+        assert r.status_code == 422, r.text
+        assert "label" in str(r.json()) and "extra" not in str(r.json()).lower()
+        assert device(c, PLUG)["stored_label"] is None
+        assert audits(c, "device.settings") == []
+
+
+def test_label_of_sixty_accepted_and_order(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert label(c, "x" * 61).status_code == 422  # shape first, before the switch
+        r = label(c, "Fine")
+        assert r.status_code == 409, r.text
+        assert switch(c).status_code == 200
+        assert label(c, "x" * 60).status_code == 200
+        assert label(c, "Fine", "0xffffffffffffffff").status_code == 404
+
+
+@pytest.mark.parametrize("who", [VIEWER, OPERATOR])
+def test_only_an_admin_labels(settings: Settings, who: dict[str, str]) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert label(c, "Mine", headers=who).status_code == 403
+        assert device(c, PLUG)["stored_label"] is None
+
+
+def test_switch_copies_labels(settings: Settings) -> None:
+    cfg = labels_cfg(
+        greenhouse_th={"label": "By name"},
+        **{PLUG: {"label": "By address"}},
+        outdoor_th={"label": "   "},
+        nosuch={"label": "Ghost"},
+    )
+    with stack(settings, cfg) as c:
+        body = preview(c).json()
+        assert body["unresolved"] == ["devices.nosuch"] and body["invalid"] == []
+        assert switch(c).status_code == 200
+        assert device(c, TH)["stored_label"] == "By name"
+        assert device(c, PLUG)["stored_label"] == "By address"
+        assert device(c, OUTDOOR)["stored_label"] is None
+        assert device(c, OUTDOOR)["label"] == "outdoor_th"
+        assert has_kv(c, "device_settings.labels")
+
+
+def test_switch_refuses_a_label_clean_text_refuses(settings: Settings) -> None:
+    with stack(settings, labels_cfg(greenhouse_th={"label": "x" * 61})) as c:
+        r = switch(c)
+        assert r.status_code == 422, r.text
+        assert any(i.startswith("devices.greenhouse_th.label:") for i in r.json()["invalid"])
+
+
+def test_start_copies_labels_once_on_an_install_already_switched(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    cfg = labels_cfg(
+        greenhouse_th={"label": "Greenhouse sensor", "stale_after": "3h"},
+        **{TH: {"label": "Shadowed"}},
+        outdoor_th={"label": "a\x07b"},
+        greenhouse_plug={"label": "   "},
+        nosuch={"label": "Ghost"},
+    )
+    with stack(settings, labels_cfg(greenhouse_th={"stale_after": "3h"})) as c:
+        assert switch(c).status_code == 200
+        assert patch(c, PLUG, {"hidden": True}).status_code == 200
+        forget_labels(c)
+    with caplog.at_level(logging.WARNING), stack(settings, cfg) as c:
+        assert device(c, TH)["stored_label"] == "Greenhouse sensor"
+        assert device(c, TH)["stale_after"] == "3h"
+        assert device(c, OUTDOOR)["stored_label"] is None
+        assert svc(c).device_settings.hidden(svc(c).registry.by_id[PLUG])
+        assert has_kv(c, "device_settings.labels")
+        [row] = audits(c, "device_settings.labels")
+        assert row["actor"] == "zbui"
+        assert row["detail"]["copied"] == 1
+        assert row["detail"]["unresolved"] == [f"devices.{TH}", "devices.nosuch"]
+        [bad] = row["detail"]["invalid"]
+        assert bad.startswith("devices.outdoor_th.label: ")
+    assert any("devices.nosuch" in r.getMessage() for r in caplog.records)
+    edited = labels_cfg(greenhouse_th={"label": "Edited"})
+    with stack(settings, edited) as c:
+        assert device(c, TH)["stored_label"] == "Greenhouse sensor"
+        assert len(audits(c, "device_settings.labels")) == 1
+
+
+def test_start_copies_nothing_before_the_switch(settings: Settings) -> None:
+    with stack(settings) as c:
+        pass
+    with stack(settings) as c:
+        assert audits(c, "device_settings.labels") == []
+        assert not has_kv(c, "device_settings.labels")
+        assert device(c, TH)["label"] == "Greenhouse sensor"
+
+
+def test_the_stored_label_is_what_every_reader_shows(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert label(c, "Aardvark", TH).status_code == 200
+        dev = svc(c).registry.by_id[TH]
+        assert svc(c).panel_context.label(dev) == "Aardvark"
+        assert svc(c).registry.visible()[0].id == TH
+        handle(c, "zigbee2mqtt/greenhouse_th/availability", '{"state": "offline"}', T0)
+        c.portal.call(svc(c).alerts.tick, T0)  # type: ignore[union-attr]
+        [alert] = [a for a in c.get("/api/v1/alerts").json() if a["device_id"] == TH]
+        assert alert["device_label"] == "Aardvark"
+        assert label(c, "Zebra", TH).status_code == 200
+        [alert] = [a for a in c.get("/api/v1/alerts").json() if a["device_id"] == TH]
+        assert alert["device_label"] == "Zebra"
+
+        async def bodies() -> list[str]:
+            async with svc(c).storage.engine.connect() as conn:
+                q = select(alert_events.c.body).where(alert_events.c.device_id == TH)
+                return list((await conn.execute(q)).scalars())
+
+        assert c.portal.call(bodies) == ["Aardvark"]  # type: ignore[union-attr]
