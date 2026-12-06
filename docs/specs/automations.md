@@ -12,6 +12,14 @@ Status: draft (requirements being gathered).
 
 The owner, who decides the open questions below, then whoever builds it and the gate reviewer.
 
+## Decisions
+
+1. Rules act while their condition holds, not once when it becomes true (owner, 2026-12-06).
+   Each controlled plug names which state wins when its rules disagree; when no rule holds,
+   the plug stays as it is. Rejected: firing once on crossing with the latest winning (can
+   leave a heater off while it is cold); an admin-ordered priority per plug (the same result
+   for an on/off plug, with more interface).
+
 ## Open decisions
 
-1. How rules trigger and how disagreeing rules are resolved.
+1. How a manual change interacts with the rules.
