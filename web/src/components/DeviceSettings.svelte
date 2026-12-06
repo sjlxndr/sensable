@@ -24,6 +24,7 @@
   let busy = $state(false);
   let status = $state('');
   let hideError = $state<string | null>(null);
+  let labelError = $state<string | null>(null);
   let staleError = $state<string | null>(null);
   let designationError = $state<string | null>(null);
   let cardError = $state<string | null>(null);
@@ -32,6 +33,8 @@
   // Every reload of the device list replaces `device`. The stale-after and designation fields
   // follow it through a string, which only changes when the stored value does, so a reload that
   // keeps the stored value leaves an edit in progress, and one that changes it resets the field.
+  const storedLabel = $derived(device.stored_label ?? '');
+  let labelText = $derived(storedLabel);
   const storedStale = $derived(device.stale_after ?? '');
   let stale = $derived(storedStale);
   const types = Object.values(DESIGNATION_TYPES);
@@ -127,6 +130,16 @@
     document.getElementById('content')?.focus();
   }
 
+  async function saveLabel(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const value = labelText.trim() || null;
+    await run(
+      () => send('PATCH', `${base}/settings`, { label: value }),
+      'Label saved.',
+      (m) => (labelError = m),
+    );
+  }
+
   async function saveStale(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const value = stale.trim() || null;
@@ -184,6 +197,22 @@
     <button disabled={busy} onclick={() => hideConfirm?.open()}>Hide device</button>
   </p>
   {#if hideError}<div class="banner crit" role="alert">{hideError}</div>{/if}
+
+  <form class="grid-form" onsubmit={saveLabel}>
+    <label for="device-label">Label</label>
+    <input
+      id="device-label"
+      bind:value={labelText}
+      autocomplete="off"
+      placeholder={device.friendly_name}
+      aria-describedby="device-label-hint{labelError ? ' label-error' : ''}"
+    />
+    <span id="device-label-hint" class="small muted">
+      Blank shows its Zigbee2MQTT name, {device.friendly_name}.
+    </span>
+    <button type="submit" disabled={busy}>Save label</button>
+  </form>
+  {#if labelError}<div id="label-error" class="banner crit" role="alert">{labelError}</div>{/if}
 
   <form class="grid-form" onsubmit={saveStale}>
     <label for="stale-after">Stale after</label>

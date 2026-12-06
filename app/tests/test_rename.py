@@ -502,8 +502,10 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
             "id_label": None,
         }
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
-        refs = c.get(f"/api/v1/devices/{TH}/name").json()["name_refs"]
-        assert refs == ["devices.greenhouse_th", "alerts.rules.th-cold.match.device"]
+        r = c.get(f"/api/v1/devices/{TH}/name").json()
+        assert r["name_refs"] == ["alerts.rules.th-cold.match.device"]
+        assert r["id_label"] == "Greenhouse sensor"
+        assert c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["id_label"] == "Outdoor"
 
 
 def test_unrenamed_device_has_no_name_refs(settings: Settings) -> None:

@@ -227,7 +227,7 @@ def test_a_probe_type_designation_goes_through_patch_responses_and_the_switch(
     with stack(settings) as c:
         assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] == MARK
         b = preview(c).json()
-        assert (b["devices"], b["invalid"]) == (1, [])
+        assert (b["devices"], b["invalid"]) == (3, [])  # the plug, and two labelled sensors
         assert switch(c).status_code == 200
         assert c.get(f"/api/v1/devices/{PLUG}").json()["designation"] == MARK
         d = {"kind": "probe_type", "name": "  Sensor ", "property": "temperature"}

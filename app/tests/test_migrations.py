@@ -436,3 +436,44 @@ def test_migration_0014_adds_user_roles_and_its_downgrade_returns_users_to_the_f
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0015_adds_label_and_its_downgrade_forgets_the_copy(
+    settings: Settings,
+) -> None:
+    ds = sa.table(
+        "device_settings",
+        sa.column("device_id", sa.String()),
+        sa.column("hidden", sa.Boolean()),
+        sa.column("label", sa.String()),
+    )
+    kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", sa.JSON()))
+
+    async def keys(conn: Any) -> set[str]:
+        return set((await conn.execute(sa.select(kv.c.key))).scalars())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0014")
+            assert "label" not in await conn.run_sync(columns, "device_settings")
+            await conn.run_sync(migrate, command.upgrade, "0015")
+            assert "label" in await conn.run_sync(columns, "device_settings")
+            row = {"device_id": TH, "hidden": False, "label": "Greenhouse sensor"}
+            await conn.execute(sa.insert(ds), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(ds))).mappings()] == [row]
+            await conn.execute(
+                sa.insert(kv),
+                [
+                    {"key": "device_settings.labels", "value": True},
+                    {"key": "device_settings.source", "value": "database"},
+                ],
+            )
+            await conn.run_sync(migrate, command.downgrade, "0014")
+            assert "label" not in await conn.run_sync(columns, "device_settings")
+            assert await keys(conn) == {"device_settings.source"}
+            await conn.run_sync(migrate, command.upgrade, "0015")
+        await eng.dispose()
+
+    asyncio.run(go())

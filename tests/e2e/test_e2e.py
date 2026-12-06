@@ -504,6 +504,34 @@ def test_choose_what_a_card_shows(browser: Browser) -> None:
     expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
 
 
+def test_label_a_device(browser: Browser) -> None:
+    """An admin relabels the outdoor sensor (docs/specs/device-labels.md).
+
+    Runs after test_manage_device_settings, whose switch copies the file's labels, and sets the
+    original label back for the tests after it.
+    """
+    page = login(browser, "you@example.com")
+    heading = page.get_by_role("heading", level=3)
+    expect(heading.filter(has_text="Outdoor ambient")).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+    assert outdoor["stored_label"] == "Outdoor ambient"
+
+    def relabel(text: str, shown: str) -> None:
+        page.goto(f"{BASE}/devices/{outdoor['id']}")
+        page.get_by_label("Label", exact=True).fill(text)
+        page.get_by_role("button", name="Save label").click()
+        expect(page.get_by_role("status").filter(has_text="Label saved.")).to_be_visible()
+        page.goto(f"{BASE}/")
+        expect(heading.filter(has_text=shown)).to_be_visible(timeout=20000)
+
+    relabel("Porch sensor", "Porch sensor")
+    relabel("", "outdoor_th")
+    relabel("Outdoor ambient", "Outdoor ambient")
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the

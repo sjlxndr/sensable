@@ -371,7 +371,7 @@ class AlertEngine:
     def _label(self, dev: Device) -> tuple[str, str | None, str | None]:
         """The device's label, and its location's name and id."""
         loc = self.layout.find(self.layout.location_of(dev))
-        label = dev.override(self.cfg).label or dev.friendly_name
+        label = self.settings.label(dev)
         return label, loc.name if loc else None, loc.id if loc else None
 
     def _state(self, rule: Rule, dev: Device) -> AlertState:

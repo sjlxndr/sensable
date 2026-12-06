@@ -138,6 +138,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
         card_properties=list(e.card_properties) if e.card_properties is not None else None,
+        stored_label=s.device_settings.stored_label(d),
     )
 
 
@@ -147,7 +148,7 @@ def designation_out(d: Any) -> BaseModel | None:
 
 
 def device_label(s: Any, d: Device) -> str:
-    return d.override(s.cfg).label or d.friendly_name
+    return str(s.device_settings.label(d))
 
 
 def panel_out(s: Any, p: Panel, *, admin: bool) -> PanelOut:
@@ -730,10 +731,14 @@ async def get_device_name(
 ) -> DeviceNameOut:
     d = get_device(s, device_id)
     by_id = s.cfg.devices.get(d.id)
+    if s.device_settings.database:
+        id_label = s.device_settings.stored_label(d)
+    else:
+        id_label = by_id.label if by_id else None
     return DeviceNameOut(
         name=d.friendly_name,
         name_refs=name_refs(s.cfg, d, s.device_settings, s.layout, s.panels.kinds, s.alerts.conf),
-        id_label=by_id.label if by_id else None,
+        id_label=id_label,
     )
 
 
@@ -915,6 +920,7 @@ def settings_out(e: Any) -> DeviceSettingsOut:
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
         card_properties=list(e.card_properties) if e.card_properties is not None else None,
+        label=e.label,
     )
 
 
@@ -969,7 +975,8 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     response_model=DeviceSettingsOut,
     tags=["devices"],
     description="Hide or unhide the device, set or clear its stale-after, set or remove its "
-    "designation, or choose the readings its card shows; an omitted field is left as is. Works "
+    "designation, choose the readings its card shows, or set or clear its label; an omitted "
+    "field is left as is. Works "
     "on a hidden device. Requires the admin role and device settings managed in zbui.",
     openapi_extra=_body(DeviceSettingsIn),
 )

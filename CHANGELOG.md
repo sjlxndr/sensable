@@ -16,6 +16,12 @@ All notable changes to this project are documented here. The format follows
   `GET`, `POST /api/v1/site/units-retention/import`, `GET
   /api/v1/site/units-retention/impact`; `units` and `retention` in `PATCH
   /api/v1/site/settings`.
+- **Set a device's label in zbui** ([spec](docs/specs/device-labels.md),
+  [ADR-0024](docs/adr/0024-device-labels-in-zbui.md)). On a device's page an admin sets the name
+  zbui shows for it, or clears it to show its Zigbee2MQTT name; a label now survives a rename.
+  Moving device settings into zbui copies the labels in `config/zbui.yaml`, and an install that
+  already moved them copies them once at its next start. `label` on `PATCH
+  /api/v1/devices/{id}/settings`, and `stored_label` on each device.
 - **Manage users in zbui** ([spec](docs/specs/users-in-zbui.md),
   [ADR-0025](docs/adr/0025-pomerium-config-rendered-by-its-own-container.md)). **Admin → Users**
   moves viewers and operators, once and one-way, from `auth.users` in `config/zbui.yaml` into

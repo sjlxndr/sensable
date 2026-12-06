@@ -156,7 +156,7 @@ class Registry:
 
     def visible(self) -> list[Device]:
         out = [d for d in self.by_id.values() if not self.settings.hidden(d) and not d.removed]
-        return sorted(out, key=lambda d: (d.override(self.cfg).label or d.friendly_name).lower())
+        return sorted(out, key=lambda d: self.settings.label(d).lower())
 
 
 def _spec_row(s: PropertySpec) -> dict[str, Any]:

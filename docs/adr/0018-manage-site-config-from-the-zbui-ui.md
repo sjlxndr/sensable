@@ -5,6 +5,9 @@ date: 2026-11-29
 
 # Manage the site config from the zbui UI
 
+Amended by [ADR-0024](0024-device-labels-in-zbui.md): `label` moves with the device-settings
+switch, not with ADR-0016.
+
 Superseded in part by [docs/plans/configurability.md](../plans/configurability.md): `site`
 moves to the UI behind its own switch, because setup does not use it after all (D3), and
 `features` move to the UI in phase 4 (D5), which settles the open decision below. Phase 4

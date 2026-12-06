@@ -46,6 +46,7 @@ const plug = (card: string[] | null): Device => ({
   stale_after: null,
   designation: null,
   card_properties: card,
+  stored_label: null,
 });
 
 beforeEach(() => {
