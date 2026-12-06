@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Set a device's label in zbui** ([spec](docs/specs/device-labels.md),
+  [ADR-0024](docs/adr/0024-device-labels-in-zbui.md)). On a device's page an admin sets the name
+  zbui shows for it, or clears it to show its Zigbee2MQTT name; a label now survives a rename.
+  Moving device settings into zbui copies the labels in `config/zbui.yaml`, and an install that
+  already moved them copies them once at its next start. `label` on `PATCH
+  /api/v1/devices/{id}/settings`, and `stored_label` on each device.
 - **Choose what a device's card shows** ([spec](docs/specs/card-properties.md)). On a device's
   page an admin picks up to four readings for its card, in order, or leaves it on Automatic.
   Any reading the device publishes as a number, on/off or choice can be picked, diagnostic and

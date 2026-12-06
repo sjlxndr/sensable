@@ -78,7 +78,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | File | What goes there | In git? |
 |---|---|---|
 | `.env` | domain, TLS mode, sign-in provider, coordinator port and type, Zigbee channel | **no** |
-| `config/zbui.yaml` | site name, **allowed users and roles**, device labels, and locations and alert rules until an admin moves each into zbui | **no** |
+| `config/zbui.yaml` | site name, **allowed users and roles**, and locations, device settings and labels, and alert rules until an admin moves each into zbui | **no** |
 | `secrets/` | generated passwords and keys | **no** |
 | `data/` | databases, Zigbee network state, certificates | **no** |
 

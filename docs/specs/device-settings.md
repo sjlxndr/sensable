@@ -16,6 +16,13 @@ Superseded in part by [card-properties.md](card-properties.md): a device setting
 `card_properties`, the readings its card shows (the `device_settings.card_properties` column),
 which has no key in the file, so the switch copies null.
 
+Superseded in part by [device-labels.md](device-labels.md) and
+[ADR-0024](../adr/0024-device-labels-in-zbui.md): `label` is now a device setting too. The
+switch copies it, an install already switched copies it once at start, and from then on the
+file's labels are ignored. Where this spec says `label` is read as today, keeps working from
+the file after the switch, or is ADR-0016's (Problem, Out of scope), and where `name_refs`
+lists an entry for its `label` (criterion 15), that holds only before the switch.
+
 ## Audience
 
 Whoever implements phase 1, who works from the acceptance criteria, and the owner, who uses
