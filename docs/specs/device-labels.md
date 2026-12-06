@@ -34,11 +34,13 @@ the device is renamed.
    as today. After it, the stored label applies and the file's labels are ignored; the start
    warning that counts the file's ignored per-device entries counts labels too.
 3. **The switch** copies `devices.<key>.label` with the device's other settings, resolving the
-   key as it does today. A file label empty after trimming is no label, as it shows the
-   friendly name today; any other label that `clean_text` refuses (over 60 characters, a control
-   character) is listed in `invalid` as `devices.<key>.label: <reason>`, which refuses the switch
-   as other invalid entries do. An entry with a label counts as holding a setting, so an
-   unresolved one is listed in `unresolved`.
+   key as it does today. A file label empty after trimming is no label: not copied, not
+   refused, and not a setting (`""` shows the friendly name today; a blank label, which shows
+   nothing today, shows the friendly name once copied). Any other label that `clean_text`
+   refuses (over 60 characters, a control character) is listed in `invalid` as
+   `devices.<key>.label: <reason>`, which refuses the switch as other invalid entries do. An
+   entry with a label that is not blank counts as holding a setting, so an unresolved one is
+   listed in `unresolved`.
 4. **An install already switched** gets its labels copied once, at start, when device settings
    are in the database and the `kv` row `device_settings.labels` is absent. It resolves keys
    as the switch does, against the devices zbui has stored as in Zigbee2MQTT's device list
@@ -104,8 +106,9 @@ Backend tests go in `app/tests/test_device_settings.py` (on the TimescaleDB list
 refusal test asserts the reason, not only the status.
 
 1. `PATCH` stores a label and null, each with one `device.settings` audit row, answers it and
-   publishes `site`; `GET /devices` and `GET /devices/{id}` answer the label as `label`, and the
-   friendly name after null; it survives a restart and a rename.
+   publishes `site`; `GET /devices` and `GET /devices/{id}` answer it as `label` and
+   `stored_label`, and after null the friendly name and null; before the switch `stored_label`
+   is null; it survives a restart and a rename.
 2. Each refusal of the Threat model, with a test that fails when its check is removed; 60
    characters accepted and 61 refused; surrounding spaces trimmed.
 3. The switch copies a label keyed by friendly name and one keyed by IEEE address, lists a
@@ -117,7 +120,8 @@ refusal test asserts the reason, not only the status.
    switched copies nothing at start. A device with settings already stored keeps them; a
    shadowed IEEE-keyed label is unresolved; an empty file label is not copied and not refused.
 5. After the switch, an alert raised for a labelled device, the device list's order and a
-   panel's line read the stored label, and the file's label is ignored.
+   panel's line read the stored label, and the file's label is ignored. A relabel shows at once
+   on an active alert (`AlertOut.device_label`), while its stored event keeps the old label.
 6. Rename: after the switch `id_label` is the stored label and a file entry holding only a label
    is not in `name_refs`; before it, as today.
 7. The migration adds the column; its downgrade drops it and deletes the `kv` row
@@ -130,9 +134,10 @@ refusal test asserts the reason, not only the status.
    shows, then sets the original label back for the tests after it.
 10. Docs and code text: CHANGELOG; the plan's S8 row; a superseding note in
     docs/specs/device-settings.md, whose text says `label` keeps working from the file after the
-    switch and that `name_refs` counts a label; docs/architecture.md's sentence that `label` is
-    unaffected by the switch; README's config row; the headers of ADR-0016 and ADR-0018 (amended
-    by ADR-0024); `config/zbui.example.yaml`'s comment on `label`; the module docstring of
+    switch and that `name_refs` counts a label, and which covers every such passage (its
+    Problem, Out of scope and criterion 15); docs/architecture.md's sentence that `label` is
+    unaffected by the switch; README's config row; ADR-0018's header (amended by ADR-0024), whose
+    "Per device" bullet says `label` is covered by ADR-0016; `config/zbui.example.yaml`'s comment on `label`; the module docstring of
     `app/src/zbui/device_settings.py`; the PATCH route's description; `DeviceSettingsIn`,
     `DeviceSettingsOut`, `DeviceOut.stored_label` and `DeviceNameOut.id_label`; the "nothing to
     change" message; `docs/api/openapi.json`; the web `Device` type's required `stored_label`
