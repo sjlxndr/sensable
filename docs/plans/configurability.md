@@ -316,6 +316,9 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   rejection of a zbui-only label; a new ADR records it. Rejected: retiring labels so the
   Zigbee2MQTT name is the only one (a rename changes MQTT topics, breaking other subscribers and
   rules by name), and leaving labels file-only (the file would still set a routine value).
+* **D12. Status, logs, backup and the local CA stay outside this goal** (owner, 2026-12-06):
+  O2, O3 and O6 read the stack or recover it rather than change a setting, so the goal is met
+  without them. Each stays open, to be decided as a feature of its own.
 
 ## Open decisions
 
@@ -334,7 +337,7 @@ Proposed:
 4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
-5. **Security-weighted work:** S4 (D4), then O2, O3.
+5. **Security-weighted work:** S4 (D4). O2 and O3 are outside this goal (D12).
 6. **Larger features, each decided on its own:** N7, U3.
 
 ## Assumptions
