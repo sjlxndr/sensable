@@ -159,10 +159,10 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 |---|---|---|---|---|
 | S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
 | S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
-| S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
+| S3 | `units.temperature` | file, with a per-user override in Settings | UI (site), behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3 |
 | S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
-| S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
+| S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted, behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
 | S8 | `devices.<x>.label` | file | UI (site), in the database under the device-settings switch (D11) | Rename changes the Zigbee2MQTT friendly name, not the label; [spec](../specs/device-labels.md) |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
@@ -316,6 +316,9 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   rejection of a zbui-only label; a new ADR records it. Rejected: retiring labels so the
   Zigbee2MQTT name is the only one (a rename changes MQTT topics, breaking other subscribers and
   rules by name), and leaving labels file-only (the file would still set a routine value).
+* **D12. Status, logs, backup and the local CA stay outside this goal** (owner, 2026-12-06):
+  O2, O3 and O6 read the stack or recover it rather than change a setting, so the goal is met
+  without them. Each stays open, to be decided as a feature of its own.
 
 ## Open decisions
 
@@ -334,7 +337,7 @@ Proposed:
 4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
-5. **Security-weighted work:** S4 (D4), then O2, O3.
+5. **Security-weighted work:** S4 (D4). O2 and O3 are outside this goal (D12).
 6. **Larger features, each decided on its own:** N7, U3.
 
 ## Assumptions

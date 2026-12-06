@@ -49,7 +49,10 @@ def parse_duration(value: Any) -> timedelta:
     if isinstance(value, str):
         m = _DURATION_RE.match(value)
         if m:
-            return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+            try:
+                return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+            except OverflowError:
+                pass  # too long for a timedelta: refused below like any other bad duration
     raise ValueError(f"invalid duration {value!r}; use e.g. 30s, 10m, 2h, 1d")
 
 
@@ -118,7 +121,10 @@ class Site(_Strict):
 
 class Units(_Strict):
     temperature: Literal["celsius", "fahrenheit"] = Field(
-        "celsius", description="Default display unit. The API always uses SI/metric."
+        "celsius",
+        description="Default display unit. The API always uses SI/metric. Seeds a fresh "
+        "install; once an admin moves the unit and retention into zbui, the file no longer "
+        "sets them.",
     )
 
 
@@ -309,6 +315,9 @@ class Features(_Strict):
 
 
 class Retention(_Strict):
+    """Seeds a fresh install; once an admin moves the unit and retention into zbui, the file no
+    longer sets them."""
+
     raw_messages: Duration = Field(timedelta(days=30), description="Raw JSON payloads.")
     readings: Duration = Field(timedelta(days=365), description="Full-resolution readings.")
     # Hourly rollups are kept indefinitely.

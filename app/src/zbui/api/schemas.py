@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
 
 from pydantic import (
@@ -34,7 +34,7 @@ from ..alert_config import (
     Span,
     Stale,
 )
-from ..config import check_timezone
+from ..config import check_timezone, fmt_duration, parse_duration
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
@@ -719,6 +719,43 @@ class SiteValues(BaseModel):
     timezone: str
 
 
+class UnitsValues(BaseModel):
+    temperature: Literal["celsius", "fahrenheit"]
+
+
+class RetentionValues(BaseModel):
+    raw_messages: str = Field(description="How long raw JSON payloads are kept, e.g. `30d`.")
+    readings: str = Field(
+        description="How long full-resolution readings are kept, e.g. `365d`; hourly averages "
+        "are kept forever."
+    )
+
+
+class UnitsRetentionValues(BaseModel):
+    units: UnitsValues
+    retention: RetentionValues
+
+
+class RetentionImpactOut(BaseModel):
+    raw_messages: int = Field(description="Raw messages the next prune would delete.")
+    readings: int = Field(description="Readings the next prune would delete.")
+
+
+PERIOD_BOUNDS = {
+    "raw_messages": (timedelta(days=1), timedelta(days=3650)),
+    "readings": (timedelta(days=2), timedelta(days=3650)),
+}
+
+
+def check_period(key: str, v: str) -> str:
+    """A retention period within its bounds, in `fmt_duration`'s form."""
+    td = parse_duration(v)
+    low, high = PERIOD_BOUNDS[key]
+    if not low <= td <= high:
+        raise ValueError(f"must be from {fmt_duration(low)} to {fmt_duration(high)}")
+    return fmt_duration(td)
+
+
 class SiteSettingsOut(BaseModel):
     user_defaults: UserDefaults = Field(
         description="The defaults for the preferences a user has not set themselves."
@@ -728,6 +765,12 @@ class SiteSettingsOut(BaseModel):
     site_source: Literal["config", "database"] = Field(
         description="`config` while config/zbui.yaml sets the name and time zone; `database` "
         "once an admin has moved them into zbui (`POST /site/import`)."
+    )
+    units: UnitsValues = Field(description="The site's display unit in force.")
+    retention: RetentionValues = Field(description="How long stored data is kept.")
+    units_retention_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml sets the unit and retention; `database` "
+        "once an admin has moved them into zbui (`POST /site/units-retention/import`)."
     )
 
 
@@ -818,11 +861,44 @@ class SiteIn(_Partial):
         return check_timezone(v) if v is not None else None
 
 
+class UnitsIn(_Partial):
+    temperature: Literal["celsius", "fahrenheit"] | SkipJsonSchema[None] = Field(
+        None, description="The display unit of every user who has not chosen their own."
+    )
+
+
+class RetentionIn(_Partial):
+    raw_messages: str | SkipJsonSchema[None] = Field(
+        None, description="A duration such as `30d`, from 1 day to 3650 days."
+    )
+    readings: str | SkipJsonSchema[None] = Field(
+        None, description="A duration such as `365d`, from 2 days to 3650 days."
+    )
+
+    @field_validator("raw_messages")
+    @classmethod
+    def _raw_messages(cls, v: str | None) -> str | None:
+        return check_period("raw_messages", v) if v is not None else None
+
+    @field_validator("readings")
+    @classmethod
+    def _readings(cls, v: str | None) -> str | None:
+        return check_period("readings", v) if v is not None else None
+
+
 class SiteSettingsIn(_Partial):
     user_defaults: UserDefaultsIn | SkipJsonSchema[None] = None
     branding: BrandingIn | SkipJsonSchema[None] = None
     site: SiteIn | SkipJsonSchema[None] = Field(
         None, description="409 until `POST /site/import` has moved them into zbui."
+    )
+    units: UnitsIn | SkipJsonSchema[None] = Field(
+        None, description="409 until `POST /site/units-retention/import`."
+    )
+    retention: RetentionIn | SkipJsonSchema[None] = Field(
+        None,
+        description="409 until `POST /site/units-retention/import`. A shorter period deletes "
+        "data at the next prune, within 10 minutes.",
     )
 
 

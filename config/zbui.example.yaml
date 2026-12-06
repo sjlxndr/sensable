@@ -17,7 +17,7 @@ site:                           # seeds a fresh install; Admin -> Site sets thes
   name: My Garden               # shown in the UI title and in notifications
   timezone: America/Chicago     # UTC or a zone name like this one, for display (storage is UTC)
 
-units:
+units:                          # seeds a fresh install; Admin -> Site sets these once switched
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)
 
 auth:
@@ -136,6 +136,6 @@ features:
   control: false                # allow operators to switch writable devices from the UI (ADR-0010)
   pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)
 
-retention:
+retention:                      # seeds a fresh install; Admin -> Site sets these once switched
   raw_messages: 30d             # raw JSON payloads
   readings: 365d                # full-resolution readings; hourly rollups are kept forever

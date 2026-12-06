@@ -10,9 +10,34 @@ import AdminPage from './Admin.svelte';
 vi.mock('../panels/registry', async () => ({
   PANEL_KINDS: { probe: (await import('../testing/probes')).probe },
 }));
+// Every list is empty; the site's settings have the shape GET /site/settings always returns.
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: () => Promise.resolve([]),
+  get: (path: string) =>
+    Promise.resolve(
+      path === '/site/settings'
+        ? {
+            user_defaults: {
+              push: {
+                enabled: true,
+                min_severity: 'warning',
+                resolved: true,
+                sticky_critical: true,
+              },
+              display: { theme: 'system', clock: null, range_hours: 24 },
+            },
+            branding: {
+              description: 'Zigbee sensor monitoring and alerts',
+              theme_color: '#0f1416',
+            },
+            site: { name: 'Test Site', timezone: 'America/Chicago' },
+            site_source: 'config',
+            units: { temperature: 'celsius' },
+            retention: { raw_messages: '14d', readings: '90d' },
+            units_retention_source: 'config',
+          }
+        : [],
+    ),
 }));
 
 const me = (roles: string[]) => testMe(roles);

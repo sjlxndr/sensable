@@ -142,6 +142,7 @@ async def build_services(
         storage,
         alert_conf,
         lambda: site_settings.user_defaults,
+        lambda: site_settings.units["temperature"],
         lambda: users.emails,
     )
     features = Features(cfg, settings, storage, bus)
@@ -174,11 +175,16 @@ async def build_services(
     )
 
 
+async def maintain_once(s: Services) -> None:
+    """One maintenance pass: roll up, then prune with the retention in force."""
+    await s.storage.rollup()
+    await s.storage.prune(*s.site_settings.retention_periods())
+
+
 async def _maintenance(s: Services) -> None:
     while True:
         try:
-            await s.storage.rollup()
-            await s.storage.prune(s.cfg.retention.raw_messages, s.cfg.retention.readings)
+            await maintain_once(s)
         except Exception:
             log.exception("maintenance failed")
         await asyncio.sleep(600)

@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """Site settings (docs/specs/site-settings.md): the defaults each user's preferences start
 from and how the installed app presents itself, which have no `config/zbui.yaml` key and take
-the built-in values until stored; and the site's name and time zone, which the file sets until
-an admin moves them into zbui (docs/specs/site-area.md).
+the built-in values until stored; and the site's name and time zone (docs/specs/site-area.md)
+and its temperature unit and retention (docs/specs/units-retention.md), which the file sets
+until an admin moves each area into zbui.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
 
 from .bus import Bus
-from .config import SiteConfig
+from .config import SiteConfig, fmt_duration, parse_duration
 from .push import DEFAULT_PREFS
-from .storage.repo import SITE_SOURCE_KEY, Storage
+from .storage.repo import SITE_SOURCE_KEY, UNITS_RETENTION_SOURCE_KEY, Storage
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +33,9 @@ def built_in_defaults() -> dict[str, dict[str, Any]]:
 
 
 SWITCH_FIRST = "the name and time zone are set in config/zbui.yaml; move them into zbui first"
+UNITS_RETENTION_FIRST = (
+    "the temperature unit and retention are set in config/zbui.yaml; move them into zbui first"
+)
 
 
 class SiteSettingsError(Exception):
@@ -51,11 +56,26 @@ class SiteSettings:
         self.branding = dict(BRANDING)
         self.site = {"name": cfg.site.name, "timezone": cfg.site.timezone}
         self.site_database = False
+        self.units = {"temperature": cfg.units.temperature}
+        self.retention = {
+            "raw_messages": fmt_duration(cfg.retention.raw_messages),
+            "readings": fmt_duration(cfg.retention.readings),
+        }
+        self.units_retention_database = False
         self.lock = asyncio.Lock()
 
     @property
     def site_source(self) -> str:
         return "database" if self.site_database else "config"
+
+    @property
+    def units_retention_source(self) -> str:
+        return "database" if self.units_retention_database else "config"
+
+    def retention_periods(self) -> tuple[timedelta, timedelta]:
+        """How long raw messages and readings are kept, as `Storage.prune` takes them."""
+        r = self.retention
+        return parse_duration(r["raw_messages"]), parse_duration(r["readings"])
 
     async def start(self) -> None:
         stored = await self.storage.load_site_settings()
@@ -71,6 +91,17 @@ class SiteSettings:
                     "ignoring site in config/zbui.yaml: the name and time zone are set in zbui "
                     "(docs/specs/site-area.md)"
                 )
+        if stored.get(UNITS_RETENTION_SOURCE_KEY) == "database":
+            self.units = dict(stored["units"])
+            self.retention = dict(stored["retention"])
+            self.units_retention_database = True
+            ignored = [k for k in ("units", "retention") if k in self.cfg.model_fields_set]
+            if ignored:
+                log.warning(
+                    "ignoring %s in config/zbui.yaml: the temperature unit and retention are "
+                    "set in zbui (docs/specs/units-retention.md)",
+                    " and ".join(ignored),
+                )
 
     def values(self) -> dict[str, Any]:
         return {
@@ -78,6 +109,9 @@ class SiteSettings:
             "branding": dict(self.branding),
             "site": dict(self.site),
             "site_source": self.site_source,
+            "units": dict(self.units),
+            "retention": dict(self.retention),
+            "units_retention_source": self.units_retention_source,
         }
 
     def plan_import(self) -> dict[str, str]:
@@ -89,41 +123,59 @@ class SiteSettings:
         async with self.lock:
             values = self.plan_import()
             await self.storage.save_site_settings(
-                {"site": values}, [(actor, "site.import", None, values)], switch=True
+                {"site": values}, [(actor, "site.import", None, values)], switch=SITE_SOURCE_KEY
             )
             self.site_database = True
             self.bus.publish("site", {})
             return values
 
+    def plan_units_retention_import(self) -> dict[str, dict[str, str]]:
+        if self.units_retention_database:
+            raise SiteSettingsError(409, "the temperature unit and retention are already in zbui")
+        return {"units": dict(self.units), "retention": dict(self.retention)}
+
+    async def import_units_retention(self, actor: str) -> dict[str, dict[str, str]]:
+        async with self.lock:
+            values = self.plan_units_retention_import()
+            await self.storage.save_site_settings(
+                values,
+                [(actor, "units_retention.import", None, values)],
+                switch=UNITS_RETENTION_SOURCE_KEY,
+            )
+            self.units_retention_database = True
+            self.bus.publish("site", {})
+            return values
+
     async def update(self, actor: str, fields: dict[str, Any]) -> None:
         """Apply ``fields``, any subset of `values()`; store and audit each key whose value
-        differs from the one in force, and publish `site` when any did. ``site`` before the
+        differs from the one in force, and publish `site` when any did. An area before its
         switch is refused whole."""
         async with self.lock:
             if "site" in fields and not self.site_database:
                 raise SiteSettingsError(409, SWITCH_FIRST)
+            if fields.keys() & {"units", "retention"} and not self.units_retention_database:
+                raise SiteSettingsError(409, UNITS_RETENTION_FIRST)
             new = self.values()
-            changed: list[tuple[str, Any]] = []
+            changed: list[tuple[str, dict[str, Any]]] = []
             for group, values in fields.get("user_defaults", {}).items():
                 for key, value in values.items():
                     if new["user_defaults"][group][key] != value:
                         new["user_defaults"][group][key] = value
-                        changed.append((f"user_defaults.{group}.{key}", value))
-            for key, value in fields.get("branding", {}).items():
-                if new["branding"][key] != value:
-                    new["branding"][key] = value
-                    changed.append((f"branding.{key}", value))
-            for key, value in fields.get("site", {}).items():
-                if new["site"][key] != value:
-                    new["site"][key] = value
-                    changed.append((f"site.{key}", value))
+                        changed.append((f"user_defaults.{group}.{key}", {"value": value}))
+            for area in ("branding", "site", "units", "retention"):
+                for key, value in fields.get(area, {}).items():
+                    was = new[area][key]
+                    if was != value:
+                        new[area][key] = value
+                        detail = {"value": value, **({"was": was} if area == "retention" else {})}
+                        changed.append((f"{area}.{key}", detail))
             if not changed:
                 return
             areas = {target.split(".")[0] for target, _ in changed}
             await self.storage.save_site_settings(
                 {a: new[a] for a in sorted(areas)},
-                [(actor, "site_settings.update", t, {"value": v}) for t, v in changed],
+                [(actor, "site_settings.update", t, d) for t, d in changed],
             )
             self.user_defaults, self.branding = new["user_defaults"], new["branding"]
-            self.site = new["site"]
+            self.site, self.units, self.retention = new["site"], new["units"], new["retention"]
             self.bus.publish("site", {})

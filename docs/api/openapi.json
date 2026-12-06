@@ -859,7 +859,7 @@
           "site"
         ],
         "summary": "Patch Site Settings",
-        "description": "Change any of the site's default preferences, the app's description or its theme color, or the site's name or time zone; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. `site` answers 409 until `POST /site/import`. Requires the admin role.",
+        "description": "Change any of the site's default preferences, the app's description or its theme color, the site's name or time zone, its temperature unit or its retention; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. `site` answers 409 until `POST /site/import`, `units` and `retention` until `POST /site/units-retention/import`. Requires the admin role.",
         "operationId": "patch_site_settings_api_v1_site_settings_patch",
         "requestBody": {
           "content": {
@@ -1055,6 +1055,236 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/site/units-retention/import": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Preview Units Retention Import",
+        "description": "What `POST /site/units-retention/import` would copy; writes nothing. Requires the admin role.",
+        "operationId": "preview_units_retention_import_api_v1_site_units_retention_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitsRetentionValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Import Units Retention",
+        "description": "Copy the temperature unit and retention from config/zbui.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "operationId": "import_units_retention_api_v1_site_units_retention_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitsRetentionValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/site/units-retention/impact": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Retention Impact",
+        "description": "How many raw messages and readings the next prune would delete with these periods, each defaulting to the one in force; writes nothing. Requires the admin role.",
+        "operationId": "retention_impact_api_v1_site_units_retention_impact_get",
+        "parameters": [
+          {
+            "name": "raw_messages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Raw Messages"
+            }
+          },
+          {
+            "name": "readings",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Readings"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionImpactOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -8603,6 +8833,63 @@
         ],
         "title": "RenameOut"
       },
+      "RetentionImpactOut": {
+        "properties": {
+          "raw_messages": {
+            "type": "integer",
+            "title": "Raw Messages",
+            "description": "Raw messages the next prune would delete."
+          },
+          "readings": {
+            "type": "integer",
+            "title": "Readings",
+            "description": "Readings the next prune would delete."
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw_messages",
+          "readings"
+        ],
+        "title": "RetentionImpactOut"
+      },
+      "RetentionIn": {
+        "properties": {
+          "raw_messages": {
+            "type": "string",
+            "title": "Raw Messages",
+            "description": "A duration such as `30d`, from 1 day to 3650 days."
+          },
+          "readings": {
+            "type": "string",
+            "title": "Readings",
+            "description": "A duration such as `365d`, from 2 days to 3650 days."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetentionIn"
+      },
+      "RetentionValues": {
+        "properties": {
+          "raw_messages": {
+            "type": "string",
+            "title": "Raw Messages",
+            "description": "How long raw JSON payloads are kept, e.g. `30d`."
+          },
+          "readings": {
+            "type": "string",
+            "title": "Readings",
+            "description": "How long full-resolution readings are kept, e.g. `365d`; hourly averages are kept forever."
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw_messages",
+          "readings"
+        ],
+        "title": "RetentionValues"
+      },
       "Rule": {
         "properties": {
           "name": {
@@ -8995,6 +9282,16 @@
             "$ref": "#/components/schemas/SiteIn",
             "title": "Site",
             "description": "409 until `POST /site/import` has moved them into zbui."
+          },
+          "units": {
+            "$ref": "#/components/schemas/UnitsIn",
+            "title": "Units",
+            "description": "409 until `POST /site/units-retention/import`."
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionIn",
+            "title": "Retention",
+            "description": "409 until `POST /site/units-retention/import`. A shorter period deletes data at the next prune, within 10 minutes."
           }
         },
         "additionalProperties": false,
@@ -9023,6 +9320,23 @@
             ],
             "title": "Site Source",
             "description": "`config` while config/zbui.yaml sets the name and time zone; `database` once an admin has moved them into zbui (`POST /site/import`)."
+          },
+          "units": {
+            "$ref": "#/components/schemas/UnitsValues",
+            "description": "The site's display unit in force."
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionValues",
+            "description": "How long stored data is kept."
+          },
+          "units_retention_source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Units Retention Source",
+            "description": "`config` while config/zbui.yaml sets the unit and retention; `database` once an admin has moved them into zbui (`POST /site/units-retention/import`)."
           }
         },
         "type": "object",
@@ -9030,7 +9344,10 @@
           "user_defaults",
           "branding",
           "site",
-          "site_source"
+          "site_source",
+          "units",
+          "retention",
+          "units_retention_source"
         ],
         "title": "SiteSettingsOut"
       },
@@ -9126,6 +9443,55 @@
           "after"
         ],
         "title": "Stale"
+      },
+      "UnitsIn": {
+        "properties": {
+          "temperature": {
+            "type": "string",
+            "enum": [
+              "celsius",
+              "fahrenheit"
+            ],
+            "title": "Temperature",
+            "description": "The display unit of every user who has not chosen their own."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UnitsIn"
+      },
+      "UnitsRetentionValues": {
+        "properties": {
+          "units": {
+            "$ref": "#/components/schemas/UnitsValues"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionValues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "units",
+          "retention"
+        ],
+        "title": "UnitsRetentionValues"
+      },
+      "UnitsValues": {
+        "properties": {
+          "temperature": {
+            "type": "string",
+            "enum": [
+              "celsius",
+              "fahrenheit"
+            ],
+            "title": "Temperature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temperature"
+        ],
+        "title": "UnitsValues"
       },
       "UserCopied": {
         "properties": {

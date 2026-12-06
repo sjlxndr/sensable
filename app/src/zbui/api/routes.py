@@ -19,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 from .. import __version__
 from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
-from ..config import Panel, Role, fmt_duration
+from ..config import Panel, Role, fmt_duration, parse_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..features import FeaturesError
 from ..layout import LocationError
@@ -79,16 +79,19 @@ from .schemas import (
     PushSubscriptionOut,
     RenameIn,
     RenameOut,
+    RetentionImpactOut,
     SeriesOut,
     SiteOut,
     SiteSettingsIn,
     SiteSettingsOut,
     SiteValues,
+    UnitsRetentionValues,
     UserIn,
     UserOut,
     UserRoleIn,
     UsersImportOut,
     UsersOut,
+    check_period,
 )
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
@@ -239,7 +242,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
     return SiteOut(
         name=s.site_name,
         timezone=s.site_settings.site["timezone"],
-        units={"temperature": s.cfg.units.temperature},
+        units=dict(s.site_settings.units),
         features={
             "control": s.features.control,
             "pairing": s.features.pairing,
@@ -443,9 +446,10 @@ async def get_site_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteSe
     response_model=SiteSettingsOut,
     tags=["site"],
     description="Change any of the site's default preferences, the app's description or its "
-    "theme color, or the site's name or time zone; a key left out keeps its value. Applies at "
-    "once and is audited. A user's own saved preference still wins over a default. `site` "
-    "answers 409 until `POST /site/import`. Requires the admin role.",
+    "theme color, the site's name or time zone, its temperature unit or its retention; a key "
+    "left out keeps its value. Applies at once and is audited. A user's own saved preference "
+    "still wins over a default. `site` answers 409 until `POST /site/import`, `units` and "
+    "`retention` until `POST /site/units-retention/import`. Requires the admin role.",
 )
 async def patch_site_settings(
     body: SiteSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
@@ -482,6 +486,64 @@ async def import_site(p: Admin, s: Annotated[Any, Depends(svc)]) -> SiteValues:
         return SiteValues(**await s.site_settings.import_(p.email))
     except SiteSettingsError as exc:
         raise ApiError(exc.status, exc.detail) from None
+
+
+@router.get(
+    "/site/units-retention/import",
+    response_model=UnitsRetentionValues,
+    tags=["site"],
+    description="What `POST /site/units-retention/import` would copy; writes nothing. "
+    "Requires the admin role.",
+)
+async def preview_units_retention_import(
+    _: Admin, s: Annotated[Any, Depends(svc)]
+) -> UnitsRetentionValues:
+    try:
+        return UnitsRetentionValues(**s.site_settings.plan_units_retention_import())
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
+
+
+@router.post(
+    "/site/units-retention/import",
+    response_model=UnitsRetentionValues,
+    tags=["site"],
+    description="Copy the temperature unit and retention from config/zbui.yaml into the "
+    "database, which sets them from then on. One-way. Requires the admin role.",
+)
+async def import_units_retention(p: Admin, s: Annotated[Any, Depends(svc)]) -> UnitsRetentionValues:
+    try:
+        return UnitsRetentionValues(**await s.site_settings.import_units_retention(p.email))
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
+
+
+@router.get(
+    "/site/units-retention/impact",
+    response_model=RetentionImpactOut,
+    tags=["site"],
+    description="How many raw messages and readings the next prune would delete with these "
+    "periods, each defaulting to the one in force; writes nothing. Requires the admin role.",
+)
+async def retention_impact(
+    _: Admin,
+    s: Annotated[Any, Depends(svc)],
+    raw_messages: str | None = None,
+    readings: str | None = None,
+) -> RetentionImpactOut:
+    given = {"raw_messages": raw_messages, "readings": readings}
+    for key, value in given.items():
+        if value is not None:
+            try:
+                check_period(key, value)
+            except ValueError as exc:
+                raise ApiError(422, f"{key}: {exc}") from None
+    raw_in_force, readings_in_force = s.site_settings.retention_periods()
+    counts = await s.storage.prune_counts(
+        parse_duration(raw_messages) if raw_messages is not None else raw_in_force,
+        parse_duration(readings) if readings is not None else readings_in_force,
+    )
+    return RetentionImpactOut(**counts)
 
 
 @router.get(

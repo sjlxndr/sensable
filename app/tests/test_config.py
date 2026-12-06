@@ -104,3 +104,8 @@ def test_the_settings_defaults_pass_their_own_checks(monkeypatch: pytest.MonkeyP
     names = ("log_level", "auth_lan_cidrs", "auth_algorithms")
     Settings(**{n: fields[n].default for n in names})
     assert Settings(log_level="warning").log_level == "warning"
+
+
+def test_a_duration_too_long_to_hold_is_a_validation_error() -> None:
+    with pytest.raises(ValidationError, match="invalid duration"):
+        SiteConfig.model_validate({"retention": {"readings": "99999999999d"}})

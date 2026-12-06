@@ -79,6 +79,9 @@ export interface SiteSettings {
   branding: Branding;
   site: { name: string; timezone: string };
   site_source: 'config' | 'database';
+  units: { temperature: 'celsius' | 'fahrenheit' };
+  retention: { raw_messages: string; readings: string };
+  units_retention_source: 'config' | 'database';
 }
 
 export interface Property {

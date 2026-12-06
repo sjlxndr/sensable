@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Set the temperature unit and how long data is kept in zbui**
+  ([spec](docs/specs/units-retention.md)). Under **Admin → Site**, an admin moves the site's
+  temperature unit and the retention of raw messages and readings from `config/zbui.yaml` into
+  zbui with a one-way switch, then changes them there with no restart; each change is audited,
+  a retention change with the value it replaced. Saving a shorter period first shows how many
+  raw messages and readings the next prune deletes. Users who chose their own unit keep it.
+  `GET`, `POST /api/v1/site/units-retention/import`, `GET
+  /api/v1/site/units-retention/impact`; `units` and `retention` in `PATCH
+  /api/v1/site/settings`.
 - **Set a device's label in zbui** ([spec](docs/specs/device-labels.md),
   [ADR-0024](docs/adr/0024-device-labels-in-zbui.md)). On a device's page an admin sets the name
   zbui shows for it, or clears it to show its Zigbee2MQTT name; a label now survives a rename.
