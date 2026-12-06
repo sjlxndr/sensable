@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   Any reading the device publishes as a number, on/off or choice can be picked, diagnostic and
   derived ones included. Needs device settings managed in zbui. `card_properties` on `PATCH
   /api/v1/devices/{id}/settings` and on each device.
+- **Name the site and set its time zone in zbui** ([spec](docs/specs/site-area.md)). Under
+  **Admin → Site**, an admin moves the name and time zone from `config/zbui.yaml` into zbui
+  with a one-way switch, then changes them there: open pages' titles and times, notifications
+  and the app's manifest follow at once, and each change is audited. An installed app shows
+  the new name when its platform next reads the manifest.
+  `GET`, `POST /api/v1/site/import`; `site` in `PATCH /api/v1/site/settings`.
 - **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
   gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
   or off, severity, and battery-low's percent), in place of the site's, or turns every alert
@@ -152,6 +158,11 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- `site.timezone` in `config/zbui.yaml` takes `UTC` or a zone name with a `/`, such as
+  `America/Chicago`, as **Admin → Site** does. Other names, such as `GMT`, `EST` or `Factory`
+  (which no browser can show), now fail `./zbui check`. The app ships the `tzdata` package, so
+  every zone a browser lists is known.
+- Setup no longer copies the time zone into its plan, which nothing read.
 - The Admin page's Features, Device settings and Locations sections no longer repeat, once
   managed in zbui, that config/zbui.yaml stops setting them. The start-up warning still does.
 - The home page draws each location's panels in place of its device cards; a location with no
@@ -227,6 +238,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- A change to the bridge, such as joining opening, made while a page was still loading was not
+  shown until the page reloaded: the live stream now reads the site again when it first opens
+  ([#168](https://github.com/sjlxndr/zbui/issues/168)).
 - Turning the offline alert on, for the site or for one device, now raises it at once for a
   device that is already offline, rather than at the device's next availability message
   ([#161](https://github.com/sjlxndr/zbui/issues/161)).

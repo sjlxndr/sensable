@@ -795,7 +795,7 @@
           "site"
         ],
         "summary": "Get Site Settings",
-        "description": "The site's default preferences and how the installed app presents itself (docs/specs/site-settings.md). Requires the admin role.",
+        "description": "The site's default preferences, how the installed app presents itself, and the site's name and time zone with where they come from (docs/specs/site-settings.md, docs/specs/site-area.md). Requires the admin role.",
         "operationId": "get_site_settings_api_v1_site_settings_get",
         "responses": {
           "200": {
@@ -859,7 +859,7 @@
           "site"
         ],
         "summary": "Patch Site Settings",
-        "description": "Change any of the site's default preferences, the app's description or its theme color; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. Requires the admin role.",
+        "description": "Change any of the site's default preferences, the app's description or its theme color, or the site's name or time zone; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. `site` answers 409 until `POST /site/import`. Requires the admin role.",
         "operationId": "patch_site_settings_api_v1_site_settings_patch",
         "requestBody": {
           "content": {
@@ -878,6 +878,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SiteSettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/site/import": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Preview Site Import",
+        "description": "What `POST /site/import` would copy; writes nothing. Requires the admin role.",
+        "operationId": "preview_site_import_api_v1_site_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Import Site",
+        "description": "Copy the site's name and time zone from config/zbui.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "operationId": "import_site_api_v1_site_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteValues"
                 }
               }
             }
@@ -8244,6 +8374,25 @@
         ],
         "title": "SeriesOut"
       },
+      "SiteIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Shown in the page title, the installed app and notifications."
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "`UTC`, or a zone name such as `America/Chicago`, for every displayed time."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SiteIn"
+      },
       "SiteOut": {
         "properties": {
           "name": {
@@ -8362,6 +8511,11 @@
           "branding": {
             "$ref": "#/components/schemas/BrandingIn",
             "title": "Branding"
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteIn",
+            "title": "Site",
+            "description": "409 until `POST /site/import` has moved them into zbui."
           }
         },
         "additionalProperties": false,
@@ -8377,14 +8531,47 @@
           "branding": {
             "$ref": "#/components/schemas/Branding",
             "description": "The installed app's description and theme color."
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteValues",
+            "description": "The site's name and display time zone in force."
+          },
+          "site_source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Site Source",
+            "description": "`config` while config/zbui.yaml sets the name and time zone; `database` once an admin has moved them into zbui (`POST /site/import`)."
           }
         },
         "type": "object",
         "required": [
           "user_defaults",
-          "branding"
+          "branding",
+          "site",
+          "site_source"
         ],
         "title": "SiteSettingsOut"
+      },
+      "SiteValues": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "timezone"
+        ],
+        "title": "SiteValues"
       },
       "Stale-Input": {
         "properties": {
