@@ -79,6 +79,7 @@ function plug(): Device {
     state: { state: 'ON' },
     stale_after: null,
     designation: null,
+    card_properties: null,
   } as Device;
 }
 

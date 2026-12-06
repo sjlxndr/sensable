@@ -41,6 +41,7 @@ const device = (over: Partial<Device>): Device =>
     state: {},
     stale_after: null,
     designation: null,
+    card_properties: null,
     ...over,
   }) as Device;
 

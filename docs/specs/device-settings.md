@@ -12,6 +12,10 @@ Superseded in part by [chart-panel.md](chart-panel.md): a device setting may als
 `designation` (`PATCH /devices/{id}/settings`, the `device_settings.designation` column), which
 the switch copies with `hidden` and `stale_after`. Cycles panels are replaced by chart panels.
 
+Superseded in part by [card-properties.md](card-properties.md): a device setting may also be
+`card_properties`, the readings its card shows (the `device_settings.card_properties` column),
+which has no key in the file, so the switch copies null.
+
 ## Audience
 
 Whoever implements phase 1, who works from the acceptance criteria, and the owner, who uses

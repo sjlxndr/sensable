@@ -91,6 +91,7 @@ function device(id: string): Device {
     state: {},
     stale_after: null,
     designation: null,
+    card_properties: null,
   };
 }
 
