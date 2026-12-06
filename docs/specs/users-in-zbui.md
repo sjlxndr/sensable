@@ -63,30 +63,33 @@ file, running `./zbui setup` and `./zbui up`.
    nothing.
 4. **Switch.** `POST /users/import` (admin) copies them into the database and sets `users.source` to
    `"database"` in one transaction, audited as `users.import` with the copied emails and roles,
-   actor the admin. Once switched it answers 409. Every write in "Changes" answers 409 before the
-   switch, naming `POST /users/import`. The switch and every change run under one lock, as
-   `Features` serializes its writes.
+   actor the admin. When the file holds more than 1000 users without `admin` it answers 409 and
+   copies none (Behavior 5's limit). Once switched it answers 409. Every write in "Changes" answers
+   409 before the switch, naming `POST /users/import`. The switch and every change run under one
+   lock, as `Features` serializes its writes.
 
 ### Changes
 
 5. **Add.** `POST /users` (admin) with `email` and `role` (`viewer` or `operator`) adds a user,
    stored lowercased. Audited as `user.add` with the role. At 1000 database users it answers 409,
    the renderer's limit (Threat model, item 8).
-6. **Change role.** `PATCH /users/{email}` (admin) with `role` changes a database user's role.
-   Audited as `user.update` with the old and new role. `{email}` is the address percent-encoded, and
-   the route takes the rest of the path, so an address holding `/` round-trips.
-7. **Remove.** `DELETE /users/{email}` (admin), addressed as in Behavior 6, removes a database user.
-   Audited as `user.remove` with the role it had. The user's `users` row, preferences and push
-   subscriptions are kept, so the notifier's allow set is what stops their notifications, as for a
-   user removed from the file today; adding them again restores their preferences.
+6. **Change role.** `PATCH /users?email={address}` (admin) with `role` changes a database user's
+   role. Audited as `user.update` with the old and new role. The address is a percent-encoded query
+   parameter, not a path segment, so an address holding `/` reaches the app unchanged through the
+   proxy, which may normalize an escaped `/` in a path.
+7. **Remove.** `DELETE /users?email={address}` (admin), addressed as in Behavior 6, removes a
+   database user. Audited as `user.remove` with the role it had. The user's `users` row, preferences
+   and push subscriptions are kept, so the notifier's allow set is what stops their notifications,
+   as for a user removed from the file today; adding them again restores their preferences.
 8. **Effect.** Each change commits, then replaces the list in force, then rewrites the list file
    (Behavior 10), then publishes the `site` event so open pages reload. The next request from a
    removed user is refused by the app with 403, and an open event stream (`GET /events`) checks its
-   user against the list in force before each event and keepalive and ends once they are not in it.
-   If the list file cannot be written, the change stays committed and in force at the app, the
-   request answers 503 naming the failure, and the file is written again at the next change and at
-   start; until a write succeeds `GET /users` answers `list_written: false`, and the Users section
-   shows "Sign-in proxy not updated: {reason}."
+   user against the list in force before each event and keepalive and ends once they are not in it;
+   an identity the verifier trusts as admin without the list (LAN-only) is not checked. If the list
+   file cannot be written, the change stays committed and in force at the app, the `site` event is
+   still published, the request answers 503 naming the failure, and the file is written again at the
+   next change and at start; until a write succeeds `GET /users` answers `list_written: false`, and
+   the Users section shows "Sign-in proxy not updated: {reason}."
 9. **Read.** `GET /users` (admin) answers `source`, `list_written` and the list in force, each with
    `email`, `role` and, for a database user, who added it and when (`added_by`, `added_at`) and who
    last changed its role and when (`changed_by`, `changed_at`, null when never). Viewers and
@@ -95,19 +98,21 @@ file, running `./zbui setup` and `./zbui up`.
 ### The proxy
 
 10. **The list file.** After the switch, the app writes `/data/users/users.json` (host
-    `data/app/users/users.json`) at start and after each change:
-    `{"users": [{"email": "...", "role": "viewer" | "operator"}, ...]}`, the database's users,
-    written to a temporary file in that directory and renamed over the old one. Before the
-    switch it writes none, and removes one left there.
+    `data/app/users/users.json`) at start and after each change: `{"users": [{"email": "...",
+    "role": "viewer" | "operator"}, ...]}`, the database's users, written to a temporary file in
+    that directory and renamed over the old one. Before the switch it writes none, and removes one
+    left there.
 11. **What setup writes.** `zbui setup` writes `data/pomerium-base/base.json` (mode 0644): the
     verifier, and for Pomerium the inputs its config is built from, none of them secret (domain,
     auth domain, identity provider and client id and URL, cookie expiry, TLS mode and ACME email,
     the Zigbee2MQTT route), and the file's users with their roles. It creates `data/app/users/` and
     `data/pomerium-base/` owned by the setup user, so Docker does not create them as root.
     `config.yaml` is built by one function that takes the base and the list file, if there is one,
-    and no secret; `render_pomerium` keeps writing `secrets/pomerium.env` and creating `autocert/`,
-    and calls that function for `config.yaml`, so setup and the renderer write the same file and
-    `./zbui up` after the switch does not drop the database's users.
+    and no secret, under one header for both writers: "# Generated by zbui from .env,
+    config/zbui.yaml and the users set in zbui. Do not edit."; `render_pomerium` keeps writing
+    `secrets/pomerium.env` and creating `autocert/`, and calls that function for `config.yaml`, so
+    setup and the renderer write the same file and `./zbui up` after the switch does not drop the
+    database's users.
 12. **The renderer.** A new compose service, `pomerium-render`, runs the app image's `zbui
     render-pomerium`, hardened like the app, with no network. It mounts `data/pomerium-base` and
     `data/app/users` read-only, and `data/pomerium` read-write; the app mounts nothing of
@@ -117,15 +122,17 @@ file, running `./zbui setup` and `./zbui up`.
     the base's admins go in the Zigbee2MQTT route's `admins` policy, so nothing the list says can
     reach it. When the result differs from `config.yaml` (a change to the list, or setup having
     written the file), it writes it through a temporary file in `data/pomerium` renamed over it, and
-    logs the render. A missing or unreadable `base.json` leaves `config.yaml` as it is, logged, and
-    the next poll tries again. It refuses (Threat model) what is not a list of users.
+    logs the render. Setup and the renderer each name their temporary file uniquely per write, so a
+    render during `./zbui up` cannot take setup's file from under it. A missing or unreadable
+    `base.json` leaves `config.yaml` as it is, logged, and the next poll tries again. It refuses
+    (Threat model) what is not a list of users.
 13. **Without Pomerium.** The renderer reads the verifier from `base.json`; with any other
     (`ZBUI_AUTH_VERIFIER` other than `pomerium`) it has nothing to write and exits 0 after logging
     so. Its restart policy is `on-failure`, so a clean exit stays exited, where the other services'
     `unless-stopped` would restart it. Under the JWT-header verifier the list in force feeds the
     app's check, as `auth.users` does today. Under the LAN-only verifier it grants nothing, so
     `users_source` is null, the Users section is not shown, and every route in "Switch" and
-    "Changes" answers 409.
+    "Changes" answers 409 saying users are not checked under the LAN-only verifier.
 
 ### The Admin page
 
@@ -160,6 +167,9 @@ them. The list file is written by the app, so a compromised app process controls
   own code, with no network and nothing to read but the base and the list.
 * Restoring a database restores its users and its switch; losing it returns the list in force,
   at the app and at the proxy, to the file's users. Restore is a terminal recovery step.
+* Losing the list file after the switch makes the renderer admit the file's users without
+  `admin` at the proxy until the app's next start or change writes it again; the app still
+  refuses whoever is not in force.
 
 **Refused:**
 
@@ -167,11 +177,12 @@ them. The list file is written by the app, so a compromised app process controls
    written.
 2. A role other than `viewer` or `operator`, `admin` included: 422, nothing written.
 3. An email that holds whitespace or a control character, is over 254 characters, is not a valid
-   address by the file's own `EmailStr` check, or that the check would rewrite (a display-name form
-   such as `Name <a@example.com>`): 422, nothing written. The raw input is checked, before
-   `EmailStr` normalizes it.
+   address by the file's own `EmailStr` check, or that the check would rewrite other than in letter
+   case (a display-name form such as `Name <a@example.com>`; the raw input lowercased is compared
+   with the check's result lowercased): 422, nothing written.
 4. An email already in force, compared lowercased, a file admin included: 409, nothing written; two
-   adds of one email at once give one 201 and one 409. A 1001st database user: 409.
+   adds of one email at once give one 201 and one 409. A 1001st database user, and a switch that
+   would copy more than 1000: 409.
 5. Changing or removing a file admin: 409; an email not in force: 404; nothing written.
 6. Any change before the switch, the switch after it, and either under the LAN-only verifier: 409,
    nothing written.
@@ -203,9 +214,9 @@ Behaviors 1 to 16, done when the acceptance criteria pass.
    and publish `site`; a removed user's next request gets 403 and their open event stream ends; an
    added user's next request is admitted; push delivery skips a removed user and reaches an added
    one; a user removed and added again has their preferences; the acknowledger's name follows the
-   count in force; an address holding `/` is changed and removed; a list-file write that fails
-   answers 503, leaves the change in force, sets `list_written` false, and is written at the next
-   change.
+   count in force; an address holding `/` is changed and removed through the query parameter; a
+   list-file write that fails answers 503, leaves the change in force, sets `list_written` false,
+   and is written at the next change.
 4. Each refusal 1 to 7 of the Threat model, with nothing written; each refusal test fails with its
    check removed. Under the LAN-only verifier `users_source` is null.
 5. `GET /users` answers the list with who and when, and 403 for a viewer and an operator.
@@ -214,11 +225,11 @@ Behaviors 1 to 16, done when the acceptance criteria pass.
    and the listed users in `allow` and only the base's admins in `admins`; refusal 8's cases each
    leave the file or drop the entry as stated; an unchanged result writes nothing; a `config.yaml`
    overwritten with other content is rendered again at the next poll; a missing `base.json` writes
-   nothing; another verifier exits 0; and the renderer's directory listing after a render holds only
-   `config.yaml` beside what was there.
+   nothing; another verifier exits 0; the temporary file's name differs between two writes; and the
+   renderer's directory listing after a render holds only `config.yaml` beside what was there.
 7. Setup writes `base.json` with no secret in it (checked against the generated secrets' values),
    creates `data/app/users/` and `data/pomerium-base/`, and, given a list file, writes the same
-   `config.yaml` the renderer does.
+   `config.yaml`, header included, that the renderer does.
 8. The web: the Users section before and after the switch, the confirmations of Behavior 15 and
    which changes skip them, the Add form's refusal and focus, and no controls on an admin. Component
    tests.
