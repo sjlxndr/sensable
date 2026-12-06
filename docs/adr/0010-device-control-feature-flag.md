@@ -9,6 +9,9 @@ Amended by [docs/plans/configurability.md](../plans/configurability.md), decisio
 stays off by default, but an admin turns it on from the zbui UI rather than in
 `config/zbui.yaml`, so turning it on no longer takes host access.
 
+Amended by [ADR-0026](0026-remote-settings-behind-a-transport-interface.md): device control
+also changes the settings stored on a device.
+
 Its "state verification after commands" is designed in
 [ADR-0023](0023-track-what-zbui-asked-for.md).
 

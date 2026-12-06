@@ -4433,6 +4433,183 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/remote-settings": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "List Remote Settings",
+        "description": "The settings stored on the device that zbui can change, each with the device's last reported value and its latest request. Empty when no transport writes the device's settings.",
+        "operationId": "list_remote_settings_api_v1_devices__device_id__remote_settings_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteSettingOut"
+                  },
+                  "title": "Response List Remote Settings Api V1 Devices  Device Id  Remote Settings Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/remote-settings/{key}": {
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Put Remote Setting",
+        "description": "Change a setting stored on the device. Requires `features.control` and the operator role. The request is tracked until a report from the device carries the value, resent when the device next reports, and ends not confirmed after the limit (`remote-setting` events).",
+        "operationId": "put_remote_setting_api_v1_devices__device_id__remote_settings__key__put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSettingIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/commands": {
       "get": {
         "tags": [
@@ -5487,7 +5664,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -8799,6 +8976,204 @@
           "last_success_at"
         ],
         "title": "PushSubscriptionOut"
+      },
+      "RemoteRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "A random UUID."
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "applied",
+              "not_confirmed",
+              "replaced",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "sends": {
+            "type": "integer",
+            "title": "Sends",
+            "description": "Sends so far, the first included."
+          },
+          "made_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Made At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "key",
+          "value",
+          "status",
+          "sends",
+          "made_at",
+          "ended_at"
+        ],
+        "title": "RemoteRequest",
+        "description": "A change asked of one setting of one device (docs/specs/remote-settings.md)."
+      },
+      "RemoteSettingIn": {
+        "properties": {
+          "value": {
+            "title": "Value",
+            "description": "A value the setting's description takes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "RemoteSettingIn"
+      },
+      "RemoteSettingOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "number",
+              "boolean",
+              "choice"
+            ],
+            "title": "Type"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choices"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "value": {
+            "title": "Value",
+            "description": "The device's last reported value; null when none."
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "type",
+          "min",
+          "max",
+          "step",
+          "unit",
+          "choices",
+          "description",
+          "value",
+          "request"
+        ],
+        "title": "RemoteSettingOut",
+        "description": "A setting a transport can write on the device, with its latest request."
       },
       "RenameIn": {
         "properties": {

@@ -5,6 +5,10 @@ date: 2026-12-03
 
 # zbui tracks what it asked a device for, until it is done
 
+Amended by [ADR-0026](0026-remote-settings-behind-a-transport-interface.md) for settings
+stored on a device: a change to one is stored, outlives a restart, and is tracked for up to a
+day, where a command intent is held in memory.
+
 Takes up [ADR-0010](0010-device-control-feature-flag.md)'s "state verification after
 commands", which was never built. Its phase 2 amends
 [docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md) and

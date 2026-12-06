@@ -482,6 +482,9 @@ GENERAL = {
     "ZBUI_API_DOCS_ENABLED": "true",
     "ZBUI_COMMAND_RESEND_AFTER": "7.5",
     "ZBUI_COMMAND_MAX_SENDS": "5",
+    "ZBUI_REMOTE_RESEND_AFTER": "30",
+    "ZBUI_REMOTE_MAX_SENDS": "4",
+    "ZBUI_REMOTE_LIMIT": "3600",
 }
 
 
@@ -609,6 +612,7 @@ def test_general_settings_pass_through_and_unset_ones_stay_out(tmp_path: Path, n
     [
         (ENV, {"LOG_LEVEL": "verbose"}, "ZBUI_LOG_LEVEL"),
         (ENV, {"COMMAND_MAX_SENDS": "0"}, "ZBUI_COMMAND_MAX_SENDS"),
+        (ENV, {"REMOTE_LIMIT": "0"}, "ZBUI_REMOTE_LIMIT"),
         (ENV, {"METRICS_ENABLED": "maybe"}, "ZBUI_METRICS_ENABLED"),
         (ENV, {"AUTH_VERIFIER": "bogus"}, "ZBUI_AUTH_VERIFIER"),
         (JWT_ENV, {"AUTH_ALGORITHMS": "HS256"}, "ZBUI_AUTH_ALGORITHMS"),

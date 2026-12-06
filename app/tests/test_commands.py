@@ -27,6 +27,17 @@ VIEWER = {"X-Test-User": "viewer@example.com"}
 CMD = f"/api/v1/devices/{PLUG}/commands"
 
 
+def catalog() -> list[dict[str, Any]]:
+    """The fixture, with the plug's `led_brightness` uncategorized: a writable number that is
+    not a remote setting, so the commands route still takes it (docs/specs/remote-settings.md)."""
+    devices = bridge_devices()
+    for d in devices:
+        for e in d.get("definition", {}).get("exposes", []) if d.get("definition") else []:
+            if e.get("property") == "led_brightness":
+                del e["category"]
+    return devices
+
+
 class FakeClient:
     """Stands in for aiomqtt's client: records each publish, or raises when told to."""
 
@@ -96,7 +107,7 @@ def stack(settings: Settings) -> Iterator[Stack]:
         background=False,
     )
     with TestClient(app, base_url="https://zbui.test") as c:
-        feed(c, f"{T}/bridge/devices", bridge_devices())
+        feed(c, f"{T}/bridge/devices", catalog())
         s = Stack(c)
         s.state({"state": "ON", "led_brightness": 50})
         yield s
@@ -175,7 +186,7 @@ def test_resend_to_a_hidden_device_ends_it(stack: Stack, monkeypatch: pytest.Mon
 
 def test_resend_to_a_gone_device_ends_it(stack: Stack) -> None:
     a = stack.send("OFF").json()["intent"]
-    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != PLUG])
     wait(lambda: stack.tracker.get(a["id"]).status == "not_confirmed")
     assert len(stack.mqtt.sets()) == 1
 
@@ -202,7 +213,7 @@ def test_resend_after_a_rename_uses_the_new_name(stack: Stack) -> None:
     stack.send("OFF")
     renamed = [
         {**d, "friendly_name": "potting_plug"} if d["ieee_address"] == PLUG else d
-        for d in bridge_devices()
+        for d in catalog()
     ]
     feed(stack.c, f"{T}/bridge/devices", renamed)
     wait(lambda: len(stack.mqtt.sets()) >= 2)
@@ -314,7 +325,7 @@ def test_refused_commands_leave_no_intent(stack: Stack) -> None:
 def test_control_off_records_nothing(settings: Settings) -> None:
     app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
     with TestClient(app, base_url="https://zbui.test") as c:
-        feed(c, f"{T}/bridge/devices", bridge_devices())
+        feed(c, f"{T}/bridge/devices", catalog())
         s = Stack(c)
         assert s.send("OFF").status_code == 403
         assert s.intents() == [] and s.events == [] and s.mqtt.sets() == []
@@ -355,7 +366,7 @@ def test_list_leaves_out_hidden_and_gone_devices(
     assert stack.intents() == []
     monkeypatch.undo()
     assert len(stack.intents()) == 1
-    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != PLUG])
     assert stack.intents() == []
 
 

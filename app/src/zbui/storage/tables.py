@@ -256,3 +256,19 @@ audit_log = Table(
     Column("target", String(255)),
     Column("detail", JSONType),
 )
+
+# Each device's latest request per remote setting (docs/specs/remote-settings.md).
+remote_settings = Table(
+    "remote_settings",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("key", String(128), primary_key=True),
+    Column("id", String(36), nullable=False),
+    Column("value", JSONType, nullable=False),
+    # pending | applied | not_confirmed | replaced | cancelled | failed
+    Column("status", String(16), nullable=False),
+    Column("made_at", UTCDateTime(), nullable=False),
+    Column("sends", Integer, nullable=False),
+    Column("last_sent", UTCDateTime(), nullable=True),
+    Column("ended_at", UTCDateTime(), nullable=True),
+)

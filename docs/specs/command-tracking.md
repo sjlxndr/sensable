@@ -6,6 +6,9 @@ intent per command, resent when no state matches it, three sends 15 s apart, end
 applied, held in memory only (owner, 2026-12-03), and the assumptions listed there. This spec
 fills in what ADR-0023 left to it.
 
+Amended by [remote-settings.md](remote-settings.md): the commands route refuses a property a
+transport lists as a setting of the device, which is changed and tracked as a remote setting.
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the

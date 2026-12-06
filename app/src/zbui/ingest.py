@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from .bus import Bus
     from .config import Settings
     from .registry import Registry
+    from .remote import RemoteSettings
     from .storage.repo import Storage
 
 log = logging.getLogger(__name__)
@@ -101,6 +102,8 @@ class Ingest:
             settings.command_resend_after,
             settings.command_max_sends,
         )
+        # Set once services are built: remote settings see every report (ADR-0026).
+        self.remote: RemoteSettings | None = None
 
     # ------------------------------------------------------------------ dispatch
     async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
@@ -196,10 +199,13 @@ class Ingest:
             return
         async with self.registry.lock:
             dev = self.registry.resolve_topic_name(name)
+            was = dev.availability
             dev.availability, dev.availability_at = state, now
         await self.storage.set_availability(dev.id, state, now)
         self.bus.publish("availability", {"device": dev.id, "state": state, "ts": now.isoformat()})
         await self.alerts.on_availability(dev, state, now)
+        if self.remote is not None and state == "online" and was != "online":
+            await self.remote.on_online(dev)
 
     async def _state(self, name: str, payload: dict[str, Any], now: datetime) -> None:
         async with self.registry.lock:
@@ -207,25 +213,30 @@ class Ingest:
             # Before the republish return: the answer to a command for the value the device
             # already has is a republish (docs/specs/command-tracking.md).
             self.commands.observe(dev, payload)
-            if is_republish(dev.state, payload):
-                MQTT_MESSAGES.labels("republished").inc()
-                return
-            MQTT_MESSAGES.labels("state").inc()
-            derived = derive(dev.properties, payload)
-            # A payload key naming a derived property is not the device's to set.
-            reported = {k: v for k, v in payload.items() if k not in derived}
-            values: list[tuple[str, float]] = []
-            for key, val in reported.items():
-                spec = dev.spec(key, val)
-                if spec is None:
-                    continue
-                v = spec.to_value(val)
-                if v is not None:
-                    values.append((key, v))
-            values += [(k, v) for k, v in derived.items() if v is not None]
-            state = {**reported, **derived}
-            dev.state = {**dev.state, **state}
-            dev.last_seen = now
+            republish = is_republish(dev.state, payload)
+            if not republish:
+                MQTT_MESSAGES.labels("state").inc()
+                derived = derive(dev.properties, payload)
+                # A payload key naming a derived property is not the device's to set.
+                reported = {k: v for k, v in payload.items() if k not in derived}
+                values: list[tuple[str, float]] = []
+                for key, val in reported.items():
+                    spec = dev.spec(key, val)
+                    if spec is None:
+                        continue
+                    v = spec.to_value(val)
+                    if v is not None:
+                        values.append((key, v))
+                values += [(k, v) for k, v in derived.items() if v is not None]
+                state = {**reported, **derived}
+                dev.state = {**dev.state, **state}
+                dev.last_seen = now
+        if self.remote is not None:
+            # A republish too, for the same reason as commands.observe; it only confirms.
+            await self.remote.on_state(dev, payload, republish)
+        if republish:
+            MQTT_MESSAGES.labels("republished").inc()
+            return
         await self.storage.record_state(dev.id, dev.friendly_name, now, payload, values, dev.state)
         self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": state})
         await self.alerts.on_values(dev, dict(values), now)

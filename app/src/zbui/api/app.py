@@ -38,6 +38,8 @@ from ..panels import kind as panel_kinds
 from ..panels.kind import PanelContext, PanelKind
 from ..push import Notifier
 from ..registry import Registry
+from ..remote import RemoteSettings
+from ..remote.zigbee2mqtt import Zigbee2MQTT
 from ..site_settings import SiteSettings
 from ..storage.repo import Storage
 from ..users import Users
@@ -92,6 +94,7 @@ class Services:
     panels: Panels
     panel_context: PanelContext
     commands: CommandTracker
+    remote: RemoteSettings
     maintenance: MaintenanceTracker
     features: Features
     alert_admin: AlertConfigAdmin
@@ -150,6 +153,18 @@ async def build_services(
     alerts.listeners.append(notifier.on_alert)
     await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
     ingest = Ingest(settings, registry, storage, alerts, bus)
+    remote = RemoteSettings(
+        storage,
+        registry,
+        bus,
+        [Zigbee2MQTT(ingest.publish_set)],
+        settings.remote_resend_after,
+        settings.remote_max_sends,
+        settings.remote_limit,
+    )
+    await remote.start(features.control)
+    ingest.remote = remote
+    features.listeners.append(remote.on_features)
     return Services(
         settings,
         cfg,
@@ -167,6 +182,7 @@ async def build_services(
         panels,
         ctx,
         ingest.commands,
+        remote,
         MaintenanceTracker(bus),
         features,
         alert_admin,
@@ -244,6 +260,7 @@ def create_app(
                 asyncio.create_task(s.ingest.run(), name="ingest"),
                 asyncio.create_task(s.alerts.run(), name="alerts"),
                 asyncio.create_task(_maintenance(s), name="maintenance"),
+                asyncio.create_task(s.remote.run(), name="remote-settings"),
             ]
         log.info(
             "zbui started",
