@@ -5,6 +5,12 @@ date: 2026-11-28
 
 # Manage locations from the zbui UI, stored in zbui's database
 
+Amended by [docs/specs/alerts-unplaced-devices.md](../specs/alerts-unplaced-devices.md),
+Behavior 2: a change that leaves a device in Zigbee2MQTT's list with no location ends that
+device's alerts silently, with no `resolved` event, as it raises none until it is placed.
+Criterion 12 and the stranded-alert decision below still hold for a device the change moves to
+another location.
+
 ## Audience
 
 Whoever implements this feature, who uses it as the spec, and admins arranging the dashboard.

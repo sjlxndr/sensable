@@ -25,6 +25,10 @@
   let { device }: { device: Device } = $props();
 
   const base = $derived(`/devices/${encodeURIComponent(device.id)}/alerts`);
+  // docs/specs/alerts-unplaced-devices.md, Behavior 4.
+  const unplaced = $derived(
+    app.site?.locations_source === 'database' && device.in_catalog && device.location === null,
+  );
   const path = (r: DeviceAlertRule) => `${base}/${encodeURIComponent(r.id)}`;
 
   let data = $state<DeviceAlerts | null>(null);
@@ -185,6 +189,7 @@
 
 <div class="alerts">
   <h3 id="device-alerts" tabindex="-1">Alerts</h3>
+  {#if unplaced}<p>No alerts until it has a location.</p>{/if}
   {#if loadError}<div class="banner crit" role="alert">{loadError}</div>{/if}
   {#if data}
     <p>

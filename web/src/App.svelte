@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import { undismissed } from './lib/alerts';
   import { reauthenticate } from './lib/api';
   import { applyBranding } from './lib/branding';
   import { navItems } from './lib/nav';
@@ -16,7 +17,7 @@
 
   const device = $derived(router.match('/devices/:id'));
   const loc = $derived(router.match('/locations/:id'));
-  const firing = $derived(app.alerts.filter((a) => a.state === 'firing'));
+  const firing = $derived(undismissed(app.alerts, app.now));
   const liveLabel: Record<typeof app.live, string> = {
     live: 'Live',
     connecting: 'Connecting…',
