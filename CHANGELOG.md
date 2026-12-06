@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A 6-hour time range** for charts and panels, beside 24 hours, 7 days, 30 days and a year
+  ([spec](docs/specs/user-prefs.md), rule 6). The range buttons now read 6 h, 24 h, 7 d, 30 d and
+  1 y so all five fit on one line on a phone; screen readers still hear each in full.
 - **Name the app** ([spec](docs/specs/app-name.md)). `app_name` in `config/zbui.yaml` replaces
   "zbui" wherever the UI names the software. It is stored at start, with an audit row, whenever it
   changes; removing it keeps the last name set. API refusals no longer name the software.

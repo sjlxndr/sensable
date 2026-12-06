@@ -498,7 +498,7 @@ class PermitJoinOut(BaseModel):
 
 Theme = Literal["system", "light", "dark"]
 Clock = Literal["12h", "24h"]
-RangeHours = Literal[24, 168, 720, 8760]
+RangeHours = Literal[6, 24, 168, 720, 8760]
 
 
 class PushPrefs(BaseModel):

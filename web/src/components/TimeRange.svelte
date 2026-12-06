@@ -24,11 +24,12 @@
   <div class="row" role="group" aria-label="Time range">
     {#each RANGES as r (r.h)}
       <button
+        aria-label={r.label}
         aria-pressed={app.rangeHours === r.h}
         class:primary={app.rangeHours === r.h}
         onclick={() => pick(r.h)}
       >
-        {r.label}
+        {r.short}
       </button>
     {/each}
   </div>

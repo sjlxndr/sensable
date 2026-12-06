@@ -38,7 +38,7 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    | `push.sticky_critical` | `true`, `false` | `true` |
    | `display.theme` | `"system"`, `"light"`, `"dark"` | `"system"` |
    | `display.clock` | `"12h"`, `"24h"`, `null` (the browser's locale decides) | `null` |
-   | `display.range_hours` | `24`, `168`, `720`, `8760` (the hours of `RANGES` in `web/src/lib/ranges.ts`) | `24` |
+   | `display.range_hours` | `6`, `24`, `168`, `720`, `8760` (the hours of `RANGES` in `web/src/lib/ranges.ts`) | `24` |
 
    `merged_prefs` fills every missing key with its default, merging `display` key by key as it
    already merges `push`, so a user saved before this change reads back the defaults.
@@ -88,14 +88,16 @@ settings `enabled`, `min_severity` and `resolved`, each with a control on Settin
    without the key (the test notification, or one sent before an upgrade) is not sticky.
    Settings shows it as a checkbox, "Keep critical alerts on screen until I dismiss them",
    under "What to notify".
-6. **The time range is remembered.** The Dashboard, Location and Device routes start at the
-   user's `display.range_hours` (routes render only once `/site` and `/me` have both loaded,
-   `load` in `web/src/lib/state.svelte.ts`, so there is no 24-hour first render). Picking a
-   range on any of them saves it as `display.range_hours`, so every page and every browser the
-   user signs in on starts there next time. The shared `TimeRange` component makes the save
-   and owns its status line, and the Device route uses it rather than its own copy of the
-   buttons. If the save fails, the range still changes on the page, and the component's status
-   line says it was not saved and why.
+6. **The time range is remembered.** The Dashboard, Location and Device routes start at the user's
+   `display.range_hours` (routes render only once `/site` and `/me` have both loaded, `load` in
+   `web/src/lib/state.svelte.ts`, so there is no 24-hour first render). Picking a range on any of
+   them saves it as `display.range_hours`, so every page and every browser the user signs in on
+   starts there next time. The shared `TimeRange` component makes the save and owns its status line,
+   and the Device route uses it rather than its own copy of the buttons. If the save fails, the
+   range still changes on the page, and the component's status line says it was not saved and why.
+   The ranges run from 6 hours (owner, 2026-12-06) to a year. Each button shows a short label (6 h,
+   24 h, 7 d, 30 d, 1 y) so all five fit on one line on a phone, and is named in full (`label` in
+   `web/src/lib/ranges.ts`), which begins with that short label (owner, 2026-12-06).
 7. **The clock applies to every absolute time.** `display.clock` decides whether hours are
    12-hour or 24-hour in `dateTime` and in every chart's time axis and cursor legend. `null`
    follows the browser's locale in both, so a 24-hour locale's charts become 24-hour; uPlot
