@@ -67,8 +67,8 @@ pushes.
 3. **While acknowledged:**
    * No reminders, for anyone.
    * An escalation to critical ends the acknowledgement and notifies as any escalation does.
-   * An escalation to a level below critical is stored and shown, and not pushed; it leaves
-     `last_notified_at`, the reminder clock, as it was.
+   * An escalation to a level below critical is stored and shown on the Alerts page, and not
+     pushed; it leaves `last_notified_at`, the reminder clock, as it was.
    * Easing is unchanged (never pushed).
    * Resolving, and anything else that ends the alert (alerts-switch.md, Behavior 7), ends the
      acknowledgement; resolving notifies as it does today. A later breach is a new alert, not
@@ -128,18 +128,22 @@ pushes.
    * An acknowledged alert is dismissed everywhere but the Alerts page: the home page's banner,
      the device cards, the navigation badge and the count in the tab title leave it out, and
      show none of them when every firing alert is acknowledged. It comes back in each when its
-     acknowledgement ends (Behaviors 3 and 4), on the event that ending sends. The Alerts page
-     lists it as before, with its acknowledged line.
+     acknowledgement ends: withdrawn (Behavior 2), ended by escalation or resolving (Behavior 3),
+     on the event each sends, or past its `until` (Behavior 4), which the page checks against
+     its own clock (`app.now`) as well as on the reminder that follows. The Alerts page lists it
+     as before, with its acknowledged line.
 
 ## Threat model
 
 **What crosses the boundary:** requests from signed-in users' browsers to the two new routes.
-An acknowledgement silences reminders for every user, so it is a change that affects others.
+An acknowledgement silences reminders for every user and takes the alert off every user's home
+page, so it is a change that affects others.
 Any operator can do it, for up to 365 days or until the alert clears, and it stops reminders
 and the pushes of escalations below critical. What limits that: the audit row; the alert stays
 on the Alerts page, which says when, and by whom on a site with more than one user; an
-escalation to critical ends it, which puts it back on the home page; and any operator can
-withdraw it.
+escalation to critical ends an acknowledgement made below critical, which puts the alert back
+on the home page (one acknowledged at critical stays off it until it eases and escalates again,
+clears, or its time runs out); and any operator can withdraw it.
 
 **Refused**, checked in this order:
 
@@ -189,10 +193,12 @@ Criteria 1 to 7 are tests that fail before the change.
    banner, the device cards, the navigation badge and the tab title count only the other; with
    every firing alert acknowledged, the banner, the cards' alert badges and the navigation
    badge are gone and the title carries no count; once the acknowledgement is withdrawn or
-   ends, each counts it again. Component tests fail before the change. In the running app, an
-   acknowledged alert leaves the home page's banner while the Alerts page still lists it, and
-   an open page drops an acknowledged alert whose rule is deleted, without a reload, from the
-   Alerts page and the banner (`test_manage_alerts_last` in `tests/e2e/test_e2e.py`).
+   ends, each counts it again, including once `until` is past `app.now` with no new fetch.
+   Component tests fail before the change. In the running app, an acknowledged alert leaves the
+   home page's banner while the Alerts page still lists it, and an open Alerts page drops an
+   acknowledged alert whose rule is deleted, without a reload (`test_manage_alerts_last` in
+   `tests/e2e/test_e2e.py`). CHANGELOG, README and `docs/architecture.md` (section 6) say
+   that acknowledging takes the alert off the home page.
 
 ## Out of scope
 

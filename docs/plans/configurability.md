@@ -319,6 +319,9 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 * **D12. Status, logs, backup and the local CA stay outside this goal** (owner, 2026-12-06):
   O2, O3 and O6 read the stack or recover it rather than change a setting, so the goal is met
   without them. Each stays open, to be decided as a feature of its own.
+* **D13. Unplaced devices raise no alerts** (owner, 2026-12-06): while locations are managed in
+  zbui, a device that still needs a location raises no alerts, built-in or rule, until an admin
+  places it ([spec](../specs/alerts-unplaced-devices.md)).
 
 ## Open decisions
 
