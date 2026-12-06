@@ -30,3 +30,27 @@ def clean_text(raw: str, what: str) -> str:
     if CONTROL.search(text):
         raise ValueError(f"{what} must not contain control characters")
     return text
+
+
+MAX_EMAIL = 254
+_EMAIL_FORBIDDEN = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
+
+
+def email_address(raw: str) -> str:
+    """``raw`` lowercased, or ``ValueError`` unless it is an address the config's ``EmailStr``
+    accepts as written, apart from letter case (docs/specs/users-in-zbui.md, Threat model 3)."""
+    from pydantic import EmailStr, TypeAdapter, ValidationError
+
+    if not isinstance(raw, str) or not raw:
+        raise ValueError("email must be an address")
+    if _EMAIL_FORBIDDEN.search(raw):
+        raise ValueError("email must not contain whitespace or control characters")
+    if len(raw) > MAX_EMAIL:
+        raise ValueError(f"email must be at most {MAX_EMAIL} characters")
+    try:
+        checked = TypeAdapter(EmailStr).validate_python(raw)
+    except ValidationError:
+        raise ValueError("email is not a valid address") from None
+    if checked.lower() != raw.lower():
+        raise ValueError("email must be the address alone")
+    return raw.lower()

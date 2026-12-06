@@ -153,7 +153,7 @@ def test_preview_then_switch(settings: Settings) -> None:
         assert r.status_code == 200, r.text
         assert r.json() == {"users": copied, "admins": 1}
         assert c.get("/api/v1/site").json()["users_source"] == "database"
-        assert list_file(settings) == copied
+        assert list_file(settings) == sorted(copied, key=lambda u: u["email"])  # by email
         assert audits(c) == [(ADMIN, "users.import", None, {"users": copied})]
         assert "site" in sent
         assert switch(c).status_code == 409
@@ -258,13 +258,13 @@ def test_a_user_added_again_keeps_their_preferences(settings: Settings) -> None:
         switch(c)
         add(c, NEW)
         r = c.patch(
-            "/api/v1/me/preferences", json={"display": {"range_hours": 72}}, headers=who(NEW)
+            "/api/v1/me/preferences", json={"display": {"range_hours": 168}}, headers=who(NEW)
         )
         assert r.status_code == 200, r.text
         remove(c, NEW)
         add(c, NEW)
         me = c.get("/api/v1/me", headers={"X-Test-User": NEW}).json()
-        assert me["prefs"]["display"]["range_hours"] == 72
+        assert me["prefs"]["display"]["range_hours"] == 168
 
 
 def test_a_failed_list_write(settings: Settings) -> None:
@@ -359,7 +359,7 @@ def test_only_an_admin(settings: Settings, by: str) -> None:
         assert add(c, NEW, by=by).status_code == 403
         assert change(c, VIEWER, "operator", by=by).status_code == 403
         assert remove(c, VIEWER, by=by).status_code == 403
-        assert roles(c)[1:] == [(VIEWER, "viewer"), (OP, "operator")]
+        assert roles(c)[1:] == [(OP, "operator"), (VIEWER, "viewer")]
         assert [a[1] for a in audits(c)] == ["users.import"]
 
 
@@ -370,7 +370,7 @@ def test_a_role_refused(settings: Settings, role: Any) -> None:
         assert add(c, NEW, role).status_code == 422
         assert change(c, VIEWER, role).status_code == 422
         assert enters(c, NEW) == 403
-        assert roles(c)[1] == (VIEWER, "viewer")
+        assert (VIEWER, "viewer") in roles(c)
 
 
 @pytest.mark.parametrize(
@@ -390,7 +390,7 @@ def test_an_email_refused(settings: Settings, email: str) -> None:
         switch(c)
         r = add(c, email)
         assert r.status_code == 422, r.text
-        assert [e for e, _ in roles(c)] == [ADMIN, VIEWER, OP]
+        assert [e for e, _ in roles(c)] == [ADMIN, OP, VIEWER]
         assert [a[1] for a in audits(c)] == ["users.import"]
 
 
@@ -400,7 +400,7 @@ def test_an_email_already_in_force(settings: Settings) -> None:
         for email in (ADMIN, "Admin@Example.com", VIEWER):
             r = add(c, email, "operator")
             assert r.status_code == 409, (email, r.text)
-        assert roles(c) == [(ADMIN, "admin"), (VIEWER, "viewer"), (OP, "operator")]
+        assert roles(c) == [(ADMIN, "admin"), (OP, "operator"), (VIEWER, "viewer")]
         svc = c.app.state.svc  # type: ignore[attr-defined]
 
         async def both() -> list[Any]:

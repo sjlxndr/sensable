@@ -27,6 +27,7 @@ from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs, patched_prefs
 from ..registry import Device
 from ..storage.repo import utcnow
+from ..users import UsersError
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
@@ -81,6 +82,11 @@ from .schemas import (
     SiteOut,
     SiteSettingsIn,
     SiteSettingsOut,
+    UserIn,
+    UserOut,
+    UserRoleIn,
+    UsersImportOut,
+    UsersOut,
 )
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
@@ -239,6 +245,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         locations_source=s.layout.source,
         device_settings_source=s.device_settings.source,
         features_source=s.features.source,
+        users_source=s.users.source,
         alerts_source=s.alerts.conf.source,
         stale_after_default=fmt_duration(d) if (d := s.alerts.conf.stale_after_default) else None,
         bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
@@ -495,6 +502,100 @@ async def import_features(p: Admin, s: Annotated[Any, Depends(svc)]) -> Features
         return FeaturesValues(**await s.features.import_(p.email))
     except FeaturesError as exc:
         raise features_error(exc) from None
+
+
+# ---------------------------------------------------------------- users (docs/specs/users-in-zbui.md)
+def users_error(exc: UsersError) -> ApiError:
+    return ApiError(exc.status, exc.detail)
+
+
+@router.get(
+    "/users",
+    response_model=UsersOut,
+    tags=["site"],
+    description="Who may sign in: the file's admins, then the viewers and operators, with who "
+    "added and last changed each in zbui. Requires the admin role.",
+)
+async def get_users(_: Admin, s: Annotated[Any, Depends(svc)]) -> UsersOut:
+    u = s.users
+    return UsersOut(source=u.source, list_written=u.list_written, users=u.listing())
+
+
+@router.get(
+    "/users/import",
+    response_model=UsersImportOut,
+    tags=["site"],
+    description="What `POST /users/import` would copy; writes nothing. Requires the admin role.",
+)
+async def preview_users_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> UsersImportOut:
+    try:
+        return UsersImportOut(**s.users.plan_import())
+    except UsersError as exc:
+        raise users_error(exc) from None
+
+
+@router.post(
+    "/users/import",
+    response_model=UsersImportOut,
+    tags=["site"],
+    description="Copy config/zbui.yaml's users without admin into the database, which sets "
+    "viewers and operators from then on; admins stay in the file. One-way. Requires the admin "
+    "role.",
+)
+async def import_users(p: Admin, s: Annotated[Any, Depends(svc)]) -> UsersImportOut:
+    try:
+        return UsersImportOut(**await s.users.import_(p.email))
+    except UsersError as exc:
+        raise users_error(exc) from None
+
+
+@router.post(
+    "/users",
+    response_model=UserOut,
+    status_code=201,
+    tags=["site"],
+    description="Let someone sign in as a viewer or operator. Applies at once at the app, and "
+    "at the sign-in proxy within seconds. 409 until `POST /users/import`, and for an address "
+    "already in force. 503 when saved but the proxy's list could not be written. Requires the "
+    "admin role.",
+)
+async def add_user(body: UserIn, p: Admin, s: Annotated[Any, Depends(svc)]) -> UserOut:
+    try:
+        return UserOut(**await s.users.add(p.email, body.email, body.role))
+    except UsersError as exc:
+        raise users_error(exc) from None
+
+
+@router.patch(
+    "/users",
+    response_model=UserOut,
+    tags=["site"],
+    description="Change the role of the user `email` (the address, percent-encoded). 409 for "
+    "an admin, 404 for an address not added in zbui. Requires the admin role.",
+)
+async def change_user(
+    email: str, body: UserRoleIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> UserOut:
+    try:
+        return UserOut(**await s.users.update(p.email, email, body.role))
+    except UsersError as exc:
+        raise users_error(exc) from None
+
+
+@router.delete(
+    "/users",
+    status_code=204,
+    tags=["site"],
+    description="Stop the user `email` (the address, percent-encoded) from signing in: their "
+    "next request is refused. 409 for an admin, 404 for an address not added in zbui. "
+    "Requires the admin role.",
+)
+async def remove_user(email: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    try:
+        await s.users.remove(p.email, email)
+    except UsersError as exc:
+        raise users_error(exc) from None
+    return Response(status_code=204)
 
 
 # ---------------------------------------------------------------- devices
@@ -1316,7 +1417,7 @@ async def active_alerts(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[Aler
 def _alert_out(s: Any, listed: dict[str, Any]) -> AlertOut:
     """The alert, naming who acknowledged it only when more than one user can see alerts."""
     ack = listed["acknowledged"]
-    if ack is not None and len(s.cfg.auth.users) <= 1:
+    if ack is not None and len(s.users) <= 1:
         ack = {**ack, "by": None}
     return AlertOut(**{**listed, "acknowledged": ack})
 
@@ -1477,7 +1578,12 @@ async def test_sub(
     "`/me`). "
     "Clients refetch on reconnect.",
 )
-async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
+async def events(p: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -> StreamingResponse:
+    def allowed() -> bool:
+        """Whether the user is still in force; a stream ends once they are removed
+        (docs/specs/users-in-zbui.md, Behavior 8)."""
+        return bool(s.users.lan_only or s.users.roles_of(p.email))
+
     async def stream() -> AsyncIterator[bytes]:
         async with s.bus.subscribe() as q:
             yield b"retry: 5000\n\n"
@@ -1485,8 +1591,12 @@ async def events(_: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=15)
                 except TimeoutError:
+                    if not allowed():
+                        return
                     yield b": keepalive\n\n"
                     continue
+                if not allowed():
+                    return
                 data = json.dumps(msg["data"], default=str)
                 yield f"event: {msg['event']}\ndata: {data}\n\n".encode()
 

@@ -406,6 +406,9 @@ class Settings(BaseSettings):
 
     config_file: Path = Path("/config/zbui.yaml")
     database_url: str = "sqlite+aiosqlite:////data/zbui.db"
+    # The users list the Pomerium renderer reads, once users are managed in zbui
+    # (docs/specs/users-in-zbui.md); host data/app/users/.
+    users_dir: Path = Path("/data/users")
     static_dir: Path | None = Path("/app/web")
 
     public_url: str = "https://zbui.localhost"

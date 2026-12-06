@@ -33,6 +33,7 @@ from .tables import (
     push_subscriptions,
     readings,
     readings_hourly,
+    user_roles,
     users,
 )
 
@@ -43,6 +44,7 @@ LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
 FEATURES_KEY = "features"
 FEATURES_SOURCE_KEY = "features.source"
+USERS_SOURCE_KEY = "users.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SETTINGS_KEYS = ("user_defaults", "branding")
@@ -583,6 +585,60 @@ class Storage:
                 .where(push_subscriptions.c.id == sub_id)
                 .values(last_success_at=utcnow())
             )
+
+    # ---------------------------------------------------------------- users in zbui
+    async def users_in_database(self) -> bool:
+        """Whether the users area is switched (docs/specs/users-in-zbui.md)."""
+        return await self._get_kv(USERS_SOURCE_KEY) == "database"
+
+    async def load_user_roles(self) -> list[dict[str, Any]]:
+        """The users added in zbui, by email."""
+        async with self.engine.connect() as conn:
+            res = await conn.execute(select(user_roles).order_by(user_roles.c.email))
+            return [dict(r) for r in res.mappings()]
+
+    async def _audit_in(
+        self, conn: AsyncConnection, actor: str, action: str, target: str | None, detail: Any
+    ) -> None:
+        await conn.execute(
+            insert(audit_log).values(
+                ts=utcnow(), actor=actor, action=action, target=target, detail=detail
+            )
+        )
+
+    async def import_user_roles(
+        self, rows: list[dict[str, Any]], actor: str, detail: dict[str, Any]
+    ) -> None:
+        """Copy the file's users and set the source, with the audit row, in one transaction."""
+        async with self.engine.begin() as conn:
+            if rows:
+                await conn.execute(insert(user_roles), rows)
+            await self._set_kv(conn, USERS_SOURCE_KEY, "database")
+            await self._audit_in(conn, actor, "users.import", None, detail)
+
+    async def add_user_role(self, row: dict[str, Any]) -> None:
+        """Raises ``IntegrityError`` when the email is already stored."""
+        async with self.engine.begin() as conn:
+            await conn.execute(insert(user_roles).values(**row))
+            await self._audit_in(
+                conn, row["added_by"], "user.add", row["email"], {"role": row["role"]}
+            )
+
+    async def change_user_role(
+        self, email: str, old: str, role: str, actor: str, at: datetime
+    ) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(user_roles)
+                .where(user_roles.c.email == email)
+                .values(role=role, changed_by=actor, changed_at=at)
+            )
+            await self._audit_in(conn, actor, "user.update", email, {"from": old, "to": role})
+
+    async def remove_user_role(self, email: str, old: str, actor: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(user_roles).where(user_roles.c.email == email))
+            await self._audit_in(conn, actor, "user.remove", email, {"role": old})
 
     # ---------------------------------------------------------------- features
     async def load_features(self) -> dict[str, Any] | None:
