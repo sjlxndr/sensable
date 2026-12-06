@@ -216,6 +216,17 @@ describe('bridge and pairing events', () => {
     responses['/site'] = {};
   });
 
+  test('a bridge change before the stream first opens is read when it opens (#168)', async () => {
+    responses['/site'] = { bridge: { state: 'online', permit_join: false } };
+    const app = await started();
+    // Joining opened after the first load, while no stream was listening for its event.
+    responses['/site'] = { bridge: { state: 'online', permit_join: true } };
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.bridge).toMatchObject({ permit_join: true });
+    responses['/site'] = {};
+  });
+
   test('pairing events build the join list', async () => {
     const app = await started();
     FakeEventSource.all[0]!.emit('pairing', { type: 'device_joined', ieee_address: '0x1' });
