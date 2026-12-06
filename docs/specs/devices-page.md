@@ -25,12 +25,22 @@ and the list serves everyone.
 
 1. The navigation lists Home, Devices, Alerts, Settings, and Admin for a principal with the
    `admin` role; anyone else sees the first four. `navItems` in `web/src/lib/nav.ts` builds it.
-2. **Where it sits.** Narrower than 900 px, the navigation is a bar fixed to the bottom edge of
-   the window, as today. At 900 px or wider it sits in the sticky top bar, between the site
-   name and the live badge, so it stays in view however far the page scrolls; today it is drawn
-   after the page's content there (`position: static` under the `min-width: 900px` rule in
-   `App.svelte`). In the document it comes before `<main>` at every width, so the keyboard and
-   a screen reader reach it straight after the site name; "Skip to content" stays first.
+2. **Where it sits.** The `<nav>` element moves into the top bar's row (`header.top .inner`),
+   between the site name and the live badge, so in the document it comes before `<main>` at
+   every width: the keyboard and a screen reader reach it straight after the site name, and
+   "Skip to content" stays first.
+   * At 900 px or wider it is drawn in that row, so it stays in view however far the page
+     scrolls, as the bar is sticky; today it is drawn after the page's content there
+     (`position: static` under the `min-width: 900px` rule in `App.svelte`). A long site name
+     is cut short with an ellipsis rather than pushing the navigation onto a second line.
+   * Narrower than 900 px it is a bar fixed to the bottom edge of the window, as today. It
+     stays fixed while inside the sticky header only while the header and its ancestors have
+     no `transform`, `filter`, `backdrop-filter` or `contain`; none do today, and none may.
+   * Narrower than 400 px the labels use smaller type and less padding, so all five of an
+     admin's items and the Alerts count fit in one row at 320 px rather than overflowing; each
+     link keeps a target at least 44 px wide and 48 px tall.
+   * `main`'s bottom padding, which keeps content clear of the bottom bar, applies only
+     narrower than 900 px.
 
 ### The page
 
@@ -84,9 +94,12 @@ and the list serves everyone.
      devices". The plan is a living document (`Status: planning`) that states where things are
      now, unlike implemented specs; its "The `features` section sits on the Admin page" stays,
      since Features does.
-   * `tests/e2e/test_e2e.py`: the docstrings of `test_manage_device_settings`,
-     `test_adopt_a_joined_device` and `test_reinterview_and_reconfigure` that place the moved
-     sections on the Administration page say the Devices page.
+   * `tests/e2e/test_e2e.py`: `test_manage_device_settings`'s "with the editor and the admin
+     sections on the Administration page" says "with the editor on the Administration page and
+     Device settings on the Devices page"; `test_adopt_a_joined_device`'s "set up from the
+     Administration page" says "set up from the Devices page"; and
+     `test_reinterview_and_reconfigure`'s "On the Administration page the plug's row" says "On
+     the Devices page the plug's row".
 
    Implemented specs and accepted ADRs stay as they are, as admin-page.md set out; admin-page.md
    gains a line saying this spec supersedes it in part.
@@ -130,10 +143,14 @@ Acceptance criteria:
    tr '\n' ' ' < docs/hardware-day.md | grep -o "Set up devices\*\* on the Administration page"
    ```
 
-   On `main` the first prints 22 lines. After the change it prints exactly the three that
-   name what stays on the Administration page: `describe('the Administration page'` in
-   `web/src/routes/Admin.test.ts`, the D18 row of `docs/architecture.md`, and the docstring
-   "with Locations on the Administration page" in `tests/e2e/test_e2e.py`. The second reads
+   On `main` the first prints 22 lines. After the change it prints only lines naming what stays
+   on the Administration page: `describe('the Administration page'` in
+   `web/src/routes/Admin.test.ts`; in `docs/architecture.md`, the D18 row and the new "edit
+   panels on the Administration page and unhide devices on the Devices page"; the line of
+   `DeviceSettingsSwitch.svelte` holding "on the Administration page, under Edit panels"; and in
+   `tests/e2e/test_e2e.py`, the docstrings "with Locations on the Administration page" and
+   `test_manage_device_settings`'s new "with the editor on the Administration page". A line
+   break may split a phrase and drop one of these, never add another. The second reads
    hardware-day.md as one line, so a line break inside the phrase does not hide it; it prints
    the phrase on `main` and nothing after the change.
 6. The Settings page shows the strings under item 8. `web/src/routes/Settings.test.ts` gains
@@ -143,20 +160,27 @@ Acceptance criteria:
    the old strings, because it mocks Web Push as unsupported.
 7. The e2e run reaches the moved sections at `/devices`: `test_manage_device_settings` follows
    Devices in the navigation to `/devices` and finds Device settings there, and its later
-   unhide step opens `/devices` too; `test_adopt_a_joined_device`,
-   `test_rename_that_reorders_set_up_devices_keeps_focus` and `test_reinterview_and_reconfigure`
-   open `/devices` for Pair devices and Set up devices.
-8. Where the navigation sits, in a new e2e test: at 1280 by 800, on a page long enough to
-   scroll, the Devices link is inside the top bar and still in view after scrolling to the
-   bottom; at 390 by 844 it is in a bar at the bottom of the window; at 320 by 640, all five of
-   an admin's items are in one row and no label wraps. Tab from "Skip to content" reaches the
-   site name and then the navigation before anything in `<main>`.
+   unhide step opens `/devices` too; `test_adopt_a_joined_device` and
+   `test_rename_that_reorders_set_up_devices_keeps_focus` open `/devices` for Pair devices and
+   Set up devices, and `test_reinterview_and_reconfigure` for Set up devices.
+8. Where the navigation sits, in a new e2e test signed in as an admin, on `/admin`:
+   * at 1280 by 800 the navigation is inside the `banner` landmark; the test checks that
+     `document.documentElement.scrollHeight` exceeds the window's height, scrolls to the bottom,
+     and expects the Devices link in the viewport;
+   * at 900 by 800, every navigation link's box lies within the banner's box;
+   * at 390 by 844 the navigation's box touches the bottom of the window;
+   * at 320 by 640, with at least one firing alert so the Alerts count shows, the five links
+     share one top edge and the last one's right edge is within the window;
+   * from "Skip to content", Tab reaches the site name and then Home before anything in
+     `<main>`.
 9. CHANGELOG has a line under *Unreleased*, and admin-page.md says it is superseded in part.
 10. WCAG 2.2 AA: the page has one `h1` and each section is a region named by its heading
     (`Devices.test.ts`); every card is a link whose name includes the device's label
-    (`Devices.test.ts`); the navigation marks Devices `aria-current="page"` on `/devices` and
-    not on a device's page (`web/src/App.test.ts`); the navigation's links keep a target of at
-    least 44 by 44 px at both placements (the e2e test in criterion 8).
+    (`Devices.test.ts`); the navigation marks Devices `aria-current="page"` on `/devices` and not on
+    a device's page (`web/src/App.test.ts` gains this test, setting the path with
+    `history.pushState` before rendering, as the router reads `window.location.pathname`); the
+    navigation's links keep a target of at least 44 by 44 px at both placements (the e2e test in
+    criterion 8).
 
 ### Out of scope
 
@@ -177,8 +201,11 @@ None yet.
   which it already stops being a fixed bottom bar.
 * In the top bar the navigation sits between the site name and the live badge, so the badge
   stays at the right edge where it is today.
-* Devices comes second in the navigation, after Home, since it is the next most used place; on
-  a phone five short labels fit the bar, as five range buttons fit (PR #187).
+* Devices comes second in the navigation, after Home, since it is the next most used place.
+* Five labels at today's size need about 389 px with this host's fonts (measured at the spec
+  gate), so below 400 px the type and padding shrink rather than the labels being cut or
+  replaced by icons; 320 px is the narrowest width checked, the width WCAG's reflow criterion
+  names.
 * Admin sections come before All devices because Pair devices is what a person standing at a
   device needs (as admin-page.md decided), and Set up devices follows from it; Device settings,
   used once per site, comes last.
