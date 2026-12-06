@@ -1,7 +1,7 @@
 # Developer tasks. Operators use ./zbui instead.
 PY ?= .venv/bin/python
 
-.PHONY: dev-setup test lint format openapi schema e2e e2e-proxy images clean
+.PHONY: dev-setup test test-app test-sim test-web lint format openapi schema e2e e2e-proxy images clean
 
 dev-setup:
 	python3 -m venv .venv
@@ -9,9 +9,15 @@ dev-setup:
 	cd web && npm ci
 	.venv/bin/pre-commit install
 
-test:
-	cd app && ../$(PY) -m pytest -q
+test: test-app test-sim test-web
+
+test-app:
+	cd app && ../$(PY) -m pytest -q -n auto --maxprocesses=16
+
+test-sim:
 	cd simulator && ../$(PY) -m pytest -q
+
+test-web:
 	cd web && npm run check && npm run test && npm run build
 
 lint:

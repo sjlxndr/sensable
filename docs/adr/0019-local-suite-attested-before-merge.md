@@ -235,16 +235,18 @@ head's commits as well as its files (In scope, item 6; Threat model 8).
    with `--log-opts=BASE..HEAD`), so a secret a later commit removed is still found; both run
    before anything is installed into the clone, and either failing fails the suite. On a
    docs-only head (below) it stops there: it prints `local-suite: docs only, skipped every
-   step after gitleaks` and its passed line, and exits 0. Otherwise it goes on to run, in
-   order, and exits non-zero on the first step that fails:
+   step after gitleaks` and its passed line, and exits 0. Otherwise it goes on to run these in
+   order, and exits non-zero on the first that fails:
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
-   * `make lint` and `make test`, and the tests in `tests/ci/`;
-   * the storage tests on `timescale/timescaledb:2.32.1-pg17`;
-   * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
-   * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
-     severity or above;
+   * at once, failing once all have finished if any failed
+     ([parallel-local-suite.md](../specs/parallel-local-suite.md)): `make lint`, the app's and
+     the simulator's tests, the tests in `tests/ci/`, `.github/kind-removal`, the storage tests
+     on `timescale/timescaledb:2.32.1-pg17`, and the app image for the host's architecture as
+     `zbui:suite-<sha>` with the simulator image, then grype v0.122.1 (`anchore/grype`) on that
+     image, failing on a fixed vulnerability of high severity or above;
+   * the web's svelte-check, vitest and build;
    * `tests/e2e/run.sh`, which also builds the e2e browser image, and `tests/e2e/proxy.sh`, on
      those images.
 
@@ -399,7 +401,8 @@ Acceptance:
   suite exited 0 on that head.
 * Telling a skipped run from a full one in the `local-suite` status: `merge-queue` and
   `attest-by-hand` write its description, and only the suite's log says `docs only`.
-* Making any other step of the suite cheaper.
+* Making any other step of the suite cheaper, since done by
+  [parallel-local-suite.md](../specs/parallel-local-suite.md).
 * A secret scan anywhere but the owner's computer, including GitHub's secret scanning, which
   this repository's plan does not offer (Threat model, Scanning in CI).
 * Changing `merge-queue`, `attested.yml` or `check-attested` for the history scan: it is the
