@@ -126,6 +126,7 @@ def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
     ):
         assert f"--deselect {left_out}" in pytest_run
     assert "-m not example_config " in pytest_run  # the test_setup.py tests copying it
+    assert " -n auto --maxprocesses=16" in pytest_run
     assert [x.split(" | ")[0] for x in runs[2:]] == [
         "npm run test",
         "npm run check",

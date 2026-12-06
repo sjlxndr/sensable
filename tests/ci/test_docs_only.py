@@ -213,8 +213,8 @@ exit {PAST_THE_SKIP}
 
 @pytest.fixture
 def suite(tmp_path: Path, request):
-    """A depth-1 clone of a scratch `main` holding this branch's `.github/local-suite` and
-    `.github/docs-only`, for a test to make the head's commits on; with the parameter False, a
+    """A depth-1 clone of a scratch `main` holding this branch's `.github/local-suite`,
+    `.github/docs-only` and `.github/parallel`, for a test to make the head's commits on; with the parameter False, a
     full clone, as a run by hand in a dev checkout has. `merge-queue`'s own clone, a depth-1
     fetch of the head by SHA, is built by
     `test_suite_unshallows_the_heads_history_in_a_clone_made_as_merge_queue_makes_it`."""
@@ -224,7 +224,7 @@ def suite(tmp_path: Path, request):
     src.mkdir()
     git(src, "init", "-q", env=env)
     (src / ".github").mkdir()
-    for name in ("local-suite", "docs-only"):
+    for name in ("local-suite", "docs-only", "parallel"):
         shutil.copy2(ROOT / ".github" / name, src / ".github" / name)
     write(src / ".gitignore", ".tmp/\n.venv/\n")
     write(src / "README.md", "readme\n")
@@ -294,6 +294,8 @@ def test_suite_skips_everything_after_gitleaks_on_a_docs_only_head(suite):
     assert "local-suite: docs only, skipped every step after gitleaks" in r.stdout
     assert gitleaks_ran(log)
     assert "python3" not in log
+    started = [line for line in log.splitlines() if line.startswith("docker run")]
+    assert started and all("gitleaks" in line for line in started), log
 
 
 @pytest.mark.parametrize("change", [True, False], ids=["non-markdown", "mains-tree"])

@@ -120,7 +120,8 @@ run them on their own, from `app/`:
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
   -e POSTGRES_DB=zbui -p 55432:5432 timescale/timescaledb:2.32.1-pg17
 ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
-  ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
+  ../.venv/bin/pytest -q -n auto --maxprocesses=16 tests/test_ingest.py tests/test_alerts.py \
+  tests/test_locations.py \
   tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
   tests/test_migrations.py tests/test_storage_reset.py tests/test_features.py \
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
@@ -131,7 +132,9 @@ docker rm -f zbui-ts
 
 With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` empties
 every table before each test, and drops the `public` schema before a test marked
-`empty_schema`, so never point it at a database you care about.
+`empty_schema`, so never point it at a database you care about. Under pytest-xdist each worker
+uses a database of its own on that server, named after the URL's with the worker appended
+(`zbui_gw0`), which `test_database_url()` in that file creates when it is missing.
 
 ## Traps
 

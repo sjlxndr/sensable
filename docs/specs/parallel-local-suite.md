@@ -1,6 +1,6 @@
 # Spec: the local suite runs its independent checks at once
 
-Status: draft. Amends [ADR-0019](../adr/0019-local-suite-attested-before-merge.md) (In scope
+Status: implemented (PR #180). Amends [ADR-0019](../adr/0019-local-suite-attested-before-merge.md) (In scope
 item 6: how `.github/local-suite` runs its checks, not which).
 
 ## Audience

@@ -1,0 +1,51 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: Apache-2.0
+# Sourced by .github/local-suite. Spec: docs/specs/parallel-local-suite.md.
+
+# run_parallel DIR NAME...: runs each named shell function at once, each in its own process
+# group under `set -euo pipefail` with its output in DIR/NAME.log; once all have finished,
+# prints each log under a header, in the order given. Returns 1, naming each failed step, if
+# any failed. Interrupted or terminated, it kills every step's process group first.
+run_parallel() {
+  local dir="$1"
+  shift
+  local -a pids=()
+  local name failed=()
+  # Job control puts each background step in a process group of its own.
+  set -m
+  trap 'kill -TERM -- "${pids[@]/#/-}" 2>/dev/null; exit 143' INT TERM
+  for name in "$@"; do
+    (
+      set -euo pipefail
+      # shellcheck disable=SC2034 # read by the trap
+      start=$SECONDS
+      trap 'echo $((SECONDS - start)) >"$dir/$name.secs"' EXIT
+      "$name"
+    ) </dev/null >"$dir/$name.log" 2>&1 &
+    pids+=("$!")
+  done
+  set +m
+  local i=0 status
+  for name in "$@"; do
+    status=0
+    wait "${pids[$i]}" || status=$?
+    if ((status == 0)); then
+      echo "$name" >"$dir/$name.passed"
+    fi
+    i=$((i + 1))
+  done
+  trap - INT TERM
+  for name in "$@"; do
+    if [[ -e "$dir/$name.passed" ]]; then
+      echo "--- $name: passed in $(cat "$dir/$name.secs")s"
+    else
+      echo "--- $name: failed in $(cat "$dir/$name.secs" 2>/dev/null || echo '?')s"
+      failed+=("$name")
+    fi
+    cat "$dir/$name.log"
+  done
+  if ((${#failed[@]})); then
+    echo "run_parallel: failed: ${failed[*]}" >&2
+    return 1
+  fi
+}
