@@ -678,7 +678,7 @@ def test_manage_locations_last(browser: Browser) -> None:
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     page.goto(f"{BASE}/admin")
     section = page.get_by_role("region", name="Locations")
-    expect(section.get_by_text("greenhouse", exact=True)).to_be_visible()
+    expect(section.get_by_text("[greenhouse]", exact=True)).to_be_visible()
     expect(section.get_by_role("button", name="Delete Greenhouse")).to_have_count(0)
 
     section.get_by_role("button", name="Manage locations in zbui").click()
@@ -690,7 +690,7 @@ def test_manage_locations_last(browser: Browser) -> None:
 
     section.get_by_label("New location").fill("Potting shed")
     section.get_by_role("button", name="Add location").click()
-    expect(section.get_by_text("potting-shed", exact=True)).to_be_visible()
+    expect(section.get_by_text("[potting-shed]", exact=True)).to_be_visible()
     up = section.get_by_role("button", name="Move Potting shed up")
     # The new row renders while the add is still reloading the site, with its buttons disabled;
     # focus() does not wait for that, and focusing a disabled button does nothing.
@@ -722,7 +722,7 @@ def test_manage_locations_last(browser: Browser) -> None:
     expect(page.get_by_role("status").filter(has_text="Greenhouse")).to_be_visible()
     page.goto(f"{BASE}/admin")
     page.get_by_role("button", name="Delete Potting shed").click()
-    expect(section.get_by_text("potting-shed", exact=True)).to_have_count(0)
+    expect(section.get_by_text("[potting-shed]", exact=True)).to_have_count(0)
 
 
 def test_adopt_a_joined_device(browser: Browser) -> None:

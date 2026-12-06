@@ -42,7 +42,7 @@ const pressed = () =>
   screen
     .getAllByRole('button')
     .filter((b) => b.getAttribute('aria-pressed') === 'true')
-    .map((b) => b.textContent!.trim());
+    .map((b) => b.getAttribute('aria-label'));
 
 beforeEach(() => {
   sent.length = 0;
@@ -59,6 +59,39 @@ describe('the time range', () => {
   test("starts at the user's saved range", () => {
     render(TimeRange);
     expect(pressed()).toEqual(['30 days']);
+  });
+
+  test('offers 6 hours first, then the longer ranges, short on the button and named in full', () => {
+    render(TimeRange);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual([
+      '6 h',
+      '24 h',
+      '7 d',
+      '30 d',
+      '1 y',
+    ]);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      '6 hours',
+      '24 hours',
+      '7 days',
+      '30 days',
+      '1 year',
+    ]);
+  });
+
+  test('saves 6 hours when picked', async () => {
+    render(TimeRange);
+    await fireEvent.click(screen.getByRole('button', { name: '6 hours' }));
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/me/preferences', body: { display: { range_hours: 6 } } },
+    ]);
+    expect(pressed()).toEqual(['6 hours']);
+  });
+
+  test('is 24 hours before the user has loaded', () => {
+    app.me = null;
+    expect(app.rangeHours).toBe(24);
   });
 
   test('saves the range picked, and nothing else', async () => {
@@ -101,7 +134,7 @@ describe('the time range', () => {
     await fireEvent.click(screen.getByRole('button', { name: '1 year' }));
     await new Promise((done) => setTimeout(done));
     answer.fail = false;
-    await fireEvent.click(screen.getByRole('button', { name: '24 h' }));
+    await fireEvent.click(screen.getByRole('button', { name: '24 hours' }));
     await new Promise((done) => setTimeout(done));
     expect(screen.getByRole('status').textContent).toBe('');
   });

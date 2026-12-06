@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A 6-hour time range** for charts and panels, beside 24 hours, 7 days, 30 days and a year
+  ([spec](docs/specs/user-prefs.md), rule 6). The range buttons now read 6 h, 24 h, 7 d, 30 d and
+  1 y so all five fit on one line on a phone; screen readers still hear each in full.
 - **Name the app** ([spec](docs/specs/app-name.md)). `app_name` in `config/zbui.yaml` replaces
   "zbui" wherever the UI names the software. It is stored at start, with an audit row, whenever it
   changes; removing it keeps the last name set. API refusals no longer name the software.
@@ -191,6 +194,8 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Admin → Locations lists each location on two lines**: its name, its id in square brackets and
+  its parent, then its controls on a line of their own (ADR-0017, criterion 16).
 - **Acknowledging an alert dismisses it from the home page** ([spec](docs/specs/alerts-ack.md)).
   An acknowledged alert leaves the banner, the device cards, the navigation badge and the tab
   title's count until its acknowledgement ends; the Alerts page still lists it.
