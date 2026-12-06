@@ -20,6 +20,12 @@ The owner, who decides the open questions below, then whoever builds it and the 
    leave a heater off while it is cold); an admin-ordered priority per plug (the same result
    for an on/off plug, with more interface).
 
+2. A manual change pauses that plug's rules for a time, an hour by default, then they resume
+   (owner, 2026-12-06). The device page shows the pause and its end, with a Resume button. A
+   change zbui did not make (the plug's own button, the Zigbee2MQTT frontend) counts as manual.
+   Rejected: rules always winning (no way to override); pausing until someone resumes (easy to
+   forget, leaving the heater unmanaged).
+
 ## Open decisions
 
-1. How a manual change interacts with the rules.
+1. What a rule does when its sensor goes quiet.
