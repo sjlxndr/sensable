@@ -541,9 +541,13 @@ def test_a_report_during_the_store_cannot_overwrite_the_new_request(stack: Stack
 
     async def slow(row: dict[str, Any], audit: Any = None) -> None:
         if audit is not None:
-            # The old request's value arrives while the new request is being stored.
-            await stack.svc.ingest.handle(
-                f"{T}/greenhouse_th", b'{"temperature_units": "fahrenheit"}'
+            # The old request's value arrives while the new request is being stored. Bounded,
+            # since a write for the old request would wait on the row this store holds.
+            await asyncio.wait_for(
+                stack.svc.ingest.handle(
+                    f"{T}/greenhouse_th", b'{"temperature_units": "fahrenheit"}'
+                ),
+                2,
             )
         await save(row, audit)
 
@@ -616,3 +620,36 @@ def test_with_control_off_nothing_is_sent(stack: Stack) -> None:
         stack.c.portal.call(late)
     assert getattr(err.value, "status", None) == 403
     assert len(stack.sets()) == 1
+
+
+def test_a_store_that_fails_leaves_the_earlier_request(stack: Stack) -> None:
+    first = stack.put("temperature_units", "fahrenheit").json()
+
+    async def broken(row: dict[str, Any], audit: Any = None) -> None:
+        raise RuntimeError("database gone")
+
+    save = stack.svc.storage.save_remote_request
+    stack.svc.storage.save_remote_request = broken
+    with pytest.raises(RuntimeError):
+        stack.put("temperature_units", "celsius")
+    stack.svc.storage.save_remote_request = save
+    req = stack.request("temperature_units")
+    assert (req["id"], req["status"]) == (first["id"], "pending")
+    assert len(stack.sets()) == 1
+
+
+def test_a_request_cancelled_while_stored_is_not_sent(stack: Stack) -> None:
+    save = stack.svc.storage.save_remote_request
+
+    async def slow(row: dict[str, Any], audit: Any = None) -> None:
+        await save(row, audit)
+        if audit is not None:
+            stack.remote.enabled = lambda: False
+            for req in [r for r in stack.remote._latest.values() if r.status == "pending"]:
+                stack.remote._end(req, "cancelled")
+
+    stack.svc.storage.save_remote_request = slow
+    r = stack.put("temperature_units", "fahrenheit")
+    stack.svc.storage.save_remote_request = save
+    assert r.json()["status"] == "cancelled"
+    assert stack.sets() == []

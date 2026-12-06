@@ -564,7 +564,10 @@ class DisplayPrefs(BaseModel):
 
 
 class FeaturesValues(BaseModel):
-    control: bool = Field(description="Operators may send commands to writable devices.")
+    control: bool = Field(
+        description="Operators may send commands to writable devices and change the "
+        "settings stored on devices."
+    )
     pairing: bool = Field(description="Admins may open permit join and remove devices.")
     metrics: bool = Field(description="Prometheus metrics at /metrics, with no role check.")
 

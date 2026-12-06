@@ -7686,7 +7686,7 @@
           "control": {
             "type": "boolean",
             "title": "Control",
-            "description": "Operators may send commands to writable devices."
+            "description": "Operators may send commands to writable devices and change the settings stored on devices."
           },
           "pairing": {
             "type": "boolean",
@@ -7737,7 +7737,7 @@
           "control": {
             "type": "boolean",
             "title": "Control",
-            "description": "Operators may send commands to writable devices."
+            "description": "Operators may send commands to writable devices and change the settings stored on devices."
           },
           "pairing": {
             "type": "boolean",

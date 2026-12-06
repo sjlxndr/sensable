@@ -1,6 +1,6 @@
 # Spec: device control changes settings on remote devices
 
-Status: draft.
+Status: implemented (PR #188).
 
 ## Requirement
 

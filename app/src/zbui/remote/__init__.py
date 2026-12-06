@@ -267,15 +267,19 @@ class RemoteSettings:
             async with self._row(k):
                 await self.storage.save_remote_request(req.row(), audit)
         except BaseException:
-            if old is None:
-                del self._latest[k]
-            else:
-                self._latest[k] = old
+            if self._latest.get(k) is req:
+                if old is None:
+                    del self._latest[k]
+                else:
+                    self._latest[k] = old
             raise
         if old is not None and old.status == "pending":
             self._end(old, "replaced")
         self._announce(req)
         async with req.lock:
+            if req.status != "pending":
+                # Replaced or cancelled while it was being stored: not sent.
+                return req
             try:
                 await t.write(dev, key, value)
             except RuntimeError as exc:
