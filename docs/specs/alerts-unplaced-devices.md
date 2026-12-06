@@ -50,7 +50,11 @@ although no one has configured anything for those devices.
    (`Locations._commit` in `app/src/zbui/layout.py`), and at every start (`build_services` in
    `app/src/zbui/api/app.py`). So an alert ends when its device loses its location, when the
    move into zbui leaves its device unplaced, and, on an existing install, at the first start
-   after upgrading.
+   after upgrading. This narrows criterion 12 of
+   [ADR-0017](../adr/0017-manage-locations-from-the-zbui-ui.md), where a firing alert whose rule
+   stops covering its device records `resolved`: that still holds for a device moved to another
+   location, and no longer for one the change leaves with no location, such as the devices of a
+   deleted location.
 3. **Placing it starts them.** Once the device has a location, its alerts work as for any
    device: `rescope`'s `_raise_offline` fires `offline` at once if it is offline and `offline`
    is on for it, `stale` fires at the next `tick` past its stale-after, and rules and

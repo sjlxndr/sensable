@@ -487,7 +487,8 @@ def test_moving_out_of_scope_resolves_a_firing_alert(settings: Settings) -> None
         assert kinds(events) == ["fired", "resolved"]  # no reminder
 
 
-def test_deleting_a_location_resolves_its_alerts(settings: Settings) -> None:
+def test_deleting_a_location_ends_its_devices_alerts_silently(settings: Settings) -> None:
+    """Its devices are left with no location (docs/specs/alerts-unplaced-devices.md)."""
     cfg = site_config(
         locations=[
             {"id": "garden", "name": "Garden"},
@@ -511,7 +512,9 @@ def test_deleting_a_location_resolves_its_alerts(settings: Settings) -> None:
         temp(c, 3.0, T0)
         assert kinds(events, "garden-cold") == ["fired"]
         assert c.delete("/api/v1/locations/greenhouse", headers=H).status_code == 204
-        assert kinds(events, "garden-cold") == ["fired", "resolved"]
+        assert kinds(events, "garden-cold") == ["fired"]
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        assert svc.alerts.active() == []
 
 
 # ---------------------------------------------------------------- restart

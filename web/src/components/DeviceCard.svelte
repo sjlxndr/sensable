@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
+  import { undismissed } from '../lib/alerts';
   import { ago, cardProperties, formatValue, label, linkQuality } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
@@ -10,7 +11,7 @@
   const lqi = $derived(linkQuality(device.state.linkquality));
   const battery = $derived(device.state.battery as number | undefined);
   const firing = $derived(
-    app.alerts.filter((a) => a.device_id === device.id && a.state === 'firing'),
+    undismissed(app.alerts, app.now).filter((a) => a.device_id === device.id),
   );
 </script>
 

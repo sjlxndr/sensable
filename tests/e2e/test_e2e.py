@@ -945,11 +945,26 @@ def test_manage_alerts_last(browser: Browser) -> None:
         firing = active.filter(has_text="Since")
         expect(firing).to_have_count(1, timeout=20000)
         expect(firing).to_contain_text("warning")
+        nav = page.get_by_role("navigation", name="Main")
+        banner = page.locator("a.banner").filter(has_text="E2E heat")
+        nav.get_by_role("link", name="Home").click()
+        expect(banner).to_have_count(1, timeout=20000)
+        # alerts-ack.md, Behavior 7: acknowledging takes it off the home page, not the Alerts page.
+        nav.get_by_role("link", name="Alerts").click()
+        firing.get_by_role("button", name="Acknowledge E2E heat").click()
+        expect(firing).to_contain_text("Acknowledged")
+        nav.get_by_role("link", name="Home").click()
+        expect(banner).to_have_count(0)
+        page.screenshot(path=SHOTS / "home-acknowledged.png", full_page=True)
 
-        page.goto(f"{BASE}/admin")
+        nav.get_by_role("link", name="Admin").click()
         section.get_by_role("button", name="Delete E2E heat").click()
         page.get_by_role("dialog").get_by_role("button", name="Delete").click()
         expect(section.get_by_role("status")).to_contain_text("Rule E2E heat deleted.")
+        # An open Alerts page drops the deleted rule's acknowledged alert without a reload.
+        nav.get_by_role("link", name="Alerts").click()
+        expect(resolved).to_have_count(2, timeout=20000)
+        expect(firing).to_have_count(0)
         page.goto(f"{BASE}/alerts")
         expect(resolved).to_have_count(2, timeout=20000)
         expect(

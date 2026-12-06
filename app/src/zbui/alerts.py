@@ -341,6 +341,15 @@ class AlertEngine:
         return on + [r for r in self.rules.values() if r.levels]
 
     # ------------------------------------------------------------------ matching
+    def _unplaced(self, dev: Device) -> bool:
+        """Whether locations are managed in zbui and the listed device has none yet
+        (docs/specs/alerts-unplaced-devices.md)."""
+        return self.layout.database and dev.in_catalog and self.layout.location_of(dev) is None
+
+    def _quiet(self, dev: Device) -> bool:
+        """Whether the device raises no alerts: hidden, or unplaced."""
+        return self.settings.hidden(dev) or self._unplaced(dev)
+
     def _matches(self, r: Rule, dev: Device) -> bool:
         if r.device and r.device not in (dev.friendly_name, dev.id):
             return False
@@ -354,7 +363,7 @@ class AlertEngine:
     def rules_for(self, dev: Device) -> list[Rule]:
         """The rules that apply to the device, with its overrides applied."""
         own = self._own(dev)
-        if self.settings.hidden(dev) or own.off:
+        if self._quiet(dev) or own.off:
             return []
         out = []
         for r in self.rules.values():
@@ -521,7 +530,7 @@ class AlertEngine:
         st = self.states.get(f"{stale.id}|{dev.id}")
         if st and st.state != "ok":
             await self._end(stale, dev, st, now)
-        if self.settings.hidden(dev):
+        if self._quiet(dev):
             return
         rules = self.rules_for(dev)
         if dev.battery_powered and self._builtin_on("battery-low", dev):
@@ -531,7 +540,7 @@ class AlertEngine:
                 await self._eval_value(rule, dev, values[rule.property], now)
 
     async def on_availability(self, dev: Device, state: str, now: datetime) -> None:
-        if not self._builtin_on("offline", dev) or self.settings.hidden(dev):
+        if not self._builtin_on("offline", dev) or self._quiet(dev):
             return
         rule = self.builtin_for("offline", dev)
         st = self._state(rule, dev)
@@ -544,7 +553,7 @@ class AlertEngine:
         """Periodic: pending→firing after hold, stale detection, reminders."""
         now = now or utcnow()
         for dev in list(self.registry.by_id.values()):
-            if self.settings.hidden(dev) or dev.removed:
+            if self._quiet(dev) or dev.removed:
                 continue
             if not self._builtin_on("stale", dev):
                 continue
@@ -633,8 +642,11 @@ class AlertEngine:
                 if st.state == "ok" or rule is None or dev is None:
                     continue
                 old = prev.get(st.rule_id)
-                if (
-                    self.settings.hidden(dev)
+                if self._unplaced(dev) and not self.settings.hidden(dev):
+                    # Silently: a `resolved` would read as the device recovering.
+                    await self._set(rule, dev, st, "ok", None, now, st.value)
+                elif (
+                    self._quiet(dev)
                     or (
                         rule.kind == "threshold"
                         and rule.id not in {r.id for r in self.rules_for(dev)}
@@ -663,7 +675,7 @@ class AlertEngine:
             if (
                 dev.removed
                 or dev.availability != "offline"
-                or self.settings.hidden(dev)
+                or self._quiet(dev)
                 or not self._builtin_on("offline", dev)
             ):
                 continue

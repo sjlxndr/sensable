@@ -327,3 +327,18 @@ test('focus returns to the control after each action, and to the heading after t
   await removing('Porch heat', 'porch-heat');
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Alerts' }));
 });
+
+// docs/specs/alerts-unplaced-devices.md, Behavior 4.
+const NO_LOCATION = 'No alerts until it has a location.';
+
+test.each([
+  ['an unplaced device with locations in zbui', null, 'database', true],
+  ['a placed device', { id: 'greenhouse', name: 'Greenhouse' }, 'database', false],
+  ['an unplaced device with locations in the file', null, 'config', false],
+])('the no-location line for %s', async (_, location, source, shows) => {
+  app.site = { alerts_source: 'database', locations_source: source } as unknown as Site;
+  render(DeviceAlertsSection, { device: { ...sensor, location } as Device });
+  await settle();
+  expect(screen.queryByText(NO_LOCATION) !== null).toBe(shows);
+  expect(screen.getByLabelText('Raise alerts for this device')).toBeTruthy();
+});
