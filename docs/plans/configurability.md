@@ -140,7 +140,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | O1 | `setup`, `check`, `build`, `up`, `down`, `restart` | terminal | stays terminal | C1: they manage the stack the UI runs on |
 | O2 | `status`, `logs` | terminal | open: read-only status and logs in Admin | Needs the app to see other containers' health and logs without the Docker socket (C1) |
 | O3 | `backup`, `restore` | terminal | open: backup download in Admin; restore stays terminal | A backup holds every secret, so a download is a high-value target |
-| O4 | `pair` | terminal, and Admin > Pair devices when `features.pairing` is on | already in the UI | Admins turn pairing on with S7 ([spec](../specs/features-switch.md)) |
+| O4 | `pair` | terminal, and Devices > Pair devices when `features.pairing` is on | already in the UI | Admins turn pairing on with S7 ([spec](../specs/features-switch.md)) |
 | O5 | `sim` | terminal, dev only | stays terminal | Dev tool |
 | O6 | `ca` | terminal | open: show the CA path or offer a download on Settings in `local` mode | |
 

@@ -210,10 +210,10 @@ the token after sign-in.
 
 Admins can pair from zbui itself instead, once pairing is on: `features.pairing: true` in
 `config/zbui.yaml` (then `./zbui up`), or **Pairing** under **Admin → Features** once an admin
-has moved the `features` area into zbui ([spec](specs/features-switch.md)). **Admin → Pair
+has moved the `features` area into zbui ([spec](specs/features-switch.md)). **Devices → Pair
 devices** opens joining with a countdown and lists devices as they join and finish their
 interview, and **Remove device** on a device's page unpairs it
-([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Admin → Set up
+([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Devices → Set up
 devices** lists it until it is renamed and, once locations are managed in zbui, given a
 location; its **Set up** button renames it in Zigbee2MQTT and, while each is managed in zbui,
 sets its location and settings, in one place ([spec](specs/device-adoption.md)). The Z2M
@@ -226,29 +226,29 @@ typically after an interview that failed while it slept. Reconfigure resends how
 reports: use it when it has stopped reporting. Wake a battery device first by pressing its
 button. zbui answers at once and keeps track of the request for up to 10 minutes
 ([spec](specs/maintenance-tracking.md)): the device's row under **Set up devices** on the
-Administration page shows it while it runs and how it ended, and the device page shows how it
+Devices page shows it while it runs and how it ended, and the device page shows how it
 ended. Until it ends, another request for that device is refused.
 
 **Order matters.** Pair the mains-powered **plug first**. It's a Zigbee router and extends the mesh
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
 
 1. **Plug** (`greenhouse_plug`): plug it in under the porch near the greenhouse.
-   - Permit join: `./zbui pair 180`, **Admin → Pair devices** in zbui, or "Permit join (All)"
+   - Permit join: `./zbui pair 180`, **Devices → Pair devices** in zbui, or "Permit join (All)"
      in the Z2M frontend.
    - Factory-reset the plug into pairing mode (THIRDREALITY: hold the button until the LED blinks;
      check the leaflet for the exact time).
-   - When it shows up, **rename** it to `greenhouse_plug`: **Admin → Set up devices** in zbui,
+   - When it shows up, **rename** it to `greenhouse_plug`: **Devices → Set up devices** in zbui,
      or the Z2M frontend.
 2. **Greenhouse sensor** (`greenhouse_th`): permit join again, then press and hold the SNZB-02WD's
    pairing button (about 5 s, until its LED/screen indicates pairing). Do this **inside the
-   greenhouse** so it joins through the plug. Rename to `greenhouse_th` under **Admin → Set up
+   greenhouse** so it joins through the plug. Rename to `greenhouse_th` under **Devices → Set up
    devices** or in the Z2M frontend.
 3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`, the
    same way.
 
 Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
 show up in the UI, just without your labels. Once an admin has moved locations into zbui
-(**Admin → Locations**), set a new device's location under **Admin → Set up devices**, and any
+(**Admin → Locations**), set a new device's location under **Devices → Set up devices**, and any
 device's from its page.
 
 ## 6. Check the mesh
@@ -267,7 +267,7 @@ device's from its page.
 - [ ] All three devices are **Online** in zbui with fresh "seen" times.
 - [ ] Charts are filling in.
 - [ ] Phone: open the site, **Add to Home Screen** (required for push on iOS), open it from the
-      Home Screen, **Settings → Enable notifications**, then **Send test**.
+      Home Screen, **Settings → Turn on notifications in this browser**, then **Send test**.
 - [ ] Trigger a real alert: hold the greenhouse sensor in your hand (temperature rises), or
       temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui up`.
 - [ ] Unplug the plug for ~10 minutes. You get a "Device offline" alert, then "Resolved" after you

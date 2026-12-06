@@ -4,7 +4,7 @@
 // alert (docs/specs/alerts-ack.md, Behavior 7).
 import { render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 // The theme follows the system's color scheme, read when the modules load.
 vi.hoisted(() => {
   globalThis.matchMedia = () =>
@@ -14,7 +14,14 @@ vi.hoisted(() => {
     }) as unknown as MediaQueryList;
 });
 
+// The pages' reads never answer: these tests look at the frame around them.
+vi.mock('./lib/api', async (actual) => ({
+  ...(await actual<typeof import('./lib/api')>()),
+  get: () => new Promise(() => {}),
+}));
+
 import App from './App.svelte';
+import { router } from './lib/router.svelte';
 import { app } from './lib/state.svelte';
 import type { Alert, AlertAck, Site } from './lib/types';
 
@@ -88,4 +95,38 @@ test('past its until on the page clock, the alert counts again without a new fet
   flushSync();
   expect(banner()!.textContent).toContain('Hot');
   expect(document.title).toBe('(1) Test Site');
+});
+
+// docs/specs/devices-page.md, criterion 10.
+describe('the navigation', () => {
+  const current = () =>
+    [...document.querySelectorAll('nav[aria-label="Main"] a[aria-current="page"]')].map((a) =>
+      a.textContent!.trim(),
+    );
+
+  afterEach(() => {
+    router.path = '/';
+  });
+
+  test('marks Devices current on the Devices page', () => {
+    router.path = '/devices';
+    render(App);
+    expect(current()).toEqual(['Devices']);
+  });
+
+  test("marks nothing current on a device's page", () => {
+    router.path = '/devices/0xdev';
+    render(App);
+    expect(current()).toEqual([]);
+  });
+
+  test('comes before the page content, after the site name', () => {
+    render(App);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    const brand = screen.getByRole('link', { name: 'Test Site' });
+    const main = document.querySelector('main')!;
+    expect(brand.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('banner').contains(nav)).toBe(true);
+  });
 });

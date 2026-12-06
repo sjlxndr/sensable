@@ -319,7 +319,8 @@ def test_api_rejects_forged_identity_header(browser: Browser) -> None:
 
 def test_manage_device_settings(browser: Browser) -> None:
     """docs/specs/chart-panel.md criteria 12 to 15, from location-panels.md's 19, with the
-    editor and the admin sections on the Administration page (admin-page.md criteria 1, 12).
+    editor on the Administration page and Device settings on the Devices page (admin-page.md
+    criteria 1, 12; devices-page.md criterion 7).
 
     The switch is one-way, so this runs after every test that reads device settings from the
     config, and before test_manage_locations_last. Leaves greenhouse_plug visible, designated
@@ -328,9 +329,9 @@ def test_manage_device_settings(browser: Browser) -> None:
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Admin").click()
-    expect(page).to_have_url(f"{BASE}/admin")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Administration")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Devices").click()
+    expect(page).to_have_url(f"{BASE}/devices")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Devices")
     section = page.get_by_role("region", name="Device settings")
     section.get_by_role("button", name="Manage device settings in zbui").click()
     dialog = page.get_by_role("dialog")
@@ -449,7 +450,7 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(humid).to_contain_text("Greenhouse sensor (%)")
     expect(page.get_by_text("Space heater running")).to_have_count(0)
 
-    page.goto(f"{BASE}/admin")
+    page.goto(f"{BASE}/devices")
     section.get_by_role("button", name=f"Unhide {plug['label']}").click()
     expect(section.get_by_role("status")).to_contain_text("shown again")
     page.goto(f"{BASE}/locations/greenhouse")
@@ -760,12 +761,12 @@ def test_manage_locations_last(browser: Browser) -> None:
 
 def test_adopt_a_joined_device(browser: Browser) -> None:
     """device-adoption.md criterion 11, and #56: a device that joins is set up from the
-    Administration page, renamed in Zigbee2MQTT (the simulator) and placed. Runs after
+    Devices page, renamed in Zigbee2MQTT (the simulator) and placed. Runs after
     test_manage_locations_last, which puts locations in zbui.
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-    page.goto(f"{BASE}/admin")
+    page.goto(f"{BASE}/devices")
     pair = page.get_by_role("region", name="Pair devices")
     pair.get_by_role("button", name="Open joining").click()
     expect(pair.get_by_text("Joining open")).to_be_visible()
@@ -809,7 +810,7 @@ def test_rename_that_reorders_set_up_devices_keeps_focus(browser: Browser) -> No
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-    page.goto(f"{BASE}/admin")
+    page.goto(f"{BASE}/devices")
     pair = page.get_by_role("region", name="Pair devices")
     pair.get_by_role("button", name="Open joining").click()
     expect(pair.get_by_text("Joining open")).to_be_visible()
@@ -837,7 +838,7 @@ def test_rename_that_reorders_set_up_devices_keeps_focus(browser: Browser) -> No
 def test_reinterview_and_reconfigure(browser: Browser) -> None:
     """maintenance-tracking.md criterion 17: an admin re-interviews and reconfigures the plug on
     its page against the simulator and sees each outcome there, then the re-interview's error
-    once the plug is offline. On the Administration page the plug's row shows that error, then
+    once the plug is offline. On the Devices page the plug's row shows that error, then
     a new re-interview while it runs and once it has ended. Leaves the plug online.
     """
     page = login(browser, "you@example.com")
@@ -877,7 +878,7 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     finally:
         sim("online", "greenhouse_plug")
 
-    page.goto(f"{BASE}/admin")
+    page.goto(f"{BASE}/devices")
     row = page.get_by_role("listitem").filter(
         has=page.get_by_role("button", name="Set up Greenhouse outlet")
     )
@@ -893,6 +894,97 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     assert sent == 202
     expect(row).to_contain_text("Re-interviewing…")
     expect(row).to_contain_text("Re-interviewed.", timeout=20000)
+
+
+def test_navigation_stays_in_view(browser: Browser) -> None:
+    """devices-page.md criterion 8: in the top bar on a wide screen, at the bottom on a phone,
+    one row down to 320 px with the Alerts count. Runs before test_manage_alerts_last, which
+    changes the alert rules the offline plug fires.
+    """
+    page = login(browser, "you@example.com", viewport={"width": 1280, "height": 800})
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    page.goto(f"{BASE}/admin")
+    expect(page.get_by_role("region", name="Locations")).to_be_visible()
+    nav = page.get_by_role("navigation", name="Main")
+    links = nav.get_by_role("link")
+    devices = nav.get_by_role("link", name="Devices")
+    count = nav.get_by_label(re.compile(r"\d+ active$"))
+
+    def boxes() -> list[dict[str, float]]:
+        return [b for b in (link.bounding_box() for link in links.all()) if b]
+
+    def targets_are_large_enough() -> None:
+        for b in boxes():
+            assert b["width"] >= 44 and b["height"] >= 44, b
+
+    sim("offline", "greenhouse_plug")
+    try:
+        expect(count).to_be_visible(timeout=15000)
+        expect(links).to_have_count(5)
+
+        # Wide: in the banner, and still in view at the bottom of a long page.
+        expect(page.get_by_role("banner").get_by_role("navigation", name="Main")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollHeight > window.innerHeight")
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        expect(devices).to_be_in_viewport()
+        targets_are_large_enough()
+
+        # At the breakpoint, a long site name does not push the navigation to a second line.
+        page.set_viewport_size({"width": 900, "height": 800})
+        page.evaluate(
+            "document.querySelector('a.brand').textContent = 'Long site name. '.repeat(5)"
+        )
+        brand = page.locator("a.brand").bounding_box()
+        bar = nav.bounding_box()
+        banner = page.get_by_role("banner").bounding_box()
+        assert brand and bar and banner
+        middle = lambda b: b["y"] + b["height"] / 2  # noqa: E731
+        assert abs(middle(bar) - middle(brand)) <= 4, (bar, brand)
+        assert banner["height"] <= 80, banner
+        targets_are_large_enough()
+
+        # A phone: a bar at the bottom of the window.
+        page.reload()
+        expect(count).to_be_visible(timeout=15000)
+        page.set_viewport_size({"width": 390, "height": 844})
+        bar = nav.bounding_box()
+        assert bar and abs(bar["y"] + bar["height"] - 844) <= 1, bar
+        targets_are_large_enough()
+
+        # Phones down to the narrowest: five links and a two-digit count in one row, no label
+        # overflowing its link. The count's text is set here; the test checks layout.
+        count.evaluate("el => (el.textContent = '12')")
+        for width in (412, 320):
+            page.set_viewport_size({"width": width, "height": 640})
+            row = boxes()
+            assert len({round(b["y"]) for b in row}) == 1, (width, row)
+            assert row[-1]["x"] + row[-1]["width"] <= width, (width, row)
+            assert all(b["height"] <= 56 for b in row), (width, row)
+            assert links.evaluate_all("els => els.every((a) => a.scrollWidth <= a.clientWidth)"), (
+                width
+            )
+            alerts = nav.get_by_role("link", name=re.compile("^Alerts")).bounding_box()
+            badge = count.bounding_box()
+            assert alerts and badge
+            assert (
+                alerts["x"] <= badge["x"]
+                and badge["x"] + badge["width"] <= alerts["x"] + alerts["width"]
+            ), (width, alerts, badge)
+            assert (
+                alerts["y"] <= badge["y"]
+                and badge["y"] + badge["height"] <= alerts["y"] + alerts["height"]
+            ), (width, alerts, badge)
+            targets_are_large_enough()
+    finally:
+        sim("online", "greenhouse_plug")
+
+    # The keyboard reaches the navigation straight after the site name.
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.get_by_role("link", name="Skip to content").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("a.brand")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(nav.get_by_role("link", name="Home")).to_be_focused()
 
 
 def test_manage_alerts_last(browser: Browser) -> None:

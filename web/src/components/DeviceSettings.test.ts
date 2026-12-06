@@ -190,7 +190,7 @@ describe('hiding', () => {
       expect(go).toHaveBeenCalledWith('/');
       expect(app.notice).toEqual({
         path: '/',
-        text: 'Heater outlet is hidden. Unhide it from Administration.',
+        text: 'Heater outlet is hidden. Unhide it from Devices.',
       });
       expect(document.activeElement).toBe(main);
     } finally {

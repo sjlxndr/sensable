@@ -59,17 +59,15 @@ beforeEach(() => {
 });
 
 describe('the Administration page', () => {
-  test('shows an admin every section in order, Pair devices while pairing is on', () => {
+  test('shows an admin every section in order, none of those on the Devices page', () => {
+    // docs/specs/devices-page.md, criterion 4.
     app.site = site(true);
     app.me = me(['admin']);
     render(AdminPage);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Administration');
     expect(sections()).toEqual([
-      'Pair devices',
-      'Set up devices',
       'Edit panels',
       'Panels with a missing location',
-      'Device settings',
       'Features',
       'Alerts',
       'Site',
@@ -93,22 +91,6 @@ describe('the Administration page', () => {
     } finally {
       history.replaceState({}, '', '/');
     }
-  });
-
-  test('leaves Pair devices out while pairing is off', () => {
-    app.site = site(false);
-    app.me = me(['admin']);
-    render(AdminPage);
-    expect(sections()).toEqual([
-      'Set up devices',
-      'Edit panels',
-      'Panels with a missing location',
-      'Device settings',
-      'Features',
-      'Alerts',
-      'Site',
-      'Locations',
-    ]);
   });
 
   test('tells anyone else it is for admins, and shows no section', () => {

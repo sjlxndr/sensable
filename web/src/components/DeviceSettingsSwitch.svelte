@@ -91,8 +91,8 @@
   {:else}
     <p class="small muted">
       Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in {app.appName}
-      instead to manage panels here, under Edit panels, and to hide devices and set stale-after from each
-      device's page.
+      instead to manage panels on the Administration page, under Edit panels, and to hide devices and
+      set stale-after from each device's page.
     </p>
     <p>
       <button disabled={busy} onclick={openSwitch}>Manage device settings in {app.appName}</button>

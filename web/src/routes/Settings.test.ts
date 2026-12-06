@@ -17,9 +17,16 @@ const RULES: AlertRule[] = [
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
 /** While set, saves wait here until the test answers them. */
 const held = vi.hoisted(() => ({ list: null as (() => void)[] | null }));
+/** Web Push in this browser: supported or not, and the subscription the browser holds. */
+const push = vi.hoisted(() => ({
+  ok: false,
+  endpoint: null as string | null,
+  me: null as unknown,
+}));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: (path: string) => Promise.resolve(path === '/alert-rules' ? RULES : []),
+  get: (path: string) =>
+    Promise.resolve(path === '/alert-rules' ? RULES : path === '/me' ? push.me : []),
   send: (method: string, path: string, body: unknown) => {
     sent.push({ method, path, body });
     const p = app.me!.prefs;
@@ -36,7 +43,17 @@ vi.mock('../lib/api', async (actual) => ({
 }));
 vi.mock('../lib/push', async (actual) => ({
   ...(await actual<typeof import('../lib/push')>()),
-  pushSupport: () => ({ ok: false, reason: 'unsupported' }),
+  pushSupport: () => (push.ok ? { ok: true } : { ok: false, reason: 'unsupported' }),
+  currentSubscription: () =>
+    Promise.resolve(push.endpoint ? ({ endpoint: push.endpoint } as PushSubscription) : null),
+  subscribe: () => {
+    push.endpoint = 'https://push.example.com/send/abc';
+    return Promise.resolve({ id: 's1' });
+  },
+  unsubscribe: () => {
+    push.endpoint = null;
+    return Promise.resolve();
+  },
 }));
 
 const prefs = (): Prefs => ({
@@ -57,6 +74,9 @@ const settle = () => new Promise((done) => setTimeout(done));
 beforeEach(() => {
   sent.length = 0;
   held.list = null;
+  push.ok = false;
+  push.endpoint = null;
+  push.me = null;
   app.site = {
     locations: [
       { id: 'house', name: 'House', parent: null },
@@ -230,5 +250,46 @@ describe('times on Settings', () => {
     const added = screen.getByText(/^added /).textContent!;
     expect(added).toContain('15:05');
     expect(added).not.toMatch(/PM/i);
+  });
+});
+
+// docs/specs/devices-page.md, Behavior 8 and criterion 6 (#165).
+describe('notifications in this browser', () => {
+  const subscribed = (): Me =>
+    ({
+      ...app.me!,
+      push_subscriptions: [
+        {
+          id: 's1',
+          endpoint_host: 'push.example.com',
+          user_agent: 'Firefox',
+          created_at: '2026-12-06T12:00:00Z',
+        },
+      ],
+    }) as unknown as Me;
+
+  beforeEach(() => {
+    push.ok = true;
+    app.site = { ...app.site!, features: { ...app.site!.features, push: true } } as Site;
+    app.me = { ...app.me!, vapid_public_key: 'key' } as Me;
+  });
+
+  test('names the browser when turning notifications on and off', async () => {
+    push.me = subscribed();
+    render(SettingsPage);
+    await settle();
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Turn on notifications in this browser' }),
+    );
+    await settle();
+    expect(screen.getByText('Notifications are on in this browser.')).toBeTruthy();
+    expect(screen.getByText('On in this browser')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Where you get notifications' })).toBeTruthy();
+
+    push.me = { ...app.me!, push_subscriptions: [] };
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn off here' }));
+    await settle();
+    expect(screen.getByText('Notifications are off in this browser.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/this device|Your devices/);
   });
 });
