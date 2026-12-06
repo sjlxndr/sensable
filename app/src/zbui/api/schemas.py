@@ -34,6 +34,7 @@ from ..alert_config import (
     Span,
     Stale,
 )
+from ..config import check_timezone
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
@@ -123,6 +124,21 @@ class DeviceSettingsIn(_Forbid):
         description="One of the installed designation types. Null removes it; omit to leave it "
         "as is.",
     )
+    card_properties: list[StrictStr] | None = Field(
+        None,
+        min_length=1,
+        max_length=4,
+        description="The readings the device's card shows, in order: one to four property names "
+        "the device publishes, of type numeric, binary or enum, or one its stored list already "
+        "holds. Null goes back to the automatic choice; omit to leave it as is.",
+    )
+
+    @field_validator("card_properties")
+    @classmethod
+    def _once_each(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and len(set(v)) != len(v):
+            raise ValueError("each property may appear once")
+        return v
 
     @field_validator("designation")
     @classmethod
@@ -134,6 +150,9 @@ class DeviceSettingsOut(BaseModel):
     hidden: bool
     stale_after: str | None = Field(description="Null when the site default applies.")
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings the device's card shows, in order; null for the automatic choice."
+    )
 
 
 class HiddenDeviceOut(BaseModel):
@@ -285,6 +304,10 @@ class DeviceOut(BaseModel):
         description="The device's own stale-after; null when it uses the site default."
     )
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings chosen for the device's card, in order; the card leaves out any "
+        "it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
+    )
 
 
 class PointOut(BaseModel):
@@ -674,11 +697,28 @@ class Branding(BaseModel):
     theme_color: str
 
 
+class SiteValues(BaseModel):
+    name: str
+    timezone: str
+
+
 class SiteSettingsOut(BaseModel):
     user_defaults: UserDefaults = Field(
         description="The defaults for the preferences a user has not set themselves."
     )
     branding: Branding = Field(description="The installed app's description and theme color.")
+    site: SiteValues = Field(description="The site's name and display time zone in force.")
+    site_source: Literal["config", "database"] = Field(
+        description="`config` while config/zbui.yaml sets the name and time zone; `database` "
+        "once an admin has moved them into zbui (`POST /site/import`)."
+    )
+
+
+def _one_line(v: str | None) -> str | None:
+    # Control, format (bidi and zero-width) and line or paragraph separator characters.
+    if v is not None and any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in v):
+        raise ValueError("must be one line of printable text")
+    return v
 
 
 class _Partial(BaseModel):
@@ -730,10 +770,7 @@ class BrandingIn(_Partial):
     @field_validator("description")
     @classmethod
     def _printable(cls, v: str | None) -> str | None:
-        # Control, format (bidi and zero-width) and line or paragraph separator characters.
-        if v is not None and any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in v):
-            raise ValueError("must be one line of printable text")
-        return v
+        return _one_line(v)
 
     @field_validator("theme_color")
     @classmethod
@@ -741,9 +778,35 @@ class BrandingIn(_Partial):
         return v.lower() if v is not None else None
 
 
+class SiteIn(_Partial):
+    name: str | SkipJsonSchema[None] = Field(
+        None,
+        min_length=1,
+        max_length=100,
+        description="Shown in the page title, the installed app and notifications.",
+    )
+    timezone: str | SkipJsonSchema[None] = Field(
+        None,
+        description="`UTC`, or a zone name such as `America/Chicago`, for every displayed time.",
+    )
+
+    @field_validator("name")
+    @classmethod
+    def _printable(cls, v: str | None) -> str | None:
+        return _one_line(v)
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, v: str | None) -> str | None:
+        return check_timezone(v) if v is not None else None
+
+
 class SiteSettingsIn(_Partial):
     user_defaults: UserDefaultsIn | SkipJsonSchema[None] = None
     branding: BrandingIn | SkipJsonSchema[None] = None
+    site: SiteIn | SkipJsonSchema[None] = Field(
+        None, description="409 until `POST /site/import` has moved them into zbui."
+    )
 
 
 # ---------------------------------------------------------------- users (docs/specs/users-in-zbui.md)

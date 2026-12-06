@@ -47,7 +47,8 @@ FEATURES_SOURCE_KEY = "features.source"
 USERS_SOURCE_KEY = "users.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
-SITE_SETTINGS_KEYS = ("user_defaults", "branding")
+SITE_SOURCE_KEY = "site.source"
+SITE_SETTINGS_KEYS = ("user_defaults", "branding", "site", SITE_SOURCE_KEY)
 
 
 Audit = tuple[str, str, str | None, dict[str, Any] | None]
@@ -679,11 +680,17 @@ class Storage:
         self,
         values: dict[str, Any],
         audits: Sequence[tuple[str, str, str | None, dict[str, Any]]],
+        *,
+        switch: bool = False,
     ) -> None:
-        """Store each of ``values`` under its key with the audit rows, in one transaction."""
+        """Store each of ``values`` under its key with the audit rows, in one transaction;
+        ``switch`` also marks the site name and time zone as set in zbui
+        (docs/specs/site-area.md)."""
         async with self.engine.begin() as conn:
             for key, value in values.items():
                 await self._set_kv(conn, key, value)
+            if switch:
+                await self._set_kv(conn, SITE_SOURCE_KEY, "database")
             now = utcnow()
             for actor, action, target, detail in audits:
                 await conn.execute(

@@ -4,8 +4,8 @@
 `user_roles` holds each user added in zbui with their role and who added and last changed them.
 The downgrade drops it and the `users.source` row, so users come from config/zbui.yaml again.
 
-Revision ID: 0013
-Revises: 0012
+Revision ID: 0014
+Revises: 0013
 """
 
 import sqlalchemy as sa
@@ -13,8 +13,8 @@ from alembic import op
 
 from zbui.storage.tables import UTCDateTime
 
-revision = "0013"
-down_revision = "0012"
+revision = "0014"
+down_revision = "0013"
 branch_labels = None
 depends_on = None
 

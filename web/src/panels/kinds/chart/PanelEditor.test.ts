@@ -59,6 +59,7 @@ const dev = (
   state: {},
   stale_after: null,
   designation,
+  card_properties: null,
 });
 
 const greenhouse: Location = { id: 'greenhouse', name: 'Greenhouse', parent: null };

@@ -84,23 +84,36 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def check_timezone(v: str) -> str:
+    """``UTC``, or a zone name with a ``/`` that loads, outside the ``posix/`` and ``right/``
+    trees: the names a browser can format (docs/specs/site-area.md)."""
+    ok = v == "UTC" or ("/" in v and not v.startswith(("posix/", "right/")))
+    if ok:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            ok = False
+    if not ok:
+        raise ValueError(f"unknown timezone {v!r}; use UTC or a zone name like America/Chicago")
+    return v
+
+
 class Site(_Strict):
-    name: str = Field("zbui", description="Shown in the UI title and notifications.")
+    name: str = Field(
+        "zbui",
+        description="Shown in the UI title and notifications. Seeds a fresh install; once an "
+        "admin moves the name and time zone into zbui, the file no longer sets them.",
+    )
     timezone: str = Field(
         "UTC",
-        description="IANA zone for display. Storage and API are UTC.",
+        description="UTC, or an IANA zone name such as America/Chicago, for display. Storage and "
+        "API are UTC. Seeds a fresh install, as the name does.",
     )
 
     @field_validator("timezone")
     @classmethod
-    def _iana(cls, v: str) -> str:
-        try:
-            ZoneInfo(v)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError(
-                f"unknown timezone {v!r}; use an IANA name like America/Chicago"
-            ) from None
-        return v
+    def _zone(cls, v: str) -> str:
+        return check_timezone(v)
 
 
 class Units(_Strict):

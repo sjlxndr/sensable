@@ -79,9 +79,9 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   starts.** Setup renders the Pomerium allow and admin policies from `auth.users` (`Plan.users`
   in `app/src/zbui/setup.py`) and refuses an empty list. Users in the database would leave
   Pomerium's allowlist stale until setup re-runs; the app checks the list a second time on its
-  own (`authorize` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup sets
-  `Plan.timezone` from `TZ` in `.env`, falling back to `site.timezone`, and nothing it renders
-  reads it; setup does not read `site.name`.
+  own (`authorize` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup's only
+  read of it was `Plan.timezone`, which nothing it rendered used and which went with the `site`
+  switch ([spec](../specs/site-area.md)); setup does not read `site.name`.
 * **C3. `features` are safety opt-ins that require host access** (ADR-0010: control
   "increases the impact of a bug or stolen session"). Moving them to the UI hands that decision
   to an admin session, which is what the opt-in guards against. ADR-0018 left this open for
@@ -157,8 +157,8 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Key | Today | Proposed | Notes |
 |---|---|---|---|---|
-| S1 | `site.name` | file | UI (site), D3 decided | Setup does not read it; the app does, for the title and notifications |
-| S2 | `site.timezone` | file | UI (site), D3 decided | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
+| S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
 | S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
@@ -196,7 +196,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
 | U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | [spec](../specs/user-prefs.md) |
 | U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
-| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | |
+| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | [spec](../specs/card-properties.md) |
 | U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
 
 ### Theme and branding

@@ -214,6 +214,8 @@ device_settings = Table(
     Column("hidden", Boolean, nullable=False),
     Column("stale_after_seconds", Integer),
     Column("designation", NullableJSONType),
+    # Null: the card's automatic choice; else property names in the card's order.
+    Column("card_properties", NullableJSONType),
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign

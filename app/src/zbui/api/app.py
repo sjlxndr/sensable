@@ -101,7 +101,7 @@ class Services:
 
     @property
     def site_name(self) -> str:
-        return self.cfg.site.name
+        return self.site_settings.site["name"]
 
 
 async def build_services(
@@ -132,7 +132,7 @@ async def build_services(
     )
     await device_settings_admin.start()
     await alerts.load()
-    site_settings = SiteSettings(storage, bus)
+    site_settings = SiteSettings(storage, bus, cfg)
     await site_settings.start()
     users = Users(cfg, settings, storage, bus)
     await users.start()
@@ -241,7 +241,7 @@ def create_app(
             ]
         log.info(
             "zbui started",
-            extra={"version": __version__, "site": cfg.site.name, "users": len(s.users)},
+            extra={"version": __version__, "site": s.site_name, "users": len(s.users)},
         )
         try:
             yield

@@ -265,7 +265,12 @@ def test_hide_and_unhide(settings: Settings) -> None:
         switch(c)
         r = patch(c, OUTDOOR, {"hidden": True})
         assert r.status_code == 200, r.text
-        assert r.json() == {"hidden": True, "stale_after": None, "designation": None}
+        assert r.json() == {
+            "hidden": True,
+            "stale_after": None,
+            "designation": None,
+            "card_properties": None,
+        }
         assert OUTDOOR not in listed(c)
         assert c.get(f"/api/v1/devices/{OUTDOOR}").status_code == 404
         assert [d["id"] for d in c.get("/api/v1/device-settings/hidden").json()] == [OUTDOOR]
@@ -458,3 +463,139 @@ def test_a_panel_line_survives_a_rename_and_name_refs_follow_the_mode(settings: 
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
         assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}
+
+
+# ---------------------------------------------------------------- the card (card-properties.md)
+def plug_with(*extra: dict[str, Any], without: str | None = None) -> list[dict[str, Any]]:
+    """The bridge's devices, the plug exposing ``extra`` and not ``without``."""
+    out = bridge_devices()
+    for d in out:
+        if d.get("ieee_address") == PLUG:
+            exposes = d["definition"]["exposes"]
+            if without:
+                exposes = [
+                    e
+                    for e in exposes
+                    if e.get("property") != without
+                    and not any(f.get("property") == without for f in e.get("features", []))
+                ]
+            d["definition"]["exposes"] = [*exposes, *extra]
+    return out
+
+
+NOTE = {"type": "text", "name": "note", "property": "note", "access": 7}
+IDENTIFY = {"type": "numeric", "name": "identify", "property": "identify", "access": 2}
+
+
+def card(c: TestClient, body: Any, dev: str = PLUG, headers: dict[str, str] = H) -> Any:
+    return patch(c, dev, {"card_properties": body}, headers)
+
+
+def reason(r: Any) -> str:
+    return str(r.json())
+
+
+def test_card_properties_are_stored_answered_and_audited(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert device(c, PLUG)["card_properties"] is None
+        seen = capture_bus(c)
+        r = card(c, ["energy", "power"])
+        assert r.status_code == 200, r.text
+        assert r.json()["card_properties"] == ["energy", "power"]
+        assert seen.count("site") == 1
+        assert device(c, PLUG)["card_properties"] == ["energy", "power"]
+        items = {d["id"]: d for d in c.get("/api/v1/devices").json()["items"]}
+        assert items[PLUG]["card_properties"] == ["energy", "power"]
+        assert items[TH]["card_properties"] is None
+        assert card(c, None).json()["card_properties"] is None
+        assert [a["detail"] for a in audits(c, "device.settings")] == [
+            {"card_properties": ["energy", "power"]},
+            {"card_properties": None},
+        ]
+        assert card(c, ["state"]).status_code == 200
+    with stack(settings) as c:
+        assert device(c, PLUG)["card_properties"] == ["state"]
+
+
+def test_card_accepts_diagnostic_config_and_derived_properties(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert card(c, ["state", "power", "led_brightness", "voltage"]).status_code == 200
+        assert card(c, ["battery", "temperature_units"], TH).status_code == 200
+        derived = [p["property"] for p in device(c, TH)["properties"] if p.get("derived")]
+        assert "dew_point" in derived
+        assert card(c, ["dew_point"], TH).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        (["state", "power", "energy", "current", "voltage"], "card_properties"),
+        ([], "card_properties"),
+        (["power", "power"], "card_properties"),
+        ([5], "card_properties"),
+        ("power", "card_properties"),
+    ],
+)
+def test_card_shape_is_422(settings: Settings, body: Any, why: str) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        r = card(c, body)
+        assert r.status_code == 422, r.text
+        assert why in reason(r) and "extra" not in reason(r).lower()
+        assert device(c, PLUG)["card_properties"] is None
+        assert audits(c, "device.settings") == []
+
+
+@pytest.mark.parametrize("name", ["note", "identify", "nothing_like_it"])
+def test_card_refuses_a_property_that_is_not_eligible(settings: Settings, name: str) -> None:
+    with stack(settings) as c:
+        feed(c, "zigbee2mqtt/bridge/devices", plug_with(NOTE, IDENTIFY))
+        assert switch(c).status_code == 200
+        r = card(c, ["power", name])
+        assert r.status_code == 422, r.text
+        assert name in r.json()["detail"]
+        assert device(c, PLUG)["card_properties"] is None
+        assert audits(c, "device.settings") == []
+
+
+def test_card_refusal_writes_no_other_field(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        r = patch(c, PLUG, {"hidden": True, "card_properties": ["no_such_property"]})
+        assert r.status_code == 422 and "no_such_property" in r.json()["detail"]
+        assert device(c, PLUG)["card_properties"] is None
+        assert PLUG in listed(c)
+        assert audits(c, "device.settings") == []
+
+
+def test_a_stored_name_no_longer_listed_survives_a_save(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert card(c, ["energy", "power"]).status_code == 200
+        feed(c, "zigbee2mqtt/bridge/devices", plug_with(without="energy"))
+        assert "energy" not in [p["property"] for p in device(c, PLUG)["properties"]]
+        assert device(c, PLUG)["card_properties"] == ["energy", "power"]
+        assert card(c, ["power", "energy"]).status_code == 200
+        r = card(c, ["energy", "current_summ"])
+        assert r.status_code == 422 and "current_summ" in r.json()["detail"]
+        assert device(c, PLUG)["card_properties"] == ["power", "energy"]
+
+
+def test_card_refusal_order(settings: Settings) -> None:
+    with stack(settings) as c:
+        r = card(c, ["no_such_property"])
+        assert r.status_code == 409, r.text
+        r = card(c, [])
+        assert r.status_code == 422 and "card_properties" in reason(r)
+        assert card(c, ["power"], "0xffffffffffffffff").status_code == 404
+        assert audits(c, "device.settings") == []
+
+
+@pytest.mark.parametrize("who", [VIEWER, OPERATOR])
+def test_only_an_admin_chooses_the_card(settings: Settings, who: dict[str, str]) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        assert card(c, ["power"], headers=who).status_code == 403
+        assert device(c, PLUG)["card_properties"] is None

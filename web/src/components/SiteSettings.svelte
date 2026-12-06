@@ -1,15 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The site's default preferences and how the installed app presents itself
-     (docs/specs/site-settings.md). -->
+<!-- The site's name and time zone (docs/specs/site-area.md), its default preferences and how
+     the installed app presents itself (docs/specs/site-settings.md). -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { get, send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
   import { RANGES } from '../lib/ranges';
   import { app } from '../lib/state.svelte';
   import type { SiteSettings } from '../lib/types';
+  import Confirm from './Confirm.svelte';
 
   type Defaults = SiteSettings['user_defaults'];
   type Branding = SiteSettings['branding'];
+  type Naming = SiteSettings['site'];
+
+  // Browsers leave UTC out of their list.
+  const BROWSER_ZONES = Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC');
+
+  let site = $state<Naming | null>(null);
+  let siteSource = $state<SiteSettings['site_source']>('config');
+  let zoneInForce = $state('UTC');
+  let siteDirty = $state(false);
+  let siteError = $state<string | null>(null);
+  let preview = $state<Naming | null>(null);
+  let switchConfirm = $state<Confirm>();
+  const zones = $derived([
+    'UTC',
+    ...BROWSER_ZONES,
+    ...(zoneInForce === 'UTC' || BROWSER_ZONES.includes(zoneInForce) ? [] : [zoneInForce]),
+  ]);
 
   let defaults = $state<Defaults | null>(null);
   let branding = $state<Branding | null>(null);
@@ -21,16 +40,70 @@
   let busy = $state(false);
   let status = $state('');
 
-  $effect(() => {
-    void app.site; // reloaded on every `site` event, so another admin's change shows here
+  function load(): void {
     get<SiteSettings>('/site/settings')
       .then((s) => {
         loadError = null;
+        siteSource = s.site_source;
+        zoneInForce = s.site.timezone;
+        if (!siteDirty) site = s.site;
         if (!defaultsDirty) defaults = s.user_defaults;
         if (!brandingDirty) branding = s.branding;
       })
       .catch((e) => (loadError = refusal(e)));
+  }
+
+  $effect(() => {
+    void app.site; // reloaded on every `site` event, so another admin's change shows here
+    load();
   });
+
+  async function openSwitch(): Promise<void> {
+    siteError = null;
+    try {
+      preview = await get<Naming>('/site/import');
+      await tick();
+      switchConfirm?.open();
+    } catch (e) {
+      siteError = refusal(e);
+    }
+  }
+
+  async function doSwitch(): Promise<void> {
+    busy = true;
+    siteError = null;
+    status = '';
+    try {
+      await send('POST', '/site/import');
+      siteDirty = false;
+      await app.reloadSite();
+      load();
+      status = 'The name and time zone are managed in zbui now.';
+    } catch (e) {
+      siteError = refusal(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function saveSite(): Promise<void> {
+    busy = true;
+    siteError = null;
+    status = '';
+    try {
+      const s = await send<SiteSettings>('PATCH', '/site/settings', {
+        site: $state.snapshot(site),
+      });
+      site = s.site;
+      zoneInForce = s.site.timezone;
+      siteDirty = false;
+      status = 'Name and time zone saved.';
+    } catch (e) {
+      siteError = `Not saved: ${refusal(e)}`;
+    } finally {
+      busy = false;
+    }
+  }
 
   async function saveDefaults(): Promise<void> {
     busy = true;
@@ -68,6 +141,7 @@
     }
   }
 
+  const editSite = () => (siteDirty = true);
   const editDefaults = () => (defaultsDirty = true);
   const editBranding = () => (brandingDirty = true);
 </script>
@@ -75,6 +149,29 @@
 <section class="card" aria-labelledby="site-settings-heading">
   <h2 id="site-settings-heading">Site</h2>
   {#if loadError}<p role="alert">{loadError}</p>{/if}
+  {#if site}
+    <fieldset>
+      <legend>Name and time zone</legend>
+      {#if siteSource === 'database'}
+        <label class="row">
+          Name
+          <input type="text" bind:value={site.name} oninput={editSite} />
+        </label>
+        <label class="row">
+          Time zone
+          <select bind:value={site.timezone} onchange={editSite}>
+            {#each zones as z (z)}<option value={z}>{z}</option>{/each}
+          </select>
+        </label>
+        {#if siteError}<p role="alert">{siteError}</p>{/if}
+        <button class="primary" disabled={busy} onclick={saveSite}>Save name and time zone</button>
+      {:else}
+        <p>{site.name}, with times shown in {site.timezone}, from config/zbui.yaml.</p>
+        {#if siteError}<p role="alert">{siteError}</p>{/if}
+        <button disabled={busy} onclick={openSwitch}>Manage name and time zone in zbui</button>
+      {/if}
+    </fieldset>
+  {/if}
   {#if defaults}
     <fieldset>
       <legend>Defaults for each user's preferences</legend>
@@ -162,6 +259,24 @@
     </fieldset>
   {/if}
   {#if status}<p role="status">{status}</p>{/if}
+
+  <Confirm
+    bind:this={switchConfirm}
+    id="site-switch"
+    title="Manage name and time zone in zbui"
+    action="Switch"
+    onconfirm={doSwitch}
+  >
+    {#if preview}
+      <p>This copies these values into zbui's database:</p>
+      <ul>
+        <li>Name: {preview.name}</li>
+        <li>Time zone: {preview.timezone}</li>
+      </ul>
+      <p>From then on admins change them here, and editing config/zbui.yaml no longer does.</p>
+      <p><strong>This is one-way: there is no switch back to the file.</strong></p>
+    {/if}
+  </Confirm>
 </section>
 
 <style>

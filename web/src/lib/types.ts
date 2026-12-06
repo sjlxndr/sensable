@@ -69,13 +69,16 @@ export interface Branding {
   theme_color: string;
 }
 
-/** `GET /site/settings`: the site's default preferences and its branding. */
+/** `GET /site/settings`: the site's default preferences, its branding, and its name and time
+ * zone with where they come from. */
 export interface SiteSettings {
   user_defaults: {
     push: Pick<PushPrefs, 'enabled' | 'min_severity' | 'resolved' | 'sticky_critical'>;
     display: DisplayPrefs;
   };
   branding: Branding;
+  site: { name: string; timezone: string };
+  site_source: 'config' | 'database';
 }
 
 export interface Property {
@@ -125,6 +128,8 @@ export interface Device {
   /** The device's own stale-after (`30m`); null when it uses the site default. */
   stale_after: string | null;
   designation: Designation | null;
+  /** The readings chosen for the card, in order; null for the automatic choice. */
+  card_properties: string[] | null;
 }
 
 /**
