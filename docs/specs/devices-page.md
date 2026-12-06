@@ -2,12 +2,13 @@
 
 Status: draft.
 
-Requested by the owner (2026-12-06): devices get a page of their own, reachable from the bottom
-navigation, because no menu led to a device's page and the Administration page had grown
-crowded. Supersedes in part [admin-page.md](admin-page.md): Pair devices, Set up devices and
-Device settings move from the Administration page to this one. Bundles issue #165, which
-renames the Settings page's "device" for a browser, since a "Devices" item in the navigation
-makes that word ambiguous.
+Requested by the owner (2026-12-06): devices get a page of their own, reachable from the
+navigation, because no menu led to a device's page and the Administration page had grown crowded;
+and on a wide screen the navigation belongs at the top, where it stays in view, rather than after
+the page's content (owner, same day). Supersedes in part [admin-page.md](admin-page.md): Pair
+devices, Set up devices and Device settings move from the Administration page to this one. Bundles
+issue #165, which renames the Settings page's "device" for a browser, since a "Devices" item in the
+navigation makes that word ambiguous.
 
 ## Audience
 
@@ -22,17 +23,22 @@ and the list serves everyone.
 
 ### Navigation
 
-1. The bottom navigation lists Home, Devices, Alerts, Settings, and Admin for a principal with
-   the `admin` role; anyone else sees the first four. `navItems` in `web/src/lib/nav.ts`
-   builds it.
+1. The navigation lists Home, Devices, Alerts, Settings, and Admin for a principal with the
+   `admin` role; anyone else sees the first four. `navItems` in `web/src/lib/nav.ts` builds it.
+2. **Where it sits.** Narrower than 900 px, the navigation is a bar fixed to the bottom edge of
+   the window, as today. At 900 px or wider it sits in the sticky top bar, between the site
+   name and the live badge, so it stays in view however far the page scrolls; today it is drawn
+   after the page's content there (`position: static` under the `min-width: 900px` rule in
+   `App.svelte`). In the document it comes before `<main>` at every width, so the keyboard and
+   a screen reader reach it straight after the site name; "Skip to content" stays first.
 
 ### The page
 
-2. `/devices`, headed "Devices" (`h1`), open to every signed-in principal. The server already
+3. `/devices`, headed "Devices" (`h1`), open to every signed-in principal. The server already
    answers any unknown non-API path with the app (`_mount_spa` in `app/src/zbui/api/app.py`),
    and `router.match('/devices/:id')` does not match `/devices`, so `App.svelte` routes
    `/devices` to `web/src/routes/Devices.svelte`.
-3. For an admin, in this order:
+4. For an admin, in this order:
    1. **Pair devices**, while pairing is on (`app.site.features.pairing`; `Pairing.svelte`,
       unchanged).
    2. **Set up devices** (`SetupDevices.svelte`, unchanged).
@@ -43,22 +49,22 @@ and the list serves everyone.
    For anyone else, All devices alone. While `app.me` is not known, the page shows its `h1`
    and All devices. The API's role checks are unchanged, so the page grants nothing the API did
    not.
-4. **All devices** (`h2`): a card per device in `app.deviceList`, sorted by label as the
-   location page sorts its devices (`localeCompare`), each the existing `DeviceCard`, which
-   links to the device's page. The list is the visible devices: `GET /devices` leaves out
-   hidden ones (`Registry.visible`). Once the list has loaded (`app.devicesLoaded`) with no
-   devices, it says "No devices yet."; before it has loaded, it shows no cards and no sentence.
+5. **All devices** (`h2`): a card per device in `app.deviceList`, sorted by label as the location
+   page sorts its devices (`localeCompare`), each the existing `DeviceCard`, which links to the
+   device's page. The list is the visible devices: `GET /devices` leaves out hidden and removed ones
+   (`Registry.visible`). Once the list has loaded (`app.devicesLoaded`) with no devices, it says "No
+   devices yet."; before it has loaded, it shows no cards and no sentence.
 
 ### The Administration page
 
-5. Loses Pair devices, Set up devices and Device settings. For an admin it shows, in order,
+6. Loses Pair devices, Set up devices and Device settings. For an admin it shows, in order,
    Edit panels, Panels with a missing location, Features, Users (while the site reports where
    users come from, as today), Alerts, Site and Locations;
    everything else on it is as [admin-page.md](admin-page.md) and the specs after it describe.
 
 ### Text that names a place
 
-6. Text that sends an admin to a moved section by its old place names the new one:
+7. Text that sends an admin to a moved section by its old place names the new one:
    * `web/src/components/DeviceSettings.svelte`: "Unhide it from Administration." (the notice
      after hiding, and the hide dialog) says "Unhide it from Devices."
    * `web/src/components/DeviceSettingsSwitch.svelte`: "to manage panels here, under Edit
@@ -72,13 +78,22 @@ and the list serves everyone.
    * `docs/hardware-day.md`: **Admin → Pair devices** (twice) and **Admin → Set up devices**
      (four times) say **Devices → ...**, and "under **Set up devices** on the Administration
      page" says the Devices page. **Admin → Features** and **Admin → Locations** stay.
+     **Settings → Enable notifications**, which names the button item 8 renames, says
+     **Settings → Turn on notifications in this browser**.
+   * `docs/plans/configurability.md`: row O4's "Admin > Pair devices" says "Devices > Pair
+     devices". The plan is a living document (`Status: planning`) that states where things are
+     now, unlike implemented specs; its "The `features` section sits on the Admin page" stays,
+     since Features does.
+   * `tests/e2e/test_e2e.py`: the docstrings of `test_manage_device_settings`,
+     `test_adopt_a_joined_device` and `test_reinterview_and_reconfigure` that place the moved
+     sections on the Administration page say the Devices page.
 
    Implemented specs and accepted ADRs stay as they are, as admin-page.md set out; admin-page.md
    gains a line saying this spec supersedes it in part.
 
 ### The Settings page (#165)
 
-7. The Notifications section names the browser as a browser:
+8. The Notifications section names the browser as a browser:
    * the badge "On for this device" says "On in this browser";
    * the button "Enable notifications on this device" says "Turn on notifications in this
      browser";
@@ -107,27 +122,41 @@ Acceptance criteria:
    Features, Alerts, Site and Locations, in that order (with Users after Features where the
    site reports `users_source`), and none of the moved sections:
    `web/src/routes/Admin.test.ts`.
-5. The text under "Text that names a place" is changed. Checked by a grep that finds every
-   occurrence on `main` and prints nothing after the change:
+5. The text under "Text that names a place" is changed. Checked by two commands:
 
    ```bash
-   grep -rnE "Unhide it from Administration|manage panels here|Admin (>|→) (Device settings|Pair|Set up)|unhide devices on the Administration|^Administration page shows" \
-     web/src config/zbui.example.yaml docs/architecture.md docs/hardware-day.md
+   grep -rnE "Unhide it from Administration|manage panels here|Admin (>|→) (Device settings|Pair|Set up)|unhide devices on the Administration|Enable notifications\*\*|Administration page" \
+     web/src config/zbui.example.yaml docs/architecture.md docs/hardware-day.md docs/plans tests/e2e
+   tr '\n' ' ' < docs/hardware-day.md | grep -o "Set up devices\*\* on the Administration page"
    ```
 
-   On `main` it prints fourteen lines: the thirteen occurrences above (hardware-day.md's "**Admin →
-   Pair" and "**Admin → Set up" break across lines, and its "on the Administration page" is matched
-   by the line that starts "Administration page shows") and the assertion of the hide notice in
-   `web/src/components/DeviceSettings.test.ts`, which changes with it. 6. The Settings page shows
-   the strings under item 7, and `web/src/routes/Settings.test.ts` asserts them in place of the old
-   ones. 7. The e2e run reaches the moved sections at `/devices`: `test_manage_device_settings`
-   follows Devices in the bottom navigation to `/devices` and finds Device settings there;
-   `test_adopt_a_joined_device`, `test_rename_that_reorders_set_up_devices_keeps_focus` and the
-   maintenance test that reads the plug's Set up devices row open `/devices`. 8. CHANGELOG has a
-   line under *Unreleased*, and admin-page.md says it is superseded in part. 9. WCAG 2.2 AA: the
-   page has one `h1`; each section is a region named by its heading; every card is a link whose name
-   includes the device's label; the navigation marks Devices `aria-current="page"` on `/devices`
-   only, not on a device's page.
+   On `main` the first prints 22 lines. After the change it prints exactly the three that
+   name what stays on the Administration page: `describe('the Administration page'` in
+   `web/src/routes/Admin.test.ts`, the D18 row of `docs/architecture.md`, and the docstring
+   "with Locations on the Administration page" in `tests/e2e/test_e2e.py`. The second reads
+   hardware-day.md as one line, so a line break inside the phrase does not hide it; it prints
+   the phrase on `main` and nothing after the change.
+6. The Settings page shows the strings under item 8. `web/src/routes/Settings.test.ts` gains
+   tests that render the Notifications section with Web Push supported (`pushSupport` and
+   `currentSubscription` mocked per test, since the page reads support once when it opens) and
+   assert the badge, the button, both status lines and the heading. Today it asserts none of
+   the old strings, because it mocks Web Push as unsupported.
+7. The e2e run reaches the moved sections at `/devices`: `test_manage_device_settings` follows
+   Devices in the navigation to `/devices` and finds Device settings there, and its later
+   unhide step opens `/devices` too; `test_adopt_a_joined_device`,
+   `test_rename_that_reorders_set_up_devices_keeps_focus` and `test_reinterview_and_reconfigure`
+   open `/devices` for Pair devices and Set up devices.
+8. Where the navigation sits, in a new e2e test: at 1280 by 800, on a page long enough to
+   scroll, the Devices link is inside the top bar and still in view after scrolling to the
+   bottom; at 390 by 844 it is in a bar at the bottom of the window; at 320 by 640, all five of
+   an admin's items are in one row and no label wraps. Tab from "Skip to content" reaches the
+   site name and then the navigation before anything in `<main>`.
+9. CHANGELOG has a line under *Unreleased*, and admin-page.md says it is superseded in part.
+10. WCAG 2.2 AA: the page has one `h1` and each section is a region named by its heading
+    (`Devices.test.ts`); every card is a link whose name includes the device's label
+    (`Devices.test.ts`); the navigation marks Devices `aria-current="page"` on `/devices` and
+    not on a device's page (`web/src/App.test.ts`); the navigation's links keep a target of at
+    least 44 by 44 px at both placements (the e2e test in criterion 8).
 
 ### Out of scope
 
@@ -144,6 +173,10 @@ None yet.
 
 ### Assumptions
 
+* The navigation keeps today's 900 px breakpoint for its move to the top bar, the width at
+  which it already stops being a fixed bottom bar.
+* In the top bar the navigation sits between the site name and the live badge, so the badge
+  stays at the right edge where it is today.
 * Devices comes second in the navigation, after Home, since it is the next most used place; on
   a phone five short labels fit the bar, as five range buttons fit (PR #187).
 * Admin sections come before All devices because Pair devices is what a person standing at a
