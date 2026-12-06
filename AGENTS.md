@@ -110,7 +110,8 @@ working.
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
 `tests/test_site_area.py` and `tests/test_users.py`, and every kind's and type's tests (the
-`src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+`src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against
+`timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's tests need no entry. To
 run them on their own, from `app/`:
