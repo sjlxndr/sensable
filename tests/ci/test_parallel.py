@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def script(tmp_path: Path, steps: str, names: str, errexit: bool = True) -> str:
+    prelude = "set -euo pipefail\n" if errexit else ""
     return (
-        ("set -euo pipefail\n" if errexit else "")
-        + f"source {ROOT / '.github' / 'parallel'}\n"
+        f"{prelude}source {ROOT / '.github' / 'parallel'}\n"
         f"cd {tmp_path}\n"
         f"{steps}\n"
         f"run_parallel {tmp_path / 'logs'} {names}\n"
