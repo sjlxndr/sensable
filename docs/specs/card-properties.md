@@ -33,12 +33,14 @@ and a sensor's dew point never shows on its card.
    to go back to automatic. A name is **eligible** when the device lists it (`properties` in
    `GET /devices`, including a property zbui inferred from a payload key while it is listed),
    publishes it (`access` includes 1), and its type is numeric, binary or enum. The list holds
-   one to four eligible names, none twice. The write is stored, audited and published as the
-   device's other settings are (`device.settings` audit row with `card_properties` in its
-   detail; `site` event). Refusals come in the route's existing order: the admin check (403),
-   then the body's shape (422: not a list of strings, empty, more than four, a name twice),
-   then the switch and the catalog (409), then eligibility against the device (422). Any
-   refusal writes nothing.
+   one to four names, none twice, each eligible or already in the device's stored list (so a
+   name kept by Behavior 5 survives a save, as an entry a panel already holds does in
+   `PanelPutIn`). The write is stored, audited and published as the device's other settings
+   are (`device.settings` audit row with `card_properties` in its detail; `site` event).
+   Refusals come in the route's existing order: the admin check (403); the body's shape (422:
+   not a list of strings, empty, more than four, a name twice); an unknown device (404); the
+   switch, then the catalog (409); an empty body (422, "nothing to change"); then each field's
+   own check, `card_properties`' eligibility among them (422). Any refusal writes nothing.
 3. **Reading.** `GET /devices` and `GET /devices/{id}` answer `card_properties` for every
    device, null when automatic, so every user's card follows it. `PATCH
    /devices/{id}/settings` answers it too.
@@ -56,10 +58,12 @@ and a sensor's dew point never shows on its card.
    label and then by property name, with the property name added in parentheses where two
    share a label.
    * "Choose" starts from the stored list, or, when the stored value is null, from the readings
-     the card shows now (`primaryProperties`, the first four), so switching to it changes
-     nothing until a list is changed.
-   * A stored name no longer eligible appears in its list as "<name> (not listed now)",
-     selected, so saving keeps it unless the admin picks another.
+     the card shows at the moment "Choose" is picked (`primaryProperties`, the first four), so
+     switching to it changes nothing until a list is changed. The start is taken then, or when
+     the stored value changes, not on each new reading, so a half-made choice survives
+     reloads. A device with no readings yet starts with every list on "None".
+   * A stored name no longer eligible appears in its list as "<name> (not available now)",
+     selected, so saving keeps it (Behavior 2) unless the admin picks another.
    * **Save card** sends the chosen properties in order, skipping "None", or null for
      "Automatic". Saving "Choose" with every list on "None" is refused in the form ("Choose at
      least one reading, or Automatic."), and so is a property chosen twice ("Each reading can be
@@ -77,8 +81,8 @@ and a sensor's dew point never shows on its card.
 
 1. A viewer or operator setting `card_properties`: 403, nothing written (the route's existing
    admin check).
-2. Before the device-settings switch, or for a device not in Zigbee2MQTT's device list: 409,
-   nothing written (existing).
+2. An unknown device: 404. Before the device-settings switch, or for a device not in
+   Zigbee2MQTT's device list: 409. Nothing written (existing).
 3. A name that is not eligible for the device; a name twice; an empty list or more than four;
    a value that is not a list of strings: 422, nothing written.
 
@@ -92,16 +96,19 @@ Behaviors 1 to 6, done when the acceptance criteria pass.
 ## Acceptance criteria
 
 The backend tests go in `app/tests/test_device_settings.py`, already on the TimescaleDB list.
-Each test fails before the change except those pinning behavior that already holds: the 403 and
-409 refusals (shown to discriminate by removing the check), and a null list's card.
+Before the change `DeviceSettingsIn` forbids unknown keys, so any body holding
+`card_properties` answers 422; each refusal test therefore asserts the reason (the error's
+`loc` or detail), not only the status. The 403 test and a null list's card pin behavior that
+already holds, and the 403 is shown to discriminate by removing the admin check.
 
-1. `PATCH` stores a list and null, each with one `device.settings` audit row; `GET /devices`
-   and `GET /devices/{id}` answer it; it survives a restart.
+1. `PATCH` stores a list and null, each with one `device.settings` audit row, answers the
+   value, and publishes `site`; `GET /devices` and `GET /devices/{id}` answer it; it survives a
+   restart; a stored name no longer eligible is accepted when sent again.
 2. Each refusal of the Threat model, with a test that fails when its check is removed. The
    edges: four names accepted and five refused; a diagnostic, a config and a derived property
    accepted; a `text` property, a property whose `access` lacks 1, a name the device does not
-   list, a name twice, an empty list and a number refused; a malformed body before the switch
-   answers 422, a valid one 409.
+   list, a name twice, an empty list and a number refused; before the switch a malformed body
+   answers 422, and a well-formed one naming an ineligible property 409.
 3. The migration adds the column; `test_migrations.py` upgrades and downgrades it.
 4. The card: the chosen eligible properties in order with "—" for one not reported; null as
    today; a property no longer eligible is left out. Component tests.
@@ -112,9 +119,10 @@ Each test fails before the change except those pinning behavior that already hol
    dashboard's card for it shows those two in that order, then sets it back to Automatic. With
    a screenshot.
 7. Docs and code text: CHANGELOG, the plan's U7 row, docs/specs/device-settings.md's list of
-   settings, the PATCH route's description and `DeviceSettingsIn`'s fields, the 422 "nothing to
-   change" message in `DeviceSettingsAdmin.update_settings`, `docs/api/openapi.json`, and this
-   spec's Status.
+   settings, docs/architecture.md's `device_settings` line, the module docstring of
+   `app/src/zbui/device_settings.py`, the PATCH route's description, `DeviceSettingsIn`,
+   `DeviceSettingsOut` and `DeviceOut`, the 422 "nothing to change" message in
+   `DeviceSettingsAdmin.update_settings`, `docs/api/openapi.json`, and this spec's Status.
 8. The web `Device` type gains a required `card_properties`, and every test fixture building a
    `Device` sets it, so `npm run check` passes.
 
@@ -132,7 +140,8 @@ None.
 ## Assumptions
 
 * Stored in a nullable JSON column `card_properties` on `device_settings`, migration 0013.
-* Validation reads the device's catalog properties at write time; the card re-checks what the
-  device lists at read time (Behavior 5), so a stale entry needs no cleanup.
+* Validation reads the device's properties as `GET /devices` lists them (catalog, inferred and
+  derived) at write time; the card re-checks at read time (Behavior 5), so a stale entry needs
+  no cleanup.
 * "Eligible" is one rule, applied by the server at write time and by the card and the form at
   read time.
