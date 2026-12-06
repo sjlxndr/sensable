@@ -561,7 +561,7 @@ async def import_users(p: Admin, s: Annotated[Any, Depends(svc)]) -> UsersImport
 )
 async def add_user(body: UserIn, p: Admin, s: Annotated[Any, Depends(svc)]) -> UserOut:
     try:
-        return UserOut(**await s.users.add(p.email, body.email, body.role))
+        return UserOut(**await s.users.add(p.email, body.email, Role(body.role)))
     except UsersError as exc:
         raise users_error(exc) from None
 
@@ -577,7 +577,7 @@ async def change_user(
     email: str, body: UserRoleIn, p: Admin, s: Annotated[Any, Depends(svc)]
 ) -> UserOut:
     try:
-        return UserOut(**await s.users.update(p.email, email, body.role))
+        return UserOut(**await s.users.update(p.email, email, Role(body.role)))
     except UsersError as exc:
         raise users_error(exc) from None
 

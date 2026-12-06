@@ -37,7 +37,6 @@ from ..alert_config import (
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
-from ..text import email_address
 
 T = TypeVar("T")
 
@@ -780,11 +779,6 @@ class UserIn(BaseModel):
     role: Literal["viewer", "operator"]
 
     model_config = ConfigDict(extra="forbid")
-
-    @field_validator("email")
-    @classmethod
-    def _email(cls, v: str) -> str:
-        return email_address(v)
 
 
 class UserRoleIn(BaseModel):

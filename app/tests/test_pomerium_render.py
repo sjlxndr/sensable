@@ -7,6 +7,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -229,3 +233,23 @@ def test_the_health_check_says_whether_the_config_is_current(dirs: tuple[Path, P
     pomerium.render_once(base, users, out)
     (base / "base.json").write_text("{broken")
     assert pomerium.current(base, users, out) is False  # an unreadable base
+
+
+def test_sigterm_stops_the_loop_with_0(dirs: tuple[Path, Path, Path]) -> None:
+    """As a container's PID 1, an unhandled SIGTERM would be ignored until Docker kills it."""
+    base, users, out = dirs
+    code = "import sys; from pathlib import Path; from zbui import pomerium; " + (
+        "sys.exit(pomerium.run(*(Path(a) for a in sys.argv[1:])))"
+    )
+    proc = subprocess.Popen(  # noqa: S603 - this interpreter, fixed arguments
+        [sys.executable, "-c", code, str(base), str(users), str(out)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    for _ in range(100):
+        if (out / "config.yaml").exists():
+            break
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    assert proc.wait(timeout=5) == 0, proc.stderr.read() if proc.stderr else ""
+    assert sorted(p.name for p in out.iterdir()) == ["config.yaml"]

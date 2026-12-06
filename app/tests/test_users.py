@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from zbui import users as users_mod
 from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig, Verifier
+from zbui.config import Role, Settings, SiteConfig, Verifier
 from zbui.push import generate_vapid_pem
 from zbui.storage.tables import audit_log
 
@@ -125,6 +125,7 @@ def test_before_the_switch_the_file_decides(settings: Settings) -> None:
         assert roles(c) == [(ADMIN, "admin"), (VIEWER, "viewer"), (OP, "operator")]
         assert all(u["added_by"] is None for u in body["users"])
         assert list_file(settings) is None
+        assert enters(c, ADMIN.upper()) == 200 and enters(c, NEW) == 403  # compared lowercased
         for r in (add(c, NEW), change(c, VIEWER, "operator"), remove(c, VIEWER)):
             assert r.status_code == 409 and "users/import" in r.json()["detail"], r.text
         assert audits(c) == [] and roles(c)[1] == (VIEWER, "viewer")
@@ -149,6 +150,11 @@ def test_preview_then_switch(settings: Settings) -> None:
         ]
         assert c.get(IMPORT).json() == {"users": copied, "admins": 1}
         assert audits(c) == [] and list_file(settings) is None
+        me = {"X-Test-User": "both@example.com"}
+        assert c.get("/api/v1/me", headers=me).json()["roles"] == [
+            "operator",
+            "viewer",
+        ]  # the file's
         r = switch(c)
         assert r.status_code == 200, r.text
         assert r.json() == {"users": copied, "admins": 1}
@@ -156,6 +162,7 @@ def test_preview_then_switch(settings: Settings) -> None:
         assert list_file(settings) == sorted(copied, key=lambda u: u["email"])  # by email
         assert audits(c) == [(ADMIN, "users.import", None, {"users": copied})]
         assert "site" in sent
+        assert c.get("/api/v1/me", headers=me).json()["roles"] == ["operator"]  # one role in zbui
         assert switch(c).status_code == 409
         assert c.get(IMPORT).status_code == 409
     with stack(settings, users_cfg(both)) as c:
@@ -405,8 +412,8 @@ def test_an_email_already_in_force(settings: Settings) -> None:
 
         async def both() -> list[Any]:
             return await asyncio.gather(
-                svc.users.add(ADMIN, NEW, "viewer"),
-                svc.users.add(ADMIN, NEW, "viewer"),
+                svc.users.add(ADMIN, NEW, Role.viewer),
+                svc.users.add(ADMIN, NEW, Role.viewer),
                 return_exceptions=True,
             )
 
@@ -461,3 +468,35 @@ def test_who_and_when(settings: Settings) -> None:
 
 def test_settings_place_the_list_under_data() -> None:
     assert Settings().users_dir == Path("/data/users")
+
+
+def test_changes_one_at_a_time_leave_the_list_file_current(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lock keeps each change's reload and list-file write together: without it, a change
+    that reloaded first could write its older list last."""
+    with stack(settings) as c:
+        switch(c)
+        svc = c.app.state.svc  # type: ignore[attr-defined]
+        real = svc.storage.load_user_roles
+        calls = 0
+
+        async def slow_first() -> list[dict[str, Any]]:
+            nonlocal calls
+            calls += 1
+            rows: list[dict[str, Any]] = await real()
+            if calls == 1:
+                await asyncio.sleep(0.2)  # the other change commits and writes meanwhile
+            return rows
+
+        monkeypatch.setattr(svc.storage, "load_user_roles", slow_first)
+
+        async def both() -> list[Any]:
+            return await asyncio.gather(
+                svc.users.add(ADMIN, NEW, Role.viewer),
+                svc.users.add(ADMIN, "second@example.com", Role.viewer),
+            )
+
+        c.portal.call(both)
+        emails = [u["email"] for u in list_file(settings)]  # type: ignore[union-attr]
+        assert NEW in emails and "second@example.com" in emails

@@ -95,7 +95,14 @@
       await app.reloadSite();
       status = 'Viewers and operators are managed in zbui now.';
     } catch (e) {
-      error = refusal(e);
+      if (e instanceof ApiError && e.status === 503) {
+        // Switched, but the sign-in proxy's list was not written.
+        proxyError = e.detail;
+        error = `Sign-in proxy not updated: ${e.detail}.`;
+        await app.reloadSite();
+      } else {
+        error = refusal(e);
+      }
     } finally {
       busy = false;
     }

@@ -19,14 +19,12 @@ from sqlalchemy.exc import IntegrityError
 
 from .bus import Bus
 from .config import Role, Settings, SiteConfig, Verifier
-from .pomerium import LIST_FILE, write_atomic
+from .pomerium import LIST_FILE, MAX_USERS, write_atomic
 from .storage.repo import Storage, utcnow
 from .text import email_address
 
 log = logging.getLogger(__name__)
 
-MAX_USERS = 1000
-ROLES = (Role.viewer, Role.operator)
 SWITCH_FIRST = "users come from config/zbui.yaml; switch with POST /api/v1/users/import first"
 LAN_ONLY = (
     "users are not checked under the LAN-only verifier, which treats every request as an admin"
@@ -43,7 +41,8 @@ class UsersError(Exception):
 @dataclass(frozen=True, slots=True)
 class Entry:
     email: str
-    role: Role
+    role: Role  # the highest of ``roles``
+    roles: frozenset[Role]
     added_by: str | None = None
     added_at: datetime | None = None
     changed_by: str | None = None
@@ -91,14 +90,16 @@ class Users:
 
     def roles_of(self, email: str) -> frozenset[Role] | None:
         e = self._entries.get(email.lower())
-        return None if e is None else frozenset({e.role})
+        return None if e is None else e.roles
 
     def listing(self) -> list[dict[str, Any]]:
         return [e.out() for e in self._entries.values()]
 
     def _file_admins(self) -> list[Entry]:
         return [
-            Entry(u.email.lower(), Role.admin) for u in self.cfg.auth.users if Role.admin in u.roles
+            Entry(u.email.lower(), Role.admin, frozenset(u.roles))
+            for u in self.cfg.auth.users
+            if Role.admin in u.roles
         ]
 
     def _file_others(self) -> list[Any]:
@@ -106,12 +107,15 @@ class Users:
 
     def _rebuild(self) -> None:
         if not self.database:
-            entries = [Entry(u.email.lower(), u.top_role) for u in self.cfg.auth.users]
+            entries = [
+                Entry(u.email.lower(), u.top_role, frozenset(u.roles)) for u in self.cfg.auth.users
+            ]
         else:
             entries = self._file_admins() + [
                 Entry(
                     r["email"],
                     Role(r["role"]),
+                    frozenset({Role(r["role"])}),
                     r["added_by"],
                     r["added_at"],
                     r["changed_by"],
@@ -190,14 +194,13 @@ class Users:
             await self._changed()
             return plan
 
-    async def add(self, actor: str, email: str, role: Role | str) -> dict[str, Any]:
+    async def add(self, actor: str, email: str, role: Role) -> dict[str, Any]:
         async with self.lock:
             self._writable()
             try:
                 address = email_address(email)
             except ValueError as exc:
                 raise UsersError(422, str(exc)) from None
-            role = self._role(role)
             if address in self._entries:
                 raise UsersError(409, f"{address} can already sign in")
             if len(self._stored) >= MAX_USERS:
@@ -210,10 +213,10 @@ class Users:
             await self._changed()
             return self._entries[address].out()
 
-    async def update(self, actor: str, email: str, role: Role | str) -> dict[str, Any]:
+    async def update(self, actor: str, email: str, role: Role) -> dict[str, Any]:
+        """``role`` is a viewer or operator; the routes' models refuse any other."""
         async with self.lock:
             self._writable()
-            role = self._role(role)
             row = self._row(email)
             if row["role"] != role.value:
                 await self.storage.change_user_role(
@@ -228,12 +231,6 @@ class Users:
             row = self._row(email)
             await self.storage.remove_user_role(row["email"], row["role"], actor)
             await self._changed()
-
-    @staticmethod
-    def _role(role: Role | str) -> Role:
-        if role not in {r.value for r in ROLES}:
-            raise UsersError(422, "role must be viewer or operator")
-        return Role(role)
 
     def _row(self, email: str) -> dict[str, Any]:
         e = email.lower()

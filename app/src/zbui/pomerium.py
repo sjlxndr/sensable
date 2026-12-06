@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -213,7 +215,9 @@ def run(
     polls: int | None = None,
 ) -> int:
     """Poll and render until stopped (``polls`` bounds it for tests). With a verifier other than
-    Pomerium there is nothing to render: return 0 at once."""
+    Pomerium there is nothing to render: return 0 at once. SIGTERM stops it with 0: as a
+    container's PID 1 it would otherwise be ignored until Docker kills it."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     done = 0
     while polls is None or done < polls:
         base = _base(base_dir)

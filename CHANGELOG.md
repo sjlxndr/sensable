@@ -15,7 +15,9 @@ All notable changes to this project are documented here. The format follows
   every change is audited, and the list shows who added and last changed each user. A removed
   user is refused at once. A new `pomerium-render` service rewrites Pomerium's config from the
   list within seconds. `GET`/`POST /api/v1/users`, `PATCH`/`DELETE /api/v1/users?email=`,
-  `GET`/`POST /api/v1/users/import`, and `users_source` in `GET /api/v1/site`.
+  `GET`/`POST /api/v1/users/import`, and `users_source` in `GET /api/v1/site`. After
+  upgrading, run `./zbui build` before `./zbui up`: the new service runs the app image's
+  `zbui render-pomerium`, which an older image lacks.
 - **Alerts per device** ([spec](docs/specs/alerts-per-device.md)). On a device's page an admin
   gives it its own setting of a rule (on or off, and its own levels) or of a built-in alert (on
   or off, severity, and battery-low's percent), in place of the site's, or turns every alert

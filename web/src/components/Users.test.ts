@@ -269,3 +269,18 @@ test('a list the sign-in proxy has not got is shown', async () => {
     'Sign-in proxy not updated: saved, but /data/users/users.json could not be written: denied.',
   );
 });
+
+test('a switch saved without the sign-in proxy list still shows as switched', async () => {
+  app.site = site('config');
+  api.gets['/users/import'] = { users: [], admins: 1 };
+  render(Users);
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage users in zbui' }));
+  await settle();
+  api.fail = new ApiError(503, 'saved, but /data/users/users.json could not be written: denied');
+  await fireEvent.click(confirmIn(dialog('This copies')));
+  await settle();
+  expect(app.reloadSite).toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Sign-in proxy not updated: saved, but /data/users/users.json could not be written: denied.',
+  );
+});
