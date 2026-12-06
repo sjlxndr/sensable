@@ -27,6 +27,9 @@ const BUILT_IN: SiteSettings = {
   branding: { description: 'Zigbee sensor monitoring and alerts', theme_color: '#0f1416' },
   site: { name: 'Test Site', timezone: 'America/Chicago' },
   site_source: 'config',
+  units: { temperature: 'fahrenheit' },
+  retention: { raw_messages: '20d', readings: '100d' },
+  units_retention_source: 'config',
 };
 
 let answer: SiteSettings;
@@ -219,4 +222,161 @@ test('a reload on the site event keeps an unsaved name', async () => {
   app.site = { name: 'Theirs' } as unknown as Site;
   await settle();
   expect((naming().getByLabelText('Name') as HTMLInputElement).value).toBe('Mine');
+});
+
+// ---------------------------------------------------------------- units and retention
+const unitsGroup = () => group('Units and retention');
+const IMPACT = { raw_messages: 1234, readings: 56789 };
+
+function answering(): void {
+  calls.get.mockImplementation((path) => {
+    if (path === '/site/units-retention/import')
+      return Promise.resolve({ units: answer.units, retention: answer.retention });
+    if (path.startsWith('/site/units-retention/impact')) return Promise.resolve(IMPACT);
+    return Promise.resolve(structuredClone(answer));
+  });
+}
+
+async function switched(): Promise<ReturnType<typeof unitsGroup>> {
+  answer.units_retention_source = 'database';
+  answering();
+  await shown();
+  return unitsGroup();
+}
+
+const days = (u: ReturnType<typeof unitsGroup>, label: string) =>
+  u.getByLabelText(label) as HTMLInputElement;
+
+test('before the switch the unit and periods in force, and the switch', async () => {
+  answering();
+  await shown();
+  const u = unitsGroup();
+  expect(u.queryByRole('spinbutton')).toBeNull();
+  const text = flat(u.getByText(/config\/zbui\.yaml/).closest('fieldset')!);
+  expect(text).toContain('Fahrenheit');
+  expect(text).toContain('20 days');
+  expect(text).toContain('100 days');
+  await fireEvent.click(u.getByRole('button', { name: 'Manage units and retention in zbui' }));
+  await settle();
+  expect(calls.get).toHaveBeenCalledWith('/site/units-retention/import');
+  const d = dialog('This copies these values into zbui');
+  expect(d.open).toBe(true);
+  expect(flat(d)).toContain('Temperature: Fahrenheit');
+  expect(flat(d)).toContain('Raw messages: 20 days');
+  expect(flat(d)).toContain('Readings: 100 days');
+  expect(flat(d)).toContain('This is one-way');
+  await fireEvent.click(within(d).getByRole('button', { name: 'Switch' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('POST', '/site/units-retention/import');
+  expect(app.reloadSite).toHaveBeenCalled();
+  expect(screen.getByRole('status').textContent).toContain(
+    'The temperature unit and retention are managed in zbui now.',
+  );
+});
+
+test('after the switch a unit list and the periods in days', async () => {
+  const u = await switched();
+  expect((u.getByLabelText('Temperature') as HTMLSelectElement).value).toBe('fahrenheit');
+  expect(u.getByText(/users who chose their own unit keep it/i)).toBeTruthy();
+  expect(days(u, 'Raw messages (days)').value).toBe('20');
+  expect(days(u, 'Readings (days)').value).toBe('100');
+  expect(u.queryByRole('button', { name: /manage units/i })).toBeNull();
+});
+
+test('changing only the unit sends only the unit and asks nothing', async () => {
+  answer.retention.readings = '36h';
+  const u = await switched();
+  expect(days(u, 'Readings (days)').value).toBe('1');
+  await fireEvent.change(u.getByLabelText('Temperature'), { target: { value: 'celsius' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
+    units: { temperature: 'celsius' },
+  });
+  expect(calls.get).not.toHaveBeenCalledWith(expect.stringContaining('impact'));
+  expect(screen.getByRole('status').textContent).toBe('Units and retention saved.');
+});
+
+test('a longer period saves without asking', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '200' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
+    retention: { readings: '200d' },
+  });
+  expect(calls.get).not.toHaveBeenCalledWith(expect.stringContaining('impact'));
+});
+
+test('shortening readings names what is deleted before saving', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '30' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.get).toHaveBeenCalledWith('/site/units-retention/impact?readings=30d');
+  expect(calls.send).not.toHaveBeenCalled();
+  const d = dialog('This deletes about');
+  expect(d.open).toBe(true);
+  expect(flat(d)).toContain(
+    'This deletes about 1,234 raw messages and 56,789 readings within 10 minutes.',
+  );
+  expect(flat(d)).toContain('Readings older than 30 days are gone');
+  expect(flat(d)).toContain('appliance cycles');
+  expect(flat(d)).toContain('Hourly averages are kept. It cannot be undone.');
+  await fireEvent.click(within(d).getByRole('button', { name: 'Delete and save' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
+    retention: { readings: '30d' },
+  });
+  expect(screen.getByRole('status').textContent).toBe('Units and retention saved.');
+});
+
+test('shortening only raw messages names only them', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Raw messages (days)'), { target: { value: '7' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.get).toHaveBeenCalledWith('/site/units-retention/impact?raw_messages=7d');
+  const d = dialog('This deletes about');
+  expect(flat(d)).toContain(
+    'This deletes about 1,234 raw messages within 10 minutes. It cannot be undone.',
+  );
+  expect(flat(d)).not.toContain('Readings older');
+});
+
+test('Cancel keeps the form as typed and saves nothing', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '30' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  const d = dialog('This deletes about');
+  await fireEvent.click(within(d).getByRole('button', { name: 'Cancel' }));
+  await settle();
+  expect(d.open).toBe(false);
+  expect(calls.send).not.toHaveBeenCalled();
+  expect(days(unitsGroup(), 'Readings (days)').value).toBe('30');
+});
+
+test('a refusal shows in the group and keeps what was typed', async () => {
+  const u = await switched();
+  calls.send.mockRejectedValueOnce(new ApiError(422, 'retention.readings: must be from 2d'));
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '300' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(u.getByRole('alert').textContent).toContain('Not saved');
+  expect(days(u, 'Readings (days)').value).toBe('300');
+});
+
+test('a reload on the site event keeps an edited period and takes the rest', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Raw messages (days)'), { target: { value: '10' } });
+  answer.units = { temperature: 'celsius' };
+  answer.retention = { raw_messages: '25d', readings: '90d' };
+  app.site = { name: 'My Garden' } as unknown as Site;
+  await settle();
+  expect(days(unitsGroup(), 'Raw messages (days)').value).toBe('10');
+  expect(days(unitsGroup(), 'Readings (days)').value).toBe('90');
+  expect((unitsGroup().getByLabelText('Temperature') as HTMLSelectElement).value).toBe(
+    'celsius',
+  );
 });
