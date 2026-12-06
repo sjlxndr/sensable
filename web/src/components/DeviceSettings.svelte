@@ -4,6 +4,7 @@
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
+  import { cardEligible, label, primaryProperties } from '../lib/format';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/state.svelte';
   import type { Designation, Device } from '../lib/types';
@@ -25,6 +26,7 @@
   let hideError = $state<string | null>(null);
   let staleError = $state<string | null>(null);
   let designationError = $state<string | null>(null);
+  let cardError = $state<string | null>(null);
   let hideConfirm = $state<Confirm>();
 
   // Every reload of the device list replaces `device`. The stale-after and designation fields
@@ -47,6 +49,37 @@
     return w;
   });
   const type = $derived(DESIGNATION_TYPES[kind]);
+
+  // The card's choice follows the stored list through a string, as the fields above do.
+  const storedCard = $derived(JSON.stringify(device.card_properties));
+  const SLOTS = [0, 1, 2, 3];
+  const padded = (names: string[]) => SLOTS.map((i) => names[i] ?? '');
+  let cardMode = $derived(storedCard === 'null' ? 'auto' : 'choose');
+  let picks = $derived.by(() => {
+    const w = $state(padded((JSON.parse(storedCard) as string[] | null) ?? []));
+    return w;
+  });
+  const choices = $derived.by(() => {
+    const eligible = device.properties.filter(cardEligible);
+    const named = eligible.map((p) => ({ value: p.property, text: label(p, p.property) }));
+    const shared = (t: string) => named.filter((o) => o.text === t).length > 1;
+    return named
+      .map((o) => (shared(o.text) ? { ...o, text: `${o.text} (${o.value})` } : o))
+      .sort((a, b) => a.text.localeCompare(b.text) || a.value.localeCompare(b.value));
+  });
+
+  /** "Choose" from the automatic choice starts at the readings the card shows now. */
+  function startChoosing(): void {
+    if (storedCard !== 'null') return;
+    const w = $state(
+      padded(
+        primaryProperties(device)
+          .slice(0, 4)
+          .map((p) => p.property),
+      ),
+    );
+    picks = w;
+  }
 
   /** A type picked in the editor starts from its own empty value. */
   function pickKind(): void {
@@ -113,6 +146,29 @@
     );
   }
 
+  async function saveCard(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const names = picks.filter(Boolean);
+    let value: string[] | null = null;
+    if (cardMode === 'choose') {
+      cardError = null;
+      if (!names.length) {
+        cardError = 'Choose at least one reading, or Automatic.';
+        return;
+      }
+      if (new Set(names).size !== names.length) {
+        cardError = 'Each reading can be chosen once.';
+        return;
+      }
+      value = names;
+    }
+    await run(
+      () => send('PATCH', `${base}/settings`, { card_properties: value }),
+      'Card saved.',
+      (m) => (cardError = m),
+    );
+  }
+
   async function removeDesignation(): Promise<void> {
     await run(
       () => send('PATCH', `${base}/settings`, { designation: null }),
@@ -176,6 +232,41 @@
         {designationError}
       </div>{/if}
   {/if}
+
+  <form class="grid-form" onsubmit={saveCard}>
+    <fieldset aria-describedby={cardError ? 'card-error' : undefined}>
+      <legend>Card</legend>
+      <p class="small muted">The readings this device's card shows on the dashboard.</p>
+      <label class="row">
+        <input type="radio" name="card-mode" value="auto" bind:group={cardMode} />Automatic
+      </label>
+      <label class="row">
+        <input
+          type="radio"
+          name="card-mode"
+          value="choose"
+          bind:group={cardMode}
+          onchange={startChoosing}
+        />Choose
+      </label>
+      {#if cardMode === 'choose'}
+        {#each SLOTS as i (i)}
+          <label for="card-reading-{i}">Reading {i + 1}</label>
+          <select id="card-reading-{i}" bind:value={picks[i]}>
+            <option value="">None</option>
+            {#if picks[i] && !choices.some((o) => o.value === picks[i])}
+              <option value={picks[i]}>{picks[i]} (not available now)</option>
+            {/if}
+            {#each choices as o (o.value)}
+              <option value={o.value}>{o.text}</option>
+            {/each}
+          </select>
+        {/each}
+      {/if}
+      {#if cardError}<div id="card-error" class="banner crit" role="alert">{cardError}</div>{/if}
+      <button type="submit" disabled={busy}>Save card</button>
+    </fieldset>
+  </form>
   <p class="small" role="status">{status}</p>
 
   <Confirm
@@ -195,5 +286,17 @@
     gap: 6px;
     max-width: 28rem;
     margin-bottom: 12px;
+  }
+  fieldset {
+    display: grid;
+    gap: 6px;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  legend {
+    font-weight: 600;
+    padding: 0;
+    margin-bottom: 6px;
   }
 </style>

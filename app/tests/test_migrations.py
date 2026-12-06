@@ -373,3 +373,32 @@ def test_migration_0012_adds_device_alerts_and_its_downgrade_drops_them(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0013_adds_card_properties_and_its_downgrade_drops_it(
+    settings: Settings,
+) -> None:
+    ds = sa.table(
+        "device_settings",
+        sa.column("device_id", sa.String()),
+        sa.column("hidden", sa.Boolean()),
+        sa.column("card_properties", sa.JSON()),
+    )
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0012")
+            assert "card_properties" not in await conn.run_sync(columns, "device_settings")
+            await conn.run_sync(migrate, command.upgrade, "0013")
+            assert "card_properties" in await conn.run_sync(columns, "device_settings")
+            row = {"device_id": TH, "hidden": False, "card_properties": ["humidity", "battery"]}
+            await conn.execute(sa.insert(ds), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(ds))).mappings()] == [row]
+            await conn.run_sync(migrate, command.downgrade, "0012")
+            assert "card_properties" not in await conn.run_sync(columns, "device_settings")
+            await conn.run_sync(migrate, command.upgrade, "0013")
+        await eng.dispose()
+
+    asyncio.run(go())

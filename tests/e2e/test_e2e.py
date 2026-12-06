@@ -465,6 +465,41 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(page.get_by_role("figure", name="Inside and out")).to_have_count(0)
 
 
+def test_choose_what_a_card_shows(browser: Browser) -> None:
+    """An admin chooses the outdoor sensor's card readings (docs/specs/card-properties.md).
+
+    Runs after test_manage_device_settings, which makes the switch, and leaves the card on
+    Automatic.
+    """
+    page = login(browser, "you@example.com")
+    card = page.locator("a.device", has_text="Outdoor ambient")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group = page.get_by_role("group", name="Card")
+    group.get_by_label("Choose").check()
+    expect(group.get_by_label("Reading 1")).to_have_value("temperature")
+    group.get_by_label("Reading 1").select_option("humidity")
+    group.get_by_label("Reading 2").select_option("temperature")
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Humidity", "Temperature"], timeout=20000)
+    card.screenshot(path=SHOTS / "card-chosen-readings.png")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group.get_by_label("Automatic").check()
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the

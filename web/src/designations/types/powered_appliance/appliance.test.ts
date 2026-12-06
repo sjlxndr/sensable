@@ -32,6 +32,7 @@ const dev = (id: string, label: string, properties: Property[], in_catalog = tru
   state: {},
   stale_after: null,
   designation: null,
+  card_properties: null,
 });
 
 const plug = dev('plug', 'Plug', [

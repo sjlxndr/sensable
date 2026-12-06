@@ -196,7 +196,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
 | U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | [spec](../specs/user-prefs.md) |
 | U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
-| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | |
+| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | [spec](../specs/card-properties.md) |
 | U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
 
 ### Theme and branding
