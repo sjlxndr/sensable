@@ -31,14 +31,18 @@ and the list serves everyone.
    "Skip to content" stays first.
    * At 900 px or wider it is drawn in that row, so it stays in view however far the page
      scrolls, as the bar is sticky; today it is drawn after the page's content there
-     (`position: static` under the `min-width: 900px` rule in `App.svelte`). A long site name
-     is cut short with an ellipsis rather than pushing the navigation onto a second line.
+     (`position: static` under the `min-width: 900px` rule in `App.svelte`). The site name,
+     the links and the badge stay on one line: a long site name is cut short with an ellipsis
+     rather than pushing the navigation onto a second line. The page scrolls focused elements
+     clear of the bar (WCAG 2.4.11), for example with a `scroll-padding-top` of its height.
    * Narrower than 900 px it is a bar fixed to the bottom edge of the window, as today. It
-     stays fixed while inside the sticky header only while the header and its ancestors have
-     no `transform`, `filter`, `backdrop-filter` or `contain`; none do today, and none may.
-   * Narrower than 400 px the labels use smaller type and less padding, so all five of an
-     admin's items and the Alerts count fit in one row at 320 px rather than overflowing; each
-     link keeps a target at least 44 px wide and 48 px tall.
+     stays fixed from inside the sticky header only while nothing makes the header or an
+     ancestor a containing block for fixed elements (`transform`, `filter`, `will-change`,
+     `contain` and the like); nothing does today, and nothing may.
+   * Down to 320 px wide, all five of an admin's items and the Alerts count sit in one row,
+     each count on its label's line, with no item overflowing the window; each link keeps a
+     target at least 44 by 44 px. Type and padding shrink on narrow screens as far as that
+     needs; the values are the implementer's, and criterion 8 checks the outcome.
    * `main`'s bottom padding, which keeps content clear of the bottom bar, applies only
      narrower than 900 px.
 
@@ -76,7 +80,8 @@ and the list serves everyone.
 
 7. Text that sends an admin to a moved section by its old place names the new one:
    * `web/src/components/DeviceSettings.svelte`: "Unhide it from Administration." (the notice
-     after hiding, and the hide dialog) says "Unhide it from Devices."
+     after hiding, and the hide dialog) says "Unhide it from Devices.", and the assertion of
+     the notice in `web/src/components/DeviceSettings.test.ts` changes with it.
    * `web/src/components/DeviceSettingsSwitch.svelte`: "to manage panels here, under Edit
      panels" says "to manage panels on the Administration page, under Edit panels", since the
      switch is no longer on the page that holds the panel editor.
@@ -163,22 +168,29 @@ Acceptance criteria:
    unhide step opens `/devices` too; `test_adopt_a_joined_device` and
    `test_rename_that_reorders_set_up_devices_keeps_focus` open `/devices` for Pair devices and
    Set up devices, and `test_reinterview_and_reconfigure` for Set up devices.
-8. Where the navigation sits, in a new e2e test signed in as an admin, on `/admin`:
-   * at 1280 by 800 the navigation is inside the `banner` landmark; the test checks that
+8. Where the navigation sits, in a new e2e test signed in as an admin, on `/admin` once its
+   Locations region is visible (the sections render only after `/me` arrives), and placed
+   before `test_manage_alerts_last`. It takes the plug offline with `sim("offline",
+   "greenhouse_plug")`, waits for the Alerts count, and brings it back online in a `finally`.
+   * At 1280 by 800 the navigation is inside the `banner` landmark; the test checks that
      `document.documentElement.scrollHeight` exceeds the window's height, scrolls to the bottom,
-     and expects the Devices link in the viewport;
-   * at 900 by 800, every navigation link's box lies within the banner's box;
-   * at 390 by 844 the navigation's box touches the bottom of the window;
-   * at 320 by 640, with at least one firing alert so the Alerts count shows, the five links
-     share one top edge and the last one's right edge is within the window;
-   * from "Skip to content", Tab reaches the site name and then Home before anything in
+     and expects the Devices link in the viewport.
+   * At 900 by 800, every navigation link's box lies within the banner's box and has the same
+     top edge as the others.
+   * At 390 by 844 the navigation's box touches the bottom of the window.
+   * At 320 by 640, the five links share one top edge and one height, the last one's right
+     edge is within the window, and the Alerts count's box lies within the Alerts link's box.
+     A count wrapping under its label makes that link taller than Home, which has none, so the
+     shared height is what catches it.
+   * At each width, every link's box is at least 44 by 44 px.
+   * From "Skip to content", Tab reaches the site name and then Home before anything in
      `<main>`.
 9. CHANGELOG has a line under *Unreleased*, and admin-page.md says it is superseded in part.
 10. WCAG 2.2 AA: the page has one `h1` and each section is a region named by its heading
     (`Devices.test.ts`); every card is a link whose name includes the device's label
     (`Devices.test.ts`); the navigation marks Devices `aria-current="page"` on `/devices` and not on
-    a device's page (`web/src/App.test.ts` gains this test, setting the path with
-    `history.pushState` before rendering, as the router reads `window.location.pathname`); the
+    a device's page (`web/src/App.test.ts` gains this test, setting `router.path` directly as
+    `web/src/components/SetupDevices.test.ts` does, since the router reads the address once); the
     navigation's links keep a target of at least 44 by 44 px at both placements (the e2e test in
     criterion 8).
 
@@ -203,9 +215,11 @@ None yet.
   stays at the right edge where it is today.
 * Devices comes second in the navigation, after Home, since it is the next most used place.
 * Five labels at today's size need about 389 px with this host's fonts (measured at the spec
-  gate), so below 400 px the type and padding shrink rather than the labels being cut or
-  replaced by icons; 320 px is the narrowest width checked, the width WCAG's reflow criterion
-  names.
+  gate), so on narrow screens the type and padding shrink rather than the labels being cut or
+  replaced by icons. At 13 px type and 2 px side padding the five links fit at 320 px, but
+  the count then wraps under "Alerts" unless it is kept on the label's line; the gate measured
+  this, and the implementation chooses the values. 320 px is the narrowest width checked, the
+  width WCAG's reflow criterion names.
 * Admin sections come before All devices because Pair devices is what a person standing at a
   device needs (as admin-page.md decided), and Set up devices follows from it; Device settings,
   used once per site, comes last.
