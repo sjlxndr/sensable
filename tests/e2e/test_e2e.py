@@ -465,6 +465,41 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(page.get_by_role("figure", name="Inside and out")).to_have_count(0)
 
 
+def test_choose_what_a_card_shows(browser: Browser) -> None:
+    """An admin chooses the outdoor sensor's card readings (docs/specs/card-properties.md).
+
+    Runs after test_manage_device_settings, which makes the switch, and leaves the card on
+    Automatic.
+    """
+    page = login(browser, "you@example.com")
+    card = page.locator("a.device", has_text="Outdoor ambient")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group = page.get_by_role("group", name="Card")
+    group.get_by_label("Choose").check()
+    expect(group.get_by_label("Reading 1")).to_have_value("temperature")
+    group.get_by_label("Reading 1").select_option("humidity")
+    group.get_by_label("Reading 2").select_option("temperature")
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Humidity", "Temperature"], timeout=20000)
+    card.screenshot(path=SHOTS / "card-chosen-readings.png")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group.get_by_label("Automatic").check()
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the
@@ -502,6 +537,47 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
 
     save("system", "Zigbee sensor monitoring and alerts")
     expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
+
+
+def test_rename_the_site_in_zbui(browser: Browser) -> None:
+    """site-area.md criterion 8: an admin moves the name and time zone into zbui and renames the
+    site; another user's open page takes the new title, and the manifest the new name. Puts the
+    name back; the area stays switched, and later tests read the name from `GET /site`."""
+    viewer = login(browser, "family@example.com")
+    expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    before = admin.evaluate("fetch('/api/v1/site').then(r=>r.json())")["name"]
+
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Site")
+    naming = section.get_by_role("group", name="Name and time zone")
+    naming.get_by_role("button", name="Manage name and time zone in zbui").click()
+    dialog = admin.get_by_role("dialog", name="Manage name and time zone in zbui")
+    expect(dialog).to_contain_text(f"Name: {before}")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_have_text(
+        "The name and time zone are managed in zbui now."
+    )
+
+    def rename(name: str) -> None:
+        naming.get_by_label("Name", exact=True).fill(name)
+        naming.get_by_role("button", name="Save name and time zone").click()
+        expect(section.get_by_role("status")).to_have_text("Name and time zone saved.")
+
+    rename("E2E Greenhouse")
+    expect(viewer).to_have_title(re.compile(r"E2E Greenhouse$"), timeout=10000)
+    expect(viewer.locator("a.brand")).to_have_text("E2E Greenhouse")
+    manifest = viewer.evaluate(
+        "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
+    )
+    assert manifest["name"] == "E2E Greenhouse"
+    section.screenshot(path=SHOTS / "site-area.png")
+
+    rename(before)
+    expect(viewer).to_have_title(re.compile(f"{re.escape(before)}$"), timeout=10000)
+    viewer.context.close()
+    admin.context.close()
 
 
 def test_manage_locations_last(browser: Browser) -> None:

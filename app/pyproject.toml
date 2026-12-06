@@ -29,6 +29,8 @@ dependencies = [
   "prometheus-client>=0.20",
   "cryptography>=43",
   "email-validator>=2.2",
+  # Zone names browsers list that Debian moved out of its base zone data.
+  "tzdata>=2026.6",
 ]
 
 [project.optional-dependencies]

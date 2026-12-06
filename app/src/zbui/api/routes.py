@@ -26,6 +26,7 @@ from ..layout import LocationError
 from ..naming import clean_name, name_refs, name_taken
 from ..push import merged_prefs, patched_prefs
 from ..registry import Device
+from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
@@ -81,6 +82,7 @@ from .schemas import (
     SiteOut,
     SiteSettingsIn,
     SiteSettingsOut,
+    SiteValues,
 )
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
@@ -126,6 +128,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         state=d.state,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
+        card_properties=list(e.card_properties) if e.card_properties is not None else None,
     )
 
 
@@ -228,7 +231,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
     info = b.get("info") or {}
     return SiteOut(
         name=s.site_name,
-        timezone=s.cfg.site.timezone,
+        timezone=s.site_settings.site["timezone"],
         units={"temperature": s.cfg.units.temperature},
         features={
             "control": s.features.control,
@@ -419,8 +422,9 @@ async def features_out(s: Any) -> FeaturesOut:
     "/site/settings",
     response_model=SiteSettingsOut,
     tags=["site"],
-    description="The site's default preferences and how the installed app presents itself "
-    "(docs/specs/site-settings.md). Requires the admin role.",
+    description="The site's default preferences, how the installed app presents itself, and "
+    "the site's name and time zone with where they come from (docs/specs/site-settings.md, "
+    "docs/specs/site-area.md). Requires the admin role.",
 )
 async def get_site_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteSettingsOut:
     return SiteSettingsOut(**s.site_settings.values())
@@ -431,14 +435,45 @@ async def get_site_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteSe
     response_model=SiteSettingsOut,
     tags=["site"],
     description="Change any of the site's default preferences, the app's description or its "
-    "theme color; a key left out keeps its value. Applies at once and is audited. A user's own "
-    "saved preference still wins over a default. Requires the admin role.",
+    "theme color, or the site's name or time zone; a key left out keeps its value. Applies at "
+    "once and is audited. A user's own saved preference still wins over a default. `site` "
+    "answers 409 until `POST /site/import`. Requires the admin role.",
 )
 async def patch_site_settings(
     body: SiteSettingsIn, p: Admin, s: Annotated[Any, Depends(svc)]
 ) -> SiteSettingsOut:
-    await s.site_settings.update(p.email, body.model_dump(exclude_unset=True))
+    try:
+        await s.site_settings.update(p.email, body.model_dump(exclude_unset=True))
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
     return SiteSettingsOut(**s.site_settings.values())
+
+
+@router.get(
+    "/site/import",
+    response_model=SiteValues,
+    tags=["site"],
+    description="What `POST /site/import` would copy; writes nothing. Requires the admin role.",
+)
+async def preview_site_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteValues:
+    try:
+        return SiteValues(**s.site_settings.plan_import())
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
+
+
+@router.post(
+    "/site/import",
+    response_model=SiteValues,
+    tags=["site"],
+    description="Copy the site's name and time zone from config/zbui.yaml into the database, "
+    "which sets them from then on. One-way. Requires the admin role.",
+)
+async def import_site(p: Admin, s: Annotated[Any, Depends(svc)]) -> SiteValues:
+    try:
+        return SiteValues(**await s.site_settings.import_(p.email))
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
 
 
 @router.get(
@@ -716,6 +751,7 @@ def settings_out(e: Any) -> DeviceSettingsOut:
         hidden=e.hidden,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
+        card_properties=list(e.card_properties) if e.card_properties is not None else None,
     )
 
 
@@ -769,9 +805,9 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     "/devices/{device_id}/settings",
     response_model=DeviceSettingsOut,
     tags=["devices"],
-    description="Hide or unhide the device, set or clear its stale-after, or set or remove its "
-    "designation; an omitted field is left as is. Works on a hidden device. Requires the admin "
-    "role and device settings managed in zbui.",
+    description="Hide or unhide the device, set or clear its stale-after, set or remove its "
+    "designation, or choose the readings its card shows; an omitted field is left as is. Works "
+    "on a hidden device. Requires the admin role and device settings managed in zbui.",
     openapi_extra=_body(DeviceSettingsIn),
 )
 async def update_device_settings(

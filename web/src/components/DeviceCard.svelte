@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { ago, formatValue, label, linkQuality, primaryProperties } from '../lib/format';
+  import { ago, cardProperties, formatValue, label, linkQuality } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
 
   let { device }: { device: Device } = $props();
 
-  const shown = $derived(primaryProperties(device).slice(0, 4));
+  const shown = $derived(cardProperties(device));
   const lqi = $derived(linkQuality(device.state.linkquality));
   const battery = $derived(device.state.battery as number | undefined);
   const firing = $derived(

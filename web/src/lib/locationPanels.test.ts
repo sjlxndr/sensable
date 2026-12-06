@@ -33,6 +33,7 @@ const dev = (id: string, label: string, location: Location | null): Device => ({
   state: {},
   stale_after: null,
   designation: null,
+  card_properties: null,
 });
 
 const garden: Location = { id: 'garden', name: 'Garden', parent: null };

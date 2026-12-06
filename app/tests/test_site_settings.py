@@ -34,6 +34,7 @@ BUILT_IN = {
     "display": {"theme": "system", "clock": None, "range_hours": 24},
 }
 BRANDING = {"description": "Zigbee sensor monitoring and alerts", "theme_color": "#0f1416"}
+SITE = {"site": {"name": "Test Site", "timezone": "America/Chicago"}, "site_source": "config"}
 
 
 @contextmanager
@@ -125,7 +126,7 @@ def full(p: dict[str, Any]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- what a user gets
 def test_with_nothing_stored_the_built_in_values_apply(c: TestClient) -> None:
-    assert c.get(URL).json() == {"user_defaults": BUILT_IN, "branding": BRANDING}
+    assert c.get(URL).json() == {"user_defaults": BUILT_IN, "branding": BRANDING, **SITE}
     assert prefs(c) == full(BUILT_IN)
     assert kv_rows(c) == {}
 
@@ -230,7 +231,7 @@ def test_a_patch_stores_audits_each_changed_key_and_publishes_once(c: TestClient
     )
     want_defaults = {**BUILT_IN, "push": {**BUILT_IN["push"], "min_severity": "info"}}
     want_branding = {"description": "Greenhouse watch", "theme_color": "#1a2b3c"}
-    assert out == {"user_defaults": want_defaults, "branding": want_branding}
+    assert out == {"user_defaults": want_defaults, "branding": want_branding, **SITE}
     assert c.get(URL).json() == out
     assert kv_rows(c) == {"user_defaults": want_defaults, "branding": want_branding}
     assert audits(c) == [
@@ -273,7 +274,7 @@ def test_the_published_schema_allows_null_only_for_the_clock(c: TestClient) -> N
 def test_a_patch_of_values_in_force_writes_and_publishes_nothing(c: TestClient) -> None:
     sent = published(c)
     out = ok(c, {"user_defaults": {"display": {"theme": "system"}}, "branding": BRANDING})
-    assert out == {"user_defaults": BUILT_IN, "branding": BRANDING}
+    assert out == {"user_defaults": BUILT_IN, "branding": BRANDING, **SITE}
     assert ok(c, {"branding": {"theme_color": "#0F1416"}})["branding"] == BRANDING
     assert kv_rows(c) == {}
     assert audits(c) == []
@@ -359,7 +360,7 @@ def test_get_site_answers_the_branding(c: TestClient) -> None:
 def _nothing_written(c: TestClient) -> None:
     assert kv_rows(c) == {}
     assert audits(c) == []
-    assert c.get(URL).json() == {"user_defaults": BUILT_IN, "branding": BRANDING}
+    assert c.get(URL).json() == {"user_defaults": BUILT_IN, "branding": BRANDING, **SITE}
 
 
 @pytest.mark.parametrize("user", ["viewer@example.com", "op@example.com"])
