@@ -176,7 +176,7 @@ def test_preview_writes_nothing_then_switch_copies(settings: Settings) -> None:
         assert r.status_code == 200, r.text
         body = r.json()
         assert body == {
-            "devices": 1,
+            "devices": 2,  # greenhouse_th, and outdoor_th for its label
             "panels": 1,
             "unresolved": sorted(["devices.old_plug", f"devices.{PLUG}"]),
             "unresolved_optional": [],
@@ -270,6 +270,7 @@ def test_hide_and_unhide(settings: Settings) -> None:
             "stale_after": None,
             "designation": None,
             "card_properties": None,
+            "label": "Outdoor",
         }
         assert OUTDOOR not in listed(c)
         assert c.get(f"/api/v1/devices/{OUTDOOR}").status_code == 404
@@ -765,7 +766,8 @@ def test_the_stored_label_is_what_every_reader_shows(settings: Settings) -> None
         assert label(c, "Aardvark", TH).status_code == 200
         dev = svc(c).registry.by_id[TH]
         assert svc(c).panel_context.label(dev) == "Aardvark"
-        assert svc(c).registry.visible()[0].id == TH
+        assert label(c, "Aaa", OUTDOOR).status_code == 200  # "Outdoor" in the file sorts last
+        assert svc(c).registry.visible()[0].id == OUTDOOR
         handle(c, "zigbee2mqtt/greenhouse_th/availability", '{"state": "offline"}', T0)
         c.portal.call(svc(c).alerts.tick, T0)  # type: ignore[union-attr]
         [alert] = [a for a in c.get("/api/v1/alerts").json() if a["device_id"] == TH]

@@ -1089,7 +1089,7 @@ def test_switch_copies_designations_and_panels(settings: Settings) -> None:
     )
     with stack(settings, cfg) as c:
         expected = {
-            "devices": 2,
+            "devices": 3,  # with greenhouse_th, for its label
             "panels": 4,
             "unresolved": ["panels.ghost.settings.lines"],
             "unresolved_optional": [

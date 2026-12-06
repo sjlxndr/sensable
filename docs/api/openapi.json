@@ -2353,7 +2353,7 @@
           "devices"
         ],
         "summary": "Update Device Settings",
-        "description": "Hide or unhide the device, set or clear its stale-after, set or remove its designation, or choose the readings its card shows; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
+        "description": "Hide or unhide the device, set or clear its stale-after, set or remove its designation, choose the readings its card shows, or set or clear its label; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
         "operationId": "update_device_settings_api_v1_devices__device_id__settings_patch",
         "parameters": [
           {
@@ -6191,7 +6191,7 @@
               }
             ],
             "title": "Id Label",
-            "description": "`devices.<IEEE address>.label`, which zbui shows for the device after a rename."
+            "description": "The label zbui shows for the device after a rename: its stored label once device settings are managed in zbui, else `devices.<IEEE address>.label`."
           }
         },
         "type": "object",
@@ -6372,6 +6372,18 @@
             ],
             "title": "Card Properties",
             "description": "The readings chosen for the device's card, in order; the card leaves out any it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
+          },
+          "stored_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Label",
+            "description": "The label set in zbui; null when there is none, and before device settings are managed in zbui (docs/specs/device-labels.md). `label` is the name shown."
           }
         },
         "type": "object",
@@ -6393,7 +6405,8 @@
           "state",
           "stale_after",
           "designation",
-          "card_properties"
+          "card_properties",
+          "stored_label"
         ],
         "title": "DeviceOut"
       },
@@ -6492,6 +6505,18 @@
             ],
             "title": "Card Properties",
             "description": "The readings the device's card shows, in order; null for the automatic choice."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "The device's label; null shows its friendly name."
           }
         },
         "type": "object",
@@ -6499,7 +6524,8 @@
           "hidden",
           "stale_after",
           "designation",
-          "card_properties"
+          "card_properties",
+          "label"
         ],
         "title": "DeviceSettingsOut"
       },
@@ -8646,6 +8672,18 @@
             ],
             "description": "The readings the device's card shows, in order: one to four property names the device publishes, of type numeric, binary or enum, or one its stored list already holds. Null goes back to the automatic choice; omit to leave it as is.",
             "title": "Card Properties"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name zbui shows for the device: trimmed, 1 to 60 characters, no control characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
+            "title": "Label"
           }
         },
         "title": "DeviceSettingsIn",

@@ -37,6 +37,7 @@ from ..alert_config import (
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
+from ..text import clean_text
 
 T = TypeVar("T")
 
@@ -132,6 +133,17 @@ class DeviceSettingsIn(_Forbid):
         "holds. Null goes back to the automatic choice; omit to leave it as is.",
     )
 
+    label: StrictStr | None = Field(
+        None,
+        description="The name zbui shows for the device: trimmed, 1 to 60 characters, no control "
+        "characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
+    )
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, v: str | None) -> str | None:
+        return clean_text(v, "label") if v is not None else None
+
     @field_validator("card_properties")
     @classmethod
     def _once_each(cls, v: list[str] | None) -> list[str] | None:
@@ -152,6 +164,7 @@ class DeviceSettingsOut(BaseModel):
     card_properties: list[str] | None = Field(
         description="The readings the device's card shows, in order; null for the automatic choice."
     )
+    label: str | None = Field(description="The device's label; null shows its friendly name.")
 
 
 class HiddenDeviceOut(BaseModel):
@@ -302,6 +315,10 @@ class DeviceOut(BaseModel):
         description="The readings chosen for the device's card, in order; the card leaves out any "
         "it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
     )
+    stored_label: str | None = Field(
+        description="The label set in zbui; null when there is none, and before device settings "
+        "are managed in zbui (docs/specs/device-labels.md). `label` is the name shown."
+    )
 
 
 class PointOut(BaseModel):
@@ -394,8 +411,8 @@ class DeviceNameOut(BaseModel):
         "friendly name; a rename leaves them matching nothing."
     )
     id_label: str | None = Field(
-        description="`devices.<IEEE address>.label`, which zbui shows for the device after a "
-        "rename."
+        description="The label zbui shows for the device after a rename: its stored label once "
+        "device settings are managed in zbui, else `devices.<IEEE address>.label`."
     )
 
 

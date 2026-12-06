@@ -3,8 +3,8 @@
 (docs/specs/device-settings.md).
 
 ``DeviceSettings`` answers a device's ``hidden``, ``stale_after``, ``designation``
-(docs/specs/chart-panel.md) and ``card_properties`` (docs/specs/card-properties.md); a
-designation is its type's model, or the stored JSON when its type is not installed
+(docs/specs/chart-panel.md), ``card_properties`` (docs/specs/card-properties.md) and ``label``
+(docs/specs/device-labels.md); a designation is its type's model, or the stored JSON when its type is not installed
 (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path
 for them and for panels (docs/specs/location-panels.md), which follow the same switch: every
 change is committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
@@ -65,13 +65,24 @@ class Entry:
     stale_after: timedelta | None = None
     designation: Any = None  # its type's model, or the stored JSON when the type is not installed
     card_properties: tuple[str, ...] | None = None  # None: the card's automatic choice
+    label: str | None = None  # None: the friendly name is shown
 
 
 EMPTY = Entry()
 
 
 def holds_setting(ov: DeviceOverride) -> bool:
-    return ov.hidden or ov.stale_after is not None or ov.designation is not None
+    return ov.hidden or ov.stale_after is not None or ov.designation is not None or has_label(ov)
+
+
+def has_label(ov: DeviceOverride) -> bool:
+    """A file label blank after trimming is no label (docs/specs/device-labels.md)."""
+    return bool(ov.label and trim(ov.label))
+
+
+def file_label(ov: DeviceOverride) -> str | None:
+    """The file's label as zbui stores it; ``ValueError`` when ``clean_text`` refuses it."""
+    return clean_text(ov.label, "label") if ov.label and has_label(ov) else None
 
 
 # ---------------------------------------------------------------- validation
@@ -115,10 +126,17 @@ class DeviceSettings:
         if self.database:
             return self._rows.get(dev.id, EMPTY)
         ov = dev.override(self.cfg)
-        return Entry(ov.hidden, ov.stale_after, ov.designation)
+        return Entry(ov.hidden, ov.stale_after, ov.designation, label=ov.label or None)
 
     def hidden(self, dev: Device) -> bool:
         return self.of(dev).hidden
+
+    def label(self, dev: Device) -> str:
+        """The name zbui shows for the device."""
+        return self.of(dev).label or dev.friendly_name
+
+    def stored_label(self, dev: Device) -> str | None:
+        return self.of(dev).label if self.database else None
 
 
 def _row(device_id: str, e: Entry) -> dict[str, Any]:
@@ -128,6 +146,7 @@ def _row(device_id: str, e: Entry) -> dict[str, Any]:
         "stale_after_seconds": int(e.stale_after.total_seconds()) if e.stale_after else None,
         "designation": raw_designation(e.designation),
         "card_properties": list(e.card_properties) if e.card_properties is not None else None,
+        "label": e.label,
     }
 
 
@@ -145,6 +164,7 @@ def _entry(row: dict[str, Any], types: dict[str, DesignationType]) -> Entry:
         stale_after=timedelta(seconds=secs) if secs is not None else None,
         designation=t.Model.model_validate(d) if t else d,
         card_properties=tuple(card) if card is not None else None,
+        label=row["label"],
     )
 
 
@@ -209,18 +229,22 @@ class DeviceSettingsAdmin:
                     for r in await self.storage.load_device_settings()
                 }
             )
+            if not await self.storage.device_labels_copied():
+                await self._copy_labels()
             ovs = self.cfg.devices.values()
             hidden = sum(1 for o in ovs if o.hidden)
             stale = sum(1 for o in ovs if o.stale_after is not None)
             designated = sum(1 for o in ovs if o.designation is not None)
-            if hidden or stale or designated:
+            labelled = sum(1 for o in ovs if has_label(o))
+            if hidden or stale or designated or labelled:
                 log.warning(
                     "config/zbui.yaml no longer sets per-device settings "
-                    "(docs/specs/device-settings.md): its %d hidden, %d stale_after and "
-                    "%d designation entries under devices are ignored",
+                    "(docs/specs/device-settings.md): its %d hidden, %d stale_after, "
+                    "%d designation and %d label entries under devices are ignored",
                     hidden,
                     stale,
                     designated,
+                    labelled,
                 )
             if self.cfg.panels:
                 log.warning(
@@ -236,6 +260,41 @@ class DeviceSettingsAdmin:
                     p.id,
                     p.location,
                 )
+
+    async def _copy_labels(self) -> None:
+        """Copy the file's labels once, on an install switched before labels moved
+        (docs/specs/device-labels.md, Behavior 4)."""
+        rows: dict[str, Entry] = {}
+        picked: set[str] = set()
+        invalid: list[str] = []
+        for dev in self.registry.by_id.values():
+            if not dev.in_catalog:
+                continue
+            key = dev.friendly_name if dev.friendly_name in self.cfg.devices else dev.id
+            ov = self.cfg.devices.get(key)
+            if ov is None or not has_label(ov):
+                continue
+            picked.add(key)
+            try:
+                label = file_label(ov)
+            except ValueError as exc:
+                invalid.append(f"devices.{key}.label: {exc}")
+                continue
+            rows[dev.id] = replace(self.settings.of(dev), label=label)
+        unresolved = sorted(
+            f"devices.{k}"
+            for k, ov in self.cfg.devices.items()
+            if has_label(ov) and k not in picked
+        )
+        if unresolved or invalid:
+            log.warning(
+                "device labels in config/zbui.yaml not copied into zbui; set them on each "
+                "device's page: %s",
+                ", ".join(unresolved + invalid),
+            )
+        detail = {"copied": len(rows), "unresolved": unresolved, "invalid": invalid}
+        await self.storage.copy_device_labels([_row(d, e) for d, e in rows.items()], "zbui", detail)
+        self.settings.load({**self.settings.rows, **rows})
 
     # ------------------------------------------------------------ switch
     def plan_import(self) -> tuple[dict[str, Entry], list[Panel], dict[str, Any]]:
@@ -262,7 +321,12 @@ class DeviceSettingsAdmin:
             if d is not None:
                 for msg in self.ctx.designation_type(d).check_config(dev, d):
                     invalid.append(f"devices.{key}.designation.{msg}")
-            rows[dev.id] = Entry(ov.hidden, ov.stale_after, d)
+            label = None
+            try:
+                label = file_label(ov)
+            except ValueError as exc:
+                invalid.append(f"devices.{key}.label: {exc}")
+            rows[dev.id] = Entry(ov.hidden, ov.stale_after, d, label=label)
         unresolved += [
             f"devices.{k}"
             for k, ov in self.cfg.devices.items()
@@ -337,8 +401,8 @@ class DeviceSettingsAdmin:
             if not fields:
                 raise DeviceSettingsError(
                     422,
-                    "nothing to change: give hidden, stale_after, designation, card_properties "
-                    "or several",
+                    "nothing to change: give hidden, stale_after, designation, card_properties, "
+                    "label or several",
                 )
             written: dict[str, Any] = {}
             if "hidden" in fields:
@@ -369,6 +433,9 @@ class DeviceSettingsAdmin:
                     )
                 e = replace(e, card_properties=tuple(names) if names is not None else None)
                 written["card_properties"] = names
+            if "label" in fields:
+                e = replace(e, label=fields["label"])
+                written["label"] = fields["label"]
             await self.storage.save_device_settings([_row(dev.id, e)])
             self.settings.load({**self.settings.rows, dev.id: e})
             await self.alerts.rescope()
