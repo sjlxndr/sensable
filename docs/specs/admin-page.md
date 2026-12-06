@@ -5,6 +5,10 @@ Status: implemented (PR #125). Phase 1 of
 place in [location-panels.md](location-panels.md) ("Pages" and the editor bullet under
 "Assumptions"): the panel editor moves from the location page to this page.
 
+Superseded in part by [devices-page.md](devices-page.md): Pair devices, Set up devices and Device
+settings are on the Devices page, and the navigation has a Devices item and sits in the top bar
+on a wide screen.
+
 Superseded in part by [home-panels.md](home-panels.md): the "Show panels of" select starts on
 "Home page", moves there when the picked location is deleted, and with no locations offers the
 home page alone rather than "No locations yet."; "Panels without a location" is now "Panels

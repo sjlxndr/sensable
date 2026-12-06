@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The bottom navigation's items (docs/specs/admin-page.md).
+// The navigation's items (docs/specs/admin-page.md, docs/specs/devices-page.md).
 
 export interface NavItem {
   href: string;
@@ -9,6 +9,7 @@ export interface NavItem {
 export function navItems(admin: boolean): NavItem[] {
   const items = [
     { href: '/', label: 'Home' },
+    { href: '/devices', label: 'Devices' },
     { href: '/alerts', label: 'Alerts' },
     { href: '/settings', label: 'Settings' },
   ];

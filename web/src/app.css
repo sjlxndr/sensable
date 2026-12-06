@@ -93,7 +93,17 @@ a {
 main {
   max-width: 1100px;
   margin: 0 auto;
+  /* The bottom padding keeps content clear of the navigation's bar on a narrow screen. */
   padding: 16px max(16px, env(safe-area-inset-left)) calc(88px + env(safe-area-inset-bottom));
+}
+@media (min-width: 900px) {
+  main {
+    padding-bottom: 32px;
+  }
+  /* Focused elements scroll clear of the sticky top bar, which holds the navigation here. */
+  html {
+    scroll-padding-top: 88px;
+  }
 }
 
 h1 {

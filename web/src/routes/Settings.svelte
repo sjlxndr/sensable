@@ -9,19 +9,19 @@
 
   let status = $state<string | null>(null);
   let busy = $state(false);
-  let thisDeviceEndpoint = $state<string | null>(null);
+  let thisBrowserEndpoint = $state<string | null>(null);
   const support = pushSupport();
 
   const me = $derived(app.me);
   const thisSub = $derived(
     me?.push_subscriptions.find(
-      (s) => thisDeviceEndpoint && thisDeviceEndpoint.includes(s.endpoint_host),
+      (s) => thisBrowserEndpoint && thisBrowserEndpoint.includes(s.endpoint_host),
     ) ?? null,
   );
 
   $effect(() => {
     if (support.ok)
-      void currentSubscription().then((s) => (thisDeviceEndpoint = s?.endpoint ?? null));
+      void currentSubscription().then((s) => (thisBrowserEndpoint = s?.endpoint ?? null));
   });
 
   async function refresh(): Promise<void> {
@@ -61,9 +61,9 @@
     status = null;
     try {
       await subscribe(me.vapid_public_key);
-      thisDeviceEndpoint = (await currentSubscription())?.endpoint ?? null;
+      thisBrowserEndpoint = (await currentSubscription())?.endpoint ?? null;
       await refresh();
-      status = 'Notifications enabled on this device.';
+      status = 'Notifications are on in this browser.';
     } catch (e) {
       status = `Could not enable notifications: ${(e as Error).message}`;
     } finally {
@@ -75,9 +75,9 @@
     busy = true;
     try {
       await unsubscribe(id);
-      thisDeviceEndpoint = null;
+      thisBrowserEndpoint = null;
       await refresh();
-      status = 'Notifications disabled on this device.';
+      status = 'Notifications are off in this browser.';
     } finally {
       busy = false;
     }
@@ -180,12 +180,12 @@
     {:else}
       <p class="row">
         {#if thisSub}
-          <span class="badge ok">On for this device</span>
+          <span class="badge ok">On in this browser</span>
           <button disabled={busy} onclick={() => disablePush(thisSub.id)}>Turn off here</button>
           <button disabled={busy} onclick={() => test(thisSub.id)}>Send test</button>
         {:else}
           <button class="primary" disabled={busy} onclick={enablePush}>
-            Enable notifications on this device
+            Turn on notifications in this browser
           </button>
         {/if}
       </p>
@@ -271,7 +271,7 @@
     </fieldset>
 
     {#if me.push_subscriptions.length}
-      <h3>Your devices</h3>
+      <h3>Where you get notifications</h3>
       <ul class="subs">
         {#each me.push_subscriptions as s (s.id)}
           <li class="row spread">

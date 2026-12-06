@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A Devices page** ([spec](docs/specs/devices-page.md)). **Devices** in the navigation lists
+  every device as a card that opens its page, for everyone. Admins find **Pair devices**,
+  **Set up devices** and **Device settings** there rather than on the Administration page. On
+  a wide screen the navigation now sits in the top bar, so it stays in view; phones keep the
+  bar at the bottom. The Settings page calls the browser that gets notifications a browser
+  rather than a device (#165).
 - **Change settings on devices** ([spec](docs/specs/remote-settings.md),
   [ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)). With device
   control on, an operator changes a device's settings (a Zigbee device's `config` values, such as
