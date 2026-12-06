@@ -5,7 +5,9 @@ date: 2026-11-28
 
 # Rename devices from the zbui UI, through Zigbee2MQTT
 
-Amends [ADR-0015](0015-pairing-from-the-zbui-ui.md), which left renaming out of scope.
+Amends [ADR-0015](0015-pairing-from-the-zbui-ui.md), which left renaming out of scope. Amended
+by [ADR-0024](0024-device-labels-in-zbui.md), which keeps device labels in zbui's database
+beside renaming.
 
 ## Audience
 

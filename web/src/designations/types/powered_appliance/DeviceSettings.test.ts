@@ -46,6 +46,7 @@ const plug = (designation: PoweredAppliance | null): Device => ({
   stale_after: null,
   designation,
   card_properties: null,
+  stored_label: null,
 });
 
 const heater: PoweredAppliance = {

@@ -85,7 +85,7 @@ class PanelContext:
         return dev is not None and dev.in_catalog and not self.settings.hidden(dev)
 
     def label(self, dev: Device) -> str:
-        return dev.override(self.cfg).label or dev.friendly_name
+        return self.settings.label(dev)
 
     def designation(self, dev: Device) -> Any:
         """The device's designation when its type is installed, else None."""

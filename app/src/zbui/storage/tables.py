@@ -216,6 +216,8 @@ device_settings = Table(
     Column("designation", NullableJSONType),
     # Null: the card's automatic choice; else property names in the card's order.
     Column("card_properties", NullableJSONType),
+    # Null: the Zigbee2MQTT friendly name is shown.
+    Column("label", String(60)),
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign

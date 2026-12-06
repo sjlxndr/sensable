@@ -42,6 +42,8 @@ log = logging.getLogger(__name__)
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
+# Present once the file's device labels have been copied (docs/specs/device-labels.md).
+DEVICE_LABELS_KEY = "device_settings.labels"
 FEATURES_KEY = "features"
 FEATURES_SOURCE_KEY = "features.source"
 USERS_SOURCE_KEY = "users.source"
@@ -451,6 +453,32 @@ class Storage:
                 await self._replace_panels(conn, panel_rows)
             if switch:
                 await self._set_kv(conn, DEVICE_SETTINGS_SOURCE_KEY, "database")
+                await self._set_kv(conn, DEVICE_LABELS_KEY, True)
+
+    async def device_labels_copied(self) -> bool:
+        return await self._get_kv(DEVICE_LABELS_KEY) is not None
+
+    async def copy_device_labels(
+        self, rows: Sequence[dict[str, Any]], actor: str, detail: dict[str, Any]
+    ) -> None:
+        """Upsert ``rows``, record the copy and audit it, in one transaction."""
+        async with self.engine.begin() as conn:
+            for row in rows:
+                await conn.execute(
+                    delete(device_settings).where(device_settings.c.device_id == row["device_id"])
+                )
+            if rows:
+                await conn.execute(insert(device_settings), list(rows))
+            await self._set_kv(conn, DEVICE_LABELS_KEY, True)
+            await conn.execute(
+                insert(audit_log).values(
+                    ts=utcnow(),
+                    actor=actor,
+                    action="device_settings.labels",
+                    target=None,
+                    detail=detail,
+                )
+            )
 
     # ---------------------------------------------------------------- panels
     async def load_panels(self) -> list[dict[str, Any]]:

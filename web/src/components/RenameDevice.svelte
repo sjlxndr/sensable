@@ -98,8 +98,7 @@
     {/if}
     {#if info?.id_label}
       <p class="small">
-        After the rename, zbui shows this device as <strong>{info.id_label}</strong>, the label set
-        for its IEEE address in config/zbui.yaml.
+        After the rename, zbui shows this device as <strong>{info.id_label}</strong>.
       </p>
     {/if}
     {#if error}<div id="rename-error" class="banner crit" role="alert">{error}</div>{/if}
