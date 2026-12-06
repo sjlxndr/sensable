@@ -1,6 +1,6 @@
 # Spec: turning pairing off closes an open join window
 
-Status: draft.
+Status: implemented (PR #191).
 
 Issue [#156](https://github.com/sjlxndr/zbui/issues/156), deferred from
 [features-switch.md](features-switch.md). Today, turning pairing off under Admin → Features

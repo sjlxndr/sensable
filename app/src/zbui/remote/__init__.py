@@ -332,7 +332,7 @@ class RemoteSettings:
             self._end(req, "cancelled")
             await self._save(req)
 
-    async def on_features(self, values: dict[str, bool]) -> None:
+    async def on_features(self, values: dict[str, bool], changed: dict[str, bool]) -> None:
         if not values["control"]:
             await self.cancel_all()
 

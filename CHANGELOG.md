@@ -298,6 +298,10 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **Turning pairing off closes an open join window**
+  ([spec](docs/specs/pairing-off-closes-window.md), #156). Switching pairing off under Admin →
+  Features also tells Zigbee2MQTT to stop letting devices join, rather than leaving a window
+  open for up to 254 seconds. The close is in the audit log as `bridge.permit_join` by `zbui`.
 - A change to the bridge, such as joining opening, made while a page was still loading was not
   shown until the page reloaded: the live stream now reads the site again when it first opens
   ([#168](https://github.com/sjlxndr/zbui/issues/168)).
