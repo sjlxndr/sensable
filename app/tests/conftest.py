@@ -135,6 +135,7 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
         static_dir=None,
         public_url="https://zbui.test",
         metrics_enabled=True,
+        users_dir=tmp_path / "users",
     )
 
 

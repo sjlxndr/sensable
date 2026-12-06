@@ -151,6 +151,11 @@ def test_by_is_shown_only_when_more_than_one_user_can_see_alerts(
         assert _ack(c, "1h", ADMIN).status_code == 200
         assert _acked(c) == {"at": T0, "until": T0 + timedelta(hours=1), "by": None}
         assert _audits(c, "alert.ack")[0]["actor"] == ADMIN
+        # a second user added in zbui counts (docs/specs/users-in-zbui.md)
+        assert c.post("/api/v1/users/import", headers=H).status_code == 200
+        r = c.post("/api/v1/users", json={"email": OP, "role": "viewer"}, headers=H)
+        assert r.status_code == 201, r.text
+        assert _acked(c)["by"] == ADMIN  # type: ignore[index]
 
 
 def test_a_built_in_alert_can_be_acknowledged_and_keeps_it_through_a_severity_change(
