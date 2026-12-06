@@ -46,6 +46,7 @@ const dev = (id: string, label: string, location: Location | null): Device =>
     stale_after: null,
     designation: null,
     card_properties: null,
+    stored_label: null,
   }) as Device;
 
 /** Every heading on the page, as `h<level> <text>`. */

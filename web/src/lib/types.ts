@@ -125,6 +125,8 @@ export interface Device {
   designation: Designation | null;
   /** The readings chosen for the card, in order; null for the automatic choice. */
   card_properties: string[] | null;
+  /** The label set in zbui; null for none. `label` is the name shown. */
+  stored_label: string | null;
 }
 
 /**

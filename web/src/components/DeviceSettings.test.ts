@@ -53,6 +53,7 @@ const plug = (designation: ProbeDesignation | null): Device => ({
   stale_after: null,
   designation,
   card_properties: null,
+  stored_label: null,
 });
 
 const heater: ProbeDesignation = { kind: 'probe_type', name: 'Heater', source: 'power' };
@@ -234,6 +235,7 @@ describe('card', () => {
     properties: props,
     state,
     card_properties: card,
+    stored_label: null,
   });
   const group = () => within(screen.getByRole('group', { name: 'Card' }));
   const list = (n: number) => group().getByLabelText(`Reading ${n}`) as HTMLSelectElement;
@@ -331,5 +333,64 @@ describe('card', () => {
     expect(list(2).value).toBe('energy');
     await rerender({ device: device(['state']) });
     expect([list(1).value, list(2).value]).toEqual(['state', '']);
+  });
+});
+
+// ---------------------------------------------------------------- the label (device-labels.md)
+describe('label', () => {
+  const labelled = (stored: string | null): Device => ({
+    ...plug(null),
+    label: stored ?? 'greenhouse_plug',
+    stored_label: stored,
+  });
+  const save = async () => {
+    await fireEvent.click(screen.getByRole('button', { name: 'Save label' }));
+    await settle();
+  };
+
+  test('shows the stored label, empty for none, with the friendly name in its hint', () => {
+    render(DeviceSettings, { device: labelled(null) });
+    expect(field('Label').value).toBe('');
+    expect(field('Label').placeholder).toBe('greenhouse_plug');
+    expect(screen.getByText(/Blank shows its Zigbee2MQTT name/).textContent).toBe(
+      'Blank shows its Zigbee2MQTT name, greenhouse_plug.',
+    );
+  });
+
+  test('saves the trimmed label, and null when blank', async () => {
+    render(DeviceSettings, { device: labelled('Heater outlet') });
+    expect(field('Label').value).toBe('Heater outlet');
+    await fireEvent.input(field('Label'), { target: { value: '  Space heater ' } });
+    await save();
+    expect(sent.at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/devices/0xplug/settings',
+      body: { label: 'Space heater' },
+    });
+    expect(screen.getByRole('status').textContent).toContain('Label saved.');
+    await fireEvent.input(field('Label'), { target: { value: '   ' } });
+    await save();
+    expect(sent.at(-1)!.body).toEqual({ label: null });
+  });
+
+  test('a refusal shows under the field and keeps the edit', async () => {
+    refusals.push(new Error('label: must not contain control characters'));
+    render(DeviceSettings, { device: labelled(null) });
+    await fireEvent.input(field('Label'), { target: { value: 'Bad' } });
+    await save();
+    const alert = document.getElementById('label-error')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toContain('control characters');
+    expect(field('Label').getAttribute('aria-describedby')).toContain('label-error');
+    expect(field('Label').value).toBe('Bad');
+  });
+
+  test('a reload keeps an edit in progress until the stored label changes', async () => {
+    const { rerender } = render(DeviceSettings, { device: labelled('Heater outlet') });
+    await fireEvent.input(field('Label'), { target: { value: 'Pump' } });
+    await rerender({ device: labelled('Heater outlet') });
+    expect(field('Label').value).toBe('Pump');
+    await rerender({ device: labelled('Fan') });
+    expect(field('Label').value).toBe('Fan');
   });
 });
