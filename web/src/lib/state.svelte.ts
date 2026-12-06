@@ -5,6 +5,7 @@ import type { TempUnit } from './format';
 import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import { DEFAULT_RANGE_HOURS } from './ranges';
+import { mergeRemote, requestKey, type RemoteRequest } from './remote';
 import type { Alert, Clock, Device, Me, Page, Panel, PrefsPatch, Site } from './types';
 
 class AppState {
@@ -26,6 +27,9 @@ class AppState {
   commands = $state<Record<string, Intent>>({});
   /** Re-interviews and reconfigures by id, for an admin (docs/specs/maintenance-tracking.md). */
   maintenance = $state<Record<string, MaintenanceRequest>>({});
+  /** The latest request per device setting seen in events, by `requestKey`
+   * (docs/specs/remote-settings.md). */
+  remoteRequests = $state<Record<string, RemoteRequest>>({});
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
   live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
   sessionExpired = $state(false);
@@ -254,6 +258,11 @@ class AppState {
     es.addEventListener('command', (ev) => {
       const it = JSON.parse((ev as MessageEvent).data) as Intent;
       this.commands[it.id] = mergeIntent(this.commands[it.id], it);
+    });
+    es.addEventListener('remote-setting', (ev) => {
+      const r = JSON.parse((ev as MessageEvent).data) as RemoteRequest;
+      const k = requestKey(r.device, r.key);
+      this.remoteRequests[k] = mergeRemote(this.remoteRequests[k], r);
     });
     es.addEventListener('maintenance', (ev) => {
       if (!this.has('admin')) return;

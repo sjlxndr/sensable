@@ -83,7 +83,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
-when device control is on), **admin** (also renames devices, sees raw messages and the optional Z2M
+and change the settings stored on them when device control is on), **admin** (also renames devices, sees raw messages and the optional Z2M
 route, and pairs and removes devices when pairing is on). Device control and pairing come from
 `features` in `config/zbui.yaml`, and metrics from `ZBUI_METRICS_ENABLED`, until an admin moves them
 into zbui under **Admin → Features**; from then on admins turn each on and off there

@@ -35,6 +35,8 @@ vi.mock('uplot', () => {
 
 // Every history request waits until the test answers it, so the test decides the order in which
 // responses arrive.
+// What `GET /devices/{id}/remote-settings` answers; none unless a test sets them.
+const remoteSettings = vi.hoisted(() => ({ list: [] as unknown[] }));
 const pending = vi.hoisted(
   () => [] as { path: string; resolve: (v: unknown) => void; reject: (e: Error) => void }[],
 );
@@ -43,7 +45,9 @@ vi.mock('../lib/api', async (actual) => ({
   get: (path: string) =>
     path.startsWith('/alert-events')
       ? Promise.resolve({ items: [] })
-      : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
+      : path.endsWith('/remote-settings')
+        ? Promise.resolve(remoteSettings.list)
+        : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
   // No write answers: a test sees its control while the request is still running.
   send: () => new Promise(() => {}),
 }));
@@ -145,6 +149,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   app.me = null;
   app.site = null;
+  remoteSettings.list = [];
 });
 
 // docs/specs/derived-humidity.md, Device page (issue #83)
@@ -455,4 +460,40 @@ describe('the Alerts section', () => {
     render(DevicePage, { id: 'a' });
     expect(heading()).toBeNull();
   });
+});
+
+// docs/specs/remote-settings.md, Behavior 8: a setting zbui can change leaves Current values for
+// a section of its own; a config property it cannot change stays.
+test('listed settings move out of Current values', async () => {
+  const d = device('a');
+  const config = { access: 7, writable: true, category: 'config' };
+  d.properties = [
+    ...d.properties,
+    { ...prop('temperature_units', ''), ...config, type: 'enum' },
+    { ...prop('firmware_mode', ''), ...config, access: 1, writable: false, type: 'enum' },
+  ];
+  d.state = { temperature_units: 'celsius', firmware_mode: 'normal' };
+  app.devices = { a: d };
+  remoteSettings.list = [
+    {
+      key: 'temperature_units',
+      label: 'Temperature units',
+      type: 'choice',
+      min: null,
+      max: null,
+      step: null,
+      unit: null,
+      choices: ['celsius', 'fahrenheit'],
+      description: null,
+      value: 'celsius',
+      request: null,
+    },
+  ];
+  render(DevicePage, { id: 'a' });
+  await settle();
+  const now = screen.getByRole('region', { name: 'Current values' });
+  expect(now.textContent).toContain('Firmware mode');
+  expect(now.textContent).not.toContain('Temperature units');
+  const remote = screen.getByRole('region', { name: 'Settings on the device' });
+  expect(remote.textContent).toContain('Temperature units');
 });

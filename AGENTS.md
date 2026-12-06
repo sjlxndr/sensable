@@ -23,6 +23,7 @@ links to them rather than repeating them.
 | Path | What it is |
 |---|---|
 | `app/` | Backend: FastAPI package `zbui` in `app/src/zbui/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
+| `app/src/zbui/remote/` | Changing settings stored on devices: the transport interface and its Zigbee2MQTT implementation ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
 | `app/src/zbui/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
 | `web/` | Svelte 5 + Vite PWA, built into the app image |
 | `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
@@ -109,12 +110,13 @@ working.
 `tests/test_panels.py`, `tests/test_migrations.py`, `tests/test_storage_reset.py`,
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
-`tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py` and
-`tests/test_app_name.py`, and every kind's and type's tests (the `src/zbui/panels/kinds` and
-`src/zbui/designations/types` directories), against `timescale/timescaledb:2.32.1-pg17`, the
-image `compose.yaml` ships. Plain PostgreSQL is no longer tested
-([storage-test-reset.md](docs/specs/storage-test-reset.md)). A new core storage test file joins
-that list there and here; a kind's tests need no entry. To run them on their own, from `app/`:
+`tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
+`tests/test_app_name.py` and `tests/test_remote_settings.py`, and every kind's and type's tests
+(the `src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against
+`timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships. Plain PostgreSQL is no
+longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)). A new core storage
+test file joins that list there and here; a kind's tests need no entry. To run them on their
+own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
@@ -127,7 +129,7 @@ ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
   tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-  src/zbui/panels/kinds src/zbui/designations/types
+  tests/test_remote_settings.py src/zbui/panels/kinds src/zbui/designations/types
 docker rm -f zbui-ts
 ```
 

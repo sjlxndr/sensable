@@ -69,7 +69,7 @@ and the stack's switches stay in `.env` (D8).
    * Before the switch, it says the three settings come from `config/zbui.yaml` and `.env`, and
      offers "Manage features in zbui". That opens a confirmation listing the values to be
      copied and saying the switch is one-way.
-   * After it, one checkbox each: Device control ("operators can switch writable devices"),
+   * After it, one checkbox each: Device control ("operators can switch writable devices and change their settings"),
      Pairing ("admins can pair and remove devices"), Metrics ("Prometheus metrics at
      /metrics, with no role check"). Under each, who last changed it and when.
    * Turning control or pairing on asks for confirmation, naming what it allows; turning

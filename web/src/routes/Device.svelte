@@ -6,6 +6,7 @@
   import DeviceAlerts from '../components/DeviceAlerts.svelte';
   import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
+  import RemoteSettings from '../components/RemoteSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import TimeRange from '../components/TimeRange.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
@@ -52,7 +53,13 @@
       (p) => p.access & 1 && (p.diagnostic || p.category === 'diagnostic'),
     ),
   );
-  const settings = $derived((device?.properties ?? []).filter((p) => p.category === 'config'));
+  // Settings zbui can change have a section of their own; the rest stay in Current values.
+  let listed = $state<string[]>([]);
+  const settings = $derived(
+    (device?.properties ?? []).filter(
+      (p) => p.category === 'config' && !listed.includes(p.property),
+    ),
+  );
   const controls = $derived(
     app.site?.features.control && app.has('operator')
       ? (device?.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
@@ -246,6 +253,8 @@
       </dl>
     </div>
   </section>
+
+  <RemoteSettings {device} bind:listed />
 
   <section aria-labelledby="ev">
     <h2 id="ev">Recent alerts</h2>
