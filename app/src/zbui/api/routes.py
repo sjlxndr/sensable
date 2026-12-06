@@ -772,8 +772,8 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     response_model=DeviceSettingsOut,
     tags=["devices"],
     description="Hide or unhide the device, set or clear its stale-after, set or remove its "
-    "designation, or choose the readings its card shows; an omitted field is left as is. Works on a hidden device. Requires the admin "
-    "role and device settings managed in zbui.",
+    "designation, or choose the readings its card shows; an omitted field is left as is. Works "
+    "on a hidden device. Requires the admin role and device settings managed in zbui.",
     openapi_extra=_body(DeviceSettingsIn),
 )
 async def update_device_settings(

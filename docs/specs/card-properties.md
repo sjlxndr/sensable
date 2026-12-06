@@ -1,6 +1,6 @@
 # Spec: choose what a device's card shows
 
-Status: draft.
+Status: implemented (PR #173).
 
 **Audience:** whoever implements or reviews item U7 of
 [the configurability plan](../plans/configurability.md). It says what an admin chooses, where it

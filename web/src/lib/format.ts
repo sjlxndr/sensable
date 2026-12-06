@@ -38,7 +38,6 @@ export function label(p: Property | undefined, key: string): string {
 
 const PRIMARY_ORDER = ['temperature', 'humidity', 'state', 'power', 'soil_moisture', 'co2'];
 
-/** Measurements worth showing on a card: published, not config/diagnostic. */
 /** Whether a card may show the property: published, and a numeric, binary or enum value. */
 export function cardEligible(p: Property): boolean {
   return Boolean(p.access & 1) && ['numeric', 'binary', 'enum'].includes(p.type);
@@ -53,6 +52,7 @@ export function cardProperties(d: Device): Property[] {
     .filter((p): p is Property => p !== undefined && cardEligible(p));
 }
 
+/** Measurements worth showing on a card: published, not config/diagnostic. */
 export function primaryProperties(d: Device): Property[] {
   const props = d.properties.filter(
     (p) =>

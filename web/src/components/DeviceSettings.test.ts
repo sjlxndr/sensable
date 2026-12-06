@@ -279,11 +279,18 @@ describe('card', () => {
 
   test('saving sends the chosen readings in order, skipping None', async () => {
     render(DeviceSettings, { device: device(['power']) });
-    await choose(1, 'energy');
+    await choose(1, 'state');
     await choose(2, '');
-    await choose(3, 'power');
+    await choose(3, 'energy');
     await saveCard();
-    expect(sent.at(-1)!.body).toEqual({ card_properties: ['energy', 'power'] });
+    expect(sent.at(-1)!.body).toEqual({ card_properties: ['state', 'energy'] });
+  });
+
+  test('Choose after Automatic keeps the stored list', async () => {
+    render(DeviceSettings, { device: device(['energy', 'power'], { state: 'ON' }) });
+    await fireEvent.click(group().getByLabelText('Automatic'));
+    await fireEvent.click(group().getByLabelText('Choose'));
+    expect([1, 2, 3, 4].map((n) => list(n).value)).toEqual(['energy', 'power', '', '']);
   });
 
   test('nothing chosen, or one reading twice, is refused in the form', async () => {

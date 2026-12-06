@@ -560,6 +560,16 @@ def test_card_refuses_a_property_that_is_not_eligible(settings: Settings, name: 
         assert audits(c, "device.settings") == []
 
 
+def test_card_refusal_writes_no_other_field(settings: Settings) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+        r = patch(c, PLUG, {"hidden": True, "card_properties": ["no_such_property"]})
+        assert r.status_code == 422 and "no_such_property" in r.json()["detail"]
+        assert device(c, PLUG)["card_properties"] is None
+        assert PLUG in listed(c)
+        assert audits(c, "device.settings") == []
+
+
 def test_a_stored_name_no_longer_listed_survives_a_save(settings: Settings) -> None:
     with stack(settings) as c:
         assert switch(c).status_code == 200
