@@ -303,12 +303,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   and back as the value crosses the levels, and clears once the value is back past every level
   that is on. Rejected: two rules for the two levels, which fires two alerts about one reading.
 * **D10. Acknowledge an alert for the whole site** (owner, 2026-12-05): acknowledging an active
-  alert stops its reminders for everyone, until it clears or for a chosen time, and the alert
-  shows when it was acknowledged, and by whom when more than one user can see alerts (owner,
-  2026-12-05). It notifies again when it escalates to critical (D9), when it clears and fires
-  again, or when the chosen time runs out while it is still active. Rejected: a per-user snooze,
-  which overlaps N1's mutes and leaves no one able to see that an alert is being handled, and
-  both together.
+  alert stops its reminders for everyone, until it clears or for a chosen time, and the alert shows
+  when it was acknowledged, and by whom when more than one user can see alerts (owner, 2026-12-05).
+  It notifies again when it escalates to critical (D9), when it clears and fires again, or when the
+  chosen time runs out while it is still active. Acknowledging also dismisses it from the home page;
+  it stays on the Alerts page (owner, 2026-12-06). Rejected: a per-user snooze, which overlaps N1's
+  mutes and leaves no one able to see that an alert is being handled, and both together.
 * **D11. Device labels in zbui's database** (owner, 2026-12-05): a device's label moves into
   zbui's database under the device-settings switch, seeded once from `devices.<x>.label`,
   including on an install whose device settings are already switched, so the names shown do not
@@ -319,6 +319,9 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 * **D12. Status, logs, backup and the local CA stay outside this goal** (owner, 2026-12-06):
   O2, O3 and O6 read the stack or recover it rather than change a setting, so the goal is met
   without them. Each stays open, to be decided as a feature of its own.
+* **D13. Unplaced devices raise no alerts** (owner, 2026-12-06): while locations are managed in
+  zbui, a device that still needs a location raises no alerts, built-in or rule, until an admin
+  places it ([spec](../specs/alerts-unplaced-devices.md)).
 
 ## Open decisions
 

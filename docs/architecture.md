@@ -248,8 +248,12 @@ level ([spec](specs/alerts-switch.md)).
   location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
 - **Acknowledging:** an operator acknowledges a firing alert for the whole site, until it
   clears or for a time: no reminders, and no push for an escalation below critical, until it
-  escalates to critical, ends or the time runs out, which sends one reminder
-  ([spec](specs/alerts-ack.md)).
+  escalates to critical, ends or the time runs out, which sends one reminder. Until then it is
+  dismissed from the home page's banner, the device cards, the navigation badge and the tab
+  title, and stays on the Alerts page ([spec](specs/alerts-ack.md)).
+- **Unplaced devices:** while locations are managed in zbui, a device in Zigbee2MQTT's list with
+  no location raises no alerts, and the alerts it had end silently, until an admin places it
+  ([spec](specs/alerts-unplaced-devices.md)).
 - **Per device:** an admin can give a device its own setting of a rule (on or off, its own
   levels) or of a built-in alert (on or off, severity, battery-low's percent), in place of the
   site's, or turn every alert off for it while it stays visible

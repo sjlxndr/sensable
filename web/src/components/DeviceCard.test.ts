@@ -4,7 +4,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { beforeEach, expect, test } from 'vitest';
 import { app } from '../lib/state.svelte';
-import type { Device, Property } from '../lib/types';
+import type { Alert, Device, Property } from '../lib/types';
 import DeviceCard from './DeviceCard.svelte';
 
 const prop = (property: string, over: Partial<Property> = {}): Property => ({
@@ -76,4 +76,32 @@ test('a list with nothing eligible shows no readings', () => {
   render(DeviceCard, { device: plug(['gone']) });
   expect(readings()).toEqual([]);
   expect(screen.getByText('No readings yet.')).toBeTruthy();
+});
+
+const firingAlert = (rule_id: string, acknowledged: Alert['acknowledged']): Alert => ({
+  rule_id,
+  rule_name: rule_id,
+  rule_kind: 'threshold',
+  severity: 'warning',
+  state: 'firing',
+  since: '2026-12-06T14:00:00Z',
+  device_id: '0xplug',
+  device_label: 'Heater outlet',
+  location: null,
+  property: 'power',
+  value: 52,
+  acknowledged,
+});
+const acked = { at: '2026-12-06T14:30:00Z', until: null, by: null };
+
+test('the alert badge leaves out an acknowledged alert (alerts-ack.md, Behavior 7)', () => {
+  app.alerts = [firingAlert('hot', acked), firingAlert('cold', null)];
+  render(DeviceCard, { device: plug(null) });
+  expect(screen.getByText('1 alert')).toBeTruthy();
+});
+
+test('with every alert acknowledged, the card shows no alert badge', () => {
+  app.alerts = [firingAlert('hot', acked)];
+  render(DeviceCard, { device: plug(null) });
+  expect(screen.queryByText(/alert/)).toBeNull();
 });

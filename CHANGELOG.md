@@ -188,6 +188,12 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Acknowledging an alert dismisses it from the home page** ([spec](docs/specs/alerts-ack.md)).
+  An acknowledged alert leaves the banner, the device cards, the navigation badge and the tab
+  title's count until its acknowledgement ends; the Alerts page still lists it.
+- **A device with no location raises no alerts** ([spec](docs/specs/alerts-unplaced-devices.md)).
+  While locations are managed in zbui, a device waiting for a location raises no built-in or
+  rule alert, and its open alerts end without a notification, until an admin places it.
 - `site.timezone` in `config/zbui.yaml` takes `UTC` or a zone name with a `/`, such as
   `America/Chicago`, as **Admin → Site** does. Other names, such as `GMT`, `EST` or `Factory`
   (which no browser can show), now fail `./zbui check`. The app ships the `tzdata` package, so

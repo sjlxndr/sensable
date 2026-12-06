@@ -1,6 +1,7 @@
 # Spec: acknowledging an alert for the whole site
 
-Status: implemented (PR #162). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+Status: implemented (PR #162); acknowledging dismisses an alert from the home page, Behavior 7:
+implemented (PR #183). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 decision D10 of [the configurability plan](../plans/configurability.md), which lands with
 PR #158.
 
@@ -24,8 +25,11 @@ see.
   users come from at the time of the request, which is the file until S4 lands.
 * An acknowledgement silences everyone, which makes it a lever any operator holds over every
   user's phone. D10 asks only that reminders stop and that the alert says who and when.
-  Resolved: the alert stays everywhere it shows today, banner and badges included; only its
-  reminders, and the pushes of escalations below critical, stop (Threat model).
+  Resolved: the alert stays on the Alerts page, which says who acknowledged it and when; it
+  leaves the home page's banner, the device cards, the navigation badge and the tab title,
+  because acknowledging means dismissing it there (owner, 2026-12-06, superseding the first
+  version of this spec, where those counted acknowledged alerts as before). Its reminders, and
+  the pushes of escalations below critical, stop (Threat model).
 
 ## Problem
 
@@ -63,8 +67,8 @@ pushes.
 3. **While acknowledged:**
    * No reminders, for anyone.
    * An escalation to critical ends the acknowledgement and notifies as any escalation does.
-   * An escalation to a level below critical is stored and shown, and not pushed; it leaves
-     `last_notified_at`, the reminder clock, as it was.
+   * An escalation to a level below critical is stored and shown on the Alerts page, and not
+     pushed; it leaves `last_notified_at`, the reminder clock, as it was.
    * Easing is unchanged (never pushed).
    * Resolving, and anything else that ends the alert (alerts-switch.md, Behavior 7), ends the
      acknowledgement; resolving notifies as it does today. A later breach is a new alert, not
@@ -121,16 +125,25 @@ pushes.
      after acknowledging, Acknowledge after withdrawing.
    * The page's event stream refetches `/alerts` on `alert-ack`, as it does on `alert`, so
      every open page shows another user's acknowledgement (`web/src/lib/state.svelte.ts`).
-   * The banner, the navigation badge and device cards count acknowledged alerts as before.
+   * An acknowledged alert is dismissed everywhere but the Alerts page: the home page's banner, the
+     device cards, the navigation badge and the count in the tab title leave it out, and show none
+     of them when every firing alert is acknowledged. It comes back in each when its acknowledgement
+     ends while it still fires: withdrawn (Behavior 2) or ended by escalation (Behavior 3), on the
+     event each sends, or past its `until` (Behavior 4), which the page checks against its own clock
+     (`app.now`) as well as on the reminder that follows. The Alerts page lists it as before, with
+     its acknowledged line.
 
 ## Threat model
 
 **What crosses the boundary:** requests from signed-in users' browsers to the two new routes.
-An acknowledgement silences reminders for every user, so it is a change that affects others.
+An acknowledgement silences reminders for every user and takes the alert off every user's home
+page, so it is a change that affects others.
 Any operator can do it, for up to 365 days or until the alert clears, and it stops reminders
-and the pushes of escalations below critical. What limits that: the audit row; the alert keeps
-showing everywhere it does today, and the Alerts page says when, and by whom on a site with
-more than one user; an escalation to critical ends it; and any operator can withdraw it.
+and the pushes of escalations below critical. What limits that: the audit row; the alert stays
+on the Alerts page, which says when, and by whom on a site with more than one user; an
+escalation to critical ends an acknowledgement made below critical, which puts the alert back
+on the home page (one acknowledged at critical stays off it until it eases and escalates again
+or its time runs out); and any operator can withdraw it.
 
 **Refused**, checked in this order:
 
@@ -176,6 +189,17 @@ Criteria 1 to 7 are tests that fail before the change.
    description; the migration's tests pass on SQLite and TimescaleDB, and a firing row from
    before it reads as not acknowledged; the running app shows an alert acknowledged and
    withdrawn; CHANGELOG, README and `docs/architecture.md` (section 6) describe acknowledging.
+9. Dismissing (Behavior 7, owner 2026-12-06): with one alert acknowledged and one not, the banner,
+   the device cards, the navigation badge and the tab title count only the other; with every firing
+   alert acknowledged, the banner, the cards' alert badges and the navigation badge are gone and the
+   title carries no count; once the acknowledgement is withdrawn or ends, each counts it again,
+   including once `until` is past `app.now` with no new fetch. Unit and component tests fail before
+   the change (`web/src/lib/alerts.test.ts`, `DeviceCard.test.ts`, and `web/src/App.test.ts` for the
+   banner, badge and title). In the running app, an acknowledged alert leaves the home page's banner
+   while the Alerts page still lists it, and the Alerts page, reached without a reload after the
+   alert's rule is deleted, no longer lists it as firing (`test_manage_alerts_last` in
+   `tests/e2e/test_e2e.py`). CHANGELOG, README and `docs/architecture.md` (section 6) say that
+   acknowledging takes the alert off the home page.
 
 ## Out of scope
 
@@ -191,6 +215,10 @@ None yet.
 
 ## Assumptions
 
+* "The home panel" (owner, 2026-12-06) is taken to be everything outside the Alerts page that
+  counts firing alerts: the banner, the device cards on the home and location pages, the
+  navigation badge and the tab title. Dismissing in some of them and not others would leave the
+  badge counting alerts the banner no longer shows.
 * Acknowledging needs the operator role, as device control does: viewers read, and an
   acknowledgement silences everyone.
 * The acknowledgement lives on the alert's state row rather than in a table of its own: there

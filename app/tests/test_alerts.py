@@ -292,3 +292,112 @@ def test_state_survives_restart(client: TestClient) -> None:
         fresh.on_values, svc.registry.get(GH), {"temperature": 1.0}, T0 + timedelta(minutes=20)
     )
     assert len(events) == 1  # no re-fire
+
+
+# ---------------------------------------------------------------- unplaced devices
+# docs/specs/alerts-unplaced-devices.md
+
+PLUG = "0x282c020000000003"  # greenhouse_plug
+ANYWHERE = {
+    "rules": [
+        {"name": "Hot anywhere", "property": "temperature", "above": 30},
+        {"name": "Cold anywhere", "property": "temperature", "below": 4, "for": "10m"},
+    ]
+}
+
+
+def _anywhere(placed: bool) -> SiteConfig:
+    """The three devices placed as the file places them, or with no location at all."""
+    if placed:
+        return site_config(alerts=ANYWHERE)
+    return site_config(
+        devices={"greenhouse_th": {"label": "Greenhouse sensor"}, "outdoor_th": {}},
+        alerts=ANYWHERE,
+    )
+
+
+def _locations_in_zbui(c: TestClient) -> None:
+    assert c.post("/api/v1/locations/import", headers=H).status_code == 200
+
+
+def _place(c: TestClient, dev: str, loc: str | None) -> None:
+    r = c.put(f"/api/v1/devices/{dev}/location", json={"location": loc}, headers=H)
+    assert r.status_code == 200, r.text
+
+
+def test_with_locations_in_zbui_an_unplaced_device_raises_nothing(settings: Settings) -> None:
+    with _stack(settings, _anywhere(placed=False)) as c:
+        svc, events = _setup(c)
+        _locations_in_zbui(c)
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        _handle(c, "outdoor_th", b'{"temperature": 2, "battery": 15}', T0)
+        c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
+        assert events == []
+        assert svc.alerts.active() == []
+        assert svc.alerts.rules_for(svc.registry.get(GH)) == []
+
+
+def test_taking_a_location_away_ends_the_devices_alerts(settings: Settings) -> None:
+    with _stack(settings, _anywhere(placed=True)) as c:
+        svc, events = _setup(c)
+        _locations_in_zbui(c)
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        _handle(c, "outdoor_th", b'{"temperature": 2}', T0)  # pending: held for 10m
+        assert sorted((a["rule_id"], a["state"]) for a in svc.alerts.active()) == [
+            ("cold-anywhere", "pending"),
+            ("hot-anywhere", "firing"),
+            ("offline", "firing"),
+        ]
+        events.clear()
+        for dev in (PLUG, GH, OUTDOOR):
+            _place(c, dev, None)
+        assert events == []  # a `resolved` would read as the device recovering
+        assert svc.alerts.active() == []
+
+
+def test_moving_locations_into_zbui_ends_the_alerts_of_devices_it_leaves_unplaced(
+    settings: Settings,
+) -> None:
+    with _stack(settings, _anywhere(placed=False)) as c:
+        svc, events = _setup(c)
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
+        _locations_in_zbui(c)
+        assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
+        assert svc.alerts.active() == []
+
+
+def test_a_device_zigbee2mqtt_does_not_list_still_alerts(settings: Settings) -> None:
+    with _stack(settings, _anywhere(placed=False)) as c:
+        svc, events = _setup(c)
+        _locations_in_zbui(c)
+        feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+        assert not svc.registry.by_id[PLUG].in_catalog
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
+
+
+def test_placing_a_device_starts_its_alerts(settings: Settings) -> None:
+    with _stack(settings, _anywhere(placed=False)) as c:
+        _, events = _setup(c)
+        _locations_in_zbui(c)
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        assert events == []
+        _place(c, PLUG, "greenhouse")
+        assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
+        _place(c, GH, "greenhouse")
+        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        assert [(e.rule.id, e.kind) for e in events][1:] == [("hot-anywhere", "fired")]
+
+
+def test_with_locations_in_the_file_an_unplaced_device_still_alerts(settings: Settings) -> None:
+    with _stack(settings, _anywhere(placed=False)) as c:
+        _, events = _setup(c)
+        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        assert sorted((e.rule.id, e.kind) for e in events) == [
+            ("hot-anywhere", "fired"),
+            ("offline", "fired"),
+        ]
