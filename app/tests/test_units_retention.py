@@ -247,6 +247,18 @@ def test_after_the_switch_the_file_is_ignored(
     assert any("units" in m and "retention" in m and "config/zbui.yaml" in m for m in warned)
 
 
+def test_the_warning_names_the_one_section_the_file_holds(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    with stack(settings) as c:
+        assert switch(c).status_code == 200
+    only_retention = site_config(retention=RETENTION)
+    with caplog.at_level(logging.WARNING), stack(settings, only_retention):
+        pass
+    [warned] = [r.getMessage() for r in caplog.records if "units-retention.md" in r.getMessage()]
+    assert warned.startswith("ignoring retention in config/zbui.yaml"), warned
+
+
 def test_no_warning_when_the_file_has_neither_section(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -366,6 +378,7 @@ def test_the_switch_needs_the_csrf_header(c: TestClient) -> None:
         {"retention": {"raw_messages": "30 days"}},
         {"retention": {"raw_messages": ""}},
         {"retention": {"readings": "-5d"}},
+        {"retention": {"readings": "99999999999d"}},
         {"retention": {"rollups": "30d"}},
         {"retention": None},
     ],
@@ -386,6 +399,8 @@ def test_a_value_out_of_shape_is_422_and_writes_nothing(c: TestClient, body: Any
         {"raw_messages": "23h"},
         {"readings": "1d"},
         {"readings": "3651d"},
+        {"raw_messages": "3651d"},
+        {"raw_messages": "99999999999d"},
     ],
 )
 def test_the_impact_route_refuses_a_duration_out_of_shape(c: TestClient, query: Any) -> None:

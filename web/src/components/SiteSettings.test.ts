@@ -378,3 +378,32 @@ test('a reload on the site event keeps an edited period and takes the rest', asy
   expect(days(unitsGroup(), 'Readings (days)').value).toBe('90');
   expect((unitsGroup().getByLabelText('Temperature') as HTMLSelectElement).value).toBe('celsius');
 });
+
+test('a cleared period is refused in the group without a request', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.send).not.toHaveBeenCalled();
+  expect(u.getByRole('alert').textContent).toBe('Not saved: enter a number of days for Readings.');
+});
+
+test('a second save compares with the periods just saved', async () => {
+  const u = await switched();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '30' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  answer.retention.readings = '30d';
+  await fireEvent.click(
+    within(dialog('This deletes about')).getByRole('button', { name: 'Delete and save' }),
+  );
+  await settle();
+  calls.get.mockClear();
+  await fireEvent.input(days(u, 'Readings (days)'), { target: { value: '50' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(calls.get).not.toHaveBeenCalledWith(expect.stringContaining('impact'));
+  expect(calls.send).toHaveBeenLastCalledWith('PATCH', '/site/settings', {
+    retention: { readings: '50d' },
+  });
+});

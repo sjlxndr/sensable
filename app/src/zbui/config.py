@@ -49,7 +49,10 @@ def parse_duration(value: Any) -> timedelta:
     if isinstance(value, str):
         m = _DURATION_RE.match(value)
         if m:
-            return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+            try:
+                return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+            except OverflowError:
+                pass  # too long for a timedelta: refused below like any other bad duration
     raise ValueError(f"invalid duration {value!r}; use e.g. 30s, 10m, 2h, 1d")
 
 

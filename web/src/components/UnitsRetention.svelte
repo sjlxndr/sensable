@@ -18,11 +18,18 @@
   type Impact = Record<Period, number>;
 
   const PERIODS: Period[] = ['raw_messages', 'readings'];
+  const PERIOD_NAMES: Record<Period, string> = {
+    raw_messages: 'Raw messages',
+    readings: 'Readings',
+  };
   const UNIT_NAMES: Record<Unit, string> = { celsius: 'Celsius', fahrenheit: 'Fahrenheit' };
 
   let { settings, reload }: { settings: SiteSettings; reload: () => void } = $props();
 
   let unit = $state<Unit>('celsius');
+  // The periods in force: from the last reload, or from this group's own save before the reload
+  // that follows it arrives.
+  let inForce = $state<Retention>({ raw_messages: '0s', readings: '0s' });
   let days = $state<Record<Period, number | null>>({ raw_messages: null, readings: null });
   let edited = $state({ unit: false, raw_messages: false, readings: false });
   let error = $state<string | null>(null);
@@ -39,6 +46,7 @@
   $effect(() => {
     const s = settings;
     untrack(() => {
+      inForce = s.retention;
       if (!edited.unit) unit = s.units.temperature;
       for (const k of PERIODS) if (!edited[k]) days[k] = wholeDays(s.retention[k]);
     });
@@ -73,26 +81,38 @@
     }
   }
 
-  /** The fields the admin edited, and those periods shorter than the ones in force. */
-  function changes(): { body: Body; shorter: Period[] } {
+  /** The fields the admin edited, those periods shorter than the ones in force, and an edited
+   * period left empty. */
+  function changes(): { body: Body; shorter: Period[]; empty: Period | undefined } {
     const body: Body = {};
     if (edited.unit) body.units = { temperature: unit };
     const retention: Partial<Retention> = {};
     const shorter: Period[] = [];
+    let empty: Period | undefined;
     for (const k of PERIODS) {
+      const n = days[k];
       if (!edited[k]) continue;
-      retention[k] = `${days[k]}d`;
-      if (days[k] !== null && days[k] * DAY < seconds(settings.retention[k])) shorter.push(k);
+      if (n === null) {
+        empty ??= k;
+        continue;
+      }
+      retention[k] = `${n}d`;
+      if (n * DAY < seconds(inForce[k])) shorter.push(k);
     }
     if (Object.keys(retention).length) body.retention = retention;
-    return { body, shorter };
+    return { body, shorter, empty };
   }
 
   async function save(): Promise<void> {
     error = null;
     status = '';
-    const { body, shorter } = changes();
+    const { body, shorter, empty } = changes();
+    if (empty) {
+      error = `Not saved: enter a number of days for ${PERIOD_NAMES[empty]}.`;
+      return;
+    }
     if (!shorter.length) return commit(body);
+    busy = true;
     try {
       const query = new URLSearchParams(body.retention as Record<string, string>);
       impact = await get<Impact>(`/site/units-retention/impact?${query}`);
@@ -102,6 +122,8 @@
       deleteConfirm?.open();
     } catch (e) {
       error = `Not saved: ${refusal(e)}`;
+    } finally {
+      busy = false;
     }
   }
 
@@ -113,6 +135,7 @@
       const s = await send<SiteSettings>('PATCH', '/site/settings', body);
       edited = { unit: false, raw_messages: false, readings: false };
       unit = s.units.temperature;
+      inForce = s.retention;
       for (const k of PERIODS) days[k] = wholeDays(s.retention[k]);
       status = 'Units and retention saved.';
     } catch (e) {
