@@ -73,7 +73,7 @@
       await send('POST', '/site/units-retention/import');
       await app.reloadSite();
       reload();
-      status = 'The temperature unit and retention are managed in zbui now.';
+      status = `The temperature unit and retention are managed in ${app.appName} now.`;
     } catch (e) {
       error = refusal(e);
     } finally {
@@ -190,7 +190,9 @@
       {periodLabel(settings.retention.readings)}, from config/zbui.yaml.
     </p>
     {#if error}<p role="alert">{error}</p>{/if}
-    <button disabled={busy} onclick={openSwitch}>Manage units and retention in zbui</button>
+    <button disabled={busy} onclick={openSwitch}>
+      Manage units and retention in {app.appName}
+    </button>
   {/if}
   {#if status}<p role="status">{status}</p>{/if}
 </fieldset>
@@ -198,12 +200,12 @@
 <Confirm
   bind:this={switchConfirm}
   id="units-retention-switch"
-  title="Manage units and retention in zbui"
+  title="Manage units and retention in {app.appName}"
   action="Switch"
   onconfirm={doSwitch}
 >
   {#if preview}
-    <p>This copies these values into zbui's database:</p>
+    <p>This copies these values into {app.appName}'s database:</p>
     <ul>
       <li>Temperature: {UNIT_NAMES[preview.units.temperature]}</li>
       <li>Raw messages: {periodLabel(preview.retention.raw_messages)}</li>

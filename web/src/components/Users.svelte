@@ -93,7 +93,7 @@
     try {
       await send('POST', '/users/import');
       await app.reloadSite();
-      status = 'Viewers and operators are managed in zbui now.';
+      status = `Viewers and operators are managed in ${app.appName} now.`;
     } catch (e) {
       if (e instanceof ApiError && e.status === 503) {
         // Switched, but the sign-in proxy's list was not written.
@@ -229,11 +229,11 @@
       {#if unwritten && !error}<div class="banner warn">{unwritten}</div>{/if}
     {:else if !managed}
       <p class="small muted">
-        Everyone who can sign in is listed in config/zbui.yaml. Manage viewers and operators in zbui
+        Everyone who can sign in is listed in config/zbui.yaml. Manage viewers and operators in {app.appName}
         instead to add and remove them here.
       </p>
       <p>
-        <button disabled={busy} onclick={openSwitch}>Manage users in zbui</button>
+        <button disabled={busy} onclick={openSwitch}>Manage users in {app.appName}</button>
       </p>
     {/if}
 
@@ -243,12 +243,12 @@
     <Confirm
       bind:this={switchConfirm}
       id="users-switch"
-      title="Manage users in zbui"
+      title="Manage users in {app.appName}"
       action="Switch"
       onconfirm={doSwitch}
     >
       {#if preview}
-        <p>This copies these users into zbui's database:</p>
+        <p>This copies these users into {app.appName}'s database:</p>
         {#if preview.users.length}
           <ul>
             {#each preview.users as u (u.email)}<li>{u.email}: {u.role}</li>{/each}

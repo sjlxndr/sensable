@@ -299,7 +299,7 @@ class DeviceSettingsAdmin:
     # ------------------------------------------------------------ switch
     def plan_import(self) -> tuple[dict[str, Entry], list[Panel], dict[str, Any]]:
         if self.settings.database:
-            raise DeviceSettingsError(409, "device settings are already managed in zbui")
+            raise DeviceSettingsError(409, "device settings are already managed here")
         catalog = [d for d in self.registry.by_id.values() if d.in_catalog]
         rows: dict[str, Entry] = {}
         picked: set[str] = set()
@@ -365,7 +365,9 @@ class DeviceSettingsAdmin:
             rows, panels, body = self.plan_import()
             if body["invalid"]:
                 raise DeviceSettingsError(
-                    422, "config/zbui.yaml holds settings zbui would refuse; fix them first", body
+                    422,
+                    "config/zbui.yaml holds settings that would be refused; fix them first",
+                    body,
                 )
             await self.storage.save_device_settings(
                 [_row(d, e) for d, e in rows.items()], panel_rows=panel_rows(panels), switch=True

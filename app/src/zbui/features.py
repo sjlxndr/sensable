@@ -86,7 +86,7 @@ class Features:
 
     def plan_import(self) -> dict[str, bool]:
         if self.database:
-            raise FeaturesError(409, "features are already managed in zbui")
+            raise FeaturesError(409, "features are already managed here")
         return self.values
 
     async def import_(self, actor: str) -> dict[str, bool]:

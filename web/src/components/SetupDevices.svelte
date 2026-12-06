@@ -53,7 +53,7 @@
           );
       } else if (heldPending.delete(r.id)) {
         const d = app.devices[r.device];
-        if (d) void announce(`${d.label}: ${rowLine(r, Date.now())}`);
+        if (d) void announce(`${d.label}: ${rowLine(r, Date.now(), app.appName)}`);
       }
     }
     return () => timers.forEach(clearTimeout);
@@ -126,7 +126,9 @@
                     {[d.vendor, d.model].filter(Boolean).join(' ')}
                   </span>{/if}
                 {#if reasons.length}<br /><span class="small">{reasons.join(', ')}</span>{/if}
-                {#if request}<br /><span class="small">{rowLine(request, now)}</span>{/if}
+                {#if request}<br /><span class="small">
+                    {rowLine(request, now, app.appName)}
+                  </span>{/if}
               </span>
               <button bind:this={openers[d.id]} onclick={() => open(d.id)}>
                 Set up {d.label}

@@ -177,7 +177,7 @@
   <h2 id="edit-panels-heading" tabindex="-1" bind:this={heading}>Edit panels</h2>
   {#if !managed}
     <p class="muted">
-      Panels are set in config/zbui.yaml until device settings are managed in zbui.
+      Panels are set in config/zbui.yaml until device settings are managed in {app.appName}.
     </p>
   {:else}
     <div class="row">

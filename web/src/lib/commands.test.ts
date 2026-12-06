@@ -3,6 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { GRACE_MS, latestFor, mergeIntent, mergeList, statusLine, type Intent } from './commands';
 import type { Property } from './types';
 
+// The app's own name (docs/specs/app-name.md).
+const NAME = 'Garden Sense';
+
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 
 function intent(over: Partial<Intent> = {}): Intent {
@@ -75,29 +78,29 @@ describe('latestFor', () => {
 
 describe('statusLine', () => {
   test('pending names the direction and the send count out of max_sends', () => {
-    expect(statusLine(intent({ sends: 2 }), STATE, T0)).toBe(
+    expect(statusLine(intent({ sends: 2 }), STATE, T0, NAME)).toBe(
       'Turning on, waiting for the device (send 2 of 3).',
     );
-    expect(statusLine(intent({ value: 'OFF', max_sends: 5 }), STATE, T0)).toBe(
+    expect(statusLine(intent({ value: 'OFF', max_sends: 5 }), STATE, T0, NAME)).toBe(
       'Turning off, waiting for the device (send 1 of 5).',
     );
   });
 
   test('applied, not confirmed and replaced', () => {
-    expect(statusLine(intent({ status: 'applied' }), STATE, T0)).toBe('Applied.');
-    expect(statusLine(intent({ status: 'not_confirmed' }), STATE, T0)).toBe(
+    expect(statusLine(intent({ status: 'applied' }), STATE, T0, NAME)).toBe('Applied.');
+    expect(statusLine(intent({ status: 'not_confirmed' }), STATE, T0, NAME)).toBe(
       'Not confirmed: the device did not report the new state. Check that it is powered and in ' +
         'range, then try again.',
     );
-    expect(statusLine(intent({ status: 'replaced' }), STATE, T0)).toBeNull();
+    expect(statusLine(intent({ status: 'replaced' }), STATE, T0, NAME)).toBeNull();
   });
 
   test('pending the grace or more past its deadline is "No word"', () => {
     const it = intent();
     const deadline = T0 + 15_000;
-    expect(statusLine(it, STATE, deadline + GRACE_MS - 1)).toMatch(/^Turning on/);
-    expect(statusLine(it, STATE, deadline + GRACE_MS)).toBe(
-      'No word from zbui on this command; reload the page to check.',
+    expect(statusLine(it, STATE, deadline + GRACE_MS - 1, NAME)).toMatch(/^Turning on/);
+    expect(statusLine(it, STATE, deadline + GRACE_MS, NAME)).toBe(
+      'No word from Garden Sense on this command; reload the page to check.',
     );
   });
 });

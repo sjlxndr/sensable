@@ -31,6 +31,8 @@ export interface HiddenDevice {
 }
 
 export interface Site {
+  /** The app's own name, shown where the UI names the software (docs/specs/app-name.md). */
+  app_name: string;
   name: string;
   timezone: string;
   units: { temperature: 'celsius' | 'fahrenheit' };

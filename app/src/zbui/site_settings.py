@@ -3,7 +3,8 @@
 from and how the installed app presents itself, which have no `config/zbui.yaml` key and take
 the built-in values until stored; and the site's name and time zone (docs/specs/site-area.md)
 and its temperature unit and retention (docs/specs/units-retention.md), which the file sets
-until an admin moves each area into zbui.
+until an admin moves each area into zbui; and the app's own name (docs/specs/app-name.md), which
+only the file sets and the database keeps.
 """
 
 from __future__ import annotations
@@ -26,15 +27,16 @@ DEFAULT_KEYS = {
     "display": ("theme", "clock", "range_hours"),
 }
 BRANDING = {"description": "Zigbee sensor monitoring and alerts", "theme_color": "#0f1416"}
+DEFAULT_APP_NAME = "zbui"
 
 
 def built_in_defaults() -> dict[str, dict[str, Any]]:
     return {g: {k: DEFAULT_PREFS[g][k] for k in keys} for g, keys in DEFAULT_KEYS.items()}
 
 
-SWITCH_FIRST = "the name and time zone are set in config/zbui.yaml; move them into zbui first"
+SWITCH_FIRST = "the name and time zone are set in config/zbui.yaml; move them here first"
 UNITS_RETENTION_FIRST = (
-    "the temperature unit and retention are set in config/zbui.yaml; move them into zbui first"
+    "the temperature unit and retention are set in config/zbui.yaml; move them here first"
 )
 
 
@@ -52,6 +54,7 @@ class SiteSettings:
         self.storage = storage
         self.bus = bus
         self.cfg = cfg
+        self.app_name = DEFAULT_APP_NAME
         self.user_defaults = built_in_defaults()
         self.branding = dict(BRANDING)
         self.site = {"name": cfg.site.name, "timezone": cfg.site.timezone}
@@ -79,6 +82,13 @@ class SiteSettings:
 
     async def start(self) -> None:
         stored = await self.storage.load_site_settings()
+        self.app_name = stored.get("app_name", DEFAULT_APP_NAME)
+        if self.cfg.app_name is not None and stored.get("app_name") != self.cfg.app_name:
+            await self.storage.save_site_settings(
+                {"app_name": self.cfg.app_name},
+                [("config/zbui.yaml", "app_name.set", None, {"value": self.cfg.app_name})],
+            )
+            self.app_name = self.cfg.app_name
         if (d := stored.get("user_defaults")) is not None:
             self.user_defaults = {g: {**v, **d.get(g, {})} for g, v in built_in_defaults().items()}
         if (b := stored.get("branding")) is not None:
@@ -116,7 +126,7 @@ class SiteSettings:
 
     def plan_import(self) -> dict[str, str]:
         if self.site_database:
-            raise SiteSettingsError(409, "the name and time zone are already managed in zbui")
+            raise SiteSettingsError(409, "the name and time zone are already managed here")
         return dict(self.site)
 
     async def import_(self, actor: str) -> dict[str, str]:
@@ -131,7 +141,7 @@ class SiteSettings:
 
     def plan_units_retention_import(self) -> dict[str, dict[str, str]]:
         if self.units_retention_database:
-            raise SiteSettingsError(409, "the temperature unit and retention are already in zbui")
+            raise SiteSettingsError(409, "the temperature unit and retention are already set here")
         return {"units": dict(self.units), "retention": dict(self.retention)}
 
     async def import_units_retention(self, actor: str) -> dict[str, dict[str, str]]:

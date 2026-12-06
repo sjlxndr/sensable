@@ -158,7 +158,7 @@ class Locations:
     # ------------------------------------------------------------ switch
     def plan_import(self) -> tuple[list[Location], dict[str, str], dict[str, Any]]:
         if self.layout.database:
-            raise LocationError(409, "locations are already managed in zbui")
+            raise LocationError(409, "locations are already managed here")
         if len(self.cfg.locations) > MAX_LOCATIONS:
             raise LocationError(422, f"at most {MAX_LOCATIONS} locations")
         locs, bad = [], []

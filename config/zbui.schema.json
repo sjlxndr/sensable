@@ -659,6 +659,19 @@
     },
     "retention": {
       "$ref": "#/$defs/Retention"
+    },
+    "app_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The app's own name, shown where the UI names the software; zbui until set. Stored at start whenever it differs from the stored name; removing it keeps the stored name (docs/specs/app-name.md).",
+      "title": "App Name"
     }
   },
   "title": "SiteConfig",

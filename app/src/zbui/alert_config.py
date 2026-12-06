@@ -489,14 +489,14 @@ def plan_import(cfg: SiteConfig, registry: Registry, layout: Layout) -> Plan:
 
 def _drop_reason(r: ThresholdRule, kept: int, layout: Layout) -> str | None:
     if kept >= MAX_RULES:
-        return f"zbui keeps at most {MAX_RULES} rules"
+        return f"at most {MAX_RULES} rules"
     bound = r.below if r.below is not None else r.above
     if bound is None or not math.isfinite(bound) or not math.isfinite(r.hysteresis):
         return "its threshold or hysteresis is not a finite number"
     if not 1 <= len(r.property) <= MAX_PROPERTY or CONTROL.search(r.property):
         return "its property is not 1 to 64 characters without control characters"
     if r.match.location and layout.find(r.match.location) is None:
-        return f"its location {r.match.location!r} does not exist in zbui"
+        return f"its location {r.match.location!r} does not exist"
     return None
 
 
@@ -542,7 +542,7 @@ class AlertConfigAdmin:
 
     def plan_import(self) -> Plan:
         if self.conf.database:
-            raise AlertConfigError(409, "alerts are already managed in zbui")
+            raise AlertConfigError(409, "alerts are already managed here")
         return plan_import(self.cfg, self.registry, self.locations.layout)
 
     async def import_(self, actor: str) -> Plan:

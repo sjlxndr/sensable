@@ -240,6 +240,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
     b = s.registry.bridge
     info = b.get("info") or {}
     return SiteOut(
+        app_name=s.site_settings.app_name,
         name=s.site_name,
         timezone=s.site_settings.site["timezone"],
         units=dict(s.site_settings.units),
@@ -780,7 +781,7 @@ async def rename_device(
         raise ApiError(
             504,
             f"Zigbee2MQTT did not answer within {s.ingest.rename_timeout:g} s; the rename may "
-            "still have been applied. After upgrading zbui, run `./zbui build` then `./zbui up` "
+            "still have been applied. After an upgrade, run `./zbui build` then `./zbui up` "
             "so the broker allows the request.",
         ) from exc
     if resp.get("status") != "ok":

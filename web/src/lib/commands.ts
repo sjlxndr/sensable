@@ -19,7 +19,7 @@ export interface Intent {
 /** How long past an intent's deadline the page still shows it as pending. */
 export const GRACE_MS = 5_000;
 
-export const NO_WORD = 'No word from zbui on this command; reload the page to check.';
+const noWord = (name: string) => `No word from ${name} on this command; reload the page to check.`;
 
 /** The copy to keep of one intent: an ended one over a pending one, then the one with more sends. */
 export function mergeIntent(held: Intent | undefined, incoming: Intent): Intent {
@@ -56,10 +56,10 @@ export function stale(it: Intent, now: number): boolean {
 }
 
 /** The status line for a binary control's latest intent, or null when it shows nothing. */
-export function statusLine(it: Intent, p: Property, now: number): string | null {
+export function statusLine(it: Intent, p: Property, now: number, name: string): string | null {
   switch (it.status) {
     case 'pending':
-      if (stale(it, now)) return NO_WORD;
+      if (stale(it, now)) return noWord(name);
       return (
         `Turning ${it.value === p.value_on ? 'on' : 'off'}, waiting for the device ` +
         `(send ${it.sends} of ${it.max_sends}).`

@@ -173,13 +173,13 @@ class Users:
         if self.lan_only:
             raise UsersError(409, LAN_ONLY)
         if self.database:
-            raise UsersError(409, "users are already managed in zbui")
+            raise UsersError(409, "users are already managed here")
         others = self._file_others()
         if len(others) > MAX_USERS:
             raise UsersError(
                 409,
                 f"config/zbui.yaml holds {len(others)} users without admin; "
-                f"zbui manages at most {MAX_USERS}",
+                f"at most {MAX_USERS} can be managed here",
             )
         users = [{"email": u.email.lower(), "role": u.top_role.value} for u in others]
         return {"users": users, "admins": len(self._file_admins())}
@@ -204,7 +204,7 @@ class Users:
             if address in self._entries:
                 raise UsersError(409, f"{address} can already sign in")
             if len(self._stored) >= MAX_USERS:
-                raise UsersError(409, f"zbui manages at most {MAX_USERS} users")
+                raise UsersError(409, f"at most {MAX_USERS} users")
             row = {"email": address, "role": role.value, "added_by": actor, "added_at": utcnow()}
             try:
                 await self.storage.add_user_role(row)
@@ -239,7 +239,7 @@ class Users:
             raise UsersError(409, "admins are added on the host, in config/zbui.yaml")
         row = next((r for r in self._stored if r["email"] == e), None)
         if row is None:
-            raise UsersError(404, f"{e} is not a user added in zbui")
+            raise UsersError(404, f"{e} is not a user added here")
         return row
 
     async def _changed(self) -> None:

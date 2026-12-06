@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Name the app** ([spec](docs/specs/app-name.md)). `app_name` in `config/zbui.yaml` replaces
+  "zbui" wherever the UI names the software. It is stored at start, with an audit row, whenever it
+  changes; removing it keeps the last name set. API refusals no longer name the software.
 - **Set the temperature unit and how long data is kept in zbui**
   ([spec](docs/specs/units-retention.md)). Under **Admin → Site**, an admin moves the site's
   temperature unit and the retention of raw messages and readings from `config/zbui.yaml` into
