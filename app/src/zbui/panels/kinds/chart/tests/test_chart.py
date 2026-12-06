@@ -414,8 +414,14 @@ def test_unplaced_panels_are_logged_at_start(settings: Settings, caplog: Any) ->
 # ---------------------------------------------------------------- list and read
 SETTINGS_OUT = {
     "lines": [
-        {"device": TH, "property": "temperature", "label": None, "available": True},
-        {"device": OUTDOOR, "property": "temperature", "label": "Outdoors", "available": True},
+        {"device": TH, "property": "temperature", "label": None, "color": None, "available": True},
+        {
+            "device": OUTDOOR,
+            "property": "temperature",
+            "label": "Outdoors",
+            "color": None,
+            "available": True,
+        },
     ],
     "shade": [{"device": PLUG, "name": "Heater", "available": True}],
 }
@@ -682,7 +688,15 @@ def test_add_change_move_order_remove(settings: Settings) -> None:
             "available": True,
             "placed": True,
             "settings": {
-                "lines": [{"device": TH, "property": "humidity", "label": None, "available": True}],
+                "lines": [
+                    {
+                        "device": TH,
+                        "property": "humidity",
+                        "label": None,
+                        "color": None,
+                        "available": True,
+                    }
+                ],
                 "shade": [{"device": PLUG, "name": "Heater", "available": True}],
             },
         }

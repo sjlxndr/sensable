@@ -9,9 +9,25 @@ export const PALETTE = 8;
 export const SHADES = 4;
 export const DASH = [8, 5];
 
-/** Line `i`'s color, as a CSS custom property name, and its dash, null for a solid line. */
-export function lineStyle(i: number): { color: string; dash: number[] | null } {
-  return { color: `--chart-${(i % PALETTE) + 1}`, dash: i >= PALETTE ? DASH : null };
+/** The palette's colors by name, in order: `--chart-1` is Green. */
+export const COLOR_NAMES = ['Green', 'Blue', 'Orange', 'Purple', 'Gold', 'Pink', 'Brown', 'Teal'];
+
+/** The palette color a line is drawn in: its own, else its position's. */
+function colorOf(colors: readonly (number | null)[], i: number): number {
+  return colors[i] ?? (i % PALETTE) + 1;
+}
+
+/**
+ * Line `i`'s color, as a CSS custom property name, and its dash, null for a solid line, given
+ * every drawn line's chosen color in order. A line whose color an earlier line has is dashed.
+ */
+export function lineStyle(
+  colors: readonly (number | null)[],
+  i: number,
+): { color: string; dash: number[] | null } {
+  const n = colorOf(colors, i);
+  const repeat = colors.slice(0, i).some((_, j) => colorOf(colors, j) === n);
+  return { color: `--chart-${n}`, dash: repeat ? DASH : null };
 }
 
 /** Shade entry `i`'s fill and the solid strip drawn along the plot's bottom, as CSS names. */
@@ -47,7 +63,7 @@ export function align(
 
 /** The settings to write back: every entry as the panel holds it, unavailable ones included. */
 export function writeSettings(st: ChartSettings): {
-  lines: { device: string; property: string; label?: string }[];
+  lines: { device: string; property: string; label?: string; color?: number }[];
   shade: string[];
 } {
   return {
@@ -55,6 +71,7 @@ export function writeSettings(st: ChartSettings): {
       device: l.device,
       property: l.property,
       ...(l.label === null ? {} : { label: l.label }),
+      ...(l.color === null ? {} : { color: l.color }),
     })),
     shade: st.shade.map((s) => s.device),
   };

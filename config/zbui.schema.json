@@ -520,6 +520,21 @@
           "default": null,
           "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
           "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A palette color, 1 to 8; null or omitted for the color of the line's position.",
+          "title": "Color"
         }
       },
       "required": [

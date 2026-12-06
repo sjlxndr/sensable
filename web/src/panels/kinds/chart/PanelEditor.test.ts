@@ -158,7 +158,7 @@ describe('editing a chart panel', () => {
 
     const body = last().body as { settings: unknown };
     expect(body.settings).toEqual({
-      lines: [{ device: '0xth', property: 'temperature' }],
+      lines: [{ device: '0xth', property: 'temperature', color: 6 }],
       shade: ['0xplug'],
     });
   });
