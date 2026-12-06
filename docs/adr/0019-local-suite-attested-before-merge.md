@@ -240,11 +240,13 @@ head's commits as well as its files (In scope, item 6; Threat model 8).
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
-   * `make lint` and `make test`, and the tests in `tests/ci/`;
-   * the storage tests on `timescale/timescaledb:2.32.1-pg17`;
-   * the app image for the host's architecture as `zbui:suite-<sha>`, and the simulator image;
-   * grype v0.122.1 (`anchore/grype`) on that image, failing on a fixed vulnerability of high
-     severity or above;
+   * at once, failing once all have finished if any failed
+     ([parallel-local-suite.md](../specs/parallel-local-suite.md)): `make lint`, the app's and
+     the simulator's tests, the tests in `tests/ci/`, `.github/kind-removal`, the storage tests
+     on `timescale/timescaledb:2.32.1-pg17`, and the app image for the host's architecture as
+     `zbui:suite-<sha>` with the simulator image, then grype v0.122.1 (`anchore/grype`) on that
+     image, failing on a fixed vulnerability of high severity or above;
+   * the web's svelte-check, vitest and build;
    * `tests/e2e/run.sh`, which also builds the e2e browser image, and `tests/e2e/proxy.sh`, on
      those images.
 
