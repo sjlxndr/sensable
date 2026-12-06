@@ -14,6 +14,8 @@ export interface FormLine {
   device: string;
   property: string;
   label: string;
+  /** A palette color, 1 to 8; null for Automatic. */
+  color: number | null;
   held: boolean;
 }
 
@@ -35,6 +37,7 @@ export function newLine(): FormLine {
     device: first?.id ?? '',
     property: first ? (lineProperties(first)[0]?.property ?? '') : '',
     label: '',
+    color: null,
     held: false,
   };
 }
@@ -51,6 +54,7 @@ export function edit(settings: unknown): ChartWorking {
       device: l.device,
       property: l.property,
       label: l.label ?? '',
+      color: l.color,
       held: !l.available,
     })),
     shade: st.shade.map((x) => x.device),
@@ -64,6 +68,7 @@ export function write(w: ChartWorking): ReturnType<typeof writeSettings> {
       device: l.device,
       property: l.property,
       label: l.label.trim() ? l.label : null,
+      color: l.color,
       available: !l.held,
     })),
     shade: w.shade.map((d) => ({ device: d, name: null, available: true })),

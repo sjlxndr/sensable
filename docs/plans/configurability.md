@@ -79,9 +79,9 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   starts.** Setup renders the Pomerium allow and admin policies from `auth.users` (`Plan.users`
   in `app/src/zbui/setup.py`) and refuses an empty list. Users in the database would leave
   Pomerium's allowlist stale until setup re-runs; the app checks the list a second time on its
-  own (`cfg.auth.find` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup sets
-  `Plan.timezone` from `TZ` in `.env`, falling back to `site.timezone`, and nothing it renders
-  reads it; setup does not read `site.name`.
+  own (`authorize` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup's only
+  read of it was `Plan.timezone`, which nothing it rendered used and which went with the `site`
+  switch ([spec](../specs/site-area.md)); setup does not read `site.name`.
 * **C3. `features` are safety opt-ins that require host access** (ADR-0010: control
   "increases the impact of a bug or stolen session"). Moving them to the UI hands that decision
   to an admin session, which is what the opt-in guards against. ADR-0018 left this open for
@@ -157,10 +157,10 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 
 | ID | Key | Today | Proposed | Notes |
 |---|---|---|---|---|
-| S1 | `site.name` | file | UI (site), D3 decided | Setup does not read it; the app does, for the title and notifications |
-| S2 | `site.timezone` | file | UI (site), D3 decided | Read by the app for display; setup's copy in `Plan.timezone` is unused (C2) |
+| S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
-| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
+| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
@@ -205,7 +205,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 |---|---|---|---|---|
 | T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default; [spec](../specs/user-prefs.md) |
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
-| T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
+| T3 | Chart line colors by position (shade colors stay so) | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | [spec](../specs/chart-line-colors.md) |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
 | T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md), icons deferred there |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
@@ -262,6 +262,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   keeping everyone in the file (adding a viewer needs the terminal), the app alone enforcing
   the list (the proxy would admit any account at the identity provider), and every role in the
   UI (an admin session could mint admins).
+  How the list reaches Pomerium (owner, 2026-12-05), which is how "the app updates Pomerium's
+  allowlist" above is carried out: the app writes only the list of users and roles, and a
+  separate renderer container renders Pomerium's config from that list and setup's non-secret
+  inputs, which hold the file's admins. The app never writes Pomerium's config; setup, which
+  wrote it before, renders the same thing. Rejected: the app writing Pomerium's config itself,
+  which would let a stolen admin session change its identity provider, TLS and routes.
 * **D5. `features` move to the UI** (owner, 2026-12-03): admins turn `features.control` and
   `features.pairing` on and off on the Site settings page, behind the `features` area's one-way
   switch (D2, ADR-0018 phase 4). Both stay off by default, so a fresh install behaves as today.

@@ -13,9 +13,9 @@
 
 version: 1
 
-site:
+site:                           # seeds a fresh install; Admin -> Site sets these once switched
   name: My Garden               # shown in the UI title and in notifications
-  timezone: America/Chicago     # IANA zone for display (storage is UTC)
+  timezone: America/Chicago     # UTC or a zone name like this one, for display (storage is UTC)
 
 units:
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)
@@ -26,6 +26,9 @@ auth:
   # control is on) < admin (also sees raw messages, optional Z2M route, and pairs and removes
   # devices if pairing is on). Both are set under features below, or in Admin > Features.
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
+  # Admin > Users > Manage users in zbui is a one-way switch that copies the viewers and
+  # operators listed here into zbui, where admins add and remove them from then on; users
+  # without admin listed here are then ignored. Admins are always set here.
   users:
     - email: you@example.com
       roles: [admin]
@@ -84,6 +87,7 @@ panels:
         - device: outdoor_th
           property: temperature
           label: Outdoors       # optional; default: the device's label
+          color: 2              # optional palette color 1-8 (2 is blue); default: by position
       shade: [greenhouse_plug]  # devices whose designation's running periods are shaded
 
 # Read until an admin moves alert rules and settings into zbui (Admin > Alerts); from then on

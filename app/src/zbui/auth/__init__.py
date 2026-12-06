@@ -18,7 +18,7 @@ from typing import Protocol
 import jwt
 from fastapi import Request
 
-from ..config import ROLE_RANK, Role, Settings, SiteConfig, Verifier
+from ..config import ROLE_RANK, Role, Settings, Verifier
 
 log = logging.getLogger(__name__)
 
@@ -157,11 +157,16 @@ def build_verifier(s: Settings) -> IdentityVerifier:
     )
 
 
-def authorize(identity: Identity, cfg: SiteConfig) -> Principal:
+class UsersInForce(Protocol):
+    def roles_of(self, email: str) -> frozenset[Role] | None: ...
+
+
+def authorize(identity: Identity, users: UsersInForce) -> Principal:
+    """Check the identity against the list in force (docs/specs/users-in-zbui.md)."""
     if identity.trusted_roles is not None:
         return Principal(identity.email, identity.subject, identity.trusted_roles)
-    user = cfg.auth.find(identity.email)
-    if user is None:
+    roles = users.roles_of(identity.email)
+    if roles is None:
         log.warning("denied: not on allowlist", extra={"email": identity.email})
         raise AuthError(403, "your account is not on this site's allowlist")
-    return Principal(identity.email, identity.subject, frozenset(user.roles))
+    return Principal(identity.email, identity.subject, roles)

@@ -8,6 +8,8 @@ export interface ChartLine {
   device: string;
   property: string;
   label: string | null;
+  /** A palette color, 1 to 8; null for the color of the line's position. */
+  color: number | null;
   available: boolean;
 }
 
@@ -35,6 +37,7 @@ export interface ChartSeries {
   device_id: string;
   property: string;
   label: string;
+  color: number | null;
   unit: string | null;
   axis: 'left' | 'right';
   resolution: 'raw' | 'hour';

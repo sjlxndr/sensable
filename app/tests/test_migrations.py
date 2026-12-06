@@ -405,7 +405,41 @@ def test_migration_0013_adds_card_properties_and_its_downgrade_drops_it(
 
 
 @pytest.mark.empty_schema
-def test_migration_0014_adds_label_and_its_downgrade_forgets_the_copy(
+def test_migration_0014_adds_user_roles_and_its_downgrade_returns_users_to_the_file(
+    settings: Settings,
+) -> None:
+    def tables(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", JSONType))
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0013")
+            assert "user_roles" not in await conn.run_sync(tables)
+            await conn.run_sync(migrate, command.upgrade, "0014")
+            assert await conn.run_sync(columns, "user_roles") == {
+                "email",
+                "role",
+                "added_by",
+                "added_at",
+                "changed_by",
+                "changed_at",
+            }
+            await conn.execute(sa.insert(kv), [{"key": "users.source", "value": "database"}])
+            await conn.run_sync(migrate, command.downgrade, "0013")
+            assert "user_roles" not in await conn.run_sync(tables)
+            left = await conn.scalar(sa.select(kv.c.value).where(kv.c.key == "users.source"))
+            assert left is None
+            await conn.run_sync(migrate, command.upgrade, "0014")
+        await eng.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0015_adds_label_and_its_downgrade_forgets_the_copy(
     settings: Settings,
 ) -> None:
     ds = sa.table(
@@ -422,9 +456,9 @@ def test_migration_0014_adds_label_and_its_downgrade_forgets_the_copy(
     async def go() -> None:
         eng = create_async_engine(settings.database_url)
         async with eng.begin() as conn:
-            await conn.run_sync(migrate, command.upgrade, "0013")
-            assert "label" not in await conn.run_sync(columns, "device_settings")
             await conn.run_sync(migrate, command.upgrade, "0014")
+            assert "label" not in await conn.run_sync(columns, "device_settings")
+            await conn.run_sync(migrate, command.upgrade, "0015")
             assert "label" in await conn.run_sync(columns, "device_settings")
             row = {"device_id": TH, "hidden": False, "label": "Greenhouse sensor"}
             await conn.execute(sa.insert(ds), [row])
@@ -436,10 +470,10 @@ def test_migration_0014_adds_label_and_its_downgrade_forgets_the_copy(
                     {"key": "device_settings.source", "value": "database"},
                 ],
             )
-            await conn.run_sync(migrate, command.downgrade, "0013")
+            await conn.run_sync(migrate, command.downgrade, "0014")
             assert "label" not in await conn.run_sync(columns, "device_settings")
             assert await keys(conn) == {"device_settings.source"}
-            await conn.run_sync(migrate, command.upgrade, "0014")
+            await conn.run_sync(migrate, command.upgrade, "0015")
         await eng.dispose()
 
     asyncio.run(go())

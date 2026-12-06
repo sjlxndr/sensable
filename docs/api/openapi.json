@@ -795,7 +795,7 @@
           "site"
         ],
         "summary": "Get Site Settings",
-        "description": "The site's default preferences and how the installed app presents itself (docs/specs/site-settings.md). Requires the admin role.",
+        "description": "The site's default preferences, how the installed app presents itself, and the site's name and time zone with where they come from (docs/specs/site-settings.md, docs/specs/site-area.md). Requires the admin role.",
         "operationId": "get_site_settings_api_v1_site_settings_get",
         "responses": {
           "200": {
@@ -859,7 +859,7 @@
           "site"
         ],
         "summary": "Patch Site Settings",
-        "description": "Change any of the site's default preferences, the app's description or its theme color; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. Requires the admin role.",
+        "description": "Change any of the site's default preferences, the app's description or its theme color, or the site's name or time zone; a key left out keeps its value. Applies at once and is audited. A user's own saved preference still wins over a default. `site` answers 409 until `POST /site/import`. Requires the admin role.",
         "operationId": "patch_site_settings_api_v1_site_settings_patch",
         "requestBody": {
           "content": {
@@ -878,6 +878,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SiteSettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/site/import": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Preview Site Import",
+        "description": "What `POST /site/import` would copy; writes nothing. Requires the admin role.",
+        "operationId": "preview_site_import_api_v1_site_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Import Site",
+        "description": "Copy the site's name and time zone from config/zbui.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "operationId": "import_site_api_v1_site_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteValues"
                 }
               }
             }
@@ -1148,6 +1278,429 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FeaturesValues"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Get Users",
+        "description": "Who may sign in: the file's admins, then the viewers and operators, with who added and last changed each in zbui. Requires the admin role.",
+        "operationId": "get_users_api_v1_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Add User",
+        "description": "Let someone sign in as a viewer or operator. Applies at once at the app, and at the sign-in proxy within seconds. 409 until `POST /users/import`, and for an address already in force. 503 when saved but the proxy's list could not be written. Requires the admin role.",
+        "operationId": "add_user_api_v1_users_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Change User",
+        "description": "Change the role of the user `email` (the address, percent-encoded). 409 for an admin, 404 for an address not added in zbui. Requires the admin role.",
+        "operationId": "change_user_api_v1_users_patch",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Email"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRoleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Remove User",
+        "description": "Stop the user `email` (the address, percent-encoded) from signing in: their next request is refused. 409 for an admin, 404 for an address not added in zbui. Requires the admin role.",
+        "operationId": "remove_user_api_v1_users_delete",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Email"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/users/import": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Preview Users Import",
+        "description": "What `POST /users/import` would copy; writes nothing. Requires the admin role.",
+        "operationId": "preview_users_import_api_v1_users_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Import Users",
+        "description": "Copy config/zbui.yaml's users without admin into the database, which sets viewers and operators from then on; admins stay in the file. One-way. 503 when saved but the sign-in proxy's list could not be written. Requires the admin role.",
+        "operationId": "import_users_api_v1_users_import_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersImportOut"
                 }
               }
             }
@@ -5811,6 +6364,18 @@
             "type": "string",
             "title": "Label"
           },
+          "color": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "Null: the color of the line's position."
+          },
           "unit": {
             "anyOf": [
               {
@@ -5851,6 +6416,7 @@
           "device_id",
           "property",
           "label",
+          "color",
           "unit",
           "axis",
           "resolution",
@@ -8270,6 +8836,25 @@
         ],
         "title": "SeriesOut"
       },
+      "SiteIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Shown in the page title, the installed app and notifications."
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "`UTC`, or a zone name such as `America/Chicago`, for every displayed time."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SiteIn"
+      },
       "SiteOut": {
         "properties": {
           "name": {
@@ -8328,6 +8913,22 @@
             "title": "Features Source",
             "description": "`config` while config/zbui.yaml and .env set control, pairing and metrics; `database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
           },
+          "users_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "config",
+                  "database"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Users Source",
+            "description": "`config` while config/zbui.yaml lists every user; `database` once an admin has moved viewers and operators into zbui; null under the LAN-only verifier, which checks no list (docs/specs/users-in-zbui.md)."
+          },
           "alerts_source": {
             "type": "string",
             "enum": [
@@ -8371,6 +8972,7 @@
           "locations_source",
           "device_settings_source",
           "features_source",
+          "users_source",
           "alerts_source",
           "stale_after_default",
           "bridge",
@@ -8388,6 +8990,11 @@
           "branding": {
             "$ref": "#/components/schemas/BrandingIn",
             "title": "Branding"
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteIn",
+            "title": "Site",
+            "description": "409 until `POST /site/import` has moved them into zbui."
           }
         },
         "additionalProperties": false,
@@ -8403,14 +9010,47 @@
           "branding": {
             "$ref": "#/components/schemas/Branding",
             "description": "The installed app's description and theme color."
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteValues",
+            "description": "The site's name and display time zone in force."
+          },
+          "site_source": {
+            "type": "string",
+            "enum": [
+              "config",
+              "database"
+            ],
+            "title": "Site Source",
+            "description": "`config` while config/zbui.yaml sets the name and time zone; `database` once an admin has moved them into zbui (`POST /site/import`)."
           }
         },
         "type": "object",
         "required": [
           "user_defaults",
-          "branding"
+          "branding",
+          "site",
+          "site_source"
         ],
         "title": "SiteSettingsOut"
+      },
+      "SiteValues": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "timezone"
+        ],
+        "title": "SiteValues"
       },
       "Stale-Input": {
         "properties": {
@@ -8487,6 +9127,28 @@
         ],
         "title": "Stale"
       },
+      "UserCopied": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "UserCopied"
+      },
       "UserDefaults": {
         "properties": {
           "push": {
@@ -8517,6 +9179,185 @@
         "additionalProperties": false,
         "type": "object",
         "title": "UserDefaultsIn"
+      },
+      "UserIn": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "An address alone; stored lowercased."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "UserIn"
+      },
+      "UserOut": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By",
+            "description": "Who added the user in zbui; null for the file's."
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By",
+            "description": "Who last changed the role; null when never."
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "role",
+          "added_by",
+          "added_at",
+          "changed_by",
+          "changed_at"
+        ],
+        "title": "UserOut"
+      },
+      "UserRoleIn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "UserRoleIn"
+      },
+      "UsersImportOut": {
+        "properties": {
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserCopied"
+            },
+            "type": "array",
+            "title": "Users",
+            "description": "The file's users without admin, copied."
+          },
+          "admins": {
+            "type": "integer",
+            "title": "Admins",
+            "description": "The file's admins, who stay in the file."
+          }
+        },
+        "type": "object",
+        "required": [
+          "users",
+          "admins"
+        ],
+        "title": "UsersImportOut"
+      },
+      "UsersOut": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "config",
+                  "database"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "list_written": {
+            "type": "boolean",
+            "title": "List Written",
+            "description": "False while the list for the sign-in proxy could not be written."
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/UserOut"
+            },
+            "type": "array",
+            "title": "Users",
+            "description": "The file's admins first, then by email."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "list_written",
+          "users"
+        ],
+        "title": "UsersOut"
       },
       "PanelIn": {
         "additionalProperties": false,
@@ -8713,6 +9554,20 @@
             ],
             "description": "Trimmed; 1 to 60 characters. Omit for the device's label.",
             "title": "Label"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "maximum": 8,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A palette color, 1 to 8; null or omitted for the color of the line's position.",
+            "title": "Color"
           }
         },
         "required": [
@@ -8773,6 +9628,18 @@
             ],
             "title": "Label"
           },
+          "color": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the color of the line's position.",
+            "title": "Color"
+          },
           "available": {
             "description": "Only admins read an unavailable line.",
             "title": "Available",
@@ -8783,6 +9650,7 @@
           "device",
           "property",
           "label",
+          "color",
           "available"
         ],
         "title": "ChartLineOut",

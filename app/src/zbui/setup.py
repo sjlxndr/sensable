@@ -26,7 +26,8 @@ import yaml
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
-from .config import Role, Settings, load_site_config
+from . import pomerium
+from .config import Settings, load_site_config
 
 ADAPTERS = {"ember", "zstack", "deconz", "zigate", "zboss", "ezsp", "zoh"}
 IDPS = {"google", "github", "azure", "okta", "auth0", "cognito", "gitlab", "apple", "oidc"}
@@ -122,7 +123,6 @@ class Plan:
     rtscts: bool
     channel: int
     base_topic: str
-    timezone: str
     simulator: bool
     timescale: bool
     z2m_route: bool
@@ -212,13 +212,12 @@ def build_plan(root: Path) -> Plan:
         rtscts=env.flag("ZBUI_ZIGBEE_RTSCTS"),
         channel=channel,
         base_topic=env.get("ZBUI_MQTT_BASE_TOPIC", "zigbee2mqtt"),
-        timezone=env.get("TZ", cfg.site.timezone),
         simulator="dev" in profiles,
         timescale="timescale" in profiles,
         z2m_route=env.flag("ZBUI_Z2M_PROXY_ROUTE"),
         z2m_domain=env.get("ZBUI_Z2M_DOMAIN", f"z2m.{domain}"),
         cookie_expire=env.get("ZBUI_SESSION_LIFETIME", "720h"),
-        users=[{"email": u.email.lower(), "admin": Role.admin in u.roles} for u in cfg.auth.users],
+        users=[{"email": u.email.lower(), "role": u.top_role.value} for u in cfg.auth.users],
         extra_names=[
             n.strip().lower()
             for n in env.get("ZBUI_LOCAL_CERT_EXTRA_NAMES").split(",")
@@ -458,6 +457,37 @@ def render_z2m(p: Plan, sec: Path) -> list[str]:
     return notes
 
 
+def pomerium_base(p: Plan) -> dict[str, Any]:
+    """What the Pomerium renderer builds the config from: no secret (docs/specs/users-in-zbui.md,
+    Behavior 11)."""
+    if p.verifier != "pomerium":
+        return {"verifier": p.verifier}
+    return {
+        "verifier": p.verifier,
+        "domain": p.domain,
+        "auth_domain": p.auth_domain,
+        "idp_provider": p.idp_provider,
+        "idp_client_id": p.idp_client_id,
+        "idp_url": p.idp_url,
+        "cookie_expire": p.cookie_expire,
+        "tls": p.tls,
+        "acme_email": p.acme_email,
+        "z2m_route": p.z2m_route,
+        "z2m_domain": p.z2m_domain,
+        "users": p.users,
+    }
+
+
+def render_renderer_inputs(p: Plan) -> None:
+    """The renderer's base, and the directory the app writes its list in, owned by whoever runs
+    setup so Docker does not create them as root."""
+    _write(
+        p.root / "data" / "pomerium-base" / pomerium.BASE_FILE,
+        json.dumps(pomerium_base(p), indent=1) + "\n",
+    )
+    (p.root / "data" / "app" / "users").mkdir(parents=True, exist_ok=True)
+
+
 def render_pomerium(p: Plan, sec: Path) -> None:
     out = p.root / "data" / "pomerium"
     shared = _b64secret(sec / "pomerium_shared_secret")
@@ -469,68 +499,17 @@ def render_pomerium(p: Plan, sec: Path) -> None:
     ]
     _write(sec / "pomerium.env", "\n".join(env) + "\n", 0o600)
 
-    app = f"https://{p.domain}"
-    allow = {"allow": {"or": [{"email": {"is": u["email"]}} for u in p.users]}}
-    admins = {"allow": {"or": [{"email": {"is": u["email"]}} for u in p.users if u["admin"]]}}
-    public = {"to": "http://app:8000", "allow_public_unauthenticated_access": True}
-    routes: list[dict[str, Any]] = [
-        # The manifest and icons are fetched without cookies when installing the PWA.
-        {"from": app, "path": "/manifest.webmanifest", **public},
-        {"from": app, "prefix": "/icons/", **public},
-        {"from": app, "path": "/favicon.ico", **public},
-        # Server-Sent Events: no request timeout; the app sends keepalives every 15 s.
-        {
-            "from": app,
-            "path": "/api/v1/events",
-            "to": "http://app:8000",
-            "timeout": "0s",
-            "idle_timeout": "0s",
-            "pass_identity_headers": True,
-            "policy": [allow],
-        },
-        {"from": app, "to": "http://app:8000", "pass_identity_headers": True, "policy": [allow]},
-    ]
-    if p.z2m_route:
-        routes.append(
-            {
-                "from": f"https://{p.z2m_domain}",
-                "to": "http://zigbee2mqtt:8080",
-                "allow_websockets": True,
-                "policy": [admins],
-            }
-        )
-    conf: dict[str, Any] = {
-        "authenticate_service_url": f"https://{p.auth_domain}",
-        "idp_provider": p.idp_provider,
-        "idp_client_id": p.idp_client_id,
-        "cookie_name": "_zbui",
-        "cookie_expire": p.cookie_expire,
-        "cookie_same_site": "lax",
-        "jwt_claims_headers": [],
-        "log_level": "info",
-        "routes": routes,
-    }
-    if p.idp_url:
-        conf["idp_provider_url"] = p.idp_url
-    if p.tls == "acme":
-        conf.update(
-            address=":443",
-            http_redirect_addr=":80",
-            autocert=True,
-            autocert_dir="/data/autocert",
-        )
-        if p.acme_email:
-            conf["autocert_email"] = p.acme_email
-    elif p.tls == "local":
-        conf.update(
-            address=":443",
-            http_redirect_addr=":80",
-            certificates=[{"cert": "/certs/server.crt", "key": "/certs/server.key"}],
-        )
-    else:  # tunnel, proxy: TLS ends in front of Pomerium; plain HTTP on Docker networks only
-        conf.update(address=":80", insecure_server=True)
-    header = "# Generated by `zbui setup` from .env and config/zbui.yaml. Do not edit.\n"
-    _write(out / "config.yaml", header + yaml.safe_dump(conf, sort_keys=False), 0o644)
+    base = pomerium_base(p)
+    try:
+        listed = pomerium.read_list(p.root / "data" / "app" / "users" / pomerium.LIST_FILE)
+    except pomerium.ListError as exc:
+        print(f"• Pomerium's config left as it is: {exc}", file=sys.stderr)
+    else:
+        text = pomerium.config_text(base, listed)
+        path = out / pomerium.CONFIG_FILE
+        if not path.exists() or path.read_text() != text:
+            out.mkdir(parents=True, exist_ok=True)
+            pomerium.write_atomic(path, text)
     (out / "autocert").mkdir(parents=True, exist_ok=True)
 
 
@@ -729,6 +708,7 @@ def run(root: Path) -> int:
     notes: list[str] = []
     render_mosquitto(plan, sec)
     notes += render_z2m(plan, sec)
+    render_renderer_inputs(plan)
     if plan.verifier == "pomerium":
         render_pomerium(plan, sec)
     if plan.tls == "local":

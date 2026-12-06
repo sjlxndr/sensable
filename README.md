@@ -78,18 +78,21 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | File | What goes there | In git? |
 |---|---|---|
 | `.env` | domain, TLS mode, sign-in provider, coordinator port and type, Zigbee channel | **no** |
-| `config/zbui.yaml` | site name, **allowed users and roles**, and locations, device settings and labels, and alert rules until an admin moves each into zbui | **no** |
+| `config/zbui.yaml` | **admins**, and other users, the site name and time zone, locations, device settings and labels, and alert rules until an admin moves each into zbui | **no** |
 | `secrets/` | generated passwords and keys | **no** |
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
-when device control is on), **admin** (also renames devices, sees raw messages and the optional
-Z2M route, and pairs and removes devices when pairing is on). Device control and pairing come
-from `features` in `config/zbui.yaml`, and metrics from `ZBUI_METRICS_ENABLED`, until an admin
-moves them into zbui under **Admin → Features**; from then on admins turn each on and off there
-([spec](docs/specs/features-switch.md)). **Admin → Site** sets the defaults for each user's
-notification and display preferences, which a user's own choice overrides, and the installed
-app's description and theme color ([spec](docs/specs/site-settings.md)).
+when device control is on), **admin** (also renames devices, sees raw messages and the optional Z2M
+route, and pairs and removes devices when pairing is on). Device control and pairing come from
+`features` in `config/zbui.yaml`, and metrics from `ZBUI_METRICS_ENABLED`, until an admin moves them
+into zbui under **Admin → Features**; from then on admins turn each on and off there
+([spec](docs/specs/features-switch.md)). **Admin → Site** sets the site's name and time zone once an
+admin moves them there from the file ([spec](docs/specs/site-area.md)), the defaults for each user's
+notification and display preferences, which a user's own choice overrides, and the installed app's
+description and theme color ([spec](docs/specs/site-settings.md)). **Admin → Users** moves viewers
+and operators into zbui; from then on admins add and remove them there, and admins stay in
+`config/zbui.yaml` ([spec](docs/specs/users-in-zbui.md)).
 
 After changing `.env` or `config/zbui.yaml`, run `./zbui up`. It re-runs setup, and the running
 stack picks up the change: Pomerium reloads its routes, policies, IdP settings and certificate
@@ -135,7 +138,7 @@ Details: [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md
 | Symptom | Fix |
 |---|---|
 | Browser warns about the certificate (local mode) | Trust `data/certs/ca.crt`: [docs/local-tls.md](docs/local-tls.md) |
-| "Your account is not on this site's allowlist" | Add the exact email from your IdP to `auth.users`, then apply it as [Configuration](#configuration) says |
+| "Your account is not on this site's allowlist" | An admin adds the exact email from your IdP under **Admin → Users**; an admin, or a site that has not moved users into zbui, goes in `auth.users`, applied as [Configuration](#configuration) says |
 | Signed in, but the page says "session expired" | Tap **Sign in**. Sessions last `ZBUI_SESSION_LIFETIME` (30 days by default) |
 | No push notifications on iPhone | Add to Home Screen first, open from there, then enable in Settings |
 | Zigbee2MQTT can't open the serial port | [docs/hardware-day.md](docs/hardware-day.md#4-start-zigbee2mqtt-and-confirm-it-talks-to-the-coordinator) |

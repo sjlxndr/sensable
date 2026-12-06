@@ -156,8 +156,8 @@ None.
 
 ## Assumptions
 
-* Stored in a nullable `label` column (60 characters) on `device_settings`, migration 0014,
-  after U7's 0013 (PR #173, which this PR is stacked on).
+* Stored in a nullable `label` column (60 characters) on `device_settings`, migration 0015,
+  after U7's 0013 (PR #173) and S4's 0014 (PR #177).
 * Labels the one-time copy cannot resolve are dropped with a warning rather than retried: a
   retry at each start would overwrite labels set in zbui since.
 * The one-time copy at start is recorded with actor `zbui`, as no admin made it.

@@ -95,7 +95,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 
 ```yaml
 # config/zbui.example.yaml (sketch)
-site:
+site:                          # until an admin moves them into zbui (specs/site-area.md)
   name: "My Garden"            # shown in UI title / notifications
   timezone: America/Chicago    # all displayed times; storage and API are UTC
 units: { temperature: celsius } # UI default; users can override per account
@@ -150,8 +150,17 @@ alerts:
 ```
 
 The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes the Z2M and
-Mosquitto configs from these values, renders Pomerium policy from `auth.users`, and validates
-everything against a JSON Schema, failing fast with a line-numbered error.
+Mosquitto configs from these values, renders Pomerium policy from `auth.users` (or, after the
+users switch below, from the file's admins and the users zbui manages), and validates everything
+against a JSON Schema, failing fast with a line-numbered error.
+
+Viewers and operators come from `auth.users` until an admin chooses **Admin → Users → Manage
+users in zbui** ([users-in-zbui.md](specs/users-in-zbui.md)). After that one-way switch the
+database holds them; the app checks them together with the file's admins, and writes them to
+`data/app/users/users.json`. Pomerium's config is rendered by setup and by the `pomerium-render`
+service, which has no network and polls every 2 seconds, from that list and the non-secret base
+setup writes to `data/pomerium-base/base.json`; the app never writes Pomerium's config
+([ADR-0025](adr/0025-pomerium-config-rendered-by-its-own-container.md)).
 
 Locations and each device's `location` come from this file until an admin chooses **Admin →
 Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
@@ -389,7 +398,7 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D13 | Pairing in the UI | Permit join and remove for admins, off by default; Z2M frontend kept | [0015](adr/0015-pairing-from-the-zbui-ui.md) |
 | D14 | Renaming in the UI | Admins rename through Zigbee2MQTT's bridge API | [0016](adr/0016-rename-devices-from-the-zbui-ui.md) |
 | D15 | Locations in the UI | Config seeds them; a one-way admin switch moves them to the database | [0017](adr/0017-manage-locations-from-the-zbui-ui.md) |
-| D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
+| D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases; `site` moves too, behind its own switch ([plan](plans/configurability.md) D3) | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
 | D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | D18 | Device administration | One Administration page for admins; re-interview and reconfigure through Zigbee2MQTT's bridge API, no flag | [0022](adr/0022-device-administration-from-the-zbui-ui.md) |
 | D19 | Tracking what zbui asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
