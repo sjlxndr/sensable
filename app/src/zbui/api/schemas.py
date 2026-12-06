@@ -215,6 +215,11 @@ class SiteOut(BaseModel):
         description="`config` while config/zbui.yaml and .env set control, pairing and metrics; "
         "`database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
     )
+    users_source: Literal["config", "database"] | None = Field(
+        description="`config` while config/zbui.yaml lists every user; `database` once an admin "
+        "has moved viewers and operators into zbui; null under the LAN-only verifier, which "
+        "checks no list (docs/specs/users-in-zbui.md)."
+    )
     alerts_source: Literal["config", "database"] = Field(
         description="`config` while config/zbui.yaml sets alert rules and settings; `database` "
         "once an admin has moved them into zbui (docs/specs/alerts-switch.md)."
@@ -802,3 +807,44 @@ class SiteSettingsIn(_Partial):
     site: SiteIn | SkipJsonSchema[None] = Field(
         None, description="409 until `POST /site/import` has moved them into zbui."
     )
+
+
+# ---------------------------------------------------------------- users (docs/specs/users-in-zbui.md)
+class UserOut(BaseModel):
+    email: str
+    role: Literal["viewer", "operator", "admin"]
+    added_by: str | None = Field(description="Who added the user in zbui; null for the file's.")
+    added_at: datetime | None
+    changed_by: str | None = Field(description="Who last changed the role; null when never.")
+    changed_at: datetime | None
+
+
+class UsersOut(BaseModel):
+    source: Literal["config", "database"] | None
+    list_written: bool = Field(
+        description="False while the list for the sign-in proxy could not be written."
+    )
+    users: list[UserOut] = Field(description="The file's admins first, then by email.")
+
+
+class UserCopied(BaseModel):
+    email: str
+    role: Literal["viewer", "operator"]
+
+
+class UsersImportOut(BaseModel):
+    users: list[UserCopied] = Field(description="The file's users without admin, copied.")
+    admins: int = Field(description="The file's admins, who stay in the file.")
+
+
+class UserIn(BaseModel):
+    email: StrictStr = Field(description="An address alone; stored lowercased.")
+    role: Literal["viewer", "operator"]
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class UserRoleIn(BaseModel):
+    role: Literal["viewer", "operator"]
+
+    model_config = ConfigDict(extra="forbid")

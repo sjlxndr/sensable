@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import ipaddress
+import json
 import os
 import shutil
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from zbui import pomerium
 from zbui.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
 from zbui.config import Settings
 from zbui.setup import mosquitto_hash, parse_env, run
@@ -656,3 +658,45 @@ def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
     assert app["ZBUI_AUTH_JWKS_URL"] == "http://zbui.example.org/.well-known/pomerium/jwks.json"
     assert "ZBUI_AUTH_JWKS_CA_FILE" not in app
     assert app["ZBUI_PUBLIC_URL"] == "https://zbui.example.org"
+
+
+# ---------------------------------------------------------------- the renderer's base (docs/specs/users-in-zbui.md)
+@pytest.mark.example_config
+def test_setup_writes_the_renderers_base_without_secrets(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    path = root / "data/pomerium-base/base.json"
+    base = json.loads(path.read_text())
+    assert base["verifier"] == "pomerium" and base["domain"] == "zbui.localhost"
+    assert {"email": "you@example.com", "role": "admin"} in base["users"]
+    text = path.read_text()
+    env = (root / "secrets/pomerium.env").read_text().splitlines()
+    secrets = [line.split("=", 1)[1] for line in env if "=" in line]
+    secrets += [p.read_text().strip() for p in (root / "secrets").iterdir() if p.is_file()]
+    for s in secrets:
+        if len(s) >= 6:
+            assert s not in text
+    assert "s3cret" not in text
+    assert (root / "data/app/users").is_dir() and (root / "data/pomerium-base").is_dir()
+    assert (root / "data/pomerium/config.yaml").read_text().startswith(pomerium.HEADER)
+
+
+@pytest.mark.example_config
+def test_setup_renders_what_the_renderer_does(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    (root / "data/app/users").mkdir(parents=True)
+    listed = {"users": [{"email": "new@example.com", "role": "viewer"}]}
+    (root / "data/app/users/users.json").write_text(json.dumps(listed))
+    assert run(root) == 0
+    out = root / "data/pomerium"
+    assert "new@example.com" in (out / "config.yaml").read_text()
+    assert pomerium.render_once(root / "data/pomerium-base", root / "data/app/users", out) is False
+
+
+@pytest.mark.example_config
+def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
+    root = _repo(tmp_path, LAN_ENV)
+    assert run(root) == 0
+    assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
+        "verifier": "lan-only"
+    }

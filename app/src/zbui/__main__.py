@@ -18,6 +18,16 @@ def main(argv: list[str] | None = None) -> int:
     st = sub.add_parser("setup", help="validate config, generate secrets, render service configs")
     st.add_argument("--root", default=".", help="repository root (default: current directory)")
     sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
+    rp = sub.add_parser(
+        "render-pomerium",
+        help="keep Pomerium's config rendered from setup's base and zbui's users",
+    )
+    rp.add_argument("--base", default="/base", help="directory holding base.json")
+    rp.add_argument("--users", default="/users", help="directory holding users.json")
+    rp.add_argument("--out", default="/pomerium", help="directory to write config.yaml in")
+    rp.add_argument(
+        "--check", action="store_true", help="exit 0 if config.yaml is current, without writing"
+    )
     args = parser.parse_args(argv)
 
     if args.cmd == "schema":
@@ -50,6 +60,19 @@ def main(argv: list[str] | None = None) -> int:
         from .setup import run
 
         return run(Path(args.root).resolve())
+    if args.cmd == "render-pomerium":
+        import signal
+        from pathlib import Path
+
+        from . import logs, pomerium
+
+        logs.setup("INFO")
+        dirs = Path(args.base), Path(args.users), Path(args.out)
+        if args.check:
+            return 0 if pomerium.current(*dirs) else 1
+        # As a container's PID 1 an unhandled SIGTERM is ignored until Docker kills it.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        return pomerium.run(*dirs)
     if args.cmd == "healthcheck":
         import urllib.request
 

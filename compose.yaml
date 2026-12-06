@@ -109,6 +109,29 @@ services:
       timeout: 5s
       start_period: 20s
 
+  # Renders data/pomerium/config.yaml from setup's base and the users managed in zbui, polling
+  # every 2 s (docs/specs/users-in-zbui.md). Exits 0 under another verifier, so it is restarted
+  # only on failure.
+  pomerium-render:
+    <<: *hardening
+    restart: on-failure
+    image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
+    command: ["render-pomerium"]
+    network_mode: none
+    # Healthy while Pomerium's config is what it would render now.
+    healthcheck:
+      test: ["CMD", "zbui", "render-pomerium", "--check"]
+      interval: 10s
+      timeout: 5s
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data/pomerium-base:/base:ro
+      - ./data/app/users:/users:ro
+      - ./data/pomerium:/pomerium
+    depends_on:
+      app: { condition: service_started }
+
   pomerium:
     <<: *hardening
     image: pomerium/pomerium:nonroot-v0.34.2

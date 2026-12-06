@@ -184,11 +184,13 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
             _truncate_postgres(url)
     else:
         url = f"sqlite+aiosqlite:///{tmp_path}/t.db"
+    (tmp_path / "users").mkdir()  # setup creates it on the host
     return Settings(
         database_url=url,
         static_dir=None,
         public_url="https://zbui.test",
         metrics_enabled=True,
+        users_dir=tmp_path / "users",
     )
 
 

@@ -12,6 +12,11 @@ Superseded in part by [home-panels.md](home-panels.md): the dashboard (now the h
 the panels of a location that has any in place of its device cards, and panels with no location
 at its top.
 
+Superseded in part by [chart-line-colors.md](chart-line-colors.md): a line may have a chosen
+palette color, and only a line without one takes its position's color. A line whose color an
+earlier line has is dashed, so the Behavior's "Colors come from a fixed palette in line order"
+and the Assumptions' automatic color hold for lines with no color chosen.
+
 ## Audience
 
 The owner, who settles the decisions below, and whoever builds the change, who takes the

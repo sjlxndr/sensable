@@ -30,3 +30,19 @@ def clean_text(raw: str, what: str) -> str:
     if CONTROL.search(text):
         raise ValueError(f"{what} must not contain control characters")
     return text
+
+
+def email_address(raw: str) -> str:
+    """``raw`` lowercased, or ``ValueError`` unless it is an address the config's ``EmailStr``
+    accepts as written, apart from letter case (docs/specs/users-in-zbui.md, Threat model 3)."""
+    from pydantic import EmailStr, TypeAdapter, ValidationError
+
+    if not isinstance(raw, str):
+        raise ValueError("email must be an address")
+    try:
+        checked = TypeAdapter(EmailStr).validate_python(raw)
+    except ValidationError:
+        raise ValueError("email is not a valid address") from None
+    if checked.lower() != raw.lower():
+        raise ValueError("email must be the address alone")
+    return raw.lower()

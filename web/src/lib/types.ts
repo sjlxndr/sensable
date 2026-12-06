@@ -44,6 +44,8 @@ export interface Site {
   features_source: 'config' | 'database';
   /** `config` while config/zbui.yaml sets alert rules and settings; `database` after the switch. */
   alerts_source: 'config' | 'database';
+  /** `database` once viewers and operators are managed in zbui; null under the LAN-only verifier. */
+  users_source: 'config' | 'database' | null;
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
   bridge: {
@@ -392,4 +394,28 @@ export interface AlertsImport {
   unresolved: string[];
   adjusted: { rule: string | null; field: string; value: unknown }[];
   dropped: { rule: string; reason: string }[];
+}
+
+/** docs/specs/users-in-zbui.md */
+export type UserRole = 'viewer' | 'operator';
+
+export interface SiteUser {
+  email: string;
+  role: UserRole | 'admin';
+  added_by: string | null;
+  added_at: string | null;
+  changed_by: string | null;
+  changed_at: string | null;
+}
+
+export interface Users {
+  source: 'config' | 'database' | null;
+  /** False while the list for the sign-in proxy could not be written. */
+  list_written: boolean;
+  users: SiteUser[];
+}
+
+export interface UsersImport {
+  users: { email: string; role: UserRole }[];
+  admins: number;
 }
