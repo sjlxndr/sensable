@@ -498,7 +498,7 @@ def test_other_changes_send_nothing(
 
 @pytest.mark.parametrize("failure", ["error", "timeout", "disconnected", "broken"])
 def test_a_failed_close_does_not_fail_the_switch(
-    paired: tuple[TestClient, FakeZ2M], failure: str
+    paired: tuple[TestClient, FakeZ2M], failure: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     c, fake = paired
     managed(c)
@@ -517,6 +517,8 @@ def test_a_failed_close_does_not_fail_the_switch(
     result = {"error": "error", "timeout": "timeout"}.get(failure, "unreachable")
     assert closes(c) == closed(result)
     assert ingest._pending == {}
+    warned = [r for r in caplog.records if r.name == "zbui.pairing"]
+    assert [(r.levelname, r.result) for r in warned] == [("WARNING", result)]
 
 
 def test_pairing_back_on_before_the_close_sends_nothing(

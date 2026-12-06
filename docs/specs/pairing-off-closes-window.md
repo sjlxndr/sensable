@@ -68,8 +68,8 @@ afterwards, so only the step under test is counted.
    written; the PATCH answers 200 and pairing reads off.
 4. Turning pairing on, or changing `control` while pairing stays on, or while it stays off,
    sends nothing.
-5. In each failure the PATCH answers 200, pairing reads off, and the `bridge.permit_join` row's
-   result is:
+5. In each failure the PATCH answers 200, pairing reads off, one warning is logged, and the
+   `bridge.permit_join` row's result is:
    * `error` when Zigbee2MQTT answers with an error (a new `FakeZ2M` field, `refuse`, naming
      the requests it answers with `status` `error`);
    * `timeout` when it stays silent (`FakeZ2M.silent`) past `request_timeout`, lowered in the
