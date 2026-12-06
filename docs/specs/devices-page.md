@@ -175,13 +175,17 @@ Acceptance criteria:
    * At 1280 by 800 the navigation is inside the `banner` landmark; the test checks that
      `document.documentElement.scrollHeight` exceeds the window's height, scrolls to the bottom,
      and expects the Devices link in the viewport.
-   * At 900 by 800, every navigation link's box lies within the banner's box and has the same
-     top edge as the others.
+   * At 900 by 800, with the site name's text replaced in the page by an 80-character name
+     (`page.evaluate` on the `a.brand` link; the test checks layout, not the name), the
+     navigation's vertical middle is within 4 px of the site name's, and the banner is no
+     taller than 80 px. A wrapped row moves the navigation below the name and grows the
+     banner, so either check fails on it.
    * At 390 by 844 the navigation's box touches the bottom of the window.
-   * At 320 by 640, the five links share one top edge and one height, the last one's right
-     edge is within the window, and the Alerts count's box lies within the Alerts link's box.
-     A count wrapping under its label makes that link taller than Home, which has none, so the
-     shared height is what catches it.
+   * At 320 by 640, the five links share one top edge, the last one's right edge is within the
+     window, the Alerts count's box lies within the Alerts link's box, and no link is taller
+     than 56 px. The links stretch to the tallest (`.bottom` is a flex row), so a count
+     wrapping under its label makes all of them about 66 px tall; the fixed bound is what
+     catches it.
    * At each width, every link's box is at least 44 by 44 px.
    * From "Skip to content", Tab reaches the site name and then Home before anything in
      `<main>`.
@@ -190,7 +194,8 @@ Acceptance criteria:
     (`Devices.test.ts`); every card is a link whose name includes the device's label
     (`Devices.test.ts`); the navigation marks Devices `aria-current="page"` on `/devices` and not on
     a device's page (`web/src/App.test.ts` gains this test, setting `router.path` directly as
-    `web/src/components/SetupDevices.test.ts` does, since the router reads the address once); the
+    `web/src/components/SetupDevices.test.ts` does, since the router reads the address once, and
+    putting it back to `/` afterwards, as the file's other tests draw the home banner); the
     navigation's links keep a target of at least 44 by 44 px at both placements (the e2e test in
     criterion 8).
 
@@ -213,6 +218,9 @@ None yet.
   which it already stops being a fixed bottom bar.
 * In the top bar the navigation sits between the site name and the live badge, so the badge
   stays at the right edge where it is today.
+* That focused elements scroll clear of the wide top bar (Behavior 2) has no automated test:
+  the implementation is checked once in a browser by tabbing to a control at the bottom of
+  `/admin`, and the PR records the result.
 * Devices comes second in the navigation, after Home, since it is the next most used place.
 * Five labels at today's size need about 389 px with this host's fonts (measured at the spec
   gate), so on narrow screens the type and padding shrink rather than the labels being cut or
