@@ -41,7 +41,8 @@ implementation, plus its own way in for readings, without changing the settings 
 and the catalog stay Zigbee2MQTT-specific until a second radio needs them generic.
 
 A settings change is stored and tracked until a report confirms it, sent again when the device
-next reports, and ended as not confirmed after 24 h (owner, 2026-12-06), rather than held in
+next reports, and ended as not confirmed after a limit, 24 h by default (owner, 2026-12-06,
+with the figure an assumption of the spec), rather than held in
 memory for seconds as a command is, so it survives a sleeping device, a LoRa uplink interval
 and a restart.
 

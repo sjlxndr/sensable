@@ -32,7 +32,7 @@ transport.
   for an hour, and a LoRaWAN class A device takes a downlink only after its next uplink.
   Command tracking holds an intent in memory for seconds, which neither survives. Resolved
   (Decided): a settings change is stored, sent again when the device next reports, and ends
-  applied, replaced, cancelled or not confirmed.
+  applied, replaced, cancelled, failed or not confirmed.
 * **Kept across a restart against acting late.** ADR-0023 keeps command intents in memory only,
   so a stale command is not sent hours later. Resolved: for settings, the owner's choice
   (Decided) stores them, which amends ADR-0023 for settings only. A setting is a configuration
@@ -43,10 +43,12 @@ transport.
   command (`app/tests/test_commands.py` sends `led_brightness`, a `config` property of the test
   fixture's plug). Two paths for one setting would track it two ways. Resolved: the commands
   route refuses a property a transport lists as a setting (Behavior 7), which amends
-  [command-tracking.md](command-tracking.md); its tests move to a non-setting property.
-* **Who sees a request.** A request records the operator who made it, but every signed-in
-  client reads requests and their events. Resolved: as for command intents (ADR-0023), the
-  request a client sees carries no actor; the audit log keeps who.
+  [command-tracking.md](command-tracking.md). Its tests in `app/tests/test_commands.py`, and
+  `test_control_enabled`'s out-of-range check in `app/tests/test_api.py`, move to a property
+  that is not a setting.
+* **Who sees a request.** Every signed-in client reads requests and their events, but who made
+  one is an operator's email. Resolved: as for command intents (ADR-0023), a request carries no
+  actor; the audit row written with it keeps who.
 * **Names.** "Device settings" already means zbui's own per-device settings (hidden,
   stale-after, panels: [device-settings.md](device-settings.md)), at `/devices/{id}/settings`,
   shown to admins under a **Settings** heading (`DeviceSettings.svelte`). Resolved: these are
@@ -68,34 +70,34 @@ transport.
    since no report could confirm it, nor is a text, list or composite one. Each setting is
    described in a transport-neutral shape: `key`, `label`, `type` (`number`, `boolean` or
    `choice`), and as the type needs `min`, `max`, `step`, `unit`, `choices`, plus
-   `description` and the device's last reported `value` (null when none).
+   `description` and the device's last reported `value` (null when none). A `boolean`'s value
+   is true for a report of `value_on`, false for `value_off`, and null for anything else.
 3. **The transport interface.** `app/src/zbui/remote/` holds the interface and a list of
    transports; a device's transport is the first whose `handles` is true. A transport
    provides:
-   * `handles(device)`: whether it writes this device's settings;
+   * `handles(device)`: whether it writes this device's settings (for Zigbee2MQTT, a device in
+     its device list);
    * `settings(device)`: the list in Behavior 2;
    * `write(device, key, value)`: sends the value, addressing the device by its current name;
      raises when it cannot be sent now (for Zigbee2MQTT, MQTT is down);
    * `confirms(device, key, value, report)`: whether a state report from the device carries
      the value. For Zigbee2MQTT: a `boolean` when the payload's key equals the expose's
      `value_on` for true or `value_off` for false; a `choice` when it equals the value; a
-     `number` when it is within half the `step` of the value, or within a millionth of it when
-     there is no step.
+     `number` when it is less than half a `step` from the value, or within a millionth of it
+     when there is no step.
 
-   Core code validates a value against the setting's description before any write: a
-   `boolean` takes JSON true or false, a `choice` one of its `choices`, and a `number` a finite
-   JSON number that is not a boolean, within `min` and `max`, and, when `step` and `min` are
-   both set, within a millionth of a step of `min` plus a whole number of steps. The Zigbee2MQTT
-   transport sends a boolean as `value_on` or `value_off`. Only the Zigbee2MQTT transport is
-   built.
-4. **A change is a request.** `PUT /devices/{id}/remote-settings/{key}` with `{"value": ...}`
-   first stores the request (device, key, value, status `pending`, made at, sends 0) with an
-   audit row (`remote_setting.set`, by the operator, target the device, detail the key and
-   value) in one transaction, then sends it through the transport and counts the send. A device
-   holds one request per key: a new one replaces a pending one, which ends `replaced`. If the
-   send raises, the request ends `failed` and the route answers 503; otherwise it answers 202
-   with the request. Stored before the send, a report that arrives before the route returns
-   still finds it.
+   Core code validates a value against the setting's description before any write: a `boolean` takes
+   JSON true or false, a `choice` one of its `choices`, and a `number` a finite JSON number that is
+   not a boolean, within `min` and `max`, and, when `step` is set, within a millionth of a step of a
+   whole number of steps from `min` (from 0 when there is no `min`). The Zigbee2MQTT transport sends
+   a boolean as `value_on` or `value_off`. Only the Zigbee2MQTT transport is built.
+4. **A change is a request.** `PUT /devices/{id}/remote-settings/{key}` with `{"value": ...}` first
+   stores the request (a new id, device, key, value, status `pending`, made at, sends 0) with an
+   audit row (`remote_setting.set`, by the operator, target the device, detail the key and value) in
+   one transaction, then sends it through the transport and counts the send. A device holds one
+   request per key: a new one replaces a pending one, which ends `replaced`. If the send raises, the
+   request ends `failed` and the route answers 503; otherwise it answers 202 with the request.
+   Stored before the send, a report that arrives before the route returns still finds it.
 5. **Tracking.** The engine sees every state message for the device before ingest drops a
    republish (`Ingest._state`, as `CommandTracker.observe` does), and every `availability`
    message:
@@ -103,41 +105,46 @@ transport.
      republish or not;
    * a state message that is not a republish (`is_republish`), or `availability` changing to
      `online` from another state, means the device is awake: a request not confirmed by it is
-     sent again when its last send is at least `remote_resend_after` old (60 s by default), so a
-     chatty device is not flooded. A send that raises leaves it pending for the next report.
+     sent again when it has been sent before and its last send is at least
+     `remote_resend_after` old (60 s by default), so a chatty device is not flooded. A request
+     sent `remote_max_sends` times (10 by default) is not sent again and waits for the limit. A
+     send that raises leaves it pending for the next report.
 
-   A sweep each minute ends `not_confirmed` every request pending longer than `remote_limit`
-   (24 h by default), and `cancelled` every request whose device has left Zigbee2MQTT's list.
-   Both limits are `Settings` fields, `ZBUI_REMOTE_RESEND_AFTER` and `ZBUI_REMOTE_LIMIT`.
+   A sweep, run each minute and callable on its own by tests, ends `not_confirmed` every
+   request pending longer than `remote_limit` (24 h by default), and `cancelled` every request
+   whose device has left Zigbee2MQTT's list (`Device.in_catalog` false). The three are
+   `Settings` fields, `ZBUI_REMOTE_RESEND_AFTER`, `ZBUI_REMOTE_MAX_SENDS` and
+   `ZBUI_REMOTE_LIMIT`, passed through from `.env` as the command ones are (`PASS_THROUGH` in
+   `app/src/zbui/setup.py`).
    Pending requests are stored, so a restart keeps them and their limits. Device control off
    ends every pending request `cancelled`: `Features.update` turning `control` off cancels them,
    and so does a start with control off (the only way control turns off while it comes from
    `config/zbui.yaml`). Each change of a request publishes a `remote-setting` event with the
    request.
-6. **Storage.** A migration adds `remote_settings`: one row per device and key (the latest
-   request), with value, status, made at, sends, last sent and ended at. Rows of a device
-   removed from zbui go with it.
-7. **What the routes answer.** `GET /devices/{id}/remote-settings` (any signed-in user)
-   answers the device's settings (Behavior 2), each with its request if it has one; with no
-   transport handling the device, the list is empty. A request as answered or published holds
-   device, key, value, status, made at, sends and ended at, and no actor. A `PUT` is refused
-   with 403 when control is off or the user is not an operator, 404 for a device zbui does not
-   know or a key it does not list, 422 for a value its description refuses (Behavior 3), and
-   answers 503 when it could not be sent (Behavior 4). `POST /devices/{id}/commands` refuses a
-   property a transport lists as a setting of the device, with 422 naming the remote-settings
+6. **Storage.** A migration adds `remote_settings`: one row per device and key, holding its
+   latest request (id, value, status, made at, sends, last sent, ended at). A new request
+   overwrites the row, so a replaced request is seen only in its `remote-setting` event.
+7. **What the routes answer.** `GET /devices/{id}/remote-settings` (any signed-in user) answers the
+   device's settings (Behavior 2), each with its request if it has one; with no transport handling
+   the device, the list is empty. A request as answered or published holds id, device, key, value,
+   status, made at, sends and ended at, and no actor. A `PUT` is refused with 403 when control is
+   off or the user is not an operator, 404 for a device zbui does not know or that has left
+   Zigbee2MQTT's list, or a key it does not list, 422 for a value its description refuses (Behavior
+   3), and answers 503 when it could not be sent (Behavior 4). `POST /devices/{id}/commands` refuses
+   a property a transport lists as a setting of the device, with 422 naming the remote-settings
    route. The `GET /events` route description lists `remote-setting`.
-8. **The device page.** The listed settings (Behavior 2) leave the **Current values** list for
-   a **Settings on the device** section placed after it; a `config` property that is not listed
+8. **The device page.** The listed settings (Behavior 2) leave the **Current values** list for a
+   **Settings on the device** section placed after it; a `config` property that is not listed
    (read-only, or of another type) stays in Current values. With control on, an operator gets a
-   control per setting for its type (a number field with its unit, range and step, a
-   checkbox, or a select), a Save button, and a status line: "Waiting for the device" while
-   pending, "Applied", "Not confirmed after 24 h", "Replaced", "Cancelled" or "Could not be
-   sent", each with when. "Applied" means a state message carried the value, which may be
-   Zigbee2MQTT's assumed state (ADR-0023); the page does not say the device confirmed it.
-   Anyone else sees each setting's value read-only. The page reads the list on load and follows
-   `remote-setting` events, and reads it again when the event stream reconnects. It meets WCAG
-   2.2 AA: each control is labeled, a status change is announced in a status region, and focus
-   stays on the Save button used.
+   control per setting for its type (a number field with its unit, range and step, a checkbox, or a
+   select), a Save button, and a status line for the setting's latest request: "Waiting for the
+   device" while pending, "Applied", "Not confirmed", "Cancelled" or "Could not be sent", each with
+   when; of two requests for one setting, the page keeps the one made later. "Applied" means a state
+   message carried the value, which may be Zigbee2MQTT's assumed state (ADR-0023); the page does not
+   say the device confirmed it. Anyone else sees each setting's value read-only. The page reads the
+   list on load and follows `remote-setting` events, and reads it again when the event stream
+   reconnects. It meets WCAG 2.2 AA: each control is labeled, a status change is announced in a
+   status region, and focus stays on the Save button used.
 9. **The simulator.** `on_set` in `simulator/src/zbsim/__main__.py` applies a set to any
    writable `config` property its device model lists, and `step` in `simulator/src/zbsim/sim.py`
    stops overwriting those properties each tick, so a running stack shows a setting applied.
@@ -176,8 +183,11 @@ transport.
    since the last send, and a republish never resends; availability going online resends; the
    limit ends it not confirmed; a second request replaces the first; turning control off, or
    starting with it off, cancels it; a device leaving Zigbee2MQTT's list cancels it; a restart
-   keeps it pending.
-4. Each refusal in the Threat model, with nothing stored or sent; 404 for an unknown device.
+   keeps it pending; a report while a request has not yet been sent does not send it; after
+   `remote_max_sends` sends a report sends nothing; a resend that raises leaves it pending; a
+   resend after a rename uses the device's new name.
+4. Each refusal in the Threat model, with nothing stored or sent; 404 for an unknown device
+   and for one that has left Zigbee2MQTT's list.
 5. The device page: an operator with control on gets a labeled control per setting, Save, and
    the status line, announced, with focus kept on Save; a viewer, or anyone with control off,
    gets the read-only list; a non-listed `config` property stays in Current values. Component
@@ -185,12 +195,13 @@ transport.
 6. Criteria 1 to 5 are tests that fail before the change. `make lint`, `make test`, the
    TimescaleDB run, the web checks and `make e2e` pass. On a running stack with the simulator,
    an operator changes the simulated sensor's `temperature_units` and sees it applied.
-7. `make openapi` and `make schema` regenerated; CHANGELOG, README and `docs/architecture.md`
-   describe it; **Admin → Features**, `Features.test.ts`, features-switch.md and the README
-   describe control as including settings; `web/src/lib/state.svelte.ts` listens for
-   `remote-setting`; the new storage test file joins the TimescaleDB lists in
-   `.github/local-suite` and AGENTS.md, and `app/src/zbui/remote/` joins AGENTS.md's layout
-   table; ADR-0010, ADR-0023 and command-tracking.md get "Amended by" lines.
+7. `make openapi` regenerated; the three `Settings` fields in `PASS_THROUGH`, `.env.example`,
+   [env-passthrough.md](env-passthrough.md) and `app/tests/test_setup.py`; CHANGELOG, README and
+   `docs/architecture.md` describe it; **Admin → Features**, `Features.test.ts`, features-switch.md
+   and the README describe control as including settings; `web/src/lib/state.svelte.ts` listens for
+   `remote-setting`; the new storage test file joins the TimescaleDB lists in `.github/local-suite`
+   and AGENTS.md, and `app/src/zbui/remote/` joins AGENTS.md's layout table; ADR-0010, ADR-0023 and
+   command-tracking.md get "Amended by" lines.
 
 ## Out of scope
 
@@ -225,8 +236,10 @@ transport.
 ## Assumptions
 
 * Operators change settings, as they send commands: both are device control.
-* The limit is 24 h and the resend gap 60 s. The gap narrows "whenever the device next
-  reports": a mains-powered device reports every few seconds, and resending at each report
+* The limit is 24 h, the resend gap 60 s and the cap 10 sends. The cap bounds a device that reports
+  the key with another value, refusing the write, which the owner's "whenever the device next
+  reports" would otherwise resend to every minute for a day. The gap narrows "whenever the device
+  next reports": a mains-powered device reports every few seconds, and resending at each report
   would flood it.
 * A resend at a report assumes the device is still listening when it arrives. For a sleeping
   Zigbee device that zigbee-herdsman knows is sleepy, herdsman queues a failed send until the
