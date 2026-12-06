@@ -14,7 +14,7 @@ at its top.
 
 Superseded in part by [chart-line-colors.md](chart-line-colors.md): a line may have a chosen
 palette color, and only a line without one takes its position's color. A line whose color an
-earlier line has is dashed, so the Behavior's "colors come from a fixed palette in line order"
+earlier line has is dashed, so the Behavior's "Colors come from a fixed palette in line order"
 and the Assumptions' automatic color hold for lines with no color chosen.
 
 ## Audience

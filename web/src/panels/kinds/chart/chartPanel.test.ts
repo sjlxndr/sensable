@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   align,
   chartDevices,
+  COLOR_NAMES,
   DASH,
   lineStyle,
   PALETTE,
@@ -45,6 +46,10 @@ describe('lineStyle', () => {
     expect(lineStyle(colors, 0)).toEqual({ color: '--chart-6', dash: null });
     expect(lineStyle(colors, 1)).toEqual({ color: '--chart-2', dash: null });
     expect(lineStyle(colors, 2)).toEqual({ color: '--chart-3', dash: null });
+  });
+
+  test('names each palette color', () => {
+    expect(COLOR_NAMES).toHaveLength(PALETTE);
   });
 
   test('dashes a line whose color an earlier line has', () => {

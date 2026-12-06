@@ -3,7 +3,7 @@
 import { convert, type TempUnit } from '../../../lib/format';
 import type { ChartSeries, ChartSettings } from './types';
 
-/** Line colors before the palette repeats dashed: `--chart-1` to `--chart-8` in chart.css. */
+/** Line colors: `--chart-1` to `--chart-8` in chart.css, and `Color` in the API's models.py. */
 export const PALETTE = 8;
 /** Shade fills before they repeat: `--chart-shade-1` and `--chart-bar-1` to `-4` in chart.css. */
 export const SHADES = 4;

@@ -14,8 +14,11 @@ vi.mock('uplot', () => {
     static tzDate = (d: Date) => d;
     /** How many plots have been made: each draw makes one, reading the colors as it does. */
     static made = 0;
-    constructor() {
+    /** The options of the latest plot made. */
+    static opts: { series: { dash?: number[] }[] } | null = null;
+    constructor(opts: { series: { dash?: number[] }[] }) {
       FakePlot.made++;
+      FakePlot.opts = opts;
     }
     setData(): void {}
     setSize(): void {}
@@ -165,6 +168,10 @@ describe('the chart panel', () => {
     const keys = [...document.querySelectorAll('.legend svg.key line')];
     expect(keys.map((k) => k.getAttribute('stroke'))).toEqual(['var(--chart-2)', 'var(--chart-2)']);
     expect(keys.map((k) => k.getAttribute('stroke-dasharray'))).toEqual([null, '8 5']);
+    const plots = (await import('uplot')).default as unknown as {
+      opts: { series: { dash?: number[] }[] };
+    };
+    expect(plots.opts.series.slice(1).map((x) => x.dash ?? null)).toEqual([null, [8, 5]]);
   });
 
   test('says in text what it draws: the latest reading and the running periods', async () => {
