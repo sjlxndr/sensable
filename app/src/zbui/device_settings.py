@@ -2,8 +2,8 @@
 """Per-device settings in effect, from the config or from the database
 (docs/specs/device-settings.md).
 
-``DeviceSettings`` answers a device's ``hidden``, ``stale_after`` and ``designation``
-(docs/specs/chart-panel.md); a designation is its type's model, or the stored JSON when its type
+``DeviceSettings`` answers a device's ``hidden``, ``stale_after``, ``designation``
+(docs/specs/chart-panel.md) and ``card_properties`` (docs/specs/card-properties.md); a designation is its type's model, or the stored JSON when its type
 is not installed (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path
 for them and for panels (docs/specs/location-panels.md), which follow the same switch: every
 change is committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
+from .catalog import ACCESS_STATE
 from .config import DeviceOverride, Panel, SiteConfig, parse_duration
 from .designations.kind import DesignationType
 from .layout import new_id
@@ -62,6 +63,7 @@ class Entry:
     hidden: bool = False
     stale_after: timedelta | None = None
     designation: Any = None  # its type's model, or the stored JSON when the type is not installed
+    card_properties: tuple[str, ...] | None = None  # None: the card's automatic choice
 
 
 EMPTY = Entry()
@@ -124,6 +126,7 @@ def _row(device_id: str, e: Entry) -> dict[str, Any]:
         "hidden": e.hidden,
         "stale_after_seconds": int(e.stale_after.total_seconds()) if e.stale_after else None,
         "designation": raw_designation(e.designation),
+        "card_properties": list(e.card_properties) if e.card_properties is not None else None,
     }
 
 
@@ -135,11 +138,23 @@ def _entry(row: dict[str, Any], types: dict[str, DesignationType]) -> Entry:
     secs = row["stale_after_seconds"]
     d = row["designation"]
     t = types.get(d["kind"]) if isinstance(d, dict) else None
+    card = row["card_properties"]
     return Entry(
         hidden=bool(row["hidden"]),
         stale_after=timedelta(seconds=secs) if secs is not None else None,
         designation=t.Model.model_validate(d) if t else d,
+        card_properties=tuple(card) if card is not None else None,
     )
+
+
+CARD_TYPES = ("numeric", "binary", "enum")
+
+
+def card_eligible(dev: Device, name: str) -> bool:
+    """Whether a card may show the property: the device lists it, publishes it, and it is a
+    numeric, binary or enum value (docs/specs/card-properties.md)."""
+    p = dev.properties.get(name)
+    return p is not None and bool(p.access & ACCESS_STATE) and p.type in CARD_TYPES
 
 
 def panel_detail(p: Panel) -> dict[str, Any]:
@@ -320,7 +335,9 @@ class DeviceSettingsAdmin:
             e = self._check(dev)
             if not fields:
                 raise DeviceSettingsError(
-                    422, "nothing to change: give hidden, stale_after, designation or several"
+                    422,
+                    "nothing to change: give hidden, stale_after, designation, card_properties "
+                    "or several",
                 )
             written: dict[str, Any] = {}
             if "hidden" in fields:
@@ -340,6 +357,17 @@ class DeviceSettingsAdmin:
                     d = self._refuse(self.ctx.types[given.kind].check, dev, given)
                 e = replace(e, designation=d)
                 written["designation"] = raw_designation(d)
+            if "card_properties" in fields:
+                names = fields["card_properties"]
+                stored = e.card_properties or ()
+                bad = [n for n in names or () if n not in stored and not card_eligible(dev, n)]
+                if bad:
+                    raise DeviceSettingsError(
+                        422,
+                        f"card_properties: {', '.join(bad)} cannot be shown on this device's card",
+                    )
+                e = replace(e, card_properties=tuple(names) if names is not None else None)
+                written["card_properties"] = names
             await self.storage.save_device_settings([_row(dev.id, e)])
             self.settings.load({**self.settings.rows, dev.id: e})
             await self.alerts.rescope()

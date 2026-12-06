@@ -265,7 +265,12 @@ def test_hide_and_unhide(settings: Settings) -> None:
         switch(c)
         r = patch(c, OUTDOOR, {"hidden": True})
         assert r.status_code == 200, r.text
-        assert r.json() == {"hidden": True, "stale_after": None, "designation": None}
+        assert r.json() == {
+            "hidden": True,
+            "stale_after": None,
+            "designation": None,
+            "card_properties": None,
+        }
         assert OUTDOOR not in listed(c)
         assert c.get(f"/api/v1/devices/{OUTDOOR}").status_code == 404
         assert [d["id"] for d in c.get("/api/v1/device-settings/hidden").json()] == [OUTDOOR]
