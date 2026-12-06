@@ -119,6 +119,12 @@ def test_patch_changes_only_what_it_names(client: TestClient) -> None:
     assert prefs(client) == want
 
 
+def test_six_hours_is_a_range(client: TestClient) -> None:
+    r = client.patch("/api/v1/me/preferences", json={"display": {"range_hours": 6}}, headers=H)
+    assert r.status_code == 200, r.text
+    assert prefs(client)["display"]["range_hours"] == 6
+
+
 def test_patch_sets_units_back_to_the_site_default(client: TestClient) -> None:
     client.patch("/api/v1/me/preferences", json={"units": "fahrenheit"}, headers=H)
     r = client.patch("/api/v1/me/preferences", json={"units": None}, headers=H)

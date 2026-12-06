@@ -397,7 +397,7 @@ describe('the history range', () => {
     const on = within(range)
       .getAllByRole('button')
       .filter((b) => b.getAttribute('aria-pressed') === 'true');
-    expect(on.map((b) => b.textContent!.trim())).toEqual(['7 days']);
+    expect(on.map((b) => b.getAttribute('aria-label'))).toEqual(['7 days']);
     expect(pending.every((r) => r.path.includes('/readings'))).toBe(true);
     const from = new URLSearchParams(pending[0]!.path.split('?')[1]).get('from')!;
     const to = new URLSearchParams(pending[0]!.path.split('?')[1]).get('to')!;

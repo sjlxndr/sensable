@@ -7354,6 +7354,7 @@
           "range_hours": {
             "type": "integer",
             "enum": [
+              6,
               24,
               168,
               720,
@@ -7400,6 +7401,7 @@
           "range_hours": {
             "type": "integer",
             "enum": [
+              6,
               24,
               168,
               720,
@@ -7443,6 +7445,7 @@
           "range_hours": {
             "type": "integer",
             "enum": [
+              6,
               24,
               168,
               720,

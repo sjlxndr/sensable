@@ -4,7 +4,7 @@ import { mergeIntent, mergeList, type Intent } from './commands';
 import type { TempUnit } from './format';
 import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
 import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
-import { RANGES } from './ranges';
+import { DEFAULT_RANGE_HOURS } from './ranges';
 import type { Alert, Clock, Device, Me, Page, Panel, PrefsPatch, Site } from './types';
 
 class AppState {
@@ -49,7 +49,7 @@ class AppState {
 
   /** The time range charts start at: the user's last pick (docs/specs/user-prefs.md, rule 6). */
   get rangeHours(): number {
-    return this.me?.prefs.display.range_hours ?? RANGES[0]!.h;
+    return this.me?.prefs.display.range_hours ?? DEFAULT_RANGE_HOURS;
   }
 
   get clock(): Clock | null {
