@@ -1562,7 +1562,7 @@
           "site"
         ],
         "summary": "Import Users",
-        "description": "Copy config/zbui.yaml's users without admin into the database, which sets viewers and operators from then on; admins stay in the file. One-way. Requires the admin role.",
+        "description": "Copy config/zbui.yaml's users without admin into the database, which sets viewers and operators from then on; admins stay in the file. One-way. 503 when saved but the sign-in proxy's list could not be written. Requires the admin role.",
         "operationId": "import_users_api_v1_users_import_post",
         "responses": {
           "200": {

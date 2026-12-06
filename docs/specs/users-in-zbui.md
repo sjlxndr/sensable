@@ -1,6 +1,6 @@
 # Spec: viewers and operators managed in zbui
 
-Status: draft.
+Status: implemented (PR #177).
 
 **Audience:** whoever implements or reviews item S4 of
 [the configurability plan](../plans/configurability.md) (decision D4), and whoever later

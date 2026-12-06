@@ -539,8 +539,8 @@ async def preview_users_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> Use
     response_model=UsersImportOut,
     tags=["site"],
     description="Copy config/zbui.yaml's users without admin into the database, which sets "
-    "viewers and operators from then on; admins stay in the file. One-way. Requires the admin "
-    "role.",
+    "viewers and operators from then on; admins stay in the file. One-way. 503 when saved but "
+    "the sign-in proxy's list could not be written. Requires the admin role.",
 )
 async def import_users(p: Admin, s: Annotated[Any, Depends(svc)]) -> UsersImportOut:
     try:

@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return run(Path(args.root).resolve())
     if args.cmd == "render-pomerium":
+        import signal
         from pathlib import Path
 
         from . import logs, pomerium
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         dirs = Path(args.base), Path(args.users), Path(args.out)
         if args.check:
             return 0 if pomerium.current(*dirs) else 1
+        # As a container's PID 1 an unhandled SIGTERM is ignored until Docker kills it.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         return pomerium.run(*dirs)
     if args.cmd == "healthcheck":
         import urllib.request
