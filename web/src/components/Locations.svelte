@@ -174,43 +174,41 @@
             </div>
           </form>
         {:else}
-          <div class="row spread">
-            <span>
-              {l.name} <code class="small">{l.id}</code>
-              {#if l.parent}<span class="small muted">in {nameOf(l.parent) ?? l.parent}</span>{/if}
-            </span>
-            {#if managed}
-              <span class="row">
-                <button
-                  id="loc-up-{l.id}"
-                  aria-label="Move {l.name} up"
-                  disabled={busy || i === 0}
-                  onclick={() => move(l, -1)}
-                >
-                  ↑
-                </button>
-                <button
-                  id="loc-down-{l.id}"
-                  aria-label="Move {l.name} down"
-                  disabled={busy || i === locs.length - 1}
-                  onclick={() => move(l, 1)}
-                >
-                  ↓
-                </button>
-                <button
-                  id="loc-edit-{l.id}"
-                  aria-label="Edit {l.name}"
-                  disabled={busy}
-                  onclick={() => startEdit(l)}
-                >
-                  Edit
-                </button>
-                <button aria-label="Delete {l.name}" disabled={busy} onclick={() => remove(l)}>
-                  Delete
-                </button>
-              </span>
-            {/if}
+          <div>
+            {l.name} <code class="small">[{l.id}]</code>
+            {#if l.parent}<span class="small muted">in {nameOf(l.parent) ?? l.parent}</span>{/if}
           </div>
+          {#if managed}
+            <div class="row">
+              <button
+                id="loc-up-{l.id}"
+                aria-label="Move {l.name} up"
+                disabled={busy || i === 0}
+                onclick={() => move(l, -1)}
+              >
+                ↑
+              </button>
+              <button
+                id="loc-down-{l.id}"
+                aria-label="Move {l.name} down"
+                disabled={busy || i === locs.length - 1}
+                onclick={() => move(l, 1)}
+              >
+                ↓
+              </button>
+              <button
+                id="loc-edit-{l.id}"
+                aria-label="Edit {l.name}"
+                disabled={busy}
+                onclick={() => startEdit(l)}
+              >
+                Edit
+              </button>
+              <button aria-label="Delete {l.name}" disabled={busy} onclick={() => remove(l)}>
+                Delete
+              </button>
+            </div>
+          {/if}
         {/if}
       </li>
     {:else}
@@ -277,6 +275,10 @@
     list-style: none;
     padding: 0;
     margin: 0 0 12px;
+    display: grid;
+    gap: 12px;
+  }
+  .locs > li {
     display: grid;
     gap: 6px;
   }

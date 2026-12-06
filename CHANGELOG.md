@@ -191,6 +191,8 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Admin → Locations lists each location on two lines**: its name, its id in square brackets and
+  its parent, then its controls on a line of their own (ADR-0017, criterion 16).
 - **Acknowledging an alert dismisses it from the home page** ([spec](docs/specs/alerts-ack.md)).
   An acknowledged alert leaves the banner, the device cards, the navigation badge and the tab
   title's count until its acknowledgement ends; the Alerts page still lists it.
