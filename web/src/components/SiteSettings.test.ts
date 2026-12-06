@@ -376,7 +376,5 @@ test('a reload on the site event keeps an edited period and takes the rest', asy
   await settle();
   expect(days(unitsGroup(), 'Raw messages (days)').value).toBe('10');
   expect(days(unitsGroup(), 'Readings (days)').value).toBe('90');
-  expect((unitsGroup().getByLabelText('Temperature') as HTMLSelectElement).value).toBe(
-    'celsius',
-  );
+  expect((unitsGroup().getByLabelText('Temperature') as HTMLSelectElement).value).toBe('celsius');
 });

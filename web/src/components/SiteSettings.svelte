@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The site's name and time zone (docs/specs/site-area.md), its default preferences and how
-     the installed app presents itself (docs/specs/site-settings.md). -->
+<!-- The site's name and time zone (docs/specs/site-area.md), its unit and retention
+     (docs/specs/units-retention.md), its default preferences and how the installed app presents
+     itself (docs/specs/site-settings.md). -->
 <script lang="ts">
   import { tick } from 'svelte';
   import { get, send } from '../lib/api';
@@ -9,6 +10,7 @@
   import { app } from '../lib/state.svelte';
   import type { SiteSettings } from '../lib/types';
   import Confirm from './Confirm.svelte';
+  import UnitsRetention from './UnitsRetention.svelte';
 
   type Defaults = SiteSettings['user_defaults'];
   type Branding = SiteSettings['branding'];
@@ -30,6 +32,7 @@
     ...(zoneInForce === 'UTC' || BROWSER_ZONES.includes(zoneInForce) ? [] : [zoneInForce]),
   ]);
 
+  let settings = $state<SiteSettings | null>(null);
   let defaults = $state<Defaults | null>(null);
   let branding = $state<Branding | null>(null);
   let defaultsDirty = $state(false);
@@ -44,6 +47,7 @@
     get<SiteSettings>('/site/settings')
       .then((s) => {
         loadError = null;
+        settings = s;
         siteSource = s.site_source;
         zoneInForce = s.site.timezone;
         if (!siteDirty) site = s.site;
@@ -172,6 +176,7 @@
       {/if}
     </fieldset>
   {/if}
+  {#if settings}<UnitsRetention {settings} reload={load} />{/if}
   {#if defaults}
     <fieldset>
       <legend>Defaults for each user's preferences</legend>
