@@ -1,6 +1,6 @@
 # Spec: choose a chart line's color
 
-Status: draft.
+Status: implemented (PR #175).
 
 **Audience:** whoever implements or reviews item T3 of
 [the configurability plan](../plans/configurability.md). It says what an admin chooses for a
