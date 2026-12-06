@@ -25,9 +25,10 @@ units:                          # seeds a fresh install; Admin -> Site sets thes
 
 auth:
   # Allowlist. Only these accounts can sign in; everyone else is denied by the proxy
-  # AND by the app. Roles: viewer (read-only) < operator (may switch devices, if device
-  # control is on) < admin (also sees raw messages, optional Z2M route, and pairs and removes
-  # devices if pairing is on). Both are set under features below, or in Admin > Features.
+  # AND by the app. Roles: viewer (read-only) < operator (may switch devices and change
+  # their settings, if device control is on) < admin (also sees raw messages, optional Z2M
+  # route, and pairs and removes devices if pairing is on). Both are set under features
+  # below, or in Admin > Features.
   # The identity provider (Google, GitHub, Keycloak, ...) is chosen in .env.
   # Admin > Users > Manage users in zbui is a one-way switch that copies the viewers and
   # operators listed here into zbui, where admins add and remove them from then on; users
@@ -136,7 +137,7 @@ alerts:
 # Read until an admin moves control, pairing and metrics into zbui (Admin > Features); from
 # then on zbui's database sets them and this section is ignored (docs/specs/features-switch.md).
 features:
-  control: false                # allow operators to switch writable devices from the UI (ADR-0010)
+  control: false                # operators switch writable devices and change device settings
   pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)
 
 retention:                      # seeds a fresh install; Admin -> Site sets these once switched

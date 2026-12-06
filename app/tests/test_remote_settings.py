@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
+import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -42,6 +44,8 @@ EXTRA = [
      "property": "report_interval", "access": 3, "value_step": 5, "value_max": 600, "unit": "s",
      "category": "config"},
     {"type": "numeric", "name": "plain", "property": "plain", "access": 7},
+    {"type": "numeric", "name": "odd_level", "property": "odd_level", "access": 3,
+     "value_min": 1, "value_max": 9, "value_step": 2, "category": "config"},
 ]  # fmt: skip
 
 
@@ -84,9 +88,11 @@ class Stack:
 
     def state(self, payload: dict[str, Any], name: str = "greenhouse_th") -> None:
         feed(self.c, f"{T}/{name}", payload)
+        self.c.portal.call(self.remote.idle)
 
     def online(self, state: str = "online", name: str = "greenhouse_th") -> None:
         feed(self.c, f"{T}/{name}/availability", {"state": state})
+        self.c.portal.call(self.remote.idle)
 
     def listing(self, headers: dict[str, str] = VIEWER) -> list[dict[str, Any]]:
         r = self.c.get(LIST, headers=headers)
@@ -139,6 +145,7 @@ def test_lists_the_config_settings_with_state_and_set_access(stack: Stack) -> No
         "humidity_calibration",
         "child_lock",
         "report_interval",
+        "odd_level",
     ]
     assert got["temperature_units"] == {
         "key": "temperature_units",
@@ -185,6 +192,28 @@ def test_a_device_with_no_settings_lists_none(stack: Stack) -> None:
 def test_validation_takes_a_step_grid_from_zero_without_a_min(stack: Stack) -> None:
     assert stack.put("report_interval", 15).status_code == 202
     assert stack.put("report_interval", 17).status_code == 422
+
+
+def test_validation_takes_a_step_grid_from_the_min(stack: Stack) -> None:
+    assert stack.put("odd_level", 3).status_code == 202
+    assert stack.put("odd_level", 2).status_code == 422
+
+
+def test_confirms_a_number_without_a_step_within_a_millionth_of_it() -> None:
+    from zbui.catalog import PropertySpec
+    from zbui.registry import Device
+    from zbui.remote.zigbee2mqtt import Zigbee2MQTT
+
+    async def publish(name: str, payload: dict[str, Any]) -> None:
+        return None
+
+    dev = Device("d", "d")
+    dev.properties["x"] = PropertySpec("x", "numeric", "x", access=7, category="config")
+    z = Zigbee2MQTT(publish)
+    assert z.confirms(dev, "x", 1000.0, {"x": 1000.0009})
+    assert not z.confirms(dev, "x", 1000.0, {"x": 1000.0011})
+    assert z.confirms(dev, "x", 0.0, {"x": 0.0000009})
+    assert not z.confirms(dev, "x", 0.0, {"x": 0.0000011})
 
 
 def test_confirms_within_less_than_half_a_step(stack: Stack) -> None:
@@ -434,6 +463,8 @@ def test_csrf_header_required(stack: Stack) -> None:
         ("temperature_calibration", "1"),
         ("child_lock", "LOCK"),
         ("child_lock", 1),
+        ("temperature_calibration", -51),
+        ("temperature_units", True),
     ],
 )
 def test_a_value_its_description_refuses_is_422(stack: Stack, key: str, value: Any) -> None:
@@ -444,7 +475,7 @@ def test_a_value_its_description_refuses_is_422(stack: Stack, key: str, value: A
 
 
 def test_non_finite_numbers_are_422(stack: Stack) -> None:
-    for raw in (b'{"value": NaN}', b'{"value": Infinity}'):
+    for raw in (b'{"value": NaN}', b'{"value": Infinity}', b'{"value": 1' + b"0" * 400 + b"}"):
         r = stack.c.put(
             url("temperature_calibration"),
             content=raw,
@@ -483,3 +514,105 @@ def test_the_commands_route_refuses_a_setting(stack: Stack) -> None:
     assert r.status_code == 422
     assert "remote-settings" in r.json()["detail"]
     assert stack.sets() == [] and len(audits(stack.c)) == before
+
+
+# ---------------------------------------------------------------- the whole-change gate
+def test_a_setting_gone_from_the_device_ends_cancelled_and_the_report_is_recorded(
+    stack: Stack,
+) -> None:
+    stack.put("temperature_units", "fahrenheit")
+    gone = catalog()
+    for d in gone:
+        if d["ieee_address"] == SENSOR:
+            d["definition"]["exposes"] = [
+                e for e in d["definition"]["exposes"] if e.get("property") != "temperature_units"
+            ]
+    feed(stack.c, f"{T}/bridge/devices", gone)
+    stack.later(60)
+    stack.state({"temperature": 23.5})
+    assert stack.remote.get(SENSOR, "temperature_units").status == "cancelled"
+    assert len(stack.sets()) == 1
+    assert stack.svc.registry.get(SENSOR).state["temperature"] == 23.5
+
+
+def test_a_report_during_the_store_cannot_overwrite_the_new_request(stack: Stack) -> None:
+    old = stack.put("temperature_units", "fahrenheit").json()
+    save = stack.svc.storage.save_remote_request
+
+    async def slow(row: dict[str, Any], audit: Any = None) -> None:
+        if audit is not None:
+            # The old request's value arrives while the new request is being stored.
+            await stack.svc.ingest.handle(
+                f"{T}/greenhouse_th", b'{"temperature_units": "fahrenheit"}'
+            )
+        await save(row, audit)
+
+    stack.svc.storage.save_remote_request = slow
+    new = stack.put("temperature_units", "celsius").json()
+    stack.svc.storage.save_remote_request = save
+    rows = stack.c.portal.call(stack.svc.storage.load_remote_settings)
+    (row,) = [r for r in rows if r["key"] == "temperature_units"]
+    assert row["id"] == new["id"] != old["id"]
+    assert [e["status"] for e in stack.events if e["id"] == old["id"]][-1] == "replaced"
+
+
+def test_a_resend_does_not_hold_up_ingest(stack: Stack) -> None:
+    stack.put("temperature_units", "fahrenheit")
+    stack.later(60)
+    release = asyncio.Event()
+    transport = stack.remote.transports[0]
+
+    async def hang(dev: Any, key: str, value: Any) -> None:
+        await release.wait()
+
+    transport.write = hang
+    done = threading.Event()
+
+    def report() -> None:
+        feed(stack.c, f"{T}/greenhouse_th", {"temperature": 24.5})
+        done.set()
+
+    threading.Thread(target=report, daemon=True).start()
+    try:
+        assert done.wait(3), "ingest waited on the resend"
+        assert stack.svc.registry.get(SENSOR).state["temperature"] == 24.5
+    finally:
+        stack.c.portal.call(release.set)
+        stack.c.portal.call(stack.remote.idle)
+
+
+def test_a_request_stored_but_never_sent_ends_failed_at_start(settings: Settings) -> None:
+    with start(settings) as c:
+        feed(c, f"{T}/bridge/devices", catalog())
+        row = {
+            "device_id": SENSOR,
+            "key": "temperature_units",
+            "id": "00000000-0000-0000-0000-000000000001",
+            "value": "fahrenheit",
+            "status": "pending",
+            "made_at": T0,
+            "sends": 0,
+            "last_sent": None,
+            "ended_at": None,
+        }
+        c.portal.call(c.app.state.svc.storage.save_remote_request, row)  # type: ignore[attr-defined]
+    with start(settings) as c:
+        feed(c, f"{T}/bridge/devices", catalog())
+        assert Stack(c).request("temperature_units")["status"] == "failed"
+
+
+def test_with_control_off_nothing_is_sent(stack: Stack) -> None:
+    stack.put("temperature_units", "fahrenheit")
+    stack.remote.enabled = lambda: False
+    stack.later(60)
+    stack.state({"temperature": 25.0})
+    assert len(stack.sets()) == 1
+
+    async def late() -> Any:
+        dev = stack.svc.registry.get(SENSOR)
+        return await stack.remote.request(dev, "temperature_units", "celsius", "op@example.com")
+
+    with pytest.raises(Exception) as err:
+        stack.c.portal.call(late)
+    assert getattr(err.value, "status", None) == 403
+    assert len(stack.sets()) == 1

@@ -228,3 +228,25 @@ test('no settings, no section', async () => {
   await settle();
   expect(screen.queryByRole('region', { name: 'Settings on the device' })).toBeNull();
 });
+
+test('a choice of numbers is sent as the number', async () => {
+  api.list = [
+    setting({ key: 'mode', label: 'Mode', type: 'choice', choices: [1, 2, 3], value: 1 }),
+  ];
+  const section = await show();
+  const mode = within(section).getByRole('combobox', { name: 'Mode' });
+  await fireEvent.change(mode, { target: { value: '2' } });
+  api.answer = req({ key: 'mode', value: 2 });
+  await fireEvent.submit(mode.closest('form')!);
+  await settle();
+  expect(api.sent[0]!.body).toEqual({ value: 2 });
+});
+
+test('the list is read again when the stream reconnects', async () => {
+  const section = await show();
+  expect(within(section).queryByRole('combobox', { name: 'Mode' })).toBeNull();
+  api.list = [setting({ key: 'mode', label: 'Mode', type: 'choice', choices: ['a'], value: 'a' })];
+  app.resyncs++;
+  await settle();
+  expect(screen.getByRole('combobox', { name: 'Mode' })).toBeTruthy();
+});

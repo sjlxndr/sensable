@@ -477,3 +477,57 @@ def test_migration_0015_adds_label_and_its_downgrade_forgets_the_copy(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0016_adds_remote_settings_and_its_downgrade_drops_it(
+    settings: Settings,
+) -> None:
+    """docs/specs/remote-settings.md, Behavior 6."""
+    from datetime import UTC, datetime
+
+    rs = sa.table(
+        "remote_settings",
+        sa.column("device_id", sa.String()),
+        sa.column("key", sa.String()),
+        sa.column("id", sa.String()),
+        sa.column("value", JSONType),
+        sa.column("status", sa.String()),
+        sa.column("made_at", UTCDateTime()),
+        sa.column("sends", sa.Integer()),
+        sa.column("last_sent", UTCDateTime()),
+        sa.column("ended_at", UTCDateTime()),
+    )
+    row = {
+        "device_id": TH,
+        "key": "temperature_units",
+        "id": "00000000-0000-0000-0000-000000000001",
+        "value": "fahrenheit",
+        "status": "pending",
+        "made_at": datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
+        "sends": 1,
+        "last_sent": datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
+        "ended_at": None,
+    }
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0015")
+            assert "remote_settings" not in await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0016")
+            await conn.execute(sa.insert(rs), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(rs))).mappings()] == [row]
+            # One row per device and key.
+            with pytest.raises(sa.exc.IntegrityError):
+                async with conn.begin_nested():
+                    await conn.execute(sa.insert(rs), [{**row, "id": "other"}])
+            await conn.run_sync(migrate, command.downgrade, "0015")
+            assert "remote_settings" not in await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0016")
+        await eng.dispose()
+
+    asyncio.run(go())

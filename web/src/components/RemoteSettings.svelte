@@ -124,7 +124,11 @@
               <select
                 {id}
                 value={draft(s) ?? ''}
-                onchange={(ev) => (drafts[s.key] = (ev.target as HTMLSelectElement).value)}
+                onchange={(ev) => {
+                  // An option's value is text; the setting takes the choice it stands for.
+                  const v = (ev.target as HTMLSelectElement).value;
+                  drafts[s.key] = (s.choices ?? []).find((c) => String(c) === v) ?? null;
+                }}
                 aria-describedby="{id}-status{errors[s.key] ? ` ${id}-error` : ''}"
               >
                 {#if draft(s) === null || draft(s) === undefined}

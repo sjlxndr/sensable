@@ -83,8 +83,8 @@ transport.
    * `confirms(device, key, value, report)`: whether a state report from the device carries
      the value. For Zigbee2MQTT: a `boolean` when the payload's key equals the expose's
      `value_on` for true or `value_off` for false; a `choice` when it equals the value; a
-     `number` when it is less than half a `step` from the value, or within a millionth of it
-     when there is no step.
+     `number` when it is less than half a `step` from the value, or, when there is no step,
+     within a millionth of the value (of 1 for a value smaller than 1).
 
    Core code validates a value against the setting's description before any write: a `boolean` takes
    JSON true or false, a `choice` one of its `choices`, and a `number` a finite JSON number that is
@@ -109,7 +109,10 @@ transport.
      `remote_resend_after` old (60 s by default), so a chatty device is not flooded. A request
      sent `remote_max_sends` times (10 by default) is not sent again and waits for the limit. A
      send that raises is not counted and leaves the last send as it was, so the request stays
-     pending for the next report.
+     pending for the next report. Resends run in the background, so a slow publish does not
+     hold up ingest. A resend for a key the transport no longer lists for the device (after a
+     re-interview or a firmware change) ends the request `cancelled`. Nothing is resent while
+     device control is off.
 
    A sweep, run each minute and callable on its own by tests, ends `not_confirmed` every request
    pending longer than `remote_limit` (24 h by default), and `cancelled` every request whose device
@@ -117,7 +120,8 @@ transport.
    `Device.in_catalog` false). The three are `Settings` fields, `ZBUI_REMOTE_RESEND_AFTER`,
    `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT`, passed through from `.env` as the command ones
    are (`PASS_THROUGH` in `app/src/zbui/setup.py`). Pending requests are stored, so a restart keeps
-   them and their limits. Device control off ends every pending request `cancelled`:
+   them and their limits; one stored but never sent (the process stopped between the two) ends
+   `failed` at start. Device control off ends every pending request `cancelled`:
    `Features.update` turning `control` off cancels them, and so does a start with control off (the
    only way control turns off while it comes from `config/zbui.yaml`). Each change of a request
    publishes a `remote-setting` event with the request.

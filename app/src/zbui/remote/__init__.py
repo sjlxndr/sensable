@@ -91,7 +91,11 @@ def validate(setting: Setting, value: Any) -> None:
     else:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise InvalidValue("value must be a number")
-        if not math.isfinite(value):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
             raise InvalidValue("value must be a finite number")
         if (setting.min is not None and value < setting.min) or (
             setting.max is not None and value > setting.max
@@ -184,7 +188,12 @@ class RemoteSettings:
         self.max_sends = max_sends
         self.limit = limit
         self.clock: Callable[[], datetime] = utcnow
+        # Whether device control is on; set to the features' value when services are built.
+        self.enabled: Callable[[], bool] = lambda: True
         self._latest: dict[tuple[str, str], Request] = {}
+        # One writer per row at a time, so the last write is the latest state of the request.
+        self._rows: dict[tuple[str, str], asyncio.Lock] = {}
+        self._tasks: set[asyncio.Task[None]] = set()
 
     # ------------------------------------------------------------------ reads
     def transport(self, dev: Device) -> Transport | None:
@@ -206,8 +215,21 @@ class RemoteSettings:
         for r in await self.storage.load_remote_settings():
             req = Request.from_row(r)
             self._latest[(req.device, req.key)] = req
+            if req.status == "pending" and req.sends == 0:
+                # Stored, then never sent: the process stopped between the two.
+                self._end(req, "failed")
+                await self._save(req)
         if not control:
             await self.cancel_all()
+
+    async def idle(self) -> None:
+        """Wait for every resend under way."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    def close(self) -> None:
+        for task in self._tasks:
+            task.cancel()
 
     async def run(self) -> None:
         while True:
@@ -230,14 +252,26 @@ class RemoteSettings:
             validate(setting, value)
         except InvalidValue as exc:
             raise RemoteError(422, str(exc)) from exc
-        old = self._latest.get((dev.id, key))
+        if not self.enabled():
+            raise RemoteError(403, "device control is disabled (features.control)")
+        k = (dev.id, key)
+        old = self._latest.get(k)
         req = Request(
             id=str(uuid.uuid4()), device=dev.id, key=key, value=value, made_at=self.clock()
         )
         audit = (actor, "remote_setting.set", dev.id, {"key": key, "value": value})
-        # Stored before the send, so a report handled meanwhile finds it.
-        await self.storage.save_remote_request(req.row(), audit)
-        self._latest[(dev.id, key)] = req
+        # The latest before the store, and stored before the send, so a report handled
+        # meanwhile finds this request and no write for the old one replaces its row.
+        self._latest[k] = req
+        try:
+            async with self._row(k):
+                await self.storage.save_remote_request(req.row(), audit)
+        except BaseException:
+            if old is None:
+                del self._latest[k]
+            else:
+                self._latest[k] = old
+            raise
         if old is not None and old.status == "pending":
             self._end(old, "replaced")
         self._announce(req)
@@ -260,20 +294,21 @@ class RemoteSettings:
         t = self.transport(dev)
         if t is None:
             return
+        due = []
         for req in self._pending(dev.id):
             if t.confirms(dev, req.key, req.value, report):
                 self._end(req, "applied")
                 await self._save(req)
-            elif not republish:
-                await self._resend(t, dev, req)
+            elif not republish and self._due(req):
+                due.append(req)
+        self._resend_later(t, dev, due)
 
     async def on_online(self, dev: Device) -> None:
         """``dev`` came online from another state: it is awake, so resend."""
         t = self.transport(dev)
         if t is None:
             return
-        for req in self._pending(dev.id):
-            await self._resend(t, dev, req)
+        self._resend_later(t, dev, [r for r in self._pending(dev.id) if self._due(r)])
 
     async def sweep(self) -> None:
         """End requests past the limit, and those whose device no transport handles."""
@@ -301,12 +336,36 @@ class RemoteSettings:
     def _pending(self, device: str) -> list[Request]:
         return [r for r in self._latest.values() if r.device == device and r.status == "pending"]
 
-    async def _resend(self, t: Transport, dev: Device, req: Request) -> None:
+    def _due(self, req: Request) -> bool:
+        """Sent before, not being sent now, under the cap, and its last send old enough."""
         if req.lock.locked() or req.sends == 0 or req.last_sent is None:
+            return False
+        if req.sends >= self.max_sends or not self.enabled():
+            return False
+        return self.clock() - req.last_sent >= timedelta(seconds=self.resend_after)
+
+    def _resend_later(self, t: Transport, dev: Device, due: list[Request]) -> None:
+        """Resend in the background, so a slow publish does not hold up ingest."""
+        if not due:
             return
-        if req.sends >= self.max_sends:
+        task = asyncio.create_task(self._resend_all(t, dev, due), name=f"remote {dev.id}")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _resend_all(self, t: Transport, dev: Device, due: list[Request]) -> None:
+        for req in due:
+            try:
+                await self._resend(t, dev, req)
+            except Exception:
+                log.exception("resend of %s to %s failed", req.key, req.device)
+
+    async def _resend(self, t: Transport, dev: Device, req: Request) -> None:
+        if req.lock.locked() or req.status != "pending":
             return
-        if self.clock() - req.last_sent < timedelta(seconds=self.resend_after):
+        if not any(s.key == req.key for s in t.settings(dev)):
+            # The device no longer lists it, after a re-interview or a firmware change.
+            self._end(req, "cancelled")
+            await self._save(req)
             return
         async with req.lock:
             try:
@@ -326,10 +385,15 @@ class RemoteSettings:
         req.ended_at = self.clock()
         self._announce(req)
 
+    def _row(self, k: tuple[str, str]) -> asyncio.Lock:
+        return self._rows.setdefault(k, asyncio.Lock())
+
     async def _save(self, req: Request) -> None:
         """Write the request's row, unless a newer request for the setting has replaced it."""
-        if self._latest.get((req.device, req.key)) is req:
-            await self.storage.save_remote_request(req.row())
+        k = (req.device, req.key)
+        async with self._row(k):
+            if self._latest.get(k) is req:
+                await self.storage.save_remote_request(req.row())
 
     def _announce(self, req: Request) -> None:
         self.bus.publish("remote-setting", req.out())

@@ -162,6 +162,7 @@ async def build_services(
         settings.remote_max_sends,
         settings.remote_limit,
     )
+    remote.enabled = lambda: features.control
     await remote.start(features.control)
     ingest.remote = remote
     features.listeners.append(remote.on_features)
@@ -270,6 +271,7 @@ def create_app(
             yield
         finally:
             s.commands.close()
+            s.remote.close()
             s.maintenance.close()
             for t in s.tasks:
                 t.cancel()
