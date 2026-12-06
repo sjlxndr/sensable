@@ -8,11 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - **A Devices page** ([spec](docs/specs/devices-page.md)). **Devices** in the navigation lists
-  every device as a card that opens its page, for everyone. Admins find **Pair devices**,
-  **Set up devices** and **Device settings** there rather than on the Administration page. On
-  a wide screen the navigation now sits in the top bar, so it stays in view; phones keep the
-  bar at the bottom. The Settings page calls the browser that gets notifications a browser
-  rather than a device (#165).
+  every device as a card that opens its page, for everyone.
 - **Change settings on devices** ([spec](docs/specs/remote-settings.md),
   [ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)). With device
   control on, an operator changes a device's settings (a Zigbee device's `config` values, such as
@@ -209,6 +205,11 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Device sections and the navigation** ([spec](docs/specs/devices-page.md)). Admins find
+  **Pair devices**, **Set up devices** and **Device settings** on the Devices page rather than
+  on the Administration page. On a wide screen the navigation sits in the top bar, so it stays
+  in view; phones keep the bar at the bottom. The Settings page calls the browser that gets
+  notifications a browser rather than a device (#165).
 - **Admin → Locations lists each location on two lines**: its name, its id in square brackets and
   its parent, then its controls on a line of their own (ADR-0017, criterion 16).
 - **Acknowledging an alert dismisses it from the home page** ([spec](docs/specs/alerts-ack.md)).

@@ -1,6 +1,6 @@
 # Spec: the Devices page
 
-Status: draft.
+Status: implemented (PR #189).
 
 Requested by the owner (2026-12-06): devices get a page of their own, reachable from the
 navigation, because no menu led to a device's page and the Administration page had grown crowded;
@@ -181,11 +181,14 @@ Acceptance criteria:
      taller than 80 px. A wrapped row moves the navigation below the name and grows the
      banner, so either check fails on it.
    * At 390 by 844 the navigation's box touches the bottom of the window.
-   * At 320 by 640, the five links share one top edge, the last one's right edge is within the
-     window, the Alerts count's box lies within the Alerts link's box, and no link is taller
-     than 56 px. The links stretch to the tallest (`.bottom` is a flex row), so a count
-     wrapping under its label makes all of them about 66 px tall; the fixed bound is what
-     catches it.
+   * At 412 by 640 and at 320 by 640, with the count's text set to a two-digit number, the five
+     links share one top edge, the last one's right edge is within the window, no label
+     overflows its link (`scrollWidth` at most `clientWidth`), the Alerts count's box lies
+     within the Alerts link's box, and no link is taller than 56 px. The links stretch to the
+     tallest (the bar is a flex row), so a count wrapping under its label makes all of them
+     about 66 px tall; the fixed bound is what catches it. 412 px stands for the common phone
+     widths between 400 and 480 px, where the whole-change gate found the labels overrunning
+     equal-width links.
    * At each width, every link's box is at least 44 by 44 px.
    * From "Skip to content", Tab reaches the site name and then Home before anything in
      `<main>`.
@@ -228,6 +231,10 @@ None yet.
   the count then wraps under "Alerts" unless it is kept on the label's line; the gate measured
   this, and the implementation chooses the values. 320 px is the narrowest width checked, the
   width WCAG's reflow criterion names.
+* The values chosen: each link as wide as its label needs (`flex: 1 1 auto`) rather than equal
+  widths; below 480 px, 13 px type, 2 px side padding and a tighter count; at 900 px or wider,
+  links padded 12 px by 10 px with a 44 px minimum height, and `scroll-padding-top: 88px`,
+  more than the bar's height.
 * Admin sections come before All devices because Pair devices is what a person standing at a
   device needs (as admin-page.md decided), and Set up devices follows from it; Device settings,
   used once per site, comes last.

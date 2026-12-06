@@ -173,8 +173,10 @@
     padding-bottom: env(safe-area-inset-bottom);
     z-index: 5;
   }
+  /* Each link as wide as its label needs, sharing what is left: equal widths overrun the
+     longer labels on a phone. */
   .nav a {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 44px;
     text-align: center;
     padding: 14px 8px;
@@ -197,8 +199,8 @@
     font-size: 0.75rem;
     padding: 0 6px;
   }
-  /* Five labels and a count in one row on the narrowest phones. */
-  @media (max-width: 399px) {
+  /* Five labels and a count in one row on phones, down to 320 px. */
+  @media (max-width: 479px) {
     .nav a {
       font-size: 13px;
       padding: 14px 2px;

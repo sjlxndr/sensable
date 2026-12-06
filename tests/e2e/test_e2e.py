@@ -931,7 +931,9 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
 
         # At the breakpoint, a long site name does not push the navigation to a second line.
         page.set_viewport_size({"width": 900, "height": 800})
-        page.evaluate("document.querySelector('a.brand').textContent = 'Long site name '.repeat(6)")
+        page.evaluate(
+            "document.querySelector('a.brand').textContent = 'Long site name. '.repeat(5)"
+        )
         brand = page.locator("a.brand").bounding_box()
         bar = nav.bounding_box()
         banner = page.get_by_role("banner").bounding_box()
@@ -949,24 +951,30 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
         assert bar and abs(bar["y"] + bar["height"] - 844) <= 1, bar
         targets_are_large_enough()
 
-        # The narrowest: five links and the count in one row, none overflowing.
-        page.set_viewport_size({"width": 320, "height": 640})
-        row = boxes()
-        assert len({round(b["y"]) for b in row}) == 1, row
-        assert row[-1]["x"] + row[-1]["width"] <= 320, row
-        assert all(b["height"] <= 56 for b in row), row
-        alerts = nav.get_by_role("link", name=re.compile("^Alerts")).bounding_box()
-        badge = count.bounding_box()
-        assert alerts and badge
-        assert (
-            alerts["x"] <= badge["x"]
-            and badge["x"] + badge["width"] <= alerts["x"] + alerts["width"]
-        ), (alerts, badge)
-        assert (
-            alerts["y"] <= badge["y"]
-            and badge["y"] + badge["height"] <= alerts["y"] + alerts["height"]
-        ), (alerts, badge)
-        targets_are_large_enough()
+        # Phones down to the narrowest: five links and a two-digit count in one row, no label
+        # overflowing its link. The count's text is set here; the test checks layout.
+        count.evaluate("el => (el.textContent = '12')")
+        for width in (412, 320):
+            page.set_viewport_size({"width": width, "height": 640})
+            row = boxes()
+            assert len({round(b["y"]) for b in row}) == 1, (width, row)
+            assert row[-1]["x"] + row[-1]["width"] <= width, (width, row)
+            assert all(b["height"] <= 56 for b in row), (width, row)
+            assert links.evaluate_all("els => els.every((a) => a.scrollWidth <= a.clientWidth)"), (
+                width
+            )
+            alerts = nav.get_by_role("link", name=re.compile("^Alerts")).bounding_box()
+            badge = count.bounding_box()
+            assert alerts and badge
+            assert (
+                alerts["x"] <= badge["x"]
+                and badge["x"] + badge["width"] <= alerts["x"] + alerts["width"]
+            ), (width, alerts, badge)
+            assert (
+                alerts["y"] <= badge["y"]
+                and badge["y"] + badge["height"] <= alerts["y"] + alerts["height"]
+            ), (width, alerts, badge)
+            targets_are_large_enough()
     finally:
         sim("online", "greenhouse_plug")
 

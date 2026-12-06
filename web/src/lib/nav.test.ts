@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { navItems } from './nav';
 
-describe('the bottom navigation', () => {
+describe('the navigation', () => {
   test('lists Devices after Home, and Admin after Settings for an admin', () => {
     // docs/specs/devices-page.md, criterion 1.
     expect(navItems(true)).toEqual([
