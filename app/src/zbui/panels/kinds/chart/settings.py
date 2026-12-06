@@ -124,6 +124,7 @@ def out(ctx: PanelContext, view: Chart, admin: bool) -> ChartSettingsOut:
                 device=x.device_ref,
                 property=x.ref.property,
                 label=x.ref.label,
+                color=x.ref.color,
                 available=x.available,
             )
             for x in view.lines
@@ -170,7 +171,7 @@ def write(ctx: PanelContext, s: ChartSettingsIn, old: ChartSettings | None) -> C
             except ValueError as exc:
                 raise ValueError(f"{field}.label: {exc}") from None
         rules.add(field, ln.device, dev, ln.property)
-        lines.append(ChartLine(device=ln.device, property=ln.property, label=label))
+        lines.append(ChartLine(device=ln.device, property=ln.property, label=label, color=ln.color))
     shade: list[str] = []
     for n, ref in enumerate(s.shade):
         field = f"shade.{n}"

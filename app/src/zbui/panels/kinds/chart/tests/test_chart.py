@@ -414,8 +414,14 @@ def test_unplaced_panels_are_logged_at_start(settings: Settings, caplog: Any) ->
 # ---------------------------------------------------------------- list and read
 SETTINGS_OUT = {
     "lines": [
-        {"device": TH, "property": "temperature", "label": None, "available": True},
-        {"device": OUTDOOR, "property": "temperature", "label": "Outdoors", "available": True},
+        {"device": TH, "property": "temperature", "label": None, "color": None, "available": True},
+        {
+            "device": OUTDOOR,
+            "property": "temperature",
+            "label": "Outdoors",
+            "color": None,
+            "available": True,
+        },
     ],
     "shade": [{"device": PLUG, "name": "Heater", "available": True}],
 }
@@ -682,7 +688,15 @@ def test_add_change_move_order_remove(settings: Settings) -> None:
             "available": True,
             "placed": True,
             "settings": {
-                "lines": [{"device": TH, "property": "humidity", "label": None, "available": True}],
+                "lines": [
+                    {
+                        "device": TH,
+                        "property": "humidity",
+                        "label": None,
+                        "color": None,
+                        "available": True,
+                    }
+                ],
                 "shade": [{"device": PLUG, "name": "Heater", "available": True}],
             },
         }
@@ -1304,3 +1318,92 @@ def test_cycles_routes_and_summaries_are_removed(settings: Settings) -> None:
             assert r.status_code == 404 and r.json()["detail"] == "Not Found", tail
         schemas = c.get("/api/v1/openapi.json").json()["components"]["schemas"]
         assert not [s for s in schemas if "Cycles" in s]
+
+
+# ---------------------------------------------------------------- line colors (chart-line-colors.md)
+def stored_lines(c: TestClient, pid: str) -> list[dict[str, Any]]:
+    async def go() -> list[dict[str, Any]]:
+        rows = await svc(c).storage.load_panels()
+        return list(next(r for r in rows if r["id"] == pid)["settings"]["lines"])
+
+    return c.portal.call(go)  # type: ignore[union-attr]
+
+
+def colors_of(lines: list[dict[str, Any]]) -> list[Any]:
+    return [x["color"] for x in lines]
+
+
+def test_line_colors_are_stored_and_answered(settings: Settings) -> None:
+    with stack(settings) as c:
+        switch(c)
+        b = body(settings={"lines": [line(TH, "humidity", color=6), line(OUTDOOR)]})
+        r = add(c, b)
+        assert r.status_code == 201, r.text
+        pid = r.json()["id"]
+        assert colors_of(panel(c, pid)["settings"]["lines"]) == [6, None]
+        assert colors_of(chart(c, pid)["lines"]) == [6, None]
+        stored = stored_lines(c, pid)
+        assert stored[0]["color"] == 6
+        assert "color" not in stored[1] and stored[1]["label"] is None
+    with stack(settings) as c:
+        assert colors_of(panel(c, pid)["settings"]["lines"]) == [6, None]
+
+
+@pytest.mark.parametrize("bad", [0, 9, True, "2", 2.0, 1.5])
+def test_line_color_refused(settings: Settings, bad: Any) -> None:
+    with stack(settings) as c:
+        switch(c)
+        r = add(c, body(settings={"lines": [line(TH, "humidity", color=bad)]}))
+        assert r.status_code == 422 and named(r) == "settings.lines.0.color", r.text
+        assert "extra_forbidden" not in r.text
+        hide(c, TH)  # the panel's greenhouse_th line is now held by the carve-out
+        held = {"lines": [line(TH, color=bad), line(OUTDOOR, label="Outdoors")]}
+        r = put(c, "temps", put_body(settings=held))
+        assert r.status_code == 422 and named(r) == "settings.lines.0.color", r.text
+        assert "extra_forbidden" not in r.text
+        assert colors_of(panel(c, "temps")["settings"]["lines"]) == [None, None]
+        assert len(ids(c)) == 1
+
+
+@pytest.mark.parametrize("ok", [1, 8])
+def test_line_color_bounds_accepted(settings: Settings, ok: int) -> None:
+    with stack(settings) as c:
+        switch(c)
+        hide(c, TH)
+        held = {"lines": [line(TH, color=ok), line(OUTDOOR, label="Outdoors")]}
+        r = put(c, "temps", put_body(settings=held))
+        assert r.status_code == 200, r.text
+        assert colors_of(panel(c, "temps")["settings"]["lines"]) == [ok, None]
+
+
+def test_switch_copies_a_file_line_color(settings: Settings) -> None:
+    cfg = config(panels=[temps(settings={"lines": [line("greenhouse_th", color=3)]})])
+    with stack(settings, cfg) as c:
+        switch(c)
+        assert colors_of(panel(c, "temps")["settings"]["lines"]) == [3]
+
+
+@pytest.mark.parametrize("bad", [0, 9, "2", 2.0, True])
+def test_a_bad_file_line_color_fails_the_load(bad: Any) -> None:
+    with pytest.raises(ValidationError, match="color") as e:
+        config(panels=[temps(settings={"lines": [line("greenhouse_th", color=bad)]})])
+    assert "Extra inputs" not in str(e.value)
+
+
+def test_the_config_schema_bounds_a_line_color() -> None:
+    import jsonschema
+
+    schema = json.loads((REPO / "config" / "zbui.schema.json").read_text())
+
+    def site(color: Any) -> dict[str, Any]:
+        lines = [{"device": "greenhouse_th", "property": "temperature", "color": color}]
+        return {
+            "site": {"name": "x", "timezone": "UTC"},
+            "panels": [{**TEMPS, "settings": {"lines": lines}}],
+        }
+
+    for ok in (1, 8):
+        jsonschema.validate(site(ok), schema)
+    for bad in (0, 9, "2"):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(site(bad), schema)

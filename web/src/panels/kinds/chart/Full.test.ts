@@ -14,8 +14,11 @@ vi.mock('uplot', () => {
     static tzDate = (d: Date) => d;
     /** How many plots have been made: each draw makes one, reading the colors as it does. */
     static made = 0;
-    constructor() {
+    /** The options of the latest plot made. */
+    static opts: { series: { dash?: number[] }[] } | null = null;
+    constructor(opts: { series: { dash?: number[] }[] }) {
       FakePlot.made++;
+      FakePlot.opts = opts;
     }
     setData(): void {}
     setSize(): void {}
@@ -49,6 +52,7 @@ const DATA: ChartData = {
       device_id: '0xth',
       property: 'temperature',
       label: 'Greenhouse sensor',
+      color: 2,
       unit: '°C',
       axis: 'left',
       resolution: 'raw',
@@ -58,6 +62,7 @@ const DATA: ChartData = {
       device_id: '0xth',
       property: 'humidity',
       label: 'Greenhouse sensor humidity',
+      color: null,
       unit: '%',
       axis: 'right',
       resolution: 'raw',
@@ -83,9 +88,9 @@ const PANEL: ShownPanel = {
   installed: true,
   settings: {
     lines: [
-      { device: '0xth', property: 'temperature', label: null, available: true },
-      { device: '0xth', property: 'humidity', label: null, available: true },
-      { device: '0xout', property: 'temperature', label: null, available: false },
+      { device: '0xth', property: 'temperature', label: null, color: null, available: true },
+      { device: '0xth', property: 'humidity', label: null, color: null, available: true },
+      { device: '0xout', property: 'temperature', label: null, color: null, available: false },
     ],
     shade: [{ device: '0xplug', name: 'Heater', available: true }],
   },
@@ -155,6 +160,18 @@ describe('the chart panel', () => {
     expect(caption).toContain('Greenhouse sensor (°C)');
     expect(caption).toContain('Greenhouse sensor humidity (%)');
     expect(caption).toContain('Shaded: Heater running');
+  });
+
+  test('keys each line in its chosen color, dashed where an earlier line has it', async () => {
+    render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    const keys = [...document.querySelectorAll('.legend svg.key line')];
+    expect(keys.map((k) => k.getAttribute('stroke'))).toEqual(['var(--chart-2)', 'var(--chart-2)']);
+    expect(keys.map((k) => k.getAttribute('stroke-dasharray'))).toEqual([null, '8 5']);
+    const plots = (await import('uplot')).default as unknown as {
+      opts: { series: { dash?: number[] }[] };
+    };
+    expect(plots.opts.series.slice(1).map((x) => x.dash ?? null)).toEqual([null, [8, 5]]);
   });
 
   test('says in text what it draws: the latest reading and the running periods', async () => {

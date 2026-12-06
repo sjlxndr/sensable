@@ -6364,6 +6364,18 @@
             "type": "string",
             "title": "Label"
           },
+          "color": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "Null: the color of the line's position."
+          },
           "unit": {
             "anyOf": [
               {
@@ -6404,6 +6416,7 @@
           "device_id",
           "property",
           "label",
+          "color",
           "unit",
           "axis",
           "resolution",
@@ -9503,6 +9516,20 @@
             ],
             "description": "Trimmed; 1 to 60 characters. Omit for the device's label.",
             "title": "Label"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "maximum": 8,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A palette color, 1 to 8; null or omitted for the color of the line's position.",
+            "title": "Color"
           }
         },
         "required": [
@@ -9563,6 +9590,18 @@
             ],
             "title": "Label"
           },
+          "color": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the color of the line's position.",
+            "title": "Color"
+          },
           "available": {
             "description": "Only admins read an unavailable line.",
             "title": "Available",
@@ -9573,6 +9612,7 @@
           "device",
           "property",
           "label",
+          "color",
           "available"
         ],
         "title": "ChartLineOut",
