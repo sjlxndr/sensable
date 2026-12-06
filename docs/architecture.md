@@ -150,8 +150,17 @@ alerts:
 ```
 
 The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes the Z2M and
-Mosquitto configs from these values, renders Pomerium policy from `auth.users`, and validates
-everything against a JSON Schema, failing fast with a line-numbered error.
+Mosquitto configs from these values, renders Pomerium policy from `auth.users` (or, after the
+users switch below, from the file's admins and the users zbui manages), and validates everything
+against a JSON Schema, failing fast with a line-numbered error.
+
+Viewers and operators come from `auth.users` until an admin chooses **Admin → Users → Manage
+users in zbui** ([users-in-zbui.md](specs/users-in-zbui.md)). After that one-way switch the
+database holds them; the app checks them together with the file's admins, and writes them to
+`data/app/users/users.json`. Pomerium's config is rendered by setup and by the `pomerium-render`
+service, which has no network and polls every 2 seconds, from that list and the non-secret base
+setup writes to `data/pomerium-base/base.json`; the app never writes Pomerium's config
+([ADR-0025](adr/0025-pomerium-config-rendered-by-its-own-container.md)).
 
 Locations and each device's `location` come from this file until an admin chooses **Admin →
 Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the

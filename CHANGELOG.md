@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Manage users in zbui** ([spec](docs/specs/users-in-zbui.md),
+  [ADR-0025](docs/adr/0025-pomerium-config-rendered-by-its-own-container.md)). **Admin → Users**
+  moves viewers and operators, once and one-way, from `auth.users` in `config/zbui.yaml` into
+  zbui's database; admins stay in the file. From then on admins add and remove users and change
+  their roles with no restart: adding someone or raising them to operator is confirmed first,
+  every change is audited, and the list shows who added and last changed each user. A removed
+  user is refused at once. A new `pomerium-render` service rewrites Pomerium's config from the
+  list within seconds. `GET`/`POST /api/v1/users`, `PATCH`/`DELETE /api/v1/users?email=`,
+  `GET`/`POST /api/v1/users/import`, and `users_source` in `GET /api/v1/site`. After
+  upgrading, run `./zbui build` before `./zbui up`: the new service runs the app image's
+  `zbui render-pomerium`, which an older image lacks.
 - **A chart line's color** ([spec](docs/specs/chart-line-colors.md)). In a chart panel's editor
   an admin gives a line one of the palette's eight colors, by name, or leaves it on Automatic
   (the color of its position, as before). A line whose color an earlier line has is drawn

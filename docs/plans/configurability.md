@@ -79,7 +79,7 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   starts.** Setup renders the Pomerium allow and admin policies from `auth.users` (`Plan.users`
   in `app/src/zbui/setup.py`) and refuses an empty list. Users in the database would leave
   Pomerium's allowlist stale until setup re-runs; the app checks the list a second time on its
-  own (`cfg.auth.find` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup's only
+  own (`authorize` in `app/src/zbui/auth/__init__.py`). `site` binds less: setup's only
   read of it was `Plan.timezone`, which nothing it rendered used and which went with the `site`
   switch ([spec](../specs/site-area.md)); setup does not read `site.name`.
 * **C3. `features` are safety opt-ins that require host access** (ADR-0010: control
@@ -160,7 +160,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
 | S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
 | S3 | `units.temperature` | file, with a per-user override in Settings | UI (site) | ADR-0018 phase 3 |
-| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9 |
+| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
@@ -262,6 +262,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   keeping everyone in the file (adding a viewer needs the terminal), the app alone enforcing
   the list (the proxy would admit any account at the identity provider), and every role in the
   UI (an admin session could mint admins).
+  How the list reaches Pomerium (owner, 2026-12-05), which is how "the app updates Pomerium's
+  allowlist" above is carried out: the app writes only the list of users and roles, and a
+  separate renderer container renders Pomerium's config from that list and setup's non-secret
+  inputs, which hold the file's admins. The app never writes Pomerium's config; setup, which
+  wrote it before, renders the same thing. Rejected: the app writing Pomerium's config itself,
+  which would let a stolen admin session change its identity provider, TLS and routes.
 * **D5. `features` move to the UI** (owner, 2026-12-03): admins turn `features.control` and
   `features.pairing` on and off on the Site settings page, behind the `features` area's one-way
   switch (D2, ADR-0018 phase 4). Both stay off by default, so a fresh install behaves as today.

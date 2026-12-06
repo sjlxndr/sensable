@@ -232,6 +232,18 @@ panels = Table(
     Column("settings", JSONType, nullable=False),
 )
 
+# Viewers and operators managed in zbui (docs/specs/users-in-zbui.md); admins stay in the file.
+user_roles = Table(
+    "user_roles",
+    metadata,
+    Column("email", String(254), primary_key=True),
+    Column("role", String(16), nullable=False),
+    Column("added_by", String(320), nullable=False),
+    Column("added_at", UTCDateTime(), nullable=False),
+    Column("changed_by", String(320), nullable=True),
+    Column("changed_at", UTCDateTime(), nullable=True),
+)
+
 audit_log = Table(
     "audit_log",
     metadata,

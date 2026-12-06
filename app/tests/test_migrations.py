@@ -402,3 +402,37 @@ def test_migration_0013_adds_card_properties_and_its_downgrade_drops_it(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0014_adds_user_roles_and_its_downgrade_returns_users_to_the_file(
+    settings: Settings,
+) -> None:
+    def tables(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    kv = sa.table("kv", sa.column("key", sa.String()), sa.column("value", JSONType))
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0013")
+            assert "user_roles" not in await conn.run_sync(tables)
+            await conn.run_sync(migrate, command.upgrade, "0014")
+            assert await conn.run_sync(columns, "user_roles") == {
+                "email",
+                "role",
+                "added_by",
+                "added_at",
+                "changed_by",
+                "changed_at",
+            }
+            await conn.execute(sa.insert(kv), [{"key": "users.source", "value": "database"}])
+            await conn.run_sync(migrate, command.downgrade, "0013")
+            assert "user_roles" not in await conn.run_sync(tables)
+            left = await conn.scalar(sa.select(kv.c.value).where(kv.c.key == "users.source"))
+            assert left is None
+            await conn.run_sync(migrate, command.upgrade, "0014")
+        await eng.dispose()
+
+    asyncio.run(go())
