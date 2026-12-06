@@ -163,14 +163,14 @@ it too: **Admin → Alerts → Manage alerts in zbui** copies the `alerts` secti
 database, after which admins add, edit and delete rules and turn each built-in alert on or off
 there, with no restart ([spec](specs/alerts-switch.md)).
 
-Each device's `hidden`, `stale_after` and `designation`, and the top-level `panels`, follow the
-same pattern with a switch of their own, **Admin → Device settings → Manage device settings
-in zbui** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it, admins set hidden,
-stale-after, the designation, the card's readings and the label from each device's page, and
-edit panels and unhide devices on the Administration page ([spec](specs/admin-page.md),
-[panels](specs/location-panels.md), [chart panels](specs/chart-panel.md),
-[labels](specs/device-labels.md)); the file's values for those keys are ignored. `location` is
-unaffected by it.
+Each device's `hidden`, `stale_after`, `designation` and `label`, its card's readings, and the
+top-level `panels` follow the same pattern with a switch of their own, **Admin → Device settings →
+Manage device settings in zbui** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it,
+admins set hidden, stale-after, the designation, the card's readings and the label from each
+device's page, and edit panels and unhide devices on the Administration page
+([spec](specs/admin-page.md), [panels](specs/location-panels.md), [chart
+panels](specs/chart-panel.md), [labels](specs/device-labels.md)); the file's values for those keys
+are ignored. `location` is unaffected by it.
 
 A panel `kind` and a designation `kind` are add-ons ([spec](specs/kind-add-ons.md)). Each lives
 in a folder of its own on both sides: `app/src/zbui/panels/kinds/<kind>/` and

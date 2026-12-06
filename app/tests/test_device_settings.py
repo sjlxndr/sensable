@@ -683,6 +683,10 @@ def test_label_of_sixty_accepted_and_order(settings: Settings) -> None:
         assert switch(c).status_code == 200
         assert label(c, "x" * 60).status_code == 200
         assert label(c, "Fine", "0xffffffffffffffff").status_code == 404
+        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        r = label(c, "Fine", svc(c).registry.get("stray").id)
+        assert r.status_code == 409 and "device list" in r.json()["detail"]
+        assert len(audits(c, "device.settings")) == 1  # the 60-character label only
 
 
 @pytest.mark.parametrize("who", [VIEWER, OPERATOR])

@@ -4,10 +4,10 @@
 
 ``DeviceSettings`` answers a device's ``hidden``, ``stale_after``, ``designation``
 (docs/specs/chart-panel.md), ``card_properties`` (docs/specs/card-properties.md) and ``label``
-(docs/specs/device-labels.md); a designation is its type's model, or the stored JSON when its type is not installed
-(docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path
-for them and for panels (docs/specs/location-panels.md), which follow the same switch: every
-change is committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
+(docs/specs/device-labels.md); a designation is its type's model, or the stored JSON when its type
+is not installed (docs/specs/kind-add-ons.md). ``DeviceSettingsAdmin`` is the admin's write path for
+them and for panels (docs/specs/location-panels.md), which follow the same switch: every change is
+committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
 """
 
 from __future__ import annotations

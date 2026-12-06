@@ -1,6 +1,6 @@
 # Spec: device labels set in zbui
 
-Status: draft.
+Status: implemented (PR #174).
 
 **Audience:** whoever implements or reviews item S8 of
 [the configurability plan](../plans/configurability.md) (decision D11,
@@ -134,14 +134,15 @@ refusal test asserts the reason, not only the status.
    shows, then sets the original label back for the tests after it.
 10. Docs and code text: CHANGELOG; the plan's S8 row; a superseding note in
     docs/specs/device-settings.md, whose text says `label` keeps working from the file after the
-    switch and that `name_refs` counts a label, and which covers every such passage (its Problem,
-    Out of scope and criterion 15); docs/architecture.md's sentence that `label` is unaffected by
-    the switch; README's config row; ADR-0018's header (amended by ADR-0024), whose "Per device"
-    bullet says `label` is covered by ADR-0016; `config/zbui.example.yaml`'s comment on `label`; the
-    module docstring of `app/src/zbui/device_settings.py`; the PATCH route's description;
-    `DeviceSettingsIn`, `DeviceSettingsOut`, `DeviceOut.stored_label` and `DeviceNameOut.id_label`;
-    the "nothing to change" message; `docs/api/openapi.json`; the web `Device` type's required
-    `stored_label` and every test fixture building a `Device`; and this spec's Status.
+    switch and that `name_refs` counts a label, and which covers every such passage (its Behavior's
+    "Source", Assumptions and criterion 15); docs/architecture.md's sentence that `label` is
+    unaffected by the switch; README's config row; ADR-0018's header (amended by ADR-0024), whose
+    "Per device" bullet says `label` is covered by ADR-0016; `config/zbui.example.yaml`'s comment on
+    `label`; the module docstring of `app/src/zbui/device_settings.py`; the PATCH route's
+    description; `DeviceSettingsIn`, `DeviceSettingsOut`, `DeviceOut.stored_label` and
+    `DeviceNameOut.id_label`; the "nothing to change" message; `docs/api/openapi.json`; the web
+    `Device` type's required `stored_label` and every test fixture building a `Device`; and this
+    spec's Status.
 
 ## Out of scope
 

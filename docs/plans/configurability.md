@@ -164,7 +164,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 | S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
 | S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted | ADR-0018 phase 3, C4 |
 | S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
-| S8 | `devices.<x>.label` | file | UI (site), in the database under the device-settings switch (D11) | Not in `DeviceSettingsIn` today; Rename changes the Zigbee2MQTT friendly name, not the label; [spec](../specs/device-labels.md) |
+| S8 | `devices.<x>.label` | file | UI (site), in the database under the device-settings switch (D11) | Rename changes the Zigbee2MQTT friendly name, not the label; [spec](../specs/device-labels.md) |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
 
 ### Built-in alerts and notifications

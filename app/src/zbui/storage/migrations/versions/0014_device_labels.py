@@ -2,8 +2,8 @@
 """Device labels set in zbui (docs/specs/device-labels.md).
 
 `device_settings.label` is null for the Zigbee2MQTT friendly name, or the label shown. The
-downgrade drops it and forgets that the file's labels were copied, so an upgrade copies them
-again.
+downgrade drops it and forgets that the file's labels were copied, so the first start after an
+upgrade copies them again.
 
 Revision ID: 0014
 Revises: 0013
