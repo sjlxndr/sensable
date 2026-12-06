@@ -26,6 +26,8 @@ The owner, who decides the open questions below, then whoever builds it and the 
    Rejected: rules always winning (no way to override); pausing until someone resumes (easy to
    forget, leaving the heater unmanaged).
 
-## Open decisions
-
-1. What a rule does when its sensor goes quiet.
+3. When any of a plug's rules reads a sensor that has gone quiet (stale or offline, as the
+   alerts define them), the rules on that sensor stop counting and the plug goes to a fallback
+   state chosen per plug, until the sensor reports again (owner, 2026-12-06). Rejected: leaving
+   the plug as it is (it can sit in the wrong state); acting on the last reading (stale data
+   with no limit).
