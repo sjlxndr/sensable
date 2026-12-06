@@ -44,7 +44,7 @@ and a sensor's dew point never shows on its card.
 3. **Reading.** `GET /devices` and `GET /devices/{id}` answer `card_properties` for every
    device, null when automatic, so every user's card follows it. `PATCH
    /devices/{id}/settings` answers it too.
-4. **The card.** With a list, the card shows those of its properties that are eligible now, in
+4. **The card.** With a list, the card shows the list's names that are eligible now, in
    that order, each with its value, or "—" when the device has not reported it yet; nothing
    else. With null, as today.
 5. **A property no longer eligible** (the device stops listing it after a re-interview or a
@@ -60,8 +60,9 @@ and a sensor's dew point never shows on its card.
    * "Choose" starts from the stored list, or, when the stored value is null, from the readings
      the card shows at the moment "Choose" is picked (`primaryProperties`, the first four), so
      switching to it changes nothing until a list is changed. The start is taken then, or when
-     the stored value changes, not on each new reading, so a half-made choice survives
-     reloads. A device with no readings yet starts with every list on "None".
+     the stored list differs in value from the one before, not on each new reading, so a
+     half-made choice survives the device list's reloads. A device with no readings yet starts
+     with every list on "None".
    * A stored name no longer eligible appears in its list as "<name> (not available now)",
      selected, so saving keeps it (Behavior 2) unless the admin picks another.
    * **Save card** sends the chosen properties in order, skipping "None", or null for
@@ -83,8 +84,9 @@ and a sensor's dew point never shows on its card.
    admin check).
 2. An unknown device: 404. Before the device-settings switch, or for a device not in
    Zigbee2MQTT's device list: 409. Nothing written (existing).
-3. A name that is not eligible for the device; a name twice; an empty list or more than four;
-   a value that is not a list of strings: 422, nothing written.
+3. A name that is not eligible for the device and not already in its stored list; a name
+   twice; an empty list or more than four; a value that is not a list of strings: 422, nothing
+   written.
 
 The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and secret scanning
 (gitleaks), so there is no scanning finding to file.
@@ -107,8 +109,10 @@ already holds, and the 403 is shown to discriminate by removing the admin check.
 2. Each refusal of the Threat model, with a test that fails when its check is removed. The
    edges: four names accepted and five refused; a diagnostic, a config and a derived property
    accepted; a `text` property, a property whose `access` lacks 1, a name the device does not
-   list, a name twice, an empty list and a number refused; before the switch a malformed body
-   answers 422, and a well-formed one naming an ineligible property 409.
+   list (none of them in the stored list), a name twice, an empty list and a number refused; a
+   stored ineligible name sent with a new ineligible one refused. The order: before the switch
+   a malformed body answers 422 and a well-formed one naming an ineligible property 409; an
+   unknown device answers 404 to a well-formed body.
 3. The migration adds the column; `test_migrations.py` upgrades and downgrades it.
 4. The card: the chosen eligible properties in order with "—" for one not reported; null as
    today; a property no longer eligible is left out. Component tests.
@@ -121,7 +125,8 @@ already holds, and the 403 is shown to discriminate by removing the admin check.
 7. Docs and code text: CHANGELOG, the plan's U7 row, docs/specs/device-settings.md's list of
    settings, docs/architecture.md's `device_settings` line, the module docstring of
    `app/src/zbui/device_settings.py`, the PATCH route's description, `DeviceSettingsIn`,
-   `DeviceSettingsOut` and `DeviceOut`, the 422 "nothing to change" message in
+   `DeviceSettingsOut` and `DeviceOut` and the code that fills them (`settings_out` and the
+   device mapper in `routes.py`), the 422 "nothing to change" message in
    `DeviceSettingsAdmin.update_settings`, `docs/api/openapi.json`, and this spec's Status.
 8. The web `Device` type gains a required `card_properties`, and every test fixture building a
    `Device` sets it, so `npm run check` passes.
@@ -144,4 +149,4 @@ None.
   derived) at write time; the card re-checks at read time (Behavior 5), so a stale entry needs
   no cleanup.
 * "Eligible" is one rule, applied by the server at write time and by the card and the form at
-  read time.
+  read time; only the write also admits a name the stored list already holds.
