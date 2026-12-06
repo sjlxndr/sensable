@@ -279,4 +279,5 @@ Behaviors 1 to 16, done when the acceptance criteria pass.
   last change could not be written and the next change tries again.
 * The API and the renderer check an address with one function, `email_address` in
   `app/src/zbui/text.py`.
-* `pomerium-render` disables the image's health check, which asks the web app it does not run.
+* `pomerium-render` is healthy while Pomerium's config is what it would render now (`zbui
+  render-pomerium --check`), in place of the image's check of the web app it does not run.

@@ -118,7 +118,11 @@ services:
     image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
     command: ["render-pomerium"]
     network_mode: none
-    healthcheck: { disable: true }  # the image's checks the web app, which this does not run
+    # Healthy while Pomerium's config is what it would render now.
+    healthcheck:
+      test: ["CMD", "zbui", "render-pomerium", "--check"]
+      interval: 10s
+      timeout: 5s
     environment:
       TZ: ${TZ:-UTC}
     volumes:

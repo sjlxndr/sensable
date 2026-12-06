@@ -25,6 +25,9 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--base", default="/base", help="directory holding base.json")
     rp.add_argument("--users", default="/users", help="directory holding users.json")
     rp.add_argument("--out", default="/pomerium", help="directory to write config.yaml in")
+    rp.add_argument(
+        "--check", action="store_true", help="exit 0 if config.yaml is current, without writing"
+    )
     args = parser.parse_args(argv)
 
     if args.cmd == "schema":
@@ -63,7 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         from . import logs, pomerium
 
         logs.setup("INFO")
-        return pomerium.run(Path(args.base), Path(args.users), Path(args.out))
+        dirs = Path(args.base), Path(args.users), Path(args.out)
+        if args.check:
+            return 0 if pomerium.current(*dirs) else 1
+        return pomerium.run(*dirs)
     if args.cmd == "healthcheck":
         import urllib.request
 

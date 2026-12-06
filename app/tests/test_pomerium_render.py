@@ -212,3 +212,20 @@ def test_temporary_names_differ_and_nothing_else_is_left(
     assert len(names) == 2 and names[0] != names[1]
     pomerium.render_once(base, users, out)
     assert sorted(p.name for p in out.iterdir()) == ["autocert", "config.yaml"]
+
+
+def test_the_health_check_says_whether_the_config_is_current(dirs: tuple[Path, Path, Path]) -> None:
+    base, users, out = dirs
+    assert pomerium.current(base, users, out) is False  # nothing rendered yet
+    pomerium.render_once(base, users, out)
+    assert pomerium.current(base, users, out) is True
+    listed(users, {"users": [{"email": "new@example.com", "role": "viewer"}]})
+    assert pomerium.current(base, users, out) is False  # not rendered since the list changed
+    pomerium.render_once(base, users, out)
+    assert pomerium.current(base, users, out) is True
+    listed(users, "{not json")
+    assert pomerium.current(base, users, out) is False  # a refused list
+    listed(users, {"users": []})
+    pomerium.render_once(base, users, out)
+    (base / "base.json").write_text("{broken")
+    assert pomerium.current(base, users, out) is False  # an unreadable base

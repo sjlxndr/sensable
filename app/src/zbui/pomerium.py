@@ -162,23 +162,42 @@ def _base(base_dir: Path) -> dict[str, Any] | None:
     return base
 
 
-def render_once(base_dir: Path, users_dir: Path, out_dir: Path) -> bool:
-    """Render config.yaml; True when it was written."""
+def _render(base_dir: Path, users_dir: Path) -> tuple[str, list[dict[str, str]] | None] | None:
+    """The config text and the list it came from; None, logged, when the base or the list is
+    refused."""
     base = _base(base_dir)
     if base is None:
-        return False
+        return None
     try:
         listed = read_list(users_dir / LIST_FILE)
     except ListError as exc:
         log.error("%s; config.yaml left as it is", exc)
-        return False
-    text = config_text(base, listed)
-    out = out_dir / CONFIG_FILE
+        return None
+    return config_text(base, listed), listed
+
+
+def _on_disk(out: Path) -> str | None:
     try:
-        if out.read_text() == text:
-            return False
+        return out.read_text()
     except FileNotFoundError:
-        pass
+        return None
+
+
+def current(base_dir: Path, users_dir: Path, out_dir: Path) -> bool:
+    """Whether config.yaml is what a render would write now: the renderer's health check."""
+    rendered = _render(base_dir, users_dir)
+    return rendered is not None and _on_disk(out_dir / CONFIG_FILE) == rendered[0]
+
+
+def render_once(base_dir: Path, users_dir: Path, out_dir: Path) -> bool:
+    """Render config.yaml; True when it was written."""
+    rendered = _render(base_dir, users_dir)
+    if rendered is None:
+        return False
+    text, listed = rendered
+    out = out_dir / CONFIG_FILE
+    if _on_disk(out) == text:
+        return False
     write_atomic(out, text)
     n = "the file's" if listed is None else f"{len(listed)} listed and the file's admin"
     log.info("rendered %s for %s users", out, n)
