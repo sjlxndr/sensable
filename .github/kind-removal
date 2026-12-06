@@ -43,7 +43,8 @@ fi
   "$py" -m pytest -q -p no:cacheprovider -m "not example_config" \
     --deselect tests/test_config.py::test_example_config_is_valid \
     --deselect tests/test_config.py::test_json_schema_in_sync \
-    --deselect tests/test_api.py::test_openapi_in_sync
+    --deselect tests/test_api.py::test_openapi_in_sync \
+    -n auto --maxprocesses=16
 )
 (
   cd "$work/web"

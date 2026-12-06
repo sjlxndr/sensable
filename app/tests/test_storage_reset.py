@@ -21,9 +21,9 @@ from zbui.storage import migrate
 from zbui.storage.migrate import alembic_config
 from zbui.storage.tables import devices, messages, readings
 
-from .conftest import _truncate_postgres
+from .conftest import _truncate_postgres, test_database_url
 
-URL = os.environ.get("ZBUI_TEST_DATABASE_URL", "")
+URL = test_database_url()
 APP = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(not URL, reason="the reset under test is PostgreSQL's")
 

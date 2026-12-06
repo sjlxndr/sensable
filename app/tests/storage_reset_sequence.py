@@ -2,11 +2,10 @@
 """Four tests that only mean something in this order, so a bare `pytest` does not collect them:
 `test_storage_reset.py` runs this file as a session of its own, which keeps the file's order
 (docs/specs/storage-test-reset.md, Acceptance). Each step depends on what the one before left in
-the database at ZBUI_TEST_DATABASE_URL.
+the database at `test_database_url()`.
 """
 
 import asyncio
-import os
 
 import pytest
 from alembic import command
@@ -18,9 +17,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from zbui.config import Settings
 from zbui.storage.migrate import alembic_config
 
-from .conftest import feed
+from .conftest import feed, test_database_url
 
-URL = os.environ.get("ZBUI_TEST_DATABASE_URL", "")
+URL = test_database_url()
 pytestmark = pytest.mark.skipif(not URL, reason="runs only against PostgreSQL")
 
 

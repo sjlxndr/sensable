@@ -107,6 +107,60 @@ def _postgres(url: str, reset: Literal["drop", "truncate"]) -> None:
     asyncio.run(go())
 
 
+_worker_databases: dict[str, str] = {}
+
+
+def test_database_url() -> str:
+    """The PostgreSQL URL this process tests against, or "" for SQLite. Under pytest-xdist it
+    names the worker's own database on ``ZBUI_TEST_DATABASE_URL``'s server."""
+    url = os.environ.get("ZBUI_TEST_DATABASE_URL", "")
+    return _worker_database(url) if url else ""
+
+
+test_database_url.__test__ = False  # type: ignore[attr-defined]
+
+
+def _worker_database(url: str) -> str:
+    """Under pytest-xdist, this worker's own database beside ``url``'s, created if missing with
+    the TimescaleDB extension when ``url``'s database has it, so workers never reset each
+    other's tables. A pytest a test starts inherits the worker's name and shares its database."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker:
+        return url
+    if url in _worker_databases:
+        return _worker_databases[url]
+    import asyncio
+
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    base = make_url(url)
+    mine = base.set(database=f"{base.database}_{worker}")
+
+    async def go() -> None:
+        eng = create_async_engine(base, isolation_level="AUTOCOMMIT")
+        async with eng.connect() as conn:
+            timescale = await conn.scalar(
+                text("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'")
+            )
+            exists = await conn.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": mine.database}
+            )
+            if not exists:
+                await conn.execute(text(f'CREATE DATABASE "{mine.database}"'))
+        await eng.dispose()
+        if timescale:
+            eng = create_async_engine(mine, isolation_level="AUTOCOMMIT")
+            async with eng.connect() as conn:
+                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb"))
+            await eng.dispose()
+
+    asyncio.run(go())
+    _worker_databases[url] = mine.render_as_string(hide_password=False)
+    return _worker_databases[url]
+
+
 def _reset_postgres(url: str) -> None:
     """Drop and recreate `public`, for a test that migrates for itself."""
     _postgres(url, "drop")
@@ -122,7 +176,7 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
     # .github/local-suite also runs the storage tests against TimescaleDB (ADR-0004), where a
     # test marked empty_schema starts with no tables and every other test with the schema
     # standing and empty (docs/specs/storage-test-reset.md).
-    url = os.environ.get("ZBUI_TEST_DATABASE_URL")
+    url = test_database_url()
     if url:
         if request.node.get_closest_marker("empty_schema"):
             _reset_postgres(url)

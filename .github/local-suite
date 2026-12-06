@@ -73,7 +73,9 @@ export ZBUI_IMAGE=zbui ZBUI_VERSION="suite-$sha"
 db="zbui-suite-$sha-$$"
 mkdir -p "$root/.tmp"
 archive="$(mktemp "$root/.tmp/zbui-suite-$sha.XXXXXX.tar")"
+steps="$(mktemp -d "$root/.tmp/zbui-suite-steps.XXXXXX")"
 cleanup() {
+  rm -rf "$steps"
   docker rm -f "$db" >/dev/null 2>&1 || true
   docker image rm "$ZBUI_IMAGE:$ZBUI_VERSION" >/dev/null 2>&1 || true
   rm -f "$archive"
@@ -102,6 +104,10 @@ case "$rc" in
     ;;
 esac
 
+# Started before the installs, so the server initializes while they run.
+docker run -d --rm --name "$db" -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
+  -e POSTGRES_DB=zbui -p 127.0.0.1::5432 timescale/timescaledb:2.32.1-pg17 >/dev/null
+
 python3 -m venv .venv
 # The pip a new venv bundles is the host Python's, often behind its own advisories.
 .venv/bin/pip install -q --upgrade pip
@@ -113,43 +119,55 @@ python3 -m venv .venv
 # bundle, and the image scan cannot see npm packages once bundled.
 (cd web && npm ci && npm audit --audit-level=high)
 
-make lint test
-.venv/bin/pytest -q -p no:cacheprovider tests/ci
-.github/kind-removal
+# The steps below share no files, ports or locks (docs/specs/parallel-local-suite.md).
+source "$root/.github/parallel"
+
+lint() { make lint; }
+app() { make test-app; }
+sim() { make test-sim; }
+ci() { .venv/bin/pytest -q -p no:cacheprovider tests/ci; }
+kind_removal() { .github/kind-removal; }
 
 # The storage tests on TimescaleDB, the image compose.yaml ships (docs/specs/storage-test-reset.md),
 # and every kind's and type's tests, so a kind's storage tests run there with no file named.
-docker run -d --rm --name "$db" -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
-  -e POSTGRES_DB=zbui -p 127.0.0.1::5432 timescale/timescaledb:2.32.1-pg17 >/dev/null
-# Over TCP: while it initializes, the server listens on its socket only, then restarts.
-for _ in $(seq 60); do
-  docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui && break
-  sleep 1
-done
-docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui
-port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
-(cd app && ZBUI_TEST_DATABASE_URL="postgresql+asyncpg://zbui:zbui@127.0.0.1:$port/zbui" \
-  ../.venv/bin/pytest -q tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
-  tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
-  tests/test_migrations.py tests/test_storage_reset.py tests/test_features.py \
-  tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
-  tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
-  tests/test_users.py tests/test_units_retention.py \
-  src/zbui/panels/kinds src/zbui/designations/types)
-docker rm -f "$db" >/dev/null
+timescale() {
+  # Over TCP: while it initializes, the server listens on its socket only, then restarts.
+  for _ in $(seq 60); do
+    docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui && break
+    sleep 1
+  done
+  docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui
+  port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
+  (cd app && ZBUI_TEST_DATABASE_URL="postgresql+asyncpg://zbui:zbui@127.0.0.1:$port/zbui" \
+    ../.venv/bin/pytest -q -p no:cacheprovider -n auto --maxprocesses=16 \
+    tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
+    tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
+    tests/test_migrations.py tests/test_storage_reset.py tests/test_features.py \
+    tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
+    tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
+    tests/test_users.py tests/test_units_retention.py \
+    src/zbui/panels/kinds src/zbui/designations/types)
+  docker rm -f "$db" >/dev/null
+}
 
 # The host's architecture only, the one production runs (ADR-0019, Out of scope). It builds
 # zbsim:local, which a by-hand e2e run may be using: wait for it, under the lock the e2e runners
 # take, released before they take it.
-(
-  exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
-  flock -n 9 || { echo "local-suite: waiting for another e2e run to finish" >&2; flock 9; }
-  docker compose build app simulator
-)
-docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
-docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
-  "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high --only-fixed
+images() {
+  (
+    exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
+    flock -n 9 || { echo "local-suite: waiting for another e2e run to finish" >&2; flock 9; }
+    docker compose build app simulator
+  )
+  docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
+  docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
+    "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high --only-fixed
+}
 
+run_parallel "$steps" lint app sim ci kind_removal timescale images
+
+# After kind-removal, whose copy hard-links web/node_modules, where vitest rewrites files.
+make test-web
 tests/e2e/run.sh
 tests/e2e/proxy.sh
 echo "local-suite: passed on $sha"
