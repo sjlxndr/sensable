@@ -31,7 +31,9 @@ give a line a color: reordering lines is the only way to change one, and a line 
    today, or a strict integer 1 to 8 (`StrictInt`, so `true`, `"2"` and `2.0` are refused)
    naming a palette color (`--chart-<n>`). It is part of the panel's settings, stored with
    them, so no migration; a stored panel without it reads as null, and a null color is left out
-   of what is stored, so a panel with no color chosen stores what it stores today.
+   of what is stored (by `ChartLine`'s own serialization, not a blanket `exclude_none`, which
+   would also drop today's `"label": null`), so a panel with no color chosen stores what it
+   stores today. A line holding a color is refused by an image older than this change.
    `config/zbui.yaml`'s `panels` accept it too: a bad one fails the config's load as any bad
    panel setting does, and the device-settings switch copies it with the line.
 2. **Writing.** `PUT /panels/{id}` and `POST /panels` take `color` per line, omitted meaning
@@ -56,7 +58,8 @@ give a line a color: reordering lines is the only way to change one, and a line 
    and the chosen color is shown by a swatch beside the list that is hidden from assistive
    technology, since the name says it. "Automatic" sends null. Saving and refusals work as the
    line's other fields do. A line the panel holds that is shown read-only (unavailable, kept by
-   the carve-out) gets no list, and its stored color is sent back unchanged on save.
+   the carve-out) gets no list, and its stored color is sent back unchanged on save. With
+   "Automatic" the swatch is not shown, since the color then depends on which lines are drawn.
 
 ## Threat model
 
@@ -77,13 +80,14 @@ Behaviors 1 to 5, done when the acceptance criteria pass.
 
 1. A panel written with colors on some lines answers them from `GET /panels/{id}` and
    `GET /panels/{id}/chart`, keeps them across a restart, and answers null for a line without
-   one; a stored line with no color holds no `color` key. Tests in
+   one; a stored line with no color holds no `color` key and keeps `"label": null`. Tests in
    `app/src/zbui/panels/kinds/chart/tests/test_chart.py`.
 2. `color` 0, 9, `true`, `"2"`, `2.0` and `1.5` are refused with 422 whose error `loc` ends
    `settings.lines.<n>.color`, nothing written, including on a line the panel already holds; 1
    and 8 accepted. Each refusal test fails with the check removed.
 3. The switch copies a file line's color; a bad one fails the config's load; the file's JSON
-   Schema accepts `color` 1 to 8 and refuses others (`make schema`).
+   Schema accepts `color` 1 to 8 and refuses 0, 9 and strings (`make schema`; JSON Schema counts
+   `2.0` as an integer, so that one is the loader's to refuse).
 4. The line style (`lineStyle` in `chartPanel.ts`, given each drawn line's color in order)
    answers a chosen color, and the position's color otherwise; it dashes a line whose color an
    earlier line has, so with no colors chosen it answers as today, dashed from the ninth. Unit
@@ -93,8 +97,8 @@ Behaviors 1 to 5, done when the acceptance criteria pass.
    back unchanged. Component tests.
 6. e2e: an admin gives a chart line a color, and the legend's key for that line uses it.
 7. Docs: CHANGELOG, the plan's T3 row, a superseding note in docs/specs/chart-panel.md that
-   covers its sentences on colors in line order, the automatic color (Assumptions) and the
-   dashed-when-repeated key, `config/zbui.example.yaml`'s chart line comment,
+   covers its sentence on colors in line order and its Assumptions line that a line's color is
+   picked automatically, `config/zbui.example.yaml`'s chart line comment,
    `config/zbui.schema.json`, `docs/api/openapi.json`, and this spec's Status.
 
 ## Out of scope
