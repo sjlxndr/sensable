@@ -62,7 +62,7 @@
     dialog?.close();
     const ok = await act(
       () => send('POST', '/locations/import'),
-      'Locations are managed in zbui now.',
+      `Locations are managed in ${app.appName} now.`,
     );
     if (ok) {
       await tick();
@@ -240,7 +240,7 @@
     </form>
   {:else}
     <p>
-      <button bind:this={opener} onclick={openSwitch}>Manage locations in zbui</button>
+      <button bind:this={opener} onclick={openSwitch}>Manage locations in {app.appName}</button>
     </p>
   {/if}
 
@@ -248,11 +248,12 @@
   <p class="small" role="status">{status}</p>
 
   <dialog bind:this={dialog} aria-labelledby="switch-heading" onclose={() => opener?.focus()}>
-    <h3 id="switch-heading">Manage locations in zbui</h3>
+    <h3 id="switch-heading">Manage locations in {app.appName}</h3>
     {#if preview}
       <p>
         This copies {preview.locations} locations and {preview.devices} device locations from config/zbui.yaml
-        into zbui's database. From then on zbui sets them, and editing the file no longer changes them.
+        into {app.appName}'s database. From then on {app.appName} sets them, and editing the file no longer
+        changes them.
       </p>
       <p><strong>This is one-way: there is no switch back to the file.</strong></p>
       {#if preview.unresolved.length}

@@ -13,6 +13,9 @@
 
 version: 1
 
+# app_name: Garden Sense        # the app's own name in the UI, in place of zbui; read at every
+                                # start, and the last one set stays when this line is removed
+
 site:                           # seeds a fresh install; Admin -> Site sets these once switched
   name: My Garden               # shown in the UI title and in notifications
   timezone: America/Chicago     # UTC or a zone name like this one, for display (storage is UTC)

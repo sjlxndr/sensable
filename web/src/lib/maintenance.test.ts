@@ -73,7 +73,9 @@ describe("a device's request", () => {
 const UNKNOWN_ROW =
   'No answer from Zigbee2MQTT; it may still be working on it, so wait before trying again. ' +
   'A battery device may be asleep: press its button just before you try.';
-const NO_WORD = 'No word from zbui on this request; reload the page to check.';
+// The app's own name (docs/specs/app-name.md).
+const NAME = 'Garden Sense';
+const NO_WORD = 'No word from Garden Sense on this request; reload the page to check.';
 
 describe("the Set up devices row's line", () => {
   test.each([
@@ -90,13 +92,13 @@ describe("the Set up devices row's line", () => {
     [event(ended('error', { action: 'configure' })), 'Reconfigure failed.'],
     [ended('unknown'), UNKNOWN_ROW],
   ])('%o reads %s', (r, line) => {
-    expect(rowLine(r, T0)).toBe(line);
+    expect(rowLine(r, T0, NAME)).toBe(line);
   });
 
   test('a pending request 5 s or more past its deadline has no word from zbui', () => {
     const deadline = Date.parse(req().deadline!);
-    expect(rowLine(req(), deadline + 4_999)).toBe('Re-interviewing…');
-    expect(rowLine(req(), deadline + 5_000)).toBe(NO_WORD);
+    expect(rowLine(req(), deadline + 4_999, NAME)).toBe('Re-interviewing…');
+    expect(rowLine(req(), deadline + 5_000, NAME)).toBe(NO_WORD);
   });
 });
 

@@ -52,6 +52,7 @@ ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SOURCE_KEY = "site.source"
 UNITS_RETENTION_SOURCE_KEY = "units_retention.source"
 SITE_SETTINGS_KEYS = (
+    "app_name",
     "user_defaults",
     "branding",
     "site",

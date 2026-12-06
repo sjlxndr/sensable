@@ -38,7 +38,7 @@ function body(over: Partial<FeaturesBody> = {}): FeaturesBody {
 }
 
 function site(source: 'config' | 'database'): Site {
-  return { features_source: source, timezone: 'UTC' } as unknown as Site;
+  return { features_source: source, timezone: 'UTC', app_name: 'zbui' } as unknown as Site;
 }
 
 beforeEach(() => {
@@ -176,4 +176,20 @@ test('reloads on the site event, so another admin’s change shows', async () =>
   expect(text(document.getElementById(metrics.getAttribute('aria-describedby')!)!)).toContain(
     'Turned on by other@example.com',
   );
+});
+
+test("the switch's button, dialog and announcement use the app's own name (app-name.md)", async () => {
+  app.site = { ...site('config'), app_name: 'Garden Sense' };
+  api.gets['/features/import'] = { control: false, pairing: true, metrics: true };
+  render(Features);
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage features in Garden Sense' }));
+  await settle();
+  const d = dialog('This copies these values');
+  expect(text(d)).toContain("into Garden Sense's database");
+  expect(text(d)).toContain('Manage features in Garden Sense');
+  await fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
+  await settle();
+  expect(screen.getByRole('status').textContent).toContain('managed in Garden Sense now');
+  // The file's name, config/zbui.yaml, stays as it is.
+  expect(document.body.textContent).not.toMatch(/(?<![/.\w])zbui(?![.\w])/);
 });

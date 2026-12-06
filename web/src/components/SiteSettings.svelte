@@ -82,7 +82,7 @@
       siteDirty = false;
       await app.reloadSite();
       load();
-      status = 'The name and time zone are managed in zbui now.';
+      status = `The name and time zone are managed in ${app.appName} now.`;
     } catch (e) {
       siteError = refusal(e);
     } finally {
@@ -172,7 +172,9 @@
       {:else}
         <p>{site.name}, with times shown in {site.timezone}, from config/zbui.yaml.</p>
         {#if siteError}<p role="alert">{siteError}</p>{/if}
-        <button disabled={busy} onclick={openSwitch}>Manage name and time zone in zbui</button>
+        <button disabled={busy} onclick={openSwitch}>
+          Manage name and time zone in {app.appName}
+        </button>
       {/if}
     </fieldset>
   {/if}
@@ -248,7 +250,7 @@
     <fieldset>
       <legend>Installed app</legend>
       <p class="small muted">
-        Anyone who can reach zbui can read these and the site name, signed in or not. An installed
+        Anyone who can reach {app.appName} can read these and the site name, signed in or not. An installed
         app shows a change when its platform next reads them.
       </p>
       <label class="row">
@@ -268,12 +270,12 @@
   <Confirm
     bind:this={switchConfirm}
     id="site-switch"
-    title="Manage name and time zone in zbui"
+    title="Manage name and time zone in {app.appName}"
     action="Switch"
     onconfirm={doSwitch}
   >
     {#if preview}
-      <p>This copies these values into zbui's database:</p>
+      <p>This copies these values into {app.appName}'s database:</p>
       <ul>
         <li>Name: {preview.name}</li>
         <li>Time zone: {preview.timezone}</li>

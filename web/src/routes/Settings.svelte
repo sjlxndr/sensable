@@ -295,7 +295,7 @@
   <section class="card">
     <h2>About</h2>
     <dl class="kv">
-      <dt>zbui</dt>
+      <dt>{app.appName}</dt>
       <dd>{app.site?.version}</dd>
       <dt>Zigbee2MQTT</dt>
       <dd>{app.site?.bridge.version ?? '—'} ({app.site?.bridge.state ?? 'unknown'})</dd>

@@ -27,7 +27,7 @@
 
   $effect(() => {
     const n = firing.length;
-    document.title = `${n ? `(${n}) ` : ''}${app.site?.name ?? 'zbui'}`;
+    document.title = `${n ? `(${n}) ` : ''}${app.site?.name ?? app.appName}`;
   });
 
   $effect(() => {
@@ -45,7 +45,7 @@
 
 <header class="top">
   <div class="inner row spread">
-    <a class="brand" href="/">{app.site?.name ?? 'zbui'}</a>
+    <a class="brand" href="/">{app.site?.name ?? app.appName}</a>
     <span class="badge {app.live === 'live' ? 'ok' : 'muted'}" role="status" aria-live="polite">
       {liveLabel[app.live]}
     </span>

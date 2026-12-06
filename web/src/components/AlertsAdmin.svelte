@@ -95,7 +95,7 @@
     try {
       await send('POST', '/alerts/import');
       await app.reloadSite();
-      status = 'Alerts are managed in zbui now.';
+      status = `Alerts are managed in ${app.appName} now.`;
     } catch (e) {
       error = refusal(e);
     } finally {
@@ -334,10 +334,10 @@
     {/if}
   {:else if !managed}
     <p class="small muted">
-      Alert rules and the built-in alerts are set in config/zbui.yaml. Manage them in zbui instead
+      Alert rules and the built-in alerts are set in config/zbui.yaml. Manage them in {app.appName} instead
       to change them here.
     </p>
-    <p><button disabled={busy} onclick={openSwitch}>Manage alerts in zbui</button></p>
+    <p><button disabled={busy} onclick={openSwitch}>Manage alerts in {app.appName}</button></p>
   {/if}
 
   {#if error}<div class="banner crit" role="alert">{error}</div>{/if}
@@ -346,13 +346,13 @@
   <Confirm
     bind:this={switchConfirm}
     id="alerts-switch"
-    title="Manage alerts in zbui"
+    title="Manage alerts in {app.appName}"
     action="Switch"
     onconfirm={doSwitch}
   >
     {#if preview}
       {@const s = preview.settings}
-      <p>This copies these settings and rules into zbui's database:</p>
+      <p>This copies these settings and rules into {app.appName}'s database:</p>
       <ul>
         <li>Device offline: {onOff(s.offline.on)}, {s.offline.severity}</li>
         <li>
@@ -368,7 +368,9 @@
         {#each preview.rules as r (r.id)}<li>Rule {r.name}: {describe(r)}</li>{/each}
       </ul>
       {#if preview.unresolved.length}
-        <p>These rules name a device zbui does not know, and match nothing until edited:</p>
+        <p>
+          These rules name a device {app.appName} does not know, and match nothing until edited:
+        </p>
         <ul>
           {#each preview.unresolved as id (id)}<li>{id}</li>{/each}
         </ul>

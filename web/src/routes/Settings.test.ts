@@ -94,6 +94,14 @@ describe('Settings', () => {
       'About',
     ]);
   });
+
+  test('About names the app by its own name (app-name.md)', () => {
+    app.site = { ...app.site!, app_name: 'Garden Sense', version: '1.2.3' } as Site;
+    render(SettingsPage);
+    const about = screen.getByRole('heading', { name: 'About' }).closest('section')!;
+    expect(within(about).getByText('Garden Sense')).toBeTruthy();
+    expect(within(about).queryByText('zbui')).toBeNull();
+  });
 });
 
 // docs/specs/user-prefs.md, rule 2

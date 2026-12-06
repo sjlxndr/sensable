@@ -240,6 +240,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
     b = s.registry.bridge
     info = b.get("info") or {}
     return SiteOut(
+        app_name=s.site_settings.app_name,
         name=s.site_name,
         timezone=s.site_settings.site["timezone"],
         units=dict(s.site_settings.units),

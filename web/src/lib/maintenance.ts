@@ -18,7 +18,7 @@ export interface MaintenanceRequest {
 /** How long past a request's deadline the page still shows it as pending. */
 export const GRACE_MS = 5_000;
 
-export const NO_WORD = 'No word from zbui on this request; reload the page to check.';
+const noWord = (name: string) => `No word from ${name} on this request; reload the page to check.`;
 
 const ASLEEP =
   'it may still be working on it, so wait before trying again. A battery device may be ' +
@@ -65,11 +65,11 @@ export function stale(r: MaintenanceRequest, now: number): boolean {
 }
 
 /** The line on the request's row in the Set up devices panel. */
-export function rowLine(r: MaintenanceRequest, now: number): string {
+export function rowLine(r: MaintenanceRequest, now: number, name: string): string {
   const interview = r.action === 'interview';
   switch (r.status) {
     case 'pending':
-      if (stale(r, now)) return NO_WORD;
+      if (stale(r, now)) return noWord(name);
       return interview ? 'Re-interviewing…' : 'Reconfiguring…';
     case 'ok':
       return interview ? 'Re-interviewed.' : 'Reconfigured.';

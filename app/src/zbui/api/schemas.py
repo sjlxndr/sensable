@@ -211,6 +211,10 @@ class DeviceLocationIn(BaseModel):
 
 
 class SiteOut(BaseModel):
+    app_name: str = Field(
+        description="The app's own name, from `app_name` in config/zbui.yaml, or zbui "
+        "(docs/specs/app-name.md)."
+    )
     name: str
     timezone: str
     units: dict[str, str]

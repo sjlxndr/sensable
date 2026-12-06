@@ -2,6 +2,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { ApiError, get, send } from '../lib/api';
+  import { app } from '../lib/state.svelte';
   import type { Device, DeviceName } from '../lib/types';
 
   let { device }: { device: Device } = $props();
@@ -98,7 +99,7 @@
     {/if}
     {#if info?.id_label}
       <p class="small">
-        After the rename, zbui shows this device as <strong>{info.id_label}</strong>.
+        After the rename, {app.appName} shows this device as <strong>{info.id_label}</strong>.
       </p>
     {/if}
     {#if error}<div id="rename-error" class="banner crit" role="alert">{error}</div>{/if}

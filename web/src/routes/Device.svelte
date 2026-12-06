@@ -183,7 +183,7 @@
         >
           {label(p, p.property)}: {on ? 'On' : 'Off'} — turn {on ? 'off' : 'on'}
         </button>
-        <p class="small" role="status">{it ? statusLine(it, p, clock) : ''}</p>
+        <p class="small" role="status">{it ? statusLine(it, p, clock, app.appName) : ''}</p>
       {/each}
       {#if message}<p class="small" role="status">{message}</p>{/if}
     </section>

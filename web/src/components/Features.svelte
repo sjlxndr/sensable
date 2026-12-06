@@ -71,7 +71,7 @@
     try {
       await send('POST', '/features/import');
       await app.reloadSite();
-      status = 'Device control, pairing and metrics are managed in zbui now.';
+      status = `Device control, pairing and metrics are managed in ${app.appName} now.`;
     } catch (e) {
       error = refusal(e);
     } finally {
@@ -144,10 +144,11 @@
   {:else if !managed}
     <p class="small muted">
       Device control and pairing come from config/zbui.yaml, and metrics from
-      <code>ZBUI_METRICS_ENABLED</code> in .env. Manage them in zbui instead to turn each on and off here.
+      <code>ZBUI_METRICS_ENABLED</code> in .env. Manage them in {app.appName} instead to turn each on
+      and off here.
     </p>
     <p>
-      <button disabled={busy} onclick={openSwitch}>Manage features in zbui</button>
+      <button disabled={busy} onclick={openSwitch}>Manage features in {app.appName}</button>
     </p>
   {/if}
 
@@ -157,12 +158,12 @@
   <Confirm
     bind:this={switchConfirm}
     id="features-switch"
-    title="Manage features in zbui"
+    title="Manage features in {app.appName}"
     action="Switch"
     onconfirm={doSwitch}
   >
     {#if preview}
-      <p>This copies these values into zbui's database:</p>
+      <p>This copies these values into {app.appName}'s database:</p>
       <ul>
         {#each ITEMS as item (item.key)}<li>{item.label}: {onOff(preview[item.key])}</li>{/each}
       </ul>
@@ -183,7 +184,9 @@
     oncancel={cancelled}
   >
     {#if pending?.key === 'control'}
-      <p>Operators will be able to switch writable devices, such as plugs and valves, from zbui.</p>
+      <p>
+        Operators will be able to switch writable devices, such as plugs and valves, from {app.appName}.
+      </p>
     {:else if pending?.key === 'pairing'}
       <p>Admins will be able to let new devices join the Zigbee network, and remove devices.</p>
     {/if}

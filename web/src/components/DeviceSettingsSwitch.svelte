@@ -57,7 +57,7 @@
   async function doSwitch(): Promise<void> {
     await run(
       () => send('POST', '/device-settings/import'),
-      'Device settings are managed in zbui now.',
+      `Device settings are managed in ${app.appName} now.`,
     );
     heading?.focus();
   }
@@ -90,12 +90,12 @@
     </ul>
   {:else}
     <p class="small muted">
-      Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in zbui instead
-      to manage panels here, under Edit panels, and to hide devices and set stale-after from each
+      Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in {app.appName}
+      instead to manage panels here, under Edit panels, and to hide devices and set stale-after from each
       device's page.
     </p>
     <p>
-      <button disabled={busy} onclick={openSwitch}>Manage device settings in zbui</button>
+      <button disabled={busy} onclick={openSwitch}>Manage device settings in {app.appName}</button>
     </p>
   {/if}
 
@@ -105,14 +105,14 @@
   <Confirm
     bind:this={confirm}
     id="device-settings-switch"
-    title="Manage device settings in zbui"
+    title="Manage device settings in {app.appName}"
     action={preview && !preview.invalid.length ? 'Switch' : undefined}
     onconfirm={doSwitch}
   >
     {#if preview}
       {#if preview.invalid.length}
         <p>
-          config/zbui.yaml holds settings zbui would refuse. Fix these, run
+          config/zbui.yaml holds settings {app.appName} would refuse. Fix these, run
           <code>./zbui up</code>, and try again:
         </p>
         <ul>
@@ -121,8 +121,9 @@
       {:else}
         <p>
           This copies the settings of {count(preview.devices, 'device')}, with
-          {count(preview.panels, 'panel')}, from config/zbui.yaml into zbui's database. From then on
-          zbui sets panels, hidden devices and stale-after, and editing the file no longer changes
+          {count(preview.panels, 'panel')}, from config/zbui.yaml into {app.appName}'s database.
+          From then on
+          {app.appName} sets panels, hidden devices and stale-after, and editing the file no longer changes
           them.
         </p>
         <p><strong>This is one-way: there is no switch back to the file.</strong></p>

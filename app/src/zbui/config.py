@@ -342,6 +342,17 @@ class SiteConfig(_Strict):
     alerts: Alerts = Field(default_factory=Alerts)
     features: Features = Field(default_factory=Features)
     retention: Retention = Field(default_factory=Retention)
+    app_name: str | None = Field(
+        None,
+        description="The app's own name, shown where the UI names the software; zbui until set. "
+        "Stored at start whenever it differs from the stored name; removing it keeps the stored "
+        "name (docs/specs/app-name.md).",
+    )
+
+    @field_validator("app_name")
+    @classmethod
+    def _app_name(cls, v: str | None) -> str | None:
+        return None if v is None else clean_text(v, "app_name")
 
     @field_validator("panels")
     @classmethod
