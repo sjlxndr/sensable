@@ -39,14 +39,27 @@ export function label(p: Property | undefined, key: string): string {
 const PRIMARY_ORDER = ['temperature', 'humidity', 'state', 'power', 'soil_moisture', 'co2'];
 
 /** Measurements worth showing on a card: published, not config/diagnostic. */
+/** Whether a card may show the property: published, and a numeric, binary or enum value. */
+export function cardEligible(p: Property): boolean {
+  return Boolean(p.access & 1) && ['numeric', 'binary', 'enum'].includes(p.type);
+}
+
+/** What a device's card shows: its chosen readings that it can show now, or the automatic four. */
+export function cardProperties(d: Device): Property[] {
+  if (d.card_properties === null) return primaryProperties(d).slice(0, 4);
+  const byName = new Map(d.properties.map((p) => [p.property, p]));
+  return d.card_properties
+    .map((n) => byName.get(n))
+    .filter((p): p is Property => p !== undefined && cardEligible(p));
+}
+
 export function primaryProperties(d: Device): Property[] {
   const props = d.properties.filter(
     (p) =>
-      p.access & 1 &&
+      cardEligible(p) &&
       !p.diagnostic &&
       !p.derived &&
       p.category !== 'config' &&
-      ['numeric', 'binary', 'enum'].includes(p.type) &&
       d.state[p.property] !== undefined,
   );
   const rank = (p: Property) => {
