@@ -187,8 +187,8 @@ already holds (no warning for a file with neither section; an invalid body answe
 
 ## Assumptions
 
-* The values live in the `kv` table, one `units_retention` row and a `units_retention.source`
-  row. No migration.
+* The values live in the `kv` table, a `units` row and a `retention` row (the keys `PATCH`
+  takes, as `site` is stored) and a `units_retention.source` row. No migration.
 * The `SiteSettings` service holds the area with the name and time zone, behind its one lock.
 * Durations are stored and answered in `fmt_duration`'s form; the UI edits whole days.
 * The confirmation is the UI's, as the features area's confirmations are; the API does not

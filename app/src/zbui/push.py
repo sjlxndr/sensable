@@ -129,11 +129,13 @@ class Notifier:
         storage: Storage,
         conf: AlertConfig,
         defaults: Callable[[], dict[str, dict[str, Any]]],
+        site_unit: Callable[[], str],
     ) -> None:
         self.cfg = cfg
         self.conf = conf
         self.storage = storage
         self.defaults = defaults  # the site's default preferences in force
+        self.site_unit = site_unit  # the site's temperature unit in force
         self.private_pem: bytes | None = None
         self.public_key: str | None = None
         if settings.vapid_private_key_file and Path(settings.vapid_private_key_file).exists():
@@ -183,7 +185,7 @@ class Notifier:
             subs = await self.storage.list_push_subscriptions(user["id"])
             if not subs or not self._allowed(user["id"]):
                 continue
-            msg = render(ev, prefs["units"] or self.cfg.units.temperature)
+            msg = render(ev, prefs["units"] or self.site_unit())
             msg["require_interaction"] = (
                 ev.severity == "critical" and ev.kind != "resolved" and p["sticky_critical"]
             )

@@ -46,7 +46,16 @@ FEATURES_SOURCE_KEY = "features.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SOURCE_KEY = "site.source"
-SITE_SETTINGS_KEYS = ("user_defaults", "branding", "site", SITE_SOURCE_KEY)
+UNITS_RETENTION_SOURCE_KEY = "units_retention.source"
+SITE_SETTINGS_KEYS = (
+    "user_defaults",
+    "branding",
+    "site",
+    SITE_SOURCE_KEY,
+    "units",
+    "retention",
+    UNITS_RETENTION_SOURCE_KEY,
+)
 
 
 Audit = tuple[str, str, str | None, dict[str, Any] | None]
@@ -359,17 +368,43 @@ class Storage:
             await self._set_kv(conn, ROLLUP_KEY, target.isoformat())
         return hours
 
+    async def _readings_cutoff(
+        self, conn: AsyncConnection, now: datetime, readings_keep: timedelta
+    ) -> datetime | None:
+        """Readings before this are pruned: only those already rolled up, so none before the
+        first rollup."""
+        wm_raw = await self._get_kv(ROLLUP_KEY, conn)
+        return min(now - readings_keep, datetime.fromisoformat(wm_raw)) if wm_raw else None
+
     async def prune(
         self, raw_messages: timedelta, readings_keep: timedelta, now: datetime | None = None
     ) -> None:
         now = now or utcnow()
         async with self.engine.begin() as conn:
             await conn.execute(delete(messages).where(messages.c.ts < now - raw_messages))
-            # Only prune readings that have already been rolled up.
-            wm_raw = await self._get_kv(ROLLUP_KEY, conn)
-            if wm_raw:
-                cutoff = min(now - readings_keep, datetime.fromisoformat(wm_raw))
+            cutoff = await self._readings_cutoff(conn, now, readings_keep)
+            if cutoff is not None:
                 await conn.execute(delete(readings).where(readings.c.ts < cutoff))
+
+    async def prune_counts(
+        self, raw_messages: timedelta, readings_keep: timedelta, now: datetime | None = None
+    ) -> dict[str, int]:
+        """How many raw messages and readings `prune` would delete with these periods."""
+        now = now or utcnow()
+        async with self.engine.connect() as conn:
+            count = select(func.count())
+            n_messages = (
+                await conn.execute(
+                    count.select_from(messages).where(messages.c.ts < now - raw_messages)
+                )
+            ).scalar()
+            cutoff = await self._readings_cutoff(conn, now, readings_keep)
+            n_readings = 0
+            if cutoff is not None:
+                n_readings = (
+                    await conn.execute(count.select_from(readings).where(readings.c.ts < cutoff))
+                ).scalar() or 0
+            return {"raw_messages": int(n_messages or 0), "readings": int(n_readings)}
 
     # ---------------------------------------------------------------- kv
     async def _get_kv(self, key: str, conn: AsyncConnection | None = None) -> Any:
@@ -625,16 +660,16 @@ class Storage:
         values: dict[str, Any],
         audits: Sequence[tuple[str, str, str | None, dict[str, Any]]],
         *,
-        switch: bool = False,
+        switch: str | None = None,
     ) -> None:
         """Store each of ``values`` under its key with the audit rows, in one transaction;
-        ``switch`` also marks the site name and time zone as set in zbui
-        (docs/specs/site-area.md)."""
+        ``switch``, a source key, also marks that area as set in zbui
+        (docs/specs/site-area.md, docs/specs/units-retention.md)."""
         async with self.engine.begin() as conn:
             for key, value in values.items():
                 await self._set_kv(conn, key, value)
-            if switch:
-                await self._set_kv(conn, SITE_SOURCE_KEY, "database")
+            if switch is not None:
+                await self._set_kv(conn, switch, "database")
             now = utcnow()
             for actor, action, target, detail in audits:
                 await conn.execute(

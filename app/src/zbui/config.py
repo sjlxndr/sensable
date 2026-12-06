@@ -118,7 +118,10 @@ class Site(_Strict):
 
 class Units(_Strict):
     temperature: Literal["celsius", "fahrenheit"] = Field(
-        "celsius", description="Default display unit. The API always uses SI/metric."
+        "celsius",
+        description="Default display unit. The API always uses SI/metric. Seeds a fresh "
+        "install; once an admin moves the unit and retention into zbui, the file no longer "
+        "sets them.",
     )
 
 
@@ -311,6 +314,9 @@ class Features(_Strict):
 
 
 class Retention(_Strict):
+    """Seeds a fresh install; once an admin moves the unit and retention into zbui, the file no
+    longer sets them."""
+
     raw_messages: Duration = Field(timedelta(days=30), description="Raw JSON payloads.")
     readings: Duration = Field(timedelta(days=365), description="Full-resolution readings.")
     # Hourly rollups are kept indefinitely.

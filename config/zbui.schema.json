@@ -306,6 +306,7 @@
     },
     "Retention": {
       "additionalProperties": false,
+      "description": "Seeds a fresh install; once an admin moves the unit and retention into zbui, the file no\nlonger sets them.",
       "properties": {
         "raw_messages": {
           "default": "P30D",
@@ -461,7 +462,7 @@
       "properties": {
         "temperature": {
           "default": "celsius",
-          "description": "Default display unit. The API always uses SI/metric.",
+          "description": "Default display unit. The API always uses SI/metric. Seeds a fresh install; once an admin moves the unit and retention into zbui, the file no longer sets them.",
           "enum": [
             "celsius",
             "fahrenheit"
