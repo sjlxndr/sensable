@@ -9,6 +9,7 @@
   import PanelEditor from '../components/PanelEditor.svelte';
   import SetupDevices from '../components/SetupDevices.svelte';
   import UnplacedPanels from '../components/UnplacedPanels.svelte';
+  import Users from '../components/Users.svelte';
   import { app } from '../lib/state.svelte';
 
   // Read once: the select does not write it back (docs/specs/admin-page.md, "Start").
@@ -27,6 +28,7 @@
     <UnplacedPanels />
     <DeviceSettingsSwitch />
     <Features />
+    <Users />
     <AlertsAdmin />
     <SiteSettings />
     <Locations />

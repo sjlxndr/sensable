@@ -62,7 +62,8 @@ dc() { docker compose "$@"; }
 # tag names only the Playwright version.
 dc build -q app simulator browser
 ./zbui setup
-if ! dc up -d --wait app pomerium mosquitto simulator mock-idp mock-idp2 browser; then
+if ! dc up -d --wait app pomerium pomerium-render mosquitto simulator mock-idp mock-idp2 \
+  browser; then
   dc ps -a; dc logs --tail=50; exit 1
 fi
 tests/e2e/loopback-only "$COMPOSE_PROJECT_NAME" || { dc ps -a; exit 1; }

@@ -30,7 +30,7 @@ links to them rather than repeating them.
 | `deploy/mosquitto/` | Static broker config; `./zbui setup` generates the password and ACL files under `data/` |
 | `config/` | `zbui.example.yaml` and its JSON Schema `zbui.schema.json`. `config/zbui.yaml` is site config and is never committed |
 | `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
-| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/` |
+| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in zbui (ADR-0025) |
 | `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
 | `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
 | `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown |
@@ -109,8 +109,9 @@ working.
 `tests/test_panels.py`, `tests/test_migrations.py`, `tests/test_storage_reset.py`,
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
-`tests/test_site_area.py` and `tests/test_units_retention.py`, and every kind's and type's
-tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against
+`tests/test_site_area.py`, `tests/test_users.py` and `tests/test_units_retention.py`, and every
+kind's and type's tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types`
+directories), against
 `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's tests need no entry. To
@@ -125,7 +126,8 @@ ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   tests/test_migrations.py tests/test_storage_reset.py tests/test_features.py \
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
-  tests/test_units_retention.py src/zbui/panels/kinds src/zbui/designations/types
+  tests/test_users.py tests/test_units_retention.py \
+  src/zbui/panels/kinds src/zbui/designations/types
 docker rm -f zbui-ts
 ```
 

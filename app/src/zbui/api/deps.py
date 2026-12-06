@@ -20,7 +20,7 @@ def svc(request: Request) -> Any:
 async def principal(request: Request) -> Principal:
     s = request.app.state.svc
     ident = await s.verifier.verify(request)
-    p = authorize(ident, s.cfg)
+    p = authorize(ident, s.users)
     user = await s.storage.ensure_user(p.email, p.subject)
     request.state.user = user
     return p

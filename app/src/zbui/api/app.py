@@ -40,6 +40,7 @@ from ..push import Notifier
 from ..registry import Registry
 from ..site_settings import SiteSettings
 from ..storage.repo import Storage
+from ..users import Users
 from . import problems
 from .deps import require
 from .problems import PROBLEM_RESPONSES, ApiError
@@ -95,6 +96,7 @@ class Services:
     features: Features
     alert_admin: AlertConfigAdmin
     site_settings: SiteSettings
+    users: Users
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
     @property
@@ -132,6 +134,8 @@ async def build_services(
     await alerts.load()
     site_settings = SiteSettings(storage, bus, cfg)
     await site_settings.start()
+    users = Users(cfg, settings, storage, bus)
+    await users.start()
     notifier = Notifier(
         settings,
         cfg,
@@ -139,6 +143,7 @@ async def build_services(
         alert_conf,
         lambda: site_settings.user_defaults,
         lambda: site_settings.units["temperature"],
+        lambda: users.emails,
     )
     features = Features(cfg, settings, storage, bus)
     await features.start()
@@ -166,6 +171,7 @@ async def build_services(
         features,
         alert_admin,
         site_settings,
+        users,
     )
 
 
@@ -241,7 +247,7 @@ def create_app(
             ]
         log.info(
             "zbui started",
-            extra={"version": __version__, "site": s.site_name, "users": len(cfg.auth.users)},
+            extra={"version": __version__, "site": s.site_name, "users": len(s.users)},
         )
         try:
             yield

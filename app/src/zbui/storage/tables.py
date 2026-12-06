@@ -214,6 +214,8 @@ device_settings = Table(
     Column("hidden", Boolean, nullable=False),
     Column("stale_after_seconds", Integer),
     Column("designation", NullableJSONType),
+    # Null: the card's automatic choice; else property names in the card's order.
+    Column("card_properties", NullableJSONType),
 )
 
 # Panels under the same switch as device_settings (docs/specs/location-panels.md). No foreign
@@ -228,6 +230,18 @@ panels = Table(
     Column("position", Integer, nullable=False),
     Column("title", String(255), nullable=False),
     Column("settings", JSONType, nullable=False),
+)
+
+# Viewers and operators managed in zbui (docs/specs/users-in-zbui.md); admins stay in the file.
+user_roles = Table(
+    "user_roles",
+    metadata,
+    Column("email", String(254), primary_key=True),
+    Column("role", String(16), nullable=False),
+    Column("added_by", String(320), nullable=False),
+    Column("added_at", UTCDateTime(), nullable=False),
+    Column("changed_by", String(320), nullable=True),
+    Column("changed_at", UTCDateTime(), nullable=True),
 )
 
 audit_log = Table(

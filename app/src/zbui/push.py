@@ -130,12 +130,14 @@ class Notifier:
         conf: AlertConfig,
         defaults: Callable[[], dict[str, dict[str, Any]]],
         site_unit: Callable[[], str],
+        allowed: Callable[[], set[str]],
     ) -> None:
         self.cfg = cfg
         self.conf = conf
         self.storage = storage
         self.defaults = defaults  # the site's default preferences in force
         self.site_unit = site_unit  # the site's temperature unit in force
+        self.allowed = allowed  # the emails in force, lowercased (docs/specs/users-in-zbui.md)
         self.private_pem: bytes | None = None
         self.public_key: str | None = None
         if settings.vapid_private_key_file and Path(settings.vapid_private_key_file).exists():
@@ -166,7 +168,7 @@ class Notifier:
             return
         if ev.kind == "escalated" and ev.acknowledged and ev.severity != "critical":
             return
-        allow = {u.email.lower() for u in self.cfg.auth.users}
+        allow = self.allowed()
         for user in await self.storage.list_users():
             if user["email"] not in allow:
                 continue  # removed from the allowlist: never notify

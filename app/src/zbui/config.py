@@ -140,7 +140,9 @@ class User(_Strict):
 class Auth(_Strict):
     users: list[User] = Field(
         default_factory=list,
-        description="Allowlist. Everyone else is denied at the proxy and again in the app.",
+        description="Who may sign in, checked at the proxy and again in the app. Admins are always "
+        "set here; viewers and operators only until an admin moves them into zbui "
+        "(docs/specs/users-in-zbui.md).",
     )
 
     @field_validator("users")
@@ -153,10 +155,6 @@ class Auth(_Strict):
                 raise ValueError(f"duplicate user {u.email}")
             seen.add(key)
         return users
-
-    def find(self, email: str) -> User | None:
-        e = email.lower()
-        return next((u for u in self.users if u.email.lower() == e), None)
 
 
 class Location(_Strict):
@@ -428,6 +426,9 @@ class Settings(BaseSettings):
 
     config_file: Path = Path("/config/zbui.yaml")
     database_url: str = "sqlite+aiosqlite:////data/zbui.db"
+    # The users list the Pomerium renderer reads, once users are managed in zbui
+    # (docs/specs/users-in-zbui.md); host data/app/users/.
+    users_dir: Path = Path("/data/users")
     static_dir: Path | None = Path("/app/web")
 
     public_url: str = "https://zbui.localhost"

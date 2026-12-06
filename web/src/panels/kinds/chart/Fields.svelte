@@ -4,6 +4,7 @@
   import { propertyText } from '../../../lib/deviceSettings';
   import { app } from '../../../lib/state.svelte';
   import type { FieldsProps } from '../../kind';
+  import { COLOR_NAMES } from './chartPanel';
   import { lineDevices, lineProperties, shadeDevices } from './devices';
   import { newLine, type ChartWorking, type FormLine } from './working';
 
@@ -82,6 +83,22 @@
           autocomplete="off"
           placeholder={app.devices[line.device]?.label}
         />
+        <label for="line-{i}-color">Line {i + 1} color</label>
+        <span class="color">
+          <select id="line-{i}-color" bind:value={line.color}>
+            <option value={null}>Automatic</option>
+            {#each COLOR_NAMES as name, n (name)}
+              <option value={n + 1}>{name}</option>
+            {/each}
+          </select>
+          {#if line.color !== null}
+            <span
+              class="line-swatch"
+              aria-hidden="true"
+              style:background="var(--chart-{line.color})"
+            ></span>
+          {/if}
+        </span>
       {/if}
       <button type="button" disabled={busy} onclick={() => removeLine(i)}>
         Remove line {i + 1}
@@ -143,6 +160,18 @@
   }
   .line button {
     justify-self: start;
+  }
+  .color {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .line-swatch {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border-radius: 3px;
+    border: 1px solid var(--border);
   }
   .check {
     display: flex;

@@ -16,6 +16,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -123,6 +124,21 @@ class DeviceSettingsIn(_Forbid):
         description="One of the installed designation types. Null removes it; omit to leave it "
         "as is.",
     )
+    card_properties: list[StrictStr] | None = Field(
+        None,
+        min_length=1,
+        max_length=4,
+        description="The readings the device's card shows, in order: one to four property names "
+        "the device publishes, of type numeric, binary or enum, or one its stored list already "
+        "holds. Null goes back to the automatic choice; omit to leave it as is.",
+    )
+
+    @field_validator("card_properties")
+    @classmethod
+    def _once_each(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and len(set(v)) != len(v):
+            raise ValueError("each property may appear once")
+        return v
 
     @field_validator("designation")
     @classmethod
@@ -134,6 +150,9 @@ class DeviceSettingsOut(BaseModel):
     hidden: bool
     stale_after: str | None = Field(description="Null when the site default applies.")
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings the device's card shows, in order; null for the automatic choice."
+    )
 
 
 class HiddenDeviceOut(BaseModel):
@@ -195,6 +214,11 @@ class SiteOut(BaseModel):
     features_source: Literal["config", "database"] = Field(
         description="`config` while config/zbui.yaml and .env set control, pairing and metrics; "
         "`database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
+    )
+    users_source: Literal["config", "database"] | None = Field(
+        description="`config` while config/zbui.yaml lists every user; `database` once an admin "
+        "has moved viewers and operators into zbui; null under the LAN-only verifier, which "
+        "checks no list (docs/specs/users-in-zbui.md)."
     )
     alerts_source: Literal["config", "database"] = Field(
         description="`config` while config/zbui.yaml sets alert rules and settings; `database` "
@@ -280,6 +304,10 @@ class DeviceOut(BaseModel):
         description="The device's own stale-after; null when it uses the site default."
     )
     designation: Any = Field(description="Null when there is none or its type is not installed.")
+    card_properties: list[str] | None = Field(
+        description="The readings chosen for the device's card, in order; the card leaves out any "
+        "it cannot show now. Null for the automatic choice (docs/specs/card-properties.md)."
+    )
 
 
 class PointOut(BaseModel):
@@ -855,3 +883,44 @@ class SiteSettingsIn(_Partial):
         description="409 until `POST /site/units-retention/import`. A shorter period deletes "
         "data at the next prune, within 10 minutes.",
     )
+
+
+# ---------------------------------------------------------------- users (docs/specs/users-in-zbui.md)
+class UserOut(BaseModel):
+    email: str
+    role: Literal["viewer", "operator", "admin"]
+    added_by: str | None = Field(description="Who added the user in zbui; null for the file's.")
+    added_at: datetime | None
+    changed_by: str | None = Field(description="Who last changed the role; null when never.")
+    changed_at: datetime | None
+
+
+class UsersOut(BaseModel):
+    source: Literal["config", "database"] | None
+    list_written: bool = Field(
+        description="False while the list for the sign-in proxy could not be written."
+    )
+    users: list[UserOut] = Field(description="The file's admins first, then by email.")
+
+
+class UserCopied(BaseModel):
+    email: str
+    role: Literal["viewer", "operator"]
+
+
+class UsersImportOut(BaseModel):
+    users: list[UserCopied] = Field(description="The file's users without admin, copied.")
+    admins: int = Field(description="The file's admins, who stay in the file.")
+
+
+class UserIn(BaseModel):
+    email: StrictStr = Field(description="An address alone; stored lowercased.")
+    role: Literal["viewer", "operator"]
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class UserRoleIn(BaseModel):
+    role: Literal["viewer", "operator"]
+
+    model_config = ConfigDict(extra="forbid")

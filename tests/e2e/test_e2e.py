@@ -441,12 +441,16 @@ def test_manage_device_settings(browser: Browser) -> None:
     page.get_by_role("button", name="Add line").click()
     page.get_by_label("Line 2 device").select_option(label="Outdoor ambient")
     page.get_by_label("Line 2 property").select_option("temperature")
+    page.get_by_label("Line 2 color").select_option(label="Pink")
     page.get_by_role("button", name="Save panel").click()
     expect(page.get_by_role("button", name="Edit Inside and out")).to_be_focused()
     page.get_by_role("link", name="View Home page").click()
     expect(page).to_have_url(f"{BASE}/")
     compare = page.get_by_role("figure", name="Inside and out")
     expect(compare.locator("figcaption")).to_contain_text("Outdoor ambient", timeout=10000)
+    keys = compare.locator(".legend svg.key line")
+    expect(keys.nth(0)).to_have_attribute("stroke", "var(--chart-1)")
+    expect(keys.nth(1)).to_have_attribute("stroke", "var(--chart-6)")  # chosen: Pink
     headings = page.locator("main h2")
     expect(headings.first).to_have_text("Inside and out")
     expect(headings.nth(1)).to_have_text("Greenhouse")
@@ -463,6 +467,41 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(editor.get_by_role("status")).to_have_text("Removed Inside and out.")
     page.goto(f"{BASE}/")
     expect(page.get_by_role("figure", name="Inside and out")).to_have_count(0)
+
+
+def test_choose_what_a_card_shows(browser: Browser) -> None:
+    """An admin chooses the outdoor sensor's card readings (docs/specs/card-properties.md).
+
+    Runs after test_manage_device_settings, which makes the switch, and leaves the card on
+    Automatic.
+    """
+    page = login(browser, "you@example.com")
+    card = page.locator("a.device", has_text="Outdoor ambient")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group = page.get_by_role("group", name="Card")
+    group.get_by_label("Choose").check()
+    expect(group.get_by_label("Reading 1")).to_have_value("temperature")
+    group.get_by_label("Reading 1").select_option("humidity")
+    group.get_by_label("Reading 2").select_option("temperature")
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Humidity", "Temperature"], timeout=20000)
+    card.screenshot(path=SHOTS / "card-chosen-readings.png")
+
+    page.goto(f"{BASE}/devices/{outdoor['id']}")
+    group.get_by_label("Automatic").check()
+    group.get_by_role("button", name="Save card").click()
+    expect(page.get_by_role("status").filter(has_text="Card saved.")).to_be_visible()
+    page.goto(f"{BASE}/")
+    expect(card.locator("dt")).to_have_text(["Temperature", "Humidity"], timeout=20000)
 
 
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
@@ -890,3 +929,63 @@ def test_manage_alerts_last(browser: Browser) -> None:
         ).to_have_count(0)
     finally:
         sim("clear", "greenhouse_th")
+
+
+def test_manage_users_last(browser: Browser) -> None:
+    """users-in-zbui.md criterion 9: an admin switches users into zbui and adds a viewer after
+    confirming; the viewer signs in through Pomerium once the renderer has rewritten its config,
+    sees the dashboard but not the Admin page; once removed, they are refused. The switch is
+    one-way, so this runs last."""
+    new = "newviewer@example.com"
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Users")
+    section.get_by_role("button", name="Manage users in zbui").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("family@example.com: viewer")
+    expect(dialog).to_contain_text("one-way")
+    dialog.get_by_role("button", name="Switch").click()
+    expect(section.get_by_role("status")).to_contain_text("managed in zbui now")
+    expect(section.get_by_text("Admins are added on the host.")).to_be_visible()
+
+    section.get_by_label("Email").fill(new)
+    section.get_by_role("button", name="Add user").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text(f"{new} will be able to sign in")
+    dialog.get_by_role("button", name="Add user").click()
+    expect(section.get_by_role("status")).to_have_text(f"Added {new}.")
+    section.screenshot(path=SHOTS / "users.png")
+
+    # Pomerium refuses the address until the renderer has written it and Pomerium reloaded.
+    viewer = browser.new_context().new_page()
+    viewer.goto(f"{IDP}/_test/set-email?email={new}")
+    for _ in range(30):
+        response = viewer.goto(BASE + "/")
+        if response is not None and response.status == 200:
+            break
+        viewer.wait_for_timeout(1000)
+    else:
+        pytest.fail(f"{new} was not let in within 30 s of being added")
+    expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    expect(viewer.get_by_role("link", name="Admin")).to_have_count(0)
+    viewer.goto(f"{BASE}/admin")
+    expect(viewer.get_by_text("Administration is for admins.")).to_be_visible()
+
+    section.get_by_role("button", name=f"Remove {new}").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("will no longer be able to sign in")
+    dialog.get_by_role("button", name="Remove").click()
+    expect(section.get_by_role("status")).to_have_text(f"Removed {new}.")
+    # The app refuses at once; Pomerium follows once it has reloaded.
+    status = viewer.evaluate(
+        "fetch('/api/v1/site',{headers:{Accept:'application/json'}}).then(r=>r.status)"
+    )
+    assert status == 403
+    for _ in range(30):
+        response = viewer.goto(BASE + "/")
+        if response is not None and response.status == 403:
+            break
+        viewer.wait_for_timeout(1000)
+    else:
+        pytest.fail(f"Pomerium still let {new} in 30 s after the removal")

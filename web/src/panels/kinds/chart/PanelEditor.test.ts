@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import PanelEditor from '../../../components/PanelEditor.svelte';
+import { ApiError } from '../../../lib/api';
 import { app } from '../../../lib/state.svelte';
 import type { Designation, Device, Location, Panel, Property, Site } from '../../../lib/types';
 
@@ -59,6 +60,7 @@ const dev = (
   state: {},
   stale_after: null,
   designation,
+  card_properties: null,
 });
 
 const greenhouse: Location = { id: 'greenhouse', name: 'Greenhouse', parent: null };
@@ -73,8 +75,14 @@ const PANEL: Panel = {
   installed: true,
   settings: {
     lines: [
-      { device: '0xth', property: 'temperature', label: null, available: true },
-      { device: '0xhidden', property: 'temperature', label: 'Outdoors', available: false },
+      { device: '0xth', property: 'temperature', label: null, color: 6, available: true },
+      {
+        device: '0xhidden',
+        property: 'temperature',
+        label: 'Outdoors',
+        color: 4,
+        available: false,
+      },
     ],
     shade: [
       { device: '0xplug', name: 'Heater', available: true },
@@ -131,8 +139,8 @@ describe('editing a chart panel', () => {
         title: 'Temperatures',
         settings: {
           lines: [
-            { device: '0xth', property: 'temperature' },
-            { device: '0xhidden', property: 'temperature', label: 'Outdoors' },
+            { device: '0xth', property: 'temperature', color: 6 },
+            { device: '0xhidden', property: 'temperature', label: 'Outdoors', color: 4 },
           ],
           shade: ['0xplug', '0xgone'],
         },
@@ -151,7 +159,7 @@ describe('editing a chart panel', () => {
 
     const body = last().body as { settings: unknown };
     expect(body.settings).toEqual({
-      lines: [{ device: '0xth', property: 'temperature' }],
+      lines: [{ device: '0xth', property: 'temperature', color: 6 }],
       shade: ['0xplug'],
     });
   });
@@ -167,6 +175,83 @@ describe('editing a chart panel', () => {
       'Heater (Heater outlet)',
     ]);
     expect(boxes.map((b) => b.checked)).toEqual([false, true]);
+  });
+});
+
+describe("a chart line's color", () => {
+  const edit = async () => {
+    app.panels = [PANEL];
+    render(PanelEditor, { start: 'greenhouse' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
+  };
+  const list = () => screen.getByLabelText('Line 1 color') as HTMLSelectElement;
+  const swatch = () => document.querySelector<HTMLElement>('#line-row-0 .line-swatch');
+  const save = async () => {
+    await fireEvent.click(screen.getByRole('button', { name: 'Save panel' }));
+    await settle();
+  };
+  const lines = () => (last().body as { settings: { lines: unknown[] } }).settings.lines;
+
+  test('offers Automatic and the palette by name, and shows the stored color', async () => {
+    await edit();
+    expect([...list().options].map((o) => o.textContent!.trim())).toEqual([
+      'Automatic',
+      'Green',
+      'Blue',
+      'Orange',
+      'Purple',
+      'Gold',
+      'Pink',
+      'Brown',
+      'Teal',
+    ]);
+    expect(list().value).toBe('6');
+    expect(swatch()!.getAttribute('aria-hidden')).toBe('true');
+    expect(swatch()!.style.background).toBe('var(--chart-6)');
+  });
+
+  test('sends the chosen color, and none for Automatic', async () => {
+    await edit();
+    await fireEvent.change(list(), { target: { value: '2' } });
+    expect(swatch()!.style.background).toBe('var(--chart-2)');
+    await save();
+    expect(lines()[0]).toEqual({ device: '0xth', property: 'temperature', color: 2 });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
+    await fireEvent.change(list(), { target: { value: '' } });
+    expect(swatch()).toBeNull();
+    await save();
+    expect(lines()[0]).toEqual({ device: '0xth', property: 'temperature' });
+  });
+
+  test('a new line starts on Automatic', async () => {
+    app.panels = [];
+    render(PanelEditor, { start: 'greenhouse' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add panel' }));
+    expect(list().value).toBe('');
+    expect(swatch()).toBeNull();
+  });
+
+  test('a held line has no list and keeps its color', async () => {
+    await edit();
+    expect(screen.queryByLabelText('Line 2 color')).toBeNull();
+    await save();
+    expect(lines()[1]).toEqual({
+      device: '0xhidden',
+      property: 'temperature',
+      label: 'Outdoors',
+      color: 4,
+    });
+  });
+
+  test('announces a refused color', async () => {
+    refuse.next = new ApiError(
+      422,
+      'settings.lines.0.color: Input should be less than or equal to 8',
+    );
+    await edit();
+    await save();
+    expect(screen.getByRole('alert').textContent).toContain('settings.lines.0.color');
   });
 });
 

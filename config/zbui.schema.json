@@ -79,7 +79,7 @@
       "additionalProperties": false,
       "properties": {
         "users": {
-          "description": "Allowlist. Everyone else is denied at the proxy and again in the app.",
+          "description": "Who may sign in, checked at the proxy and again in the app. Admins are always set here; viewers and operators only until an admin moves them into zbui (docs/specs/users-in-zbui.md).",
           "items": {
             "$ref": "#/$defs/User"
           },
@@ -521,6 +521,21 @@
           "default": null,
           "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
           "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A palette color, 1 to 8; null or omitted for the color of the line's position.",
+          "title": "Color"
         }
       },
       "required": [
