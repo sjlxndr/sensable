@@ -13,11 +13,13 @@ const types = vi.hoisted(() => ({}) as Record<string, DesignationType>);
 vi.mock('../designations/registry', () => ({ DESIGNATION_TYPES: types }));
 
 const sent = vi.hoisted(() => [] as { method: string; path: string; body: unknown }[]);
+const refusals = vi.hoisted(() => [] as Error[]);
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
   send: (method: string, path: string, body?: unknown) => {
     sent.push({ method, path, body });
-    return Promise.resolve({});
+    const refused = refusals.shift();
+    return refused ? Promise.reject(refused) : Promise.resolve({});
   },
 }));
 
@@ -50,6 +52,7 @@ const plug = (designation: ProbeDesignation | null): Device => ({
   state: {},
   stale_after: null,
   designation,
+  card_properties: null,
 });
 
 const heater: ProbeDesignation = { kind: 'probe_type', name: 'Heater', source: 'power' };
@@ -65,6 +68,7 @@ beforeEach(() => {
     this.open = false;
   };
   sent.length = 0;
+  refusals.length = 0;
   for (const k of Object.keys(types)) delete types[k];
   types.probe_type = probeType;
   app.site = { stale_after_default: '2h', device_settings_source: 'database' } as unknown as Site;
@@ -211,5 +215,114 @@ describe('hiding', () => {
     } finally {
       go.mockRestore();
     }
+  });
+});
+
+// ---------------------------------------------------------------- the card (card-properties.md)
+describe('card', () => {
+  const props: Property[] = [
+    { ...prop('state', 'binary'), access: 7 },
+    prop('power', 'numeric', 'W'),
+    prop('energy', 'numeric', 'kWh'),
+    { ...prop('led', 'numeric'), access: 7, category: 'config', label: 'Brightness' },
+    { ...prop('brightness', 'numeric'), label: 'Brightness' },
+    prop('note', 'text'),
+    { ...prop('identify', 'numeric'), access: 2 },
+  ];
+  const device = (card: string[] | null, state: Record<string, unknown> = {}): Device => ({
+    ...plug(null),
+    properties: props,
+    state,
+    card_properties: card,
+  });
+  const group = () => within(screen.getByRole('group', { name: 'Card' }));
+  const list = (n: number) => group().getByLabelText(`Reading ${n}`) as HTMLSelectElement;
+  const choose = async (n: number, value: string) =>
+    fireEvent.change(list(n), { target: { value } });
+  const saveCard = async () => {
+    await fireEvent.click(group().getByRole('button', { name: 'Save card' }));
+    await settle();
+  };
+
+  test('automatic shows no lists, and saving it sends null', async () => {
+    render(DeviceSettings, { device: device(['power']) });
+    await fireEvent.click(group().getByLabelText('Automatic'));
+    expect(group().queryByLabelText('Reading 1')).toBeNull();
+    await saveCard();
+    expect(sent.at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/devices/0xplug/settings',
+      body: { card_properties: null },
+    });
+    expect(screen.getByRole('status').textContent).toContain('Card saved.');
+  });
+
+  test('null starts on Automatic; Choose starts from the readings the card shows', async () => {
+    render(DeviceSettings, { device: device(null, { state: 'ON', power: 5 }) });
+    expect((group().getByLabelText('Automatic') as HTMLInputElement).checked).toBe(true);
+    expect(group().queryByLabelText('Reading 1')).toBeNull();
+    await fireEvent.click(group().getByLabelText('Choose'));
+    expect([1, 2, 3, 4].map((n) => list(n).value)).toEqual(['state', 'power', '', '']);
+  });
+
+  test('each list offers None and the eligible readings by label', () => {
+    render(DeviceSettings, { device: device(['power']) });
+    expect([...list(1).options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', 'None'],
+      ['brightness', 'Brightness (brightness)'],
+      ['led', 'Brightness (led)'],
+      ['energy', 'Energy'],
+      ['power', 'Power'],
+      ['state', 'State'],
+    ]);
+  });
+
+  test('saving sends the chosen readings in order, skipping None', async () => {
+    render(DeviceSettings, { device: device(['power']) });
+    await choose(1, 'energy');
+    await choose(2, '');
+    await choose(3, 'power');
+    await saveCard();
+    expect(sent.at(-1)!.body).toEqual({ card_properties: ['energy', 'power'] });
+  });
+
+  test('nothing chosen, or one reading twice, is refused in the form', async () => {
+    render(DeviceSettings, { device: device(['power']) });
+    await choose(1, '');
+    await saveCard();
+    expect(group().getByRole('alert').textContent).toBe(
+      'Choose at least one reading, or Automatic.',
+    );
+    await choose(1, 'power');
+    await choose(2, 'power');
+    await saveCard();
+    expect(group().getByRole('alert').textContent).toBe('Each reading can be chosen once.');
+    expect(sent).toEqual([]);
+  });
+
+  test('a stored reading no longer available is shown and kept on save', async () => {
+    render(DeviceSettings, { device: device(['gone', 'power']) });
+    expect(list(1).value).toBe('gone');
+    expect(list(1).selectedOptions[0]!.textContent).toBe('gone (not available now)');
+    await saveCard();
+    expect(sent.at(-1)!.body).toEqual({ card_properties: ['gone', 'power'] });
+  });
+
+  test('a refusal shows in the group and keeps the choice', async () => {
+    refusals.push(new Error('card_properties: energy cannot be shown'));
+    render(DeviceSettings, { device: device(['power']) });
+    await choose(2, 'energy');
+    await saveCard();
+    expect(group().getByRole('alert').textContent).toContain('energy cannot be shown');
+    expect(list(2).value).toBe('energy');
+  });
+
+  test('a reload keeps a choice in progress until the stored list changes', async () => {
+    const { rerender } = render(DeviceSettings, { device: device(['power']) });
+    await choose(2, 'energy');
+    await rerender({ device: device(['power'], { power: 7 }) });
+    expect(list(2).value).toBe('energy');
+    await rerender({ device: device(['state']) });
+    expect([list(1).value, list(2).value]).toEqual(['state', '']);
   });
 });

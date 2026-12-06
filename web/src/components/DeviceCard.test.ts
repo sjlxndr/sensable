@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+// The readings a device's card shows (docs/specs/card-properties.md).
+import { render, screen } from '@testing-library/svelte';
+import { beforeEach, expect, test } from 'vitest';
+import { app } from '../lib/state.svelte';
+import type { Device, Property } from '../lib/types';
+import DeviceCard from './DeviceCard.svelte';
+
+const prop = (property: string, over: Partial<Property> = {}): Property => ({
+  property,
+  type: 'numeric',
+  name: property,
+  access: 1,
+  writable: false,
+  diagnostic: false,
+  derived: false,
+  ...over,
+});
+
+const plug = (card: string[] | null): Device => ({
+  id: '0xplug',
+  friendly_name: 'greenhouse_plug',
+  label: 'Heater outlet',
+  location: null,
+  type: null,
+  model: null,
+  vendor: null,
+  description: null,
+  power_source: null,
+  battery_powered: false,
+  in_catalog: true,
+  availability: null,
+  last_seen: null,
+  properties: [
+    prop('state', { type: 'binary', access: 7 }),
+    prop('power', { unit: 'W' }),
+    prop('energy', { unit: 'kWh' }),
+    prop('current', { unit: 'A' }),
+    prop('voltage', { unit: 'V' }),
+    prop('led_brightness', { access: 7, category: 'config' }),
+    prop('note', { type: 'text' }),
+    prop('identify', { access: 2 }),
+  ],
+  state: { state: 'ON', power: 52, energy: 3.5, current: 0.2, voltage: 230, note: 'hi' },
+  stale_after: null,
+  designation: null,
+  card_properties: card,
+});
+
+beforeEach(() => {
+  app.alerts = [];
+});
+
+const readings = () => [...document.querySelectorAll('dt')].map((d) => d.textContent);
+const values = () => [...document.querySelectorAll('dd')].map((d) => d.textContent);
+
+test('null shows the automatic choice', () => {
+  render(DeviceCard, { device: plug(null) });
+  expect(readings()).toEqual(['State', 'Power', 'Current', 'Energy']);
+});
+
+test('a chosen list shows those readings in its order, with a dash for none yet', () => {
+  render(DeviceCard, { device: plug(['led_brightness', 'energy']) });
+  expect(readings()).toEqual(['Led brightness', 'Energy']);
+  expect(values()).toEqual(['—', '3.5 kWh']);
+});
+
+test('a chosen reading no longer eligible is left out', () => {
+  render(DeviceCard, { device: plug(['gone', 'note', 'identify', 'power']) });
+  expect(readings()).toEqual(['Power']);
+});
+
+test('a list with nothing eligible shows no readings', () => {
+  render(DeviceCard, { device: plug(['gone']) });
+  expect(readings()).toEqual([]);
+  expect(screen.getByText('No readings yet.')).toBeTruthy();
+});
