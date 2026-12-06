@@ -6,8 +6,9 @@ date: 2026-12-06
 # Device control changes remote settings through a transport interface
 
 Amends [ADR-0010](0010-device-control-feature-flag.md): device control also changes the
-settings stored on a device. The behavior is specified in
-[docs/specs/remote-settings.md](../specs/remote-settings.md).
+settings stored on a device. Amends [ADR-0023](0023-track-what-zbui-asked-for.md) for settings
+only: a settings change is stored and outlives a restart, where a command intent is held in
+memory. The behavior is specified in [docs/specs/remote-settings.md](../specs/remote-settings.md).
 
 ## Audience
 
@@ -46,8 +47,13 @@ and a restart.
 
 ### Consequences
 
-* Good: a LoRa transport is one implementation of a four-method interface for settings.
+* Good: a LoRa transport is one implementation of a four-method interface for settings, once
+  its devices are in the registry.
 * Good: one path writes a setting, and it is audited and tracked the same way for every radio.
 * Bad: until ingest is generic, a second radio still needs its own ingest before its devices
-  appear in zbui at all.
+  appear in zbui at all, and the interface takes a registry `Device`, whose properties are
+  Zigbee2MQTT-shaped (`PropertySpec`), so that ingest must build its devices in that shape.
+* Bad: a change can land up to 24 h after it was asked for, across a restart, which ADR-0023
+  avoided for commands; a setting is configuration rather than a state a person at the device
+  changes, and the limit bounds how late it lands.
 * Neutral: the commands route stops writing a property a transport lists as a setting.
