@@ -115,7 +115,8 @@ clone and gains `parallel`.
    as docs/specs/storage-test-reset.md asked of its own reset for issue #9's sake.
 5. The suite runs every check it ran before: gitleaks, the audits, lint, the same pytest
    selections, `tests/ci`, the same TimescaleDB list, kind-removal, the image scan, the web's
-   checks and both e2e runners.
+   checks and both e2e runners. Shown by the suite's log on the pull request's head, which
+   prints each step's output.
 6. A full `.github/local-suite` run takes at most 10 minutes on this host, measured on the
    pull request's head and recorded in its description with the time before.
 
@@ -137,5 +138,8 @@ None.
 * TimescaleDB logs "out of background workers" with this many databases. Each worker's fixture
   stops its own database's jobs before each test (issue #9), and no test relies on a job
   running.
+* The suite runs on a host with cores to spare, as the owner's has (96). On a smaller one,
+  `-n auto` gives each of the three pytest runs a worker per core, so together they ask for
+  three times the cores there are, and run slower rather than wrong.
 * The suite's TimescaleDB container is new each run, so a worker's database left by an earlier
   run is never reused there; on a server reused by hand, the fixture's reset empties it.

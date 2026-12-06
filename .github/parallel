@@ -5,7 +5,9 @@
 # run_parallel DIR NAME...: runs each named shell function at once, each in its own process
 # group under `set -euo pipefail` with its output in DIR/NAME.log; once all have finished,
 # prints each log under a header, in the order given. Returns 1, naming each failed step, if
-# any failed. Interrupted or terminated, it kills every step's process group first.
+# any failed. Interrupted or terminated, it kills every step's process group first. Call it as
+# a plain command: on the left of || or &&, or in a condition, bash ignores errexit in the
+# steps as well, and a failing command no longer stops its step.
 run_parallel() {
   local dir="$1"
   shift

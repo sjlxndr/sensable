@@ -235,8 +235,8 @@ head's commits as well as its files (In scope, item 6; Threat model 8).
    with `--log-opts=BASE..HEAD`), so a secret a later commit removed is still found; both run
    before anything is installed into the clone, and either failing fails the suite. On a
    docs-only head (below) it stops there: it prints `local-suite: docs only, skipped every
-   step after gitleaks` and its passed line, and exits 0. Otherwise it goes on to run, in
-   order, and exits non-zero on the first step that fails:
+   step after gitleaks` and its passed line, and exits 0. Otherwise it goes on to run these in
+   order, and exits non-zero on the first that fails:
    * a `.venv` with pip upgraded, then the app and the simulator, then `pip-audit
      --skip-editable`, then Playwright;
    * `npm ci` and `npm audit --audit-level=high` in `web/`;
@@ -401,7 +401,8 @@ Acceptance:
   suite exited 0 on that head.
 * Telling a skipped run from a full one in the `local-suite` status: `merge-queue` and
   `attest-by-hand` write its description, and only the suite's log says `docs only`.
-* Making any other step of the suite cheaper.
+* Making any other step of the suite cheaper, since done by
+  [parallel-local-suite.md](../specs/parallel-local-suite.md).
 * A secret scan anywhere but the owner's computer, including GitHub's secret scanning, which
   this repository's plan does not offer (Threat model, Scanning in CI).
 * Changing `merge-queue`, `attested.yml` or `check-attested` for the history scan: it is the

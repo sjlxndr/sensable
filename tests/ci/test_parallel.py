@@ -11,10 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def script(tmp_path: Path, steps: str, names: str) -> str:
+def script(tmp_path: Path, steps: str, names: str, errexit: bool = True) -> str:
     return (
-        "set -euo pipefail\n"
-        f"source {ROOT / '.github' / 'parallel'}\n"
+        ("set -euo pipefail\n" if errexit else "")
+        + f"source {ROOT / '.github' / 'parallel'}\n"
         f"cd {tmp_path}\n"
         f"{steps}\n"
         f"run_parallel {tmp_path / 'logs'} {names}\n"
@@ -22,10 +22,12 @@ def script(tmp_path: Path, steps: str, names: str) -> str:
     )
 
 
-def run(tmp_path: Path, steps: str, names: str) -> subprocess.CompletedProcess[str]:
+def run(
+    tmp_path: Path, steps: str, names: str, errexit: bool = True
+) -> subprocess.CompletedProcess[str]:
     (tmp_path / "logs").mkdir()
     return subprocess.run(
-        ["bash", "-c", script(tmp_path, steps, names)],
+        ["bash", "-c", script(tmp_path, steps, names, errexit)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -56,11 +58,13 @@ def test_it_runs_the_steps_at_once_and_prints_each_log_in_the_order_given(tmp_pa
 
 
 def test_a_failing_step_stops_at_its_first_failing_command(tmp_path: Path) -> None:
-    r = run(tmp_path, "bad() { echo before; false; echo past-the-failure; }", "bad")
-    assert r.returncode != 0
+    # A caller without errexit, so the step's own `set -euo pipefail` is what stops it.
+    steps = "bad() { echo before; false | true; false; echo past-the-failure; }"
+    r = run(tmp_path, steps, "bad", errexit=False)
     assert "before" in r.stdout
     assert "past-the-failure" not in r.stdout
-    assert "after-run_parallel" not in r.stdout
+    assert "--- bad: failed" in r.stdout
+    assert "run_parallel: failed: bad" in r.stderr
 
 
 def test_it_fails_naming_every_failed_step_once_all_have_finished(tmp_path: Path) -> None:
