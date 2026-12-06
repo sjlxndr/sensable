@@ -28,40 +28,48 @@ the device is renamed.
 
 1. **The setting.** A device's settings (docs/specs/device-settings.md) gain `label`: null, which
    shows the friendly name, or text trimmed to 1 to 60 characters with no control characters
-   (`clean_text` in `app/src/zbui/config.py`, as location names are). Stored per device, keyed by
+   (`clean_text` in `app/src/zbui/text.py`, as location names are). Stored per device, keyed by
    IEEE address, so a rename keeps it.
 2. **Before and after the switch.** Before the device-settings switch, the file's label applies
    as today. After it, the stored label applies and the file's labels are ignored; the start
    warning that counts the file's ignored per-device entries counts labels too.
 3. **The switch** copies `devices.<key>.label` with the device's other settings, resolving the
-   key as it does today. A label that `clean_text` refuses is listed in `invalid` as
-   `devices.<key>.label: <reason>`, which refuses the switch as other invalid entries do. A
-   label-only entry counts as holding a setting, so an unresolved one is listed in
-   `unresolved`.
+   key as it does today. A file label empty after trimming is no label, as it shows the
+   friendly name today; any other label that `clean_text` refuses (over 60 characters, a control
+   character) is listed in `invalid` as `devices.<key>.label: <reason>`, which refuses the switch
+   as other invalid entries do. An entry with a label counts as holding a setting, so an
+   unresolved one is listed in `unresolved`.
 4. **An install already switched** gets its labels copied once, at start, when device settings
-   are in the database and the `kv` row `device_settings.labels` is absent. Each
-   `devices.<key>.label` is resolved against the devices zbui has stored (friendly name first,
-   then IEEE address, as `Device.override` does), and copied where `clean_text` accepts it. A
-   key that matches no stored device, or a label refused, is named in one warning and not
-   copied. The copies, the `kv` row and one audit row (actor `zbui`, action
+   are in the database and the `kv` row `device_settings.labels` is absent. It resolves keys
+   as the switch does, against the devices zbui has stored as in Zigbee2MQTT's device list
+   (restored before this step): each device takes the entry `Device.override` picks (friendly
+   name first, then IEEE address), and any other key with a label is unresolved. A label is
+   copied where the switch would copy it (an empty one is no label), into the device's existing
+   settings, keeping its other fields. Unresolved keys and refused labels are named in one
+   warning and not copied, and are not tried again: an admin sets those labels on the device's
+   page. The copies, the `kv` row and one audit row (actor `zbui`, action
    `device_settings.labels`, detail `{"copied": n, "unresolved": [...], "invalid": [...]}`) are
    written in one transaction. The switch (Behavior 3) writes the same `kv` row, so a switched
    install never copies twice, and a later edit of the file's labels changes nothing.
-5. **Changing.** `PATCH /api/v1/devices/{id}/settings` takes `label`: text, or null to show the
-   friendly name. It is stored, audited (`device.settings`, `label` in its detail) and published
-   (`site`) as the device's other settings are, in the route's existing refusal order, and
-   `PATCH` and `GET /devices`' settings answer the stored value (`DeviceSettingsOut.label`, null
-   when none). `DeviceOut.label` stays the name shown: the label, or else the friendly name.
+5. **Changing.** `PATCH /api/v1/devices/{id}/settings` takes `label` (`StrictStr`, or null to
+   show the friendly name). It is stored, audited (`device.settings`, `label` in its detail) and
+   published (`site`) as the device's other settings are, in the route's existing refusal
+   order. `PATCH` answers the stored value as `DeviceSettingsOut.label`, and `GET /devices` and
+   `GET /devices/{id}` as `DeviceOut.stored_label` (null when none, and always null before the
+   switch). `DeviceOut.label` stays the name shown: the label in force, or else the friendly
+   name.
 6. **Where it shows.** The four readers in Problem read the label through `DeviceSettings`, so
-   once the switch is made the stored label is what the API, alerts raised from then on, push
-   notifications, the device list's order and panels show.
+   once the switch is made the stored label is what the API, the device list's order and panels
+   show. Active alerts (`AlertOut.device_label`) read it live, so a relabel shows on them at
+   once; alert events already stored and push notifications already sent keep the label they
+   were written with.
 7. **Renaming.** After the switch, a file entry no longer counts toward a rename's `name_refs`
    for its label (it still counts for its location while locations come from the file).
    `id_label` in `GET /devices/{id}/name` is the device's stored label after the switch, and
    `devices.<IEEE>.label` before it, as today. The rename form says "After the rename, zbui
-   still shows this device as <label>." when it is set.
+   shows this device as <label>." when it is set.
 8. **The UI.** On a device's page, the admin's device settings (`DeviceSettings.svelte`) gain a
-   "Label" field first: an input showing the stored label, empty for none, with the hint
+   "Label" field first: an input showing `stored_label`, empty for none, with the hint
    "Blank shows its Zigbee2MQTT name, <friendly name>.", and a **Save label** button. Saving
    sends the trimmed text, or null when blank, and announces "Label saved."; a refusal shows
    under the field. An edit is kept across reloads of the device list, as the stale-after
@@ -106,22 +114,29 @@ refusal test asserts the reason, not only the status.
 4. Start on an install already switched copies the file's labels once: the audit row and `kv`
    row are written; an unresolved key and a refused label are warned about and not copied; a
    second start, and a start after editing the file's labels, copy nothing. An install not yet
-   switched copies nothing at start.
+   switched copies nothing at start. A device with settings already stored keeps them; a
+   shadowed IEEE-keyed label is unresolved; an empty file label is not copied and not refused.
 5. After the switch, an alert raised for a labelled device, the device list's order and a
    panel's line read the stored label, and the file's label is ignored.
 6. Rename: after the switch `id_label` is the stored label and a file entry holding only a label
    is not in `name_refs`; before it, as today.
-7. The migration adds the column; `test_migrations.py` upgrades and downgrades it.
+7. The migration adds the column; its downgrade drops it and deletes the `kv` row
+   `device_settings.labels`, so an upgrade after a downgrade copies the file's labels again;
+   `test_migrations.py` covers both.
 8. The "Label" field: shows the stored label, saves trimmed text and null, announces, shows a
    refusal, keeps an edit across reloads. The rename form's sentence. Component tests.
 9. e2e, after the device-settings switch: the labels from the e2e config still show; an admin
-   relabels a device and the dashboard shows the new label, then clears it and the friendly
-   name shows.
-10. Docs: CHANGELOG, the plan's S8 row, docs/specs/device-settings.md's settings, ADR-0016's
-    header (amended by ADR-0024), `config/zbui.example.yaml`'s comment on `label`, the module
-    docstring of `app/src/zbui/device_settings.py`, the PATCH route's description,
-    `DeviceSettingsIn`, `DeviceSettingsOut`, `DeviceNameOut.id_label`, the "nothing to change"
-    message, `docs/api/openapi.json`, and this spec's Status.
+   relabels a device and the dashboard shows the new label, clears it and the friendly name
+   shows, then sets the original label back for the tests after it.
+10. Docs and code text: CHANGELOG; the plan's S8 row; a superseding note in
+    docs/specs/device-settings.md, whose text says `label` keeps working from the file after the
+    switch and that `name_refs` counts a label; docs/architecture.md's sentence that `label` is
+    unaffected by the switch; README's config row; the headers of ADR-0016 and ADR-0018 (amended
+    by ADR-0024); `config/zbui.example.yaml`'s comment on `label`; the module docstring of
+    `app/src/zbui/device_settings.py`; the PATCH route's description; `DeviceSettingsIn`,
+    `DeviceSettingsOut`, `DeviceOut.stored_label` and `DeviceNameOut.id_label`; the "nothing to
+    change" message; `docs/api/openapi.json`; the web `Device` type's required `stored_label`
+    and every test fixture building a `Device`; and this spec's Status.
 
 ## Out of scope
 
@@ -136,6 +151,8 @@ None.
 ## Assumptions
 
 * Stored in a nullable `label` column (60 characters) on `device_settings`, migration 0014,
-  after U7's 0013.
+  after U7's 0013 (PR #173, which this PR is stacked on).
+* Labels the one-time copy cannot resolve are dropped with a warning rather than retried: a
+  retry at each start would overwrite labels set in zbui since.
 * The one-time copy at start is recorded with actor `zbui`, as no admin made it.
 * A label equal to the friendly name is stored as given, not folded into null.

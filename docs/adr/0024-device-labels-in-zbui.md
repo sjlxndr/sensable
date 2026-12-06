@@ -61,7 +61,8 @@ describes. Leaving labels in the file keeps a routine value there.
   once at start. After either, the file's labels are ignored, and zbui warns at start while it
   still sets any.
 * ADR-0016's rename form, which named `devices.<IEEE>.label`, names the stored label once labels
-  are in the database.
+  are in the database. ADR-0018's note that `label` is covered by ADR-0016 no longer holds:
+  `label` moves with the device-settings switch.
 
 ## More Information
 
