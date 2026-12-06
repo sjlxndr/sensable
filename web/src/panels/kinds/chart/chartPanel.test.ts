@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import {
   align,
   chartDevices,
+  COLOR_NAMES,
+  DASH,
   lineStyle,
   PALETTE,
   shadeStyle,
@@ -19,6 +21,7 @@ const series = (
   device_id: '0x1',
   property,
   label: property,
+  color: null,
   unit,
   axis: 'left',
   resolution: 'raw',
@@ -28,13 +31,31 @@ const series = (
 const s = (iso: string) => Date.parse(iso) / 1000;
 
 describe('lineStyle', () => {
-  test('gives each line its own color, then repeats the palette dashed', () => {
-    const first = Array.from({ length: PALETTE }, (_, i) => lineStyle(i));
-    expect(new Set(first.map((x) => x.color)).size).toBe(PALETTE);
-    expect(first.every((x) => x.dash === null)).toBe(true);
-    expect(lineStyle(PALETTE).color).toBe(lineStyle(0).color);
-    expect(lineStyle(PALETTE).dash).not.toBeNull();
-    expect(lineStyle(2 * PALETTE - 1).color).toBe(lineStyle(PALETTE - 1).color);
+  test('with no color chosen, gives each line its own color, then repeats the palette dashed', () => {
+    const colors = Array<number | null>(2 * PALETTE).fill(null);
+    colors.forEach((_, i) =>
+      expect(lineStyle(colors, i)).toEqual({
+        color: `--chart-${(i % PALETTE) + 1}`,
+        dash: i >= PALETTE ? DASH : null,
+      }),
+    );
+  });
+
+  test("draws a chosen color, and the position's color for a line without one", () => {
+    const colors = [6, null, 3];
+    expect(lineStyle(colors, 0)).toEqual({ color: '--chart-6', dash: null });
+    expect(lineStyle(colors, 1)).toEqual({ color: '--chart-2', dash: null });
+    expect(lineStyle(colors, 2)).toEqual({ color: '--chart-3', dash: null });
+  });
+
+  test('names each palette color', () => {
+    expect(COLOR_NAMES).toHaveLength(PALETTE);
+  });
+
+  test('dashes a line whose color an earlier line has', () => {
+    expect(lineStyle([2, null], 1)).toEqual({ color: '--chart-2', dash: DASH });
+    expect(lineStyle([null, 1], 0)).toEqual({ color: '--chart-1', dash: null });
+    expect(lineStyle([null, 1], 1)).toEqual({ color: '--chart-1', dash: DASH });
   });
 });
 
@@ -96,8 +117,9 @@ describe('writeSettings', () => {
   test('sends every line and shade entry back as held, unavailable ones included', () => {
     const st: ChartSettings = {
       lines: [
-        { device: '0x1', property: 'temperature', label: null, available: true },
-        { device: '0x2', property: 'temperature', label: 'Outdoors', available: false },
+        { device: '0x1', property: 'temperature', label: null, color: null, available: true },
+        { device: '0x2', property: 'temperature', label: 'Outdoors', color: 4, available: false },
+        { device: '0x1', property: 'humidity', label: null, color: 8, available: true },
       ],
       shade: [
         { device: '0x3', name: 'Heater', available: true },
@@ -107,7 +129,8 @@ describe('writeSettings', () => {
     expect(writeSettings(st)).toEqual({
       lines: [
         { device: '0x1', property: 'temperature' },
-        { device: '0x2', property: 'temperature', label: 'Outdoors' },
+        { device: '0x2', property: 'temperature', label: 'Outdoors', color: 4 },
+        { device: '0x1', property: 'humidity', color: 8 },
       ],
       shade: ['0x3', 'gone_plug'],
     });
@@ -118,9 +141,9 @@ describe('chartDevices', () => {
   test("lists the devices of a panel's available lines and shade entries", () => {
     const st: ChartSettings = {
       lines: [
-        { device: '0x1', property: 'temperature', label: null, available: true },
-        { device: '0x1', property: 'humidity', label: null, available: true },
-        { device: '0x2', property: 'temperature', label: null, available: false },
+        { device: '0x1', property: 'temperature', label: null, color: null, available: true },
+        { device: '0x1', property: 'humidity', label: null, color: null, available: true },
+        { device: '0x2', property: 'temperature', label: null, color: null, available: false },
       ],
       shade: [
         { device: '0x3', name: 'Heater', available: true },

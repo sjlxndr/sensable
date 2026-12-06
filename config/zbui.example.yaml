@@ -84,6 +84,7 @@ panels:
         - device: outdoor_th
           property: temperature
           label: Outdoors       # optional; default: the device's label
+          color: 2              # optional palette color 1-8 (2 is blue); default: by position
       shade: [greenhouse_plug]  # devices whose designation's running periods are shaded
 
 # Read until an admin moves alert rules and settings into zbui (Admin > Alerts); from then on

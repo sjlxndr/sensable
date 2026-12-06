@@ -28,8 +28,8 @@ const LOST: Panel = {
   installed: true,
   settings: {
     lines: [
-      { device: '0xth', property: 'temperature', label: 'Inside', available: true },
-      { device: '0xout', property: 'temperature', label: null, available: false },
+      { device: '0xth', property: 'temperature', label: 'Inside', color: null, available: true },
+      { device: '0xout', property: 'temperature', label: null, color: null, available: false },
     ],
     shade: [{ device: '0xplug', name: 'Heater', available: false }],
   },

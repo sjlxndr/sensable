@@ -4,14 +4,27 @@ them (docs/specs/chart-panel.md)."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictInt,
+    field_validator,
+    model_serializer,
+)
 
 from zbui.config import _Strict, _text
 
 MAX_LINES = 16
 MAX_SHADE = 8
+PALETTE = 8  # line colors, `--chart-1` to `--chart-8` in web/src/panels/kinds/chart/chart.css
+
+Color = Annotated[StrictInt, Field(ge=1, le=PALETTE)]
+COLOR = "A palette color, 1 to 8; null or omitted for the color of the line's position."
 
 
 class ChartLine(_Strict):
@@ -20,6 +33,15 @@ class ChartLine(_Strict):
     label: Annotated[str, AfterValidator(_text("label"))] | None = Field(
         None, description="Default: the device's label. Trimmed; 1 to 60 characters."
     )
+    color: Color | None = Field(None, description=COLOR)
+
+    @model_serializer(mode="wrap")
+    def _no_null_color(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A line with no color is stored as it was before colors existed."""
+        out: dict[str, Any] = handler(self)
+        if out.get("color") is None:
+            out.pop("color", None)
+        return out
 
 
 class ChartSettings(_Strict):
@@ -65,6 +87,7 @@ class ChartLineIn(_Forbid):
     label: str | None = Field(
         None, description="Trimmed; 1 to 60 characters. Omit for the device's label."
     )
+    color: Color | None = Field(None, description=COLOR)
 
 
 class ChartSettingsIn(_Forbid):
@@ -86,6 +109,7 @@ class ChartLineOut(BaseModel):
     )
     property: str
     label: str | None
+    color: int | None = Field(description="Null: the color of the line's position.")
     available: bool = Field(description="Only admins read an unavailable line.")
 
 

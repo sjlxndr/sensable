@@ -21,6 +21,8 @@
   const devices = $derived(chartDevices(panel.settings as ChartSettings));
 
   let data = $state<ChartData | null>(null);
+  /** Each drawn line's chosen color, in order, which its style depends on. */
+  const colors = $derived(data?.lines.map((l) => l.color) ?? []);
   let error = $state<string | null>(null);
   let span: [number, number] = [0, 0];
   let loadedAt = 0;
@@ -119,7 +121,10 @@
       series: [
         {},
         ...d.lines.map((l, i) => {
-          const style = lineStyle(i);
+          const style = lineStyle(
+            d.lines.map((x) => x.color),
+            i,
+          );
           const unit = displayUnit(l.unit, temp);
           return {
             label: l.label,
@@ -216,7 +221,7 @@
       <figcaption>
         <ul class="legend">
           {#each data.lines as l, i (`${l.device_id} ${l.property}`)}
-            {@const style = lineStyle(i)}
+            {@const style = lineStyle(colors, i)}
             {@const unit = displayUnit(l.unit, temp)}
             <li>
               <svg class="key" width="28" height="12" aria-hidden="true">

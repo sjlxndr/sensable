@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A chart line's color** ([spec](docs/specs/chart-line-colors.md)). In a chart panel's editor
+  an admin gives a line one of the palette's eight colors, by name, or leaves it on Automatic
+  (the color of its position, as before). A line whose color an earlier line has is drawn
+  dashed. `color` on a panel's lines in the API and in `config/zbui.yaml`.
 - **Choose what a device's card shows** ([spec](docs/specs/card-properties.md)). On a device's
   page an admin picks up to four readings for its card, in order, or leaves it on Automatic.
   Any reading the device publishes as a number, on/off or choice can be picked, diagnostic and

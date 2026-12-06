@@ -33,6 +33,7 @@ class ChartSeriesOut(BaseModel):
     device_id: str
     property: str
     label: str
+    color: int | None = Field(description="Null: the color of the line's position.")
     unit: str | None
     axis: Literal["left", "right"]
     resolution: Literal["raw", "hour"]
@@ -99,6 +100,7 @@ async def panel_chart(
                 device_id=x.device.id,
                 property=prop,
                 label=label,
+                color=x.ref.color,
                 unit=x.unit,
                 axis=x.axis,
                 resolution=res,
