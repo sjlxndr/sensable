@@ -262,9 +262,11 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
   keeping everyone in the file (adding a viewer needs the terminal), the app alone enforcing
   the list (the proxy would admit any account at the identity provider), and every role in the
   UI (an admin session could mint admins).
-  How the list reaches Pomerium (owner, 2026-12-05): the app writes only the list of users and
-  roles, and a separate renderer container, which alone can write Pomerium's config, renders it
-  from that list and the file's admins. Rejected: the app writing Pomerium's config itself,
+  How the list reaches Pomerium (owner, 2026-12-05), which is how "the app updates Pomerium's
+  allowlist" above is carried out: the app writes only the list of users and roles, and a
+  separate renderer container renders Pomerium's config from that list and setup's non-secret
+  inputs, which hold the file's admins. The app never writes Pomerium's config; setup, which
+  wrote it before, renders the same thing. Rejected: the app writing Pomerium's config itself,
   which would let a stolen admin session change its identity provider, TLS and routes.
 * **D5. `features` move to the UI** (owner, 2026-12-03): admins turn `features.control` and
   `features.pairing` on and off on the Site settings page, behind the `features` area's one-way
