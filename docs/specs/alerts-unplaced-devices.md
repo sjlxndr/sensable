@@ -1,6 +1,6 @@
 # Spec: a device with no location raises no alerts
 
-Status: in progress.
+Status: implemented (PR #183).
 
 **Audience:** whoever reviews this change, and later whoever changes which devices the alert
 engine evaluates (`AlertEngine` in `app/src/zbui/alerts.py`). It says which devices raise no
@@ -43,14 +43,14 @@ although no one has configured anything for those devices.
    is treated as a hidden device is: no rule and no built-in alert is evaluated or raised for it, at
    any of the engine's gates (`rules_for`, `on_values`, `on_availability`, `tick`, `rescope`,
    `_raise_offline`).
-2. **Its open alerts end, silently.** `rescope` returns each active alert of an unplaced device
-   to ok with no event: no `resolved` row in the history and no push, firing or pending. (A
-   hidden device's alerts end as before, with `resolved`.) `rescope` already runs when a
-   device's location changes, a location is deleted, and locations are moved into zbui
+2. **Its open alerts end, silently.** `rescope` returns each active alert of an unplaced device to
+   ok with no event: no `resolved` row in the history and no push, firing or pending. (A hidden
+   device that has a location ends its alerts as before, with `resolved`.) `rescope` already runs
+   when a device's location changes, a location is deleted, and locations are moved into zbui
    (`Locations._commit` in `app/src/zbui/layout.py`), and at every start (`build_services` in
-   `app/src/zbui/api/app.py`). So an alert ends when its device loses its location, when the
-   move into zbui leaves its device unplaced, and, on an existing install, at the first start
-   after upgrading. This narrows criterion 12 of
+   `app/src/zbui/api/app.py`). So an alert ends when its device loses its location, when the move
+   into zbui leaves its device unplaced, and, on an existing install, at the first start after
+   upgrading. This narrows criterion 12 of
    [ADR-0017](../adr/0017-manage-locations-from-the-zbui-ui.md), where a firing alert whose rule
    stops covering its device records `resolved`: that still holds for a device moved to another
    location, and no longer for one the change leaves with no location, such as the devices of a
@@ -67,7 +67,9 @@ although no one has configured anything for those devices.
 
 ## Acceptance criteria
 
-Criteria 1 to 4 are tests that fail before the change.
+Criteria 1 to 4 are tests. Those for criteria 1, 2 and 3 fail before the change; the one for
+criterion 4, and criterion 2's device that Zigbee2MQTT does not list, pass before it and guard
+what must not change.
 
 1. With locations managed in zbui, an unplaced device raises nothing: going offline, sending
    nothing past its stale-after, a reading that breaches a rule matching every device, and a

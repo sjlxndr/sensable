@@ -332,12 +332,13 @@ test('focus returns to the control after each action, and to the heading after t
 const NO_LOCATION = 'No alerts until it has a location.';
 
 test.each([
-  ['an unplaced device with locations in zbui', null, 'database', true],
-  ['a placed device', { id: 'greenhouse', name: 'Greenhouse' }, 'database', false],
-  ['an unplaced device with locations in the file', null, 'config', false],
-])('the no-location line for %s', async (_, location, source, shows) => {
+  ['an unplaced device with locations in zbui', null, 'database', true, true],
+  ['a placed device', { id: 'greenhouse', name: 'Greenhouse' }, 'database', true, false],
+  ['an unplaced device with locations in the file', null, 'config', true, false],
+  ['an unplaced device Zigbee2MQTT does not list', null, 'database', false, false],
+])('the no-location line for %s', async (_, location, source, in_catalog, shows) => {
   app.site = { alerts_source: 'database', locations_source: source } as unknown as Site;
-  render(DeviceAlertsSection, { device: { ...sensor, location } as Device });
+  render(DeviceAlertsSection, { device: { ...sensor, location, in_catalog } as Device });
   await settle();
   expect(screen.queryByText(NO_LOCATION) !== null).toBe(shows);
   expect(screen.getByLabelText('Raise alerts for this device')).toBeTruthy();

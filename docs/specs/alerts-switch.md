@@ -129,11 +129,13 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
    and after a location is deleted or moved, the engine re-evaluates every active alert against
    the settings now in force, using the alert's last value: a level turned off or moved is
    handled as in Behavior 5 (easing or resolving with the usual events).
-   * An alert ends when its rule is deleted, its device no longer matches, its rule has no
-     level on, its rule's property or direction changed, its built-in alert is turned off, or,
-     for `stale`, the default stale-after is blanked and its device has none of its own. A
-     firing alert ends with a `resolved` event, as `rescope` ends one today; a pending one
-     returns to ok with no event.
+   * An alert ends when its rule is deleted, its device no longer matches, its rule has no level on,
+     its rule's property or direction changed, its built-in alert is turned off, or, for `stale`,
+     the default stale-after is blanked and its device has none of its own. A firing alert ends with
+     a `resolved` event, as `rescope` ends one today; a pending one returns to ok with no event.
+     While locations are managed in zbui, an alert also ends, with no event, when a device
+     Zigbee2MQTT lists is left with no location
+     ([alerts-unplaced-devices.md](alerts-unplaced-devices.md), Behavior 2).
    * A deleted rule's `alert_state` rows are deleted, and its id is removed from every user's
      `muted_rules`. The firing-alerts gauge counts only alerts whose rule still exists.
    * A built-in's new severity applies to its active alerts at once, as both their level and

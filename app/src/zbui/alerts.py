@@ -618,13 +618,15 @@ class AlertEngine:
 
     async def rescope(self, now: datetime | None = None, *, reload: bool = False) -> None:
         """Re-evaluate every active alert against the rules in force (docs/specs/
-        alerts-switch.md, Behavior 7): end those of a hidden device, of a rule taken away, no
-        longer matching, with no level on or with its property or direction changed, and of a
-        built-in turned off, each with the device's own settings applied; move the rest to the
-        level their last value now gives; then raise `offline` for a device already offline
-        whose `offline` is on and not firing (docs/specs/alerts-per-device.md, Behavior 7). With
-        ``reload``, first rebuild the rules from ``conf``, under the same lock, so no
-        re-evaluation already running sees the new rules with the old ones' record."""
+        alerts-switch.md, Behavior 7): end silently those of a device with no location while
+        locations are managed in zbui (docs/specs/alerts-unplaced-devices.md, Behavior 2); end
+        those of a hidden device, of a rule taken away, no longer matching, with no level on or
+        with its property or direction changed, and of a built-in turned off, each with the
+        device's own settings applied; move the rest to the level their last value now gives;
+        then raise `offline` for a device already offline whose `offline` is on and not firing
+        (docs/specs/alerts-per-device.md, Behavior 7). With ``reload``, first rebuild the rules
+        from ``conf``, under the same lock, so no re-evaluation already running sees the new
+        rules with the old ones' record."""
         now = now or utcnow()
         async with self.lock:
             if reload:
@@ -642,7 +644,7 @@ class AlertEngine:
                 if st.state == "ok" or rule is None or dev is None:
                     continue
                 old = prev.get(st.rule_id)
-                if self._unplaced(dev) and not self.settings.hidden(dev):
+                if self._unplaced(dev):
                     # Silently: a `resolved` would read as the device recovering.
                     await self._set(rule, dev, st, "ok", None, now, st.value)
                 elif (

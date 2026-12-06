@@ -335,6 +335,7 @@ def test_with_locations_in_zbui_an_unplaced_device_raises_nothing(settings: Sett
         c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
         assert events == []
         assert svc.alerts.active() == []
+        assert svc.alerts.rules_for(svc.registry.get(GH)) == []
 
 
 def test_taking_a_location_away_ends_the_devices_alerts(settings: Settings) -> None:

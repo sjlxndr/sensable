@@ -868,7 +868,9 @@ def test_manage_alerts_last(browser: Browser) -> None:
     criterion 8: in between, acknowledges the alert for an hour and withdraws it;
     alerts-per-device.md criterion 10: then gives greenhouse_th its own levels, which ease the
     alert, turns its alerts off, which ends it, and back on, which fires it again on the next
-    reading. The switch is one-way, so this runs last. Leaves greenhouse_th reporting its
+    reading; alerts-ack.md criterion 9: last, the acknowledged alert leaves the home page's
+    banner, and the Alerts page, reached without a reload, no longer lists it once its rule is
+    deleted. The switch is one-way, so this runs last. Leaves greenhouse_th reporting its
     simulated values."""
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
@@ -961,7 +963,7 @@ def test_manage_alerts_last(browser: Browser) -> None:
         section.get_by_role("button", name="Delete E2E heat").click()
         page.get_by_role("dialog").get_by_role("button", name="Delete").click()
         expect(section.get_by_role("status")).to_contain_text("Rule E2E heat deleted.")
-        # An open Alerts page drops the deleted rule's acknowledged alert without a reload.
+        # The page, never reloaded since the rule was deleted, no longer lists its alert.
         nav.get_by_role("link", name="Alerts").click()
         expect(resolved).to_have_count(2, timeout=20000)
         expect(firing).to_have_count(0)

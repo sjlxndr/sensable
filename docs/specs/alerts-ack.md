@@ -1,7 +1,7 @@
 # Spec: acknowledging an alert for the whole site
 
 Status: implemented (PR #162); acknowledging dismisses an alert from the home page, Behavior 7:
-in progress. Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+implemented (PR #183). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 decision D10 of [the configurability plan](../plans/configurability.md), which lands with
 PR #158.
 
@@ -125,13 +125,13 @@ pushes.
      after acknowledging, Acknowledge after withdrawing.
    * The page's event stream refetches `/alerts` on `alert-ack`, as it does on `alert`, so
      every open page shows another user's acknowledgement (`web/src/lib/state.svelte.ts`).
-   * An acknowledged alert is dismissed everywhere but the Alerts page: the home page's banner,
-     the device cards, the navigation badge and the count in the tab title leave it out, and
-     show none of them when every firing alert is acknowledged. It comes back in each when its
-     acknowledgement ends: withdrawn (Behavior 2), ended by escalation or resolving (Behavior 3),
-     on the event each sends, or past its `until` (Behavior 4), which the page checks against
-     its own clock (`app.now`) as well as on the reminder that follows. The Alerts page lists it
-     as before, with its acknowledged line.
+   * An acknowledged alert is dismissed everywhere but the Alerts page: the home page's banner, the
+     device cards, the navigation badge and the count in the tab title leave it out, and show none
+     of them when every firing alert is acknowledged. It comes back in each when its acknowledgement
+     ends while it still fires: withdrawn (Behavior 2) or ended by escalation (Behavior 3), on the
+     event each sends, or past its `until` (Behavior 4), which the page checks against its own clock
+     (`app.now`) as well as on the reminder that follows. The Alerts page lists it as before, with
+     its acknowledged line.
 
 ## Threat model
 
@@ -142,8 +142,8 @@ Any operator can do it, for up to 365 days or until the alert clears, and it sto
 and the pushes of escalations below critical. What limits that: the audit row; the alert stays
 on the Alerts page, which says when, and by whom on a site with more than one user; an
 escalation to critical ends an acknowledgement made below critical, which puts the alert back
-on the home page (one acknowledged at critical stays off it until it eases and escalates again,
-clears, or its time runs out); and any operator can withdraw it.
+on the home page (one acknowledged at critical stays off it until it eases and escalates again
+or its time runs out); and any operator can withdraw it.
 
 **Refused**, checked in this order:
 
@@ -189,16 +189,17 @@ Criteria 1 to 7 are tests that fail before the change.
    description; the migration's tests pass on SQLite and TimescaleDB, and a firing row from
    before it reads as not acknowledged; the running app shows an alert acknowledged and
    withdrawn; CHANGELOG, README and `docs/architecture.md` (section 6) describe acknowledging.
-9. Dismissing (Behavior 7, owner 2026-12-06): with one alert acknowledged and one not, the
-   banner, the device cards, the navigation badge and the tab title count only the other; with
-   every firing alert acknowledged, the banner, the cards' alert badges and the navigation
-   badge are gone and the title carries no count; once the acknowledgement is withdrawn or
-   ends, each counts it again, including once `until` is past `app.now` with no new fetch.
-   Component tests fail before the change. In the running app, an acknowledged alert leaves the
-   home page's banner while the Alerts page still lists it, and an open Alerts page drops an
-   acknowledged alert whose rule is deleted, without a reload (`test_manage_alerts_last` in
-   `tests/e2e/test_e2e.py`). CHANGELOG, README and `docs/architecture.md` (section 6) say
-   that acknowledging takes the alert off the home page.
+9. Dismissing (Behavior 7, owner 2026-12-06): with one alert acknowledged and one not, the banner,
+   the device cards, the navigation badge and the tab title count only the other; with every firing
+   alert acknowledged, the banner, the cards' alert badges and the navigation badge are gone and the
+   title carries no count; once the acknowledgement is withdrawn or ends, each counts it again,
+   including once `until` is past `app.now` with no new fetch. Unit and component tests fail before
+   the change (`web/src/lib/alerts.test.ts`, `DeviceCard.test.ts`, and `web/src/App.test.ts` for the
+   banner, badge and title). In the running app, an acknowledged alert leaves the home page's banner
+   while the Alerts page still lists it, and the Alerts page, reached without a reload after the
+   alert's rule is deleted, no longer lists it as firing (`test_manage_alerts_last` in
+   `tests/e2e/test_e2e.py`). CHANGELOG, README and `docs/architecture.md` (section 6) say that
+   acknowledging takes the alert off the home page.
 
 ## Out of scope
 
