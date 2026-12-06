@@ -781,7 +781,7 @@ async def rename_device(
         raise ApiError(
             504,
             f"Zigbee2MQTT did not answer within {s.ingest.rename_timeout:g} s; the rename may "
-            "still have been applied. After upgrading zbui, run `./zbui build` then `./zbui up` "
+            "still have been applied. After an upgrade, run `./zbui build` then `./zbui up` "
             "so the broker allows the request.",
         ) from exc
     if resp.get("status") != "ok":
