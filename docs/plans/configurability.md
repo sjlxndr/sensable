@@ -205,7 +205,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/zbui/` are
 |---|---|---|---|---|
 | T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default; [spec](../specs/user-prefs.md) |
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
-| T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | |
+| T3 | Chart line and shade colors by position | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | [spec](../specs/chart-line-colors.md) |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
 | T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md), icons deferred there |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
