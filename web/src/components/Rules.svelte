@@ -245,6 +245,11 @@
   .grid-form {
     margin-top: 16px;
   }
+  .grid-form select,
+  .grid-form input {
+    min-width: 0;
+    max-width: 100%;
+  }
   fieldset {
     grid-column: 1 / -1;
     border: 1px solid var(--border);

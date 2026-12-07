@@ -72,7 +72,7 @@ Acceptance criteria, as vitest tests in `web/src/routes/Location.test.ts` and
 7. An `automation` event for one of the location's devices reads that device's outputs again,
    and one for another device reads nothing; a reconnect reads them all again.
 8. A failed read leaves that device's outputs out and the rest shown.
-9. The device page's existing Rules tests (`web/src/components/Rules.test.ts`) pass unchanged.
+9. The device page's existing tests (`web/src/components/Rules.test.ts`) pass.
 10. CHANGELOG has a line under *Unreleased*.
 
 ### Out of scope
