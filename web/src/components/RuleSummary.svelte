@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- One output's status, rules, winner, fallback and pause, as sentences
-     (docs/specs/automations.md, Behavior 16; docs/specs/automations-by-location.md). -->
+<!-- One output's status, rules, winner, fallback and pause, as sentences, on the device page
+     and a location's page (docs/specs/automations-by-location.md, Behaviors 2 and 5). -->
 <script lang="ts">
   import { ruleSentence, statusSentence, type Automation, type Display } from '../lib/automations';
   import { app } from '../lib/state.svelte';

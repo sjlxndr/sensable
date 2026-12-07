@@ -34,9 +34,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    section shows the device's label as a link to its page, followed by the property's label
    when the device has more than one property that could be an output, and then the output's
    **summary**: its status in a sentence, each of its rules in a sentence, and the line naming
-   its winner, its fallback and its pause length. The summary is the device page's
-   ([automations.md](automations.md), Behavior 16), in the viewer's temperature unit. A
-   property with no rules is not listed (the device page's "No rules." is not shown here).
+   its winner, its fallback and its pause length. The summary is the one the device page shows
+   (its status and rule sentences are [automations.md](automations.md), Behavior 16's), in the
+   viewer's temperature unit. A property with no rules is not listed (the device page's "No
+   rules." is not shown here).
 3. The section is read-only, for every role: no Resume, no form. Those stay on the device page,
    which the link reaches.
 4. The page reads each device's outputs with `GET /api/v1/devices/{id}/automation`, only for

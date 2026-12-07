@@ -12,13 +12,16 @@ const api = vi.hoisted(() => ({
   answers: {} as Record<string, unknown[]>,
   failing: new Set<string>(),
   gets: [] as string[],
+  held: [] as Promise<void>[],
 }));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
-  get: (path: string) => {
+  get: async (path: string) => {
     api.gets.push(path);
-    if (api.failing.has(path)) return Promise.reject(new Error('down'));
-    return Promise.resolve(api.answers[path] ?? []);
+    const answer = api.answers[path] ?? [];
+    await api.held.shift();
+    if (api.failing.has(path)) throw new Error('down');
+    return answer;
   },
 }));
 
@@ -52,6 +55,7 @@ beforeEach(() => {
   api.answers = {};
   api.failing = new Set();
   api.gets = [];
+  api.held = [];
 });
 
 describe('panels on a location', () => {
@@ -226,6 +230,10 @@ describe('rules on a location', () => {
   });
 
   test('leaves out a device in a location inside this one, and does not read it', async () => {
+    app.site = {
+      ...app.site!,
+      locations: [...app.site!.locations, { id: 'bench', name: 'Bench', parent: 'greenhouse' }],
+    } as Site;
     app.devices = { heater: HEATER, fan: dev('fan', 'Fan', [switchable('state')], 'bench') };
     api.answers[path('fan')] = [automation('state')];
     await page();
@@ -262,16 +270,33 @@ describe('rules on a location', () => {
     app.devices = { heater: HEATER, fan: FAN, lower: LOWER };
     await page();
     api.gets = [];
-    app.automationChanges = { ...app.automationChanges, heater: 1 };
+    app.automationChanges.heater = 1;
     await settle();
     expect(api.gets).toEqual([path('heater')]);
     api.gets = [];
-    app.automationChanges = { ...app.automationChanges, other: 1 };
+    app.automationChanges.other = 1;
     await settle();
     expect(api.gets).toEqual([]);
     app.resyncs++;
     await settle();
     expect(api.gets.sort()).toEqual([path('fan'), path('heater')]);
+  });
+
+  test('an older answer arriving after a newer one does not replace it', async () => {
+    app.devices = { heater: HEATER, lower: LOWER };
+    api.answers[path('heater')] = [automation('state', 12.8)];
+    let release!: () => void;
+    api.held = [new Promise<void>((done) => (release = done))];
+    render(LocationPage, { id: 'greenhouse' });
+    await settle();
+    api.answers[path('heater')] = [automation('state', 15)];
+    app.automationChanges.heater = 1;
+    await settle();
+    release();
+    await settle();
+    expect(within(rules()).getByRole('listitem').textContent).toBe(
+      'On when Thermometer Lower below 59 °F',
+    );
   });
 
   test('a failed read leaves that device out and the rest shown', async () => {
