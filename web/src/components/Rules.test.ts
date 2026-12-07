@@ -104,7 +104,7 @@ beforeEach(() => {
 async function show(): Promise<HTMLElement> {
   render(Rules, { device: PLUG });
   await settle();
-  return screen.getByRole('region', { name: 'Rules' });
+  return screen.getByRole('region', { name: 'Automation rules' });
 }
 
 test.each([
@@ -287,7 +287,7 @@ test('the section shows with control off only while the device has rules', async
   } as unknown as Site;
   render(Rules, { device: PLUG });
   await settle();
-  expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Automation rules' })).toBeNull();
   cleanup();
   api.list = [automation({ reason: 'control_off' })];
   expect(await show()).toBeTruthy();
@@ -296,5 +296,5 @@ test('the section shows with control off only while the device has rules', async
 test('a device with no on/off control has no section', async () => {
   render(Rules, { device: LOWER });
   await settle();
-  expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Automation rules' })).toBeNull();
 });

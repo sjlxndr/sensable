@@ -228,3 +228,27 @@ describe('the deadline read', () => {
     expect(server.reads).toBe(0);
   });
 });
+
+describe('the confirmation', () => {
+  test('names the control when it is not the first', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('confirm', (m: string) => {
+      asked.push(m);
+      return false;
+    });
+    const d = plug();
+    d.properties.push({
+      ...d.properties[0],
+      property: 'metering_only_mode',
+      name: 'metering_only_mode',
+      label: 'Metering only mode',
+    });
+    d.state = { state: 'ON', metering_only_mode: 'OFF' };
+    app.devices = { plug: d };
+    render(DevicePage, { id: 'plug' });
+    await fireEvent.click(screen.getByRole('button', { name: /^State: On/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Metering only mode: Off/ }));
+    expect(asked).toEqual(['Turn Plug off?', 'Turn Metering only mode on for Plug?']);
+    expect(server.posted).toBe(0);
+  });
+});

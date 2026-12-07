@@ -283,7 +283,7 @@ def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) 
     expect(control).to_be_visible(timeout=20000)
     was_on = "State: On" in (control.text_content() or "")
     wanted = "Off" if was_on else "On"
-    rules = page.get_by_role("region", name="Rules")
+    rules = page.get_by_role("region", name="Automation rules")
     rules.get_by_role("button", name="Add rules").click()
     rules.get_by_label("Turn", exact=True).select_option(wanted.lower())
     rules.get_by_label("When", exact=True).select_option(value=th)

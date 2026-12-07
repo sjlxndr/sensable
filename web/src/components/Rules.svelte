@@ -130,7 +130,7 @@
 
 {#if candidates.length && (control || outputs.length)}
   <section aria-labelledby="rules-{uid}">
-    <h2 id="rules-{uid}">Rules</h2>
+    <h2 id="rules-{uid}">Automation rules</h2>
     {#each candidates as p (p.property)}
       {@const a = output(p.property)}
       {@const d = drafts[p.property]}
@@ -230,3 +230,49 @@
     {/each}
   </section>
 {/if}
+
+<style>
+  .card + .card {
+    margin-top: 12px;
+  }
+  .grid-form,
+  fieldset {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 18rem);
+    gap: 12px 16px;
+    align-items: center;
+  }
+  .grid-form {
+    margin-top: 16px;
+  }
+  fieldset {
+    grid-column: 1 / -1;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px 16px;
+    margin: 4px 0;
+  }
+  legend {
+    font-weight: 600;
+    padding: 0 6px;
+  }
+  fieldset > button,
+  .grid-form > .row {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  @media (max-width: 36rem) {
+    .grid-form,
+    fieldset {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+    label:not(:first-of-type) {
+      margin-top: 10px;
+    }
+    fieldset > button,
+    .grid-form > .row {
+      margin-top: 12px;
+    }
+  }
+</style>

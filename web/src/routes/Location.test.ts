@@ -181,7 +181,7 @@ describe('rules on a location', () => {
     render(LocationPage, { id: 'greenhouse' });
     await settle();
   }
-  const rules = () => screen.getByRole('region', { name: 'Rules' });
+  const rules = () => screen.getByRole('region', { name: 'Automation rules' });
 
   beforeEach(() => {
     app.me = testMe(['viewer'], { units: 'fahrenheit' });
@@ -200,8 +200,8 @@ describe('rules on a location', () => {
     await page();
     const order = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'));
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(names.indexOf('Rules')).toBeGreaterThan(names.indexOf('Probe one'));
-    expect(names.indexOf('Rules')).toBeLessThan(names.indexOf('Devices'));
+    expect(names.indexOf('Automation rules')).toBeGreaterThan(names.indexOf('Probe one'));
+    expect(names.indexOf('Automation rules')).toBeLessThan(names.indexOf('Devices'));
     expect(order.length).toBe(3);
     const link = within(rules()).getByRole('link', { name: 'Heater' });
     expect(link.getAttribute('href')).toBe('/devices/heater');
@@ -226,7 +226,7 @@ describe('rules on a location', () => {
   test('shows no section where no device has rules', async () => {
     app.devices = { lower: LOWER, heater: HEATER };
     await page();
-    expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Automation rules' })).toBeNull();
   });
 
   test('leaves out a device in a location inside this one, and does not read it', async () => {
@@ -237,7 +237,7 @@ describe('rules on a location', () => {
     app.devices = { heater: HEATER, fan: dev('fan', 'Fan', [switchable('state')], 'bench') };
     api.answers[path('fan')] = [automation('state')];
     await page();
-    expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Automation rules' })).toBeNull();
     expect(api.gets).toEqual([path('heater')]);
   });
 
