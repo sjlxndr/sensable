@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from 'vitest';
 import type { Device, Property } from '../../../lib/types';
-import { designationProperties } from './appliance';
+import { applies, designationProperties } from './appliance';
 
 const prop = (property: string, type: Property['type'], unit?: string): Property => ({
   property,
@@ -45,5 +45,19 @@ const plug = dev('plug', 'Plug', [
 describe('designationProperties', () => {
   test('keeps numeric and binary properties only', () => {
     expect(designationProperties(plug).map((p) => p.property)).toEqual(['state', 'power']);
+  });
+});
+
+// docs/specs/designation-applies.md, acceptance criteria 2 and 4: the same two device shapes
+// as the server type's tests.
+describe('applies', () => {
+  test('to a device with a switch, and not to one without', () => {
+    const switched = dev('s', 'Switched', [
+      { ...prop('state', 'binary'), group: 'switch' },
+      prop('power', 'numeric', 'W'),
+    ]);
+    const sensor = dev('t', 'Sensor', [prop('temperature', 'numeric', '°C')]);
+    expect(applies(switched)).toBe(true);
+    expect(applies(sensor)).toBe(false);
   });
 });

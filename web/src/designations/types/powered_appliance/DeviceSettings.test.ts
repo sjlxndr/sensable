@@ -41,7 +41,11 @@ const plug = (designation: PoweredAppliance | null): Device => ({
   in_catalog: true,
   availability: null,
   last_seen: null,
-  properties: [prop('state', 'binary'), prop('power', 'numeric', 'W'), prop('mode', 'enum')],
+  properties: [
+    { ...prop('state', 'binary'), group: 'switch' },
+    prop('power', 'numeric', 'W'),
+    prop('mode', 'enum'),
+  ],
   state: {},
   stale_after: null,
   designation,

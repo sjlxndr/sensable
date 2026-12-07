@@ -37,7 +37,12 @@
   let labelText = $derived(storedLabel);
   const storedStale = $derived(device.stale_after ?? '');
   let stale = $derived(storedStale);
-  const types = Object.values(DESIGNATION_TYPES);
+  // The types that apply to the device, and a stored designation's own type so it can be removed.
+  const types = $derived(
+    Object.values(DESIGNATION_TYPES).filter(
+      (t) => t.applies(device) || t.kind === device.designation?.kind,
+    ),
+  );
   // The designation fields' string holds the stored designation and the first type's empty value
   // for the device.
   const stored = $derived(
@@ -46,7 +51,9 @@
       : 'null',
   );
   const held = $derived(JSON.parse(stored) as { d: Designation | null; empty: unknown } | null);
-  let kind = $derived(held?.d?.kind ?? types[0]?.kind ?? '');
+  // A string, so a reload that offers the same types keeps the kind picked in the editor.
+  const firstKind = $derived(types[0]?.kind ?? '');
+  let kind = $derived(held?.d?.kind ?? firstKind);
   let working = $derived.by(() => {
     const w = $state(held?.d ? DESIGNATION_TYPES[held.d.kind]!.edit(held.d) : held?.empty);
     return w;

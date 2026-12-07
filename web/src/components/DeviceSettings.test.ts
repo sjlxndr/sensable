@@ -142,7 +142,9 @@ describe('designation', () => {
 
   test('a type picked in the editor starts from its own empty value', async () => {
     types.probe_type_other = probeTypeOther;
-    render(DeviceSettings, { device: plug(null) });
+    const d = plug(null);
+    d.properties.push(prop('other', 'numeric'));
+    render(DeviceSettings, { device: d });
     expect(screen.getByText('What this device probes.')).toBeTruthy();
     await fireEvent.change(screen.getByLabelText('Designation kind'), {
       target: { value: 'probe_type_other' },
@@ -158,6 +160,50 @@ describe('designation', () => {
     expect(sent.at(-1)?.body).toEqual({
       designation: { kind: 'probe_type_other', name: 'Pump', source: 'power' },
     });
+  });
+
+  // docs/specs/designation-applies.md, acceptance criterion 1.
+  test('offers no designation while no installed type applies to the device', () => {
+    delete types.probe_type;
+    types.probe_type_other = probeTypeOther;
+    render(DeviceSettings, { device: plug(null) });
+    expect(screen.queryByRole('form', { name: 'Designation' })).toBeNull();
+    expect(screen.queryByLabelText('Designation kind')).toBeNull();
+  });
+
+  test('offers only the types that apply to the device', () => {
+    types.probe_type_other = probeTypeOther;
+    render(DeviceSettings, { device: plug(null) });
+    const kind = screen.getByLabelText('Designation kind') as HTMLSelectElement;
+    expect([...kind.options].map((o) => o.value)).toEqual(['probe_type']);
+  });
+
+  test('offers a stored designation’s type that does not apply, so it can be removed', async () => {
+    delete types.probe_type;
+    types.probe_type_other = probeTypeOther;
+    const other: ProbeDesignation = { kind: 'probe_type_other', name: 'Pump', source: 'power' };
+    render(DeviceSettings, { device: plug(other) });
+    const kind = screen.getByLabelText('Designation kind') as HTMLSelectElement;
+    expect([...kind.options].map((o) => o.value)).toEqual(['probe_type_other']);
+    expect(field('Probe name').value).toBe('Pump');
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove designation' }));
+    await settle();
+    expect(sent.at(-1)?.body).toEqual({ designation: null });
+  });
+
+  test('a reload keeps the type picked in the editor', async () => {
+    types.probe_type_other = probeTypeOther;
+    const d = () => {
+      const x = plug(null);
+      x.properties.push(prop('other', 'numeric'));
+      return x;
+    };
+    const { rerender } = render(DeviceSettings, { device: d() });
+    const kind = () => screen.getByLabelText('Designation kind') as HTMLSelectElement;
+    await fireEvent.change(kind(), { target: { value: 'probe_type_other' } });
+    await rerender({ device: d() });
+    expect(kind().value).toBe('probe_type_other');
+    expect(screen.getByText('What this device other-probes.')).toBeTruthy();
   });
 
   test('offers no designation while no designation type is installed', () => {

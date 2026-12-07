@@ -215,6 +215,11 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **A powered appliance needs a device that supplies power**
+  ([spec](docs/specs/designation-applies.md)). The Designation form appears only on a device that
+  Zigbee2MQTT exposes a switch for, such as a plug or relay, and the server refuses a powered
+  appliance on any other. A designation already stored on such a device keeps working and can
+  be removed.
 - **Device sections and the navigation** ([spec](docs/specs/devices-page.md)). Admins find
   **Pair devices**, **Set up devices** and **Device settings** on the Devices page rather than
   on the Administration page. On a wide screen the navigation sits in the top bar, so it stays

@@ -27,6 +27,11 @@ export interface DesignationTypeOf<D extends Designation, W> {
   term: string;
   /** The line under the editor's heading, while this type is picked. */
   hint: string;
+  /**
+   * Whether the type can be set on the device. It must agree with the server type's `check`
+   * (docs/specs/designation-applies.md).
+   */
+  applies(device: Device): boolean;
   Fields: Component<DesignationFieldsProps<W>, Record<string, never>, 'working'>;
   /**
    * The working value for a device without a designation. It must survive `JSON.stringify`:
