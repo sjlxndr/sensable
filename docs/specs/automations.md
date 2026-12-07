@@ -58,13 +58,19 @@ Conflicts among the stated constraints, and how this spec settles each:
   `power`), `below` or `above`, a **value** in that property's unit, a **hold** from 0 to 24
   hours, and the output value it asks for, on or off. Rules are ordered by their position.
 * A device is **quiet** while it is removed from Zigbee2MQTT's list (`Device.removed`), while
-  Zigbee2MQTT reports it offline, while it has sent no report within its stale-after time
-  (`DeviceSettings.of(dev).stale_after`, else the site's `stale_after_default`), and from any
-  of those until its next real report. Availability coming back is not enough: a rule acts only
-  on a reading taken since. A device with neither stale-after time is never stale. A
-  republished state is not a real report ([republished-state.md](republished-state.md)). The
-  engine keeps a per-device **awaiting report** flag for the "until its next real report" part,
-  in memory, set at startup for every device a rule reads.
+  Zigbee2MQTT reports it offline, while its last report (`Device.last_seen`) is older than its
+  stale-after time (`DeviceSettings.of(dev).stale_after`, else the site's
+  `stale_after_default`), and from any of those until its next real report. Each is computed
+  from the device at the moment it is asked, not from a tick. Availability coming back is not
+  enough: a rule acts only on a reading taken since. A device with neither stale-after time is
+  never stale. A republished state is not a real report
+  ([republished-state.md](republished-state.md)). The engine keeps a per-device **awaiting
+  report** flag, in memory, for the "until its next real report" part: set whenever the device
+  is found removed, offline or stale, and cleared by its next real report.
+* At startup the flag is set for every output device, so a change made while zbui was down sets
+  a baseline rather than counting as a hand switch, and not for sensors: a sensor whose stored
+  last report is within its stale-after time counts as not quiet, and its stored reading is its
+  latest one.
 
 ## Behavior
 
@@ -82,43 +88,54 @@ Conflicts among the stated constraints, and how this spec settles each:
    4. the output's **winner** value, when they disagree;
    5. none when no rule holds: the output stays as it is.
 3. Evaluation of one output is serialized by a lock per output. When the wanted value is not
-   none, differs from the output's last reported value, the output device is not quiet, zbui
-   has no pending command for that device and property (`CommandTracker.pending`, a new
-   lookup), and zbui has not already tried this wanted value since the output device's last
-   real report, zbui sends it as the command route does: audited first as `automation.set`,
-   actor `zbui`, target the output device, detail `{"property", "value", "reason"}`; then
-   `Ingest.publish_set`; then `CommandTracker.record`, with no await between the two. `reason`
-   is the id of the first holding rule, by position, that asks for the value, or `"fallback"`.
-   A publish that fails is logged as a warning and not retried until the device reports or
-   the wanted value changes, the same as a command that ends not confirmed.
+   none, differs from the output's last reported value, the output device is not quiet and not
+   hidden, zbui has no pending command for that device and property (`CommandTracker.pending`,
+   a new lookup), and zbui has not already tried this wanted value since the output device's
+   last real report, zbui sends it as the command route does: audited first as
+   `automation.set`, actor `zbui`, target the output device, detail `{"property", "value",
+   "reason"}`; then `Ingest.publish_set`; then `CommandTracker.record`, with no await between
+   the two. After the audit and again after the publish, the output's pause is checked in
+   memory: a pause that began meanwhile stops the send, or ends the new command as replaced
+   instead of recording it. One try is one tracked command, with `CommandTracker`'s own resends;
+   no new one follows until the device reports or the wanted value changes. A publish that
+   fails is logged as a warning and counts as the try. `reason` is the id of the first holding
+   rule, by position, that asks for the value, or `"fallback"`.
 4. Outputs are evaluated after every real report from a sensor any rule reads or from an output
-   device, after every availability change of either, on every alert-engine tick (30 s), and at
-   once after an output's rules or settings change, after a resume, and at startup. A change to
-   `features.control` takes effect at the next tick.
-5. A status or pause change publishes `automation` on the bus with the device id, which the
-   events stream (`/api/v1/events`) carries; the device page fetches the output again on it.
+   device, after every availability change of either, on the engine's own tick (`run`, every
+   30 s, calling `tick(now)`, which tests call directly), and at once after an output's rules
+   or settings change, after a resume, and at startup. A change to `features.control` takes
+   effect at the next tick.
+5. The engine keeps each output's last published status and publishes `automation` on the bus,
+   with the device id, when the status or pause changes. The events stream (`/api/v1/events`)
+   carries it, and its route description names it; the device page fetches the output again
+   on it.
 
 ### Pause
 
 6. A **hand switch** is a real report from an output device, while device control is on,
    carrying the output's property with a value different from the device's stored value for
-   it, when no pending zbui command for that property asks for the reported value, and the
-   device is not awaiting a report (Terms). `Ingest` asks the engine to check this before
-   `CommandTracker.observe` and before merging the report into the device's state, so both the
-   previous value and the pending command are still there. A device that has never reported
-   the property has no stored value and cannot be hand switched.
-7. A hand switch pauses the output: `paused_until` becomes now plus its **pause length**
-   (default 1 hour, 1 minute to 24 hours), replacing any pause it had; the pending zbui command
-   for the property, if any, is ended as replaced (`CommandTracker.replace`), so it is not
-   resent over the person's choice. The pause and its audit row, `automation.pause`, actor
-   `zbui`, detail `{"property", "value", "until"}`, are written in one transaction. The output
-   is then evaluated, which sends nothing while paused.
-8. A command sent through `POST /api/v1/devices/{id}/commands` for an output's property ends
-   its pause once it is published and recorded, audited as `automation.resume` by the operator
-   who sent it, and starts none; the output is then evaluated, and a rule that holds the other
-   way may undo the command. A command that fails to publish (503) leaves the pause in place.
-   A `TOGGLE` for an output's property is refused with 422 ("send on or off"): it cannot be
-   told apart from a hand switch. The web never sends one.
+   it, when no zbui command for that property asks for the reported value (one pending, or one
+   ended not confirmed within `CommandTracker`'s keep time of 5 minutes, compared with
+   `matches`), and the device is not quiet before the report (Terms, with `last_seen` read
+   before the merge). `Ingest` asks the engine to decide this before `CommandTracker.observe`
+   and before merging the report into the device's state, so the previous value, the pending
+   command and the previous `last_seen` are still there. The decision is made in memory, with
+   no await and no lock of the engine's. A device that has never reported the property has no
+   stored value and cannot be hand switched.
+7. A hand switch pauses the output at once in memory: `paused_until` becomes now plus its
+   **pause length** (default 1 hour, 1 minute to 24 hours), replacing any pause it had, and the
+   zbui command for the property, if any, is ended as replaced (`CommandTracker.replace`), so it
+   is not resent over the person's choice. After `Ingest` has stored the report, the engine
+   writes the pause and its audit row, `automation.pause`, actor `zbui`, detail `{"property",
+   "value", "until"}`, in one transaction; a failure there propagates as any storage failure
+   does, after the report is stored. The output is then evaluated, which sends nothing while
+   paused.
+8. A command sent through `POST /api/v1/devices/{id}/commands` for an output's property ends its
+   pause once it is published and recorded, the pause cleared and `automation.resume` by the
+   operator who sent it written in one transaction, and starts none; the output is then evaluated,
+   and a rule that holds the other way may undo the command. A command that fails to publish (503)
+   leaves the pause in place. A `TOGGLE` for an output's property is refused with 422 ("send on or
+   off"): it cannot be told apart from a hand switch. The web never sends one.
 9. `POST /api/v1/devices/{id}/automation/{property}/resume` (operator) ends the pause, audited
    as `automation.resume`, and evaluates the output; it needs no device control. Resuming an
    output with no pause is a no-op answering 204.
@@ -144,7 +161,9 @@ Conflicts among the stated constraints, and how this spec settles each:
 14. Resume and `DELETE` for a property that is not an output of the device answer 404.
 15. Rules are stored whether or not device control is on, and keyed by device id, so a rename
     keeps them. A removed device keeps its rules: as a sensor it is quiet, and as an output it
-    is sent nothing. A hidden device can be a sensor or an output; hiding changes nothing here.
+    is sent nothing. A hidden device works as a sensor; as an output it is sent nothing, since
+    `CommandTracker` does not resend to a hidden device. The automation routes find hidden
+    devices (`get_device(..., hidden=True)`), so an admin can still see and delete their rules.
 
 ### Device page
 
@@ -190,39 +209,51 @@ their component.
 3. Hold: nothing is sent until readings stay past the value for the hold (driven with the
    tick's `now`); a reading not past it, the sensor going quiet, and a save each reset it.
 4. Sending: an output already at the wanted value is sent nothing; a pending command is not
-   doubled, also when a report and a tick evaluate at once; an output device that is quiet is
-   sent nothing; a plug that ignores `/set` is tried once per wanted value until it reports; a
-   failed publish is not retried each tick; each send writes `automation.set` before the
-   publish, with the reason Behavior 3 names.
-5. Triggers: a sensor report, an availability change, a tick, a save, a resume and startup each
+   doubled, also when a report and a tick evaluate at once; an output device that is quiet or
+   hidden is sent nothing; a plug that ignores `/set` gets one tracked command (its resends
+   are `CommandTracker`'s) and no new one until it reports; a failed publish is not retried
+   each tick; each send writes `automation.set` before the publish, with the reason Behavior 3
+   names; a hand switch arriving while a send awaits its publish leaves no recorded command.
+5. Startup: an output whose sensors' stored reports are fresh is evaluated on their stored
+   readings and is not sent its fallback; an output device's first report after startup does
+   not pause it.
+6. Triggers: a sensor report, an availability change, a tick, a save, a resume and startup each
    evaluate; turning device control on acts at the next tick.
-6. Hand switch: a report changing the output's value that no pending command asks for pauses it
+7. Hand switch: a report changing the output's value that no pending command asks for pauses it
    for its pause length, writes `automation.pause`, and ends the pending command so it is not
    resent; a report applying zbui's command does not pause; the first report after the output
    was offline or stale does not pause, whether availability returns before or after the
-   report; nothing pauses while device control is off; a rule on the output's own `power`
+   report, and when the report comes after the stale time but before any tick; nothing pauses
+   while device control is off; a late report matching a command that ended not confirmed does
+   not pause; a hand switch replaces an existing pause; a rule on the output's own `power`
    sends nothing in answer to the report that paused it.
-7. App command: a command through the command route ends the pause, audits `automation.resume`,
+8. App command: a command through the command route ends the pause, audits `automation.resume`,
    and does not pause; with a rule holding the other way, the rule's value is sent next; a 503
    leaves the pause; a `TOGGLE` for an output's property answers 422.
-8. Pause end: the resume route and the pause's own time both resume evaluation; a pause survives
-   a restart.
-9. API: `GET`, `PUT`, `DELETE` and resume answer as Behavior 11 to 14 say, each write audited as
-   named; a rename keeps the rules; a removed sensor is quiet.
-10. Every refusal in the threat model, each its own test.
-11. `app/tests/test_migrations.py` covers `0017` upgrading and downgrading.
-12. The Rules section in `web/src/components/` has vitest tests for: each status sentence,
+9. Pause end: the resume route, also with device control off, and the pause's own time both
+   resume evaluation; a pause survives a restart.
+10. API: resume, `GET`, `PUT` and `DELETE` answer as Behavior 9 and 11 to 14 say, each write
+   audited as named: `GET` lists nothing for a device with no outputs; `PUT` applies the
+   defaults and keeps an existing pause; a rename keeps the rules; a removed sensor is quiet;
+   a hidden output is listed, editable and sent nothing.
+11. Events: a status change and a pause publish one `automation` event each; an evaluation
+    that changes nothing publishes none.
+12. Every refusal in the threat model, each its own test.
+13. `app/tests/test_migrations.py` covers `0017` upgrading and downgrading.
+14. The Rules section in `web/src/components/` has vitest tests for: each status sentence,
     "Device control is off" included; rules in sentences with the value converted to °F for a
     viewer who wants it; the form's `PUT` body with the value sent back in °C; Remove all
     sending the `DELETE`; Resume shown to operators and admins only while paused; the form
     shown to admins only; the note beside the control; a fetch again on an `automation` event.
-13. `tests/e2e/test_e2e.py`: an admin adds a rule on the simulator's plug from a simulated
+15. `tests/e2e/test_e2e.py`: an admin adds a rule on the simulator's plug from a simulated
     thermometer; `sim set` drives the temperature past the value; the plug's state on the
     device page changes. `sim switch` on the plug shows the pause; Resume ends it. The
     simulator gains the `switch` control action (`zbsim ctl switch <device>`: flip the
-    device's `state` and publish it, as its own button would), in its argparse choices and
-    the `./zbui sim` usage text, with tests beside the simulator's other actions.
-14. Docs: ADR-0027 records the model; architecture.md gets a section and a decision row (D21);
+    device's `state` and publish it, as its own button would; a device that is offline or has
+    no `state` is left alone and logged, as `on_set` does), in its argparse choices, the
+    `./zbui sim` usage text and README.md's list of sim actions, with tests beside the
+    simulator's other actions.
+16. Docs: ADR-0027 records the model; architecture.md gets a section and a decision row (D21);
     `docs/api/openapi.json` is regenerated; CHANGELOG has a line under *Unreleased*.
 
 ### Out of scope
@@ -273,7 +304,8 @@ audit`) and secret scanning (gitleaks).
   stays as it is, so there is nothing to flap.
 * Rules are managed in the app by admins; they act only while device control is on.
 * The evaluator is its own module, `app/src/zbui/automations.py`, fed by `Ingest` beside the
-  alert engine, and ticked by the alert engine's loop rather than a loop of its own.
+  alert engine, with a loop of its own started beside the alert engine's, so a failing alert
+  tick does not stop it.
 * Quiet uses the alerts' definitions whether or not the `stale` and `offline` alerts are on for
   the sensor.
 * A hand switch is recognized from reports; zbui cannot tell the plug's button from the
