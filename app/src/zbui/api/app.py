@@ -22,6 +22,7 @@ from .. import __version__
 from ..alert_config import AlertConfig, AlertConfigAdmin
 from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
+from ..automations import Automations
 from ..bus import Bus
 from ..commands import CommandTracker
 from ..config import Role, Settings, SiteConfig, load_site_config
@@ -100,6 +101,7 @@ class Services:
     alert_admin: AlertConfigAdmin
     site_settings: SiteSettings
     users: Users
+    automations: Automations
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
     @property
@@ -166,6 +168,10 @@ async def build_services(
     await remote.start(features.control)
     ingest.remote = remote
     features.listeners.append(remote.on_features)
+    automations = Automations(registry, device_settings, storage, bus, alerts, features, ingest)
+    await automations.load()
+    ingest.automations = automations
+    await automations.tick()  # not yet connected: works out each output's status, sends nothing
     return Services(
         settings,
         cfg,
@@ -189,6 +195,7 @@ async def build_services(
         alert_admin,
         site_settings,
         users,
+        automations,
     )
 
 
@@ -262,6 +269,7 @@ def create_app(
                 asyncio.create_task(s.alerts.run(), name="alerts"),
                 asyncio.create_task(_maintenance(s), name="maintenance"),
                 asyncio.create_task(s.remote.run(), name="remote-settings"),
+                asyncio.create_task(s.automations.run(), name="automations"),
             ]
         log.info(
             "zbui started",

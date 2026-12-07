@@ -250,8 +250,8 @@ def test_device_control_off_sends_nothing(settings: Settings) -> None:
 
 
 def test_a_sensor_back_online_acts_only_on_its_next_report(rig: Rig) -> None:
-    rig.rules(rule(TH, "above", 18.0, "off"), fallback="on")
     rig.report(PLUG, {"state": "ON"})
+    rig.rules(rule(TH, "above", 18.0, "off"), fallback="on")
     rig.report(TH, {"temperature": 20.0})
     assert rig.sets() == ["OFF"]
     rig.report(PLUG, {"state": "OFF"})
@@ -395,15 +395,13 @@ def test_a_failed_publish_is_not_retried_each_tick(rig: Rig) -> None:
 def test_each_send_is_audited_first_with_its_reason(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     rule_id = rig.output()["rules"][0]["id"]
+    rig.mqtt.fail = aiomqtt.MqttError("down")
     rig.report(TH, {"temperature": 10.0})
     rows = rig.acted("automation.set")
     assert [(r["actor"], r["target"], r["detail"]) for r in rows] == [
         ("zbui", PLUG, {"property": "state", "value": "ON", "reason": rule_id})
     ]
-    rig.mqtt.fail = aiomqtt.MqttError("down")
-    rig.report(PLUG, {"state": "OFF", "power": 0})
-    rig.report(TH, {"temperature": 9.0})
-    assert len(rig.acted("automation.set")) == 2  # written though the publish failed
+    assert rig.sets() == []  # written though the publish failed
 
 
 def test_a_fallback_send_names_its_reason(rig: Rig) -> None:
@@ -758,16 +756,21 @@ def test_a_rename_keeps_the_rules(rig: Rig) -> None:
 
 
 def test_status_changes_and_pauses_publish_one_event_each(rig: Rig) -> None:
-    rig.rules(LOWER_ON)
+    rig.report(TH, {"temperature": 10.0})
+    rig.rules(rule(value=5.0))
+    assert rig.events == [{"device": PLUG}]  # the save, once
+    rig.rules(LOWER_ON)  # a save that changes the status too: still once
+    assert rig.events == [{"device": PLUG}] * 2
+    rig.report(PLUG, {"state": "ON"})  # applies zbui's ON
+    rig.report(TH, {"temperature": 15.0})  # rule -> idle
     rig.events.clear()
-    rig.report(TH, {"temperature": 15.0})  # still idle
+    rig.report(TH, {"temperature": 14.0})  # still idle
     assert rig.events == []
     rig.report(TH, {"temperature": 10.0})  # idle -> rule
     assert rig.events == [{"device": PLUG}]
     rig.events.clear()
-    rig.report(PLUG, {"state": "OFF", "power": 1})  # nothing changes
+    rig.report(PLUG, {"state": "ON", "power": 1})  # nothing changes
     assert rig.events == []
-    rig.report(PLUG, {"state": "ON"})  # applies zbui's ON
     rig.report(PLUG, {"state": "OFF"})  # by hand: a pause
     assert rig.events == [{"device": PLUG}]
 

@@ -31,6 +31,7 @@ from .storage.repo import utcnow
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine
+    from .automations import Automations
     from .bus import Bus
     from .config import Settings
     from .registry import Registry
@@ -104,6 +105,8 @@ class Ingest:
         )
         # Set once services are built: remote settings see every report (ADR-0026).
         self.remote: RemoteSettings | None = None
+        # Set once services are built: rules see every report (docs/specs/automations.md).
+        self.automations: Automations | None = None
 
     # ------------------------------------------------------------------ dispatch
     async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
@@ -204,16 +207,21 @@ class Ingest:
         await self.storage.set_availability(dev.id, state, now)
         self.bus.publish("availability", {"device": dev.id, "state": state, "ts": now.isoformat()})
         await self.alerts.on_availability(dev, state, now)
+        if self.automations is not None:
+            await self.automations.on_availability(dev, state, now)
         if self.remote is not None and state == "online" and was != "online":
             await self.remote.on_online(dev)
 
     async def _state(self, name: str, payload: dict[str, Any], now: datetime) -> None:
         async with self.registry.lock:
             dev = self.registry.resolve_topic_name(name)
+            republish = is_republish(dev.state, payload)
+            if self.automations is not None:
+                # Before the tracker and the merge: a hand switch is judged against both.
+                self.automations.before_report(dev, payload, republish, now)
             # Before the republish return: the answer to a command for the value the device
             # already has is a republish (docs/specs/command-tracking.md).
             self.commands.observe(dev, payload)
-            republish = is_republish(dev.state, payload)
             if not republish:
                 MQTT_MESSAGES.labels("state").inc()
                 derived = derive(dev.properties, payload)
@@ -240,6 +248,8 @@ class Ingest:
         await self.storage.record_state(dev.id, dev.friendly_name, now, payload, values, dev.state)
         self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": state})
         await self.alerts.on_values(dev, dict(values), now)
+        if self.automations is not None:
+            await self.automations.after_report(dev, dict(values), now)
 
     # ------------------------------------------------------------------ MQTT loop
     async def run(self) -> None:

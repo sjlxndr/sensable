@@ -557,7 +557,7 @@ class AlertEngine:
                 continue
             if not self._builtin_on("stale", dev):
                 continue
-            stale_after = self._stale_after(dev)
+            stale_after = self.stale_after(dev)
             if stale_after and dev.last_seen and now - dev.last_seen > stale_after:
                 rule = self.builtin_for("stale", dev)
                 st = self._state(rule, dev)
@@ -592,7 +592,7 @@ class AlertEngine:
         await self.save_state(st)
         await self._emit("reminder", rule, dev, now, st.value, self._level(st, rule))
 
-    def _stale_after(self, dev: Device) -> timedelta | None:
+    def stale_after(self, dev: Device) -> timedelta | None:
         return self.settings.of(dev).stale_after or self.conf.stale_after_default
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
@@ -605,7 +605,7 @@ class AlertEngine:
         ov = own.overrides.get(rule_id)
         on = ov.on if ov is not None else self._site_on(rule_id)
         if rule_id == "stale":
-            return on and bool(self._stale_after(dev))
+            return on and bool(self.stale_after(dev))
         return on
 
     def _site_on(self, rule_id: str) -> bool:
