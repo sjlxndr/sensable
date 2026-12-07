@@ -278,8 +278,11 @@ describe('rules on a location', () => {
     app.devices = { heater: HEATER, fan: FAN, lower: LOWER };
     api.answers[path('heater')] = [automation('state')];
     api.answers[path('fan')] = [automation('state')];
-    api.failing.add(path('fan'));
     await page();
+    expect(within(rules()).getByRole('link', { name: 'Fan' })).toBeTruthy();
+    api.failing.add(path('fan'));
+    app.automationChanges = { ...app.automationChanges, fan: 1 };
+    await settle();
     expect(within(rules()).getByRole('link', { name: 'Heater' })).toBeTruthy();
     expect(within(rules()).queryByRole('link', { name: 'Fan' })).toBeNull();
   });

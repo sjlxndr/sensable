@@ -1,6 +1,6 @@
 # Spec: rules shown by location
 
-Status: draft.
+Status: implemented (PR #195).
 
 Builds on [automations.md](automations.md), whose rules stay per device: this changes only where
 they are shown.

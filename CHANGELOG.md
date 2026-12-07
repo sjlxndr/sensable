@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
   when a sensor goes quiet. Switching the plug by hand pauses its rules for an hour by default;
   **Resume**, or a command from the app, ends the pause. Rules act only while device control is
   on. A `TOGGLE` command for a property that has rules is refused.
+- **Rules on a location's page** ([spec](docs/specs/automations-by-location.md)). A location's
+  page lists the rules acting on the devices placed there, each with its status and a link to
+  the device's page, where they are edited.
 - **A Devices page** ([spec](docs/specs/devices-page.md)). **Devices** in the navigation lists
   every device as a card that opens its page, for everyone.
 - **Change settings on devices** ([spec](docs/specs/remote-settings.md),
