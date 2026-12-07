@@ -112,8 +112,10 @@ of each panel. What changes:
 
 ### A designation
 
-A device carries at most one designation: a statement about what it supplies or measures. A
-designation has a `kind` and that kind's settings. The one kind is `powered_appliance`:
+A device carries at most one designation: a statement about what it supplies or measures (a
+powered appliance needs a device that supplies power:
+[designation-applies.md](designation-applies.md)). A designation has a `kind` and that kind's
+settings. The one kind is `powered_appliance`:
 
 ```yaml
 devices:
