@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **Rules on controls** ([spec](docs/specs/automations.md),
   [ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Under
-  **Rules** on a plug's page, an admin sets rules that switch it from sensor readings ("on when
-  Thermometer Lower is below 55 °F"), which value wins when rules disagree, and a fallback for
+  **Rules** on a plug's page, an admin sets rules that switch it from sensor readings ("On when
+  Thermometer Lower below 55 °F"), which value wins when rules disagree, and a fallback for
   when a sensor goes quiet. Switching the plug by hand pauses its rules for an hour by default;
   **Resume**, or a command from the app, ends the pause. Rules act only while device control is
   on. A `TOGGLE` command for a property that has rules is refused.

@@ -101,7 +101,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    taken for a hand switch when the device reports it. One try is one tracked command, with
    `CommandTracker`'s own resends; no new one follows until the device reports or the wanted
    value changes. A publish that fails is logged as a warning and counts as the try. `reason` is
-   the id of the first holding rule, by position, that asks for the value, or `"fallback"`.
+   the id of the first holding rule, by position, that asks for the value, `"winner"` when the
+   holding rules disagree, or `"fallback"`.
 4. Outputs are evaluated after every real report from a sensor any rule reads or from an output
    device, after every availability change of either, on the engine's own tick (`run`, every
    30 s, calling `tick(now)`, which tests call directly), and at once after an output's rules
