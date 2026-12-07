@@ -30,6 +30,9 @@ class AppState {
   /** The latest request per device setting seen in events, by `requestKey`
    * (docs/specs/remote-settings.md). */
   remoteRequests = $state<Record<string, RemoteRequest>>({});
+  /** Bumped per device on each `automation` event; its Rules section reads them again
+   * (docs/specs/automations.md). */
+  automationChanges = $state<Record<string, number>>({});
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */
   live = $state<'connecting' | 'live' | 'offline' | 'expired'>('connecting');
   sessionExpired = $state(false);
@@ -263,6 +266,10 @@ class AppState {
       const r = JSON.parse((ev as MessageEvent).data) as RemoteRequest;
       const k = requestKey(r.device, r.key);
       this.remoteRequests[k] = mergeRemote(this.remoteRequests[k], r);
+    });
+    es.addEventListener('automation', (ev) => {
+      const m = JSON.parse((ev as MessageEvent).data) as { device: string };
+      this.automationChanges[m.device] = (this.automationChanges[m.device] ?? 0) + 1;
     });
     es.addEventListener('maintenance', (ev) => {
       if (!this.has('admin')) return;
