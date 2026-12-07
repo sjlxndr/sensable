@@ -122,7 +122,7 @@ class Rig:
         return out
 
     def output(self) -> dict[str, Any]:
-        r = self.c.get(AUTO, headers=VIEWER)
+        r = self.c.get(AUTO, headers=ADMIN)
         assert r.status_code == 200, r.text
         outs: list[dict[str, Any]] = r.json()
         return next(o for o in outs if o["property"] == "state")
@@ -364,6 +364,19 @@ def test_a_hidden_output_is_listed_editable_and_sent_nothing(settings: Settings)
         rig.report(TH, {"temperature": 10.0})
         assert rig.sets() == []
         assert rig.output()["rules"][0]["sensor"] == TH
+
+
+@pytest.mark.parametrize("who", [VIEWER, OP])
+def test_a_hidden_output_is_404_but_for_an_admin(settings: Settings, who: dict[str, str]) -> None:
+    with started(settings, config(greenhouse_plug={"hidden": True})) as rig:
+        rig.report(PLUG, {"state": "OFF"})
+        rig.rules(LOWER_ON)
+        rig.report(PLUG, {"state": "ON"})  # paused
+        assert rig.c.get(AUTO, headers=who).status_code == 404
+        assert rig.c.get(AUTO, headers=ADMIN).status_code == 200
+        if who is OP:
+            assert rig.c.post(f"{OUTPUT}/resume", headers=OP).status_code == 404
+            assert rig.c.post(f"{OUTPUT}/resume", headers=ADMIN).status_code == 204
 
 
 def test_a_plug_that_ignores_set_is_tried_once_until_it_reports(rig: Rig) -> None:

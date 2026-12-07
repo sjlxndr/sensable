@@ -1347,8 +1347,9 @@ async def command(
 
 
 # ---------------------------------------------------------------- automations
-def _output(s: Any, device_id: str, prop: str) -> Output:
-    d = get_device(s, device_id, hidden=True)
+def _output(s: Any, p: Principal, device_id: str, prop: str) -> Output:
+    # A hidden device is found for an admin only, as every other route leaves it out.
+    d = get_device(s, device_id, hidden=p.has(Role.admin))
     out: Output | None = s.automations.outputs.get((d.id, prop))
     if out is None:
         raise ApiError(404, f"{prop!r} has no rules")
@@ -1360,12 +1361,13 @@ def _output(s: Any, device_id: str, prop: str) -> Output:
     response_model=list[AutomationOut],
     tags=["automations"],
     description="The device's outputs: its on/off properties that rules set, each with its "
-    "rules and its status. Empty for a device with none.",
+    "rules and its status. Empty for a device with none. A hidden device is 404 but for an "
+    "admin.",
 )
 async def list_automation(
-    device_id: str, _: Viewer, s: Annotated[Any, Depends(svc)]
+    device_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]
 ) -> list[AutomationOut]:
-    d = get_device(s, device_id, hidden=True)
+    d = get_device(s, device_id, hidden=p.has(Role.admin))
     return [AutomationOut.model_validate(o.out()) for o in s.automations.for_device(d.id)]
 
 
@@ -1415,7 +1417,7 @@ async def put_automation(
 async def delete_automation(
     device_id: str, prop: str, p: Admin, s: Annotated[Any, Depends(svc)]
 ) -> None:
-    await s.automations.delete(_output(s, device_id, prop), p.email)
+    await s.automations.delete(_output(s, p, device_id, prop), p.email)
 
 
 @router.post(
@@ -1428,7 +1430,7 @@ async def delete_automation(
 async def resume_automation(
     device_id: str, prop: str, p: Operator, s: Annotated[Any, Depends(svc)]
 ) -> None:
-    await s.automations.resume(_output(s, device_id, prop), p.email)
+    await s.automations.resume(_output(s, p, device_id, prop), p.email)
 
 
 def _remote_out(s: Any, d: Device) -> list[RemoteSettingOut]:

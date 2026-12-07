@@ -4439,7 +4439,7 @@
           "automations"
         ],
         "summary": "List Automation",
-        "description": "The device's outputs: its on/off properties that rules set, each with its rules and its status. Empty for a device with none.",
+        "description": "The device's outputs: its on/off properties that rules set, each with its rules and its status. Empty for a device with none. A hidden device is 404 but for an admin.",
         "operationId": "list_automation_api_v1_devices__device_id__automation_get",
         "parameters": [
           {

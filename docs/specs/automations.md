@@ -169,8 +169,9 @@ Conflicts among the stated constraints, and how this spec settles each:
 15. Rules are stored whether or not device control is on, and keyed by device id, so a rename
     keeps them. A removed device keeps its rules: as a sensor it is quiet, and as an output it
     is sent nothing. A hidden device works as a sensor; as an output it is sent nothing
-    (Behavior 3's "not hidden"). The automation routes find hidden
-    devices (`get_device(..., hidden=True)`), so an admin can still see and delete their rules.
+    (Behavior 3's "not hidden"). The automation routes find a hidden device for an admin
+    (`get_device(..., hidden=True)`), so an admin can still see and delete its rules; for a
+    viewer or operator it is 404, as on every other route.
 
 ### Device page
 
