@@ -11,6 +11,10 @@ Status: implemented (PR #192).
   control commands are sent to the device from the app" (2026-12-06).
 * "If there's a state change without our having sent a state change command, that's a manual
   action" (2026-12-06), with the two exceptions in decision 5 kept.
+* "this is meant to be a general purpose framework for monitoring and managing zigbee
+  infrastructure, regardless of my specific use case" (2026-12-06), on whether a plug's
+  metering-only mode should be offered as an output. It is: any property the Terms allow is an
+  output, and none is left out for seeming unlikely at one site.
 
 ## Audience
 
