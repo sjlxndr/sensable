@@ -34,6 +34,7 @@ from ..ingest import Ingest
 from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
 from ..maintenance import MaintenanceTracker
+from ..pairing import PairingCloser
 from ..panels import Panels
 from ..panels import kind as panel_kinds
 from ..panels.kind import PanelContext, PanelKind
@@ -168,6 +169,7 @@ async def build_services(
     await remote.start(features.control)
     ingest.remote = remote
     features.listeners.append(remote.on_features)
+    features.listeners.append(PairingCloser(ingest, registry, storage, features).on_features)
     automations = Automations(registry, device_settings, storage, bus, alerts, features, ingest)
     await automations.load()
     ingest.automations = automations

@@ -39,8 +39,8 @@ class Features:
         self.settings = settings
         self.storage = storage
         self.bus = bus
-        # Called with the values in force after each change in zbui.
-        self.listeners: list[Callable[[dict[str, bool]], Awaitable[None]]] = []
+        # Called after each change in zbui with the values in force and the keys it changed.
+        self.listeners: list[Callable[[dict[str, bool], dict[str, bool]], Awaitable[None]]] = []
         self.database = False
         self._values = {
             "control": cfg.features.control,
@@ -116,7 +116,7 @@ class Features:
             self._values = values
             self.bus.publish("site", {})
         for listener in self.listeners:
-            await listener(values)
+            await listener(values, changed)
 
     async def changed(self) -> dict[str, dict[str, Any] | None]:
         """Per key, the latest audit row that set it; all None before the switch."""

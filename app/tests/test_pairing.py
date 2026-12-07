@@ -22,6 +22,8 @@ from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 T = "zigbee2mqtt"
 H = {"X-Requested-With": "zbui"}
 PERMIT = "/api/v1/bridge/permit-join"
+FEATURES = "/api/v1/features"
+IMPORT = "/api/v1/features/import"
 PLUG = "0x282c020000000003"
 SENSOR = "0xa4c1380000000001"
 
@@ -43,6 +45,7 @@ class FakeZ2M:
         self.unresponsive: set[str] = set()
         self.silent = False
         self.broken = False
+        self.refuse: set[str] = set()  # requests answered with an error whatever their body
         self.before: list[Any] = []  # delivered on the response topic ahead of the answer
 
     def _resolve(self, key: str) -> str | None:
@@ -99,7 +102,10 @@ class FakeZ2M:
         if self.silent or not topic.startswith(prefix):
             return
         req = topic[len(prefix) :]
-        resp = self._answer(req, body)
+        if req in self.refuse:
+            resp = {"data": {}, "status": "error", "error": "Failed to permit join"}
+        else:
+            resp = self._answer(req, body)
         if "transaction" in body:
             resp["transaction"] = body["transaction"]
         raws = [m if isinstance(m, bytes) else json.dumps(m).encode() for m in self.before]
@@ -410,3 +416,124 @@ def test_join_events_are_relayed(client: TestClient) -> None:
         },
         {"type": "device_leave", "ieee_address": ieee},
     ]
+
+
+# ---------------------------------------------------------------- pairing turned off (#156)
+
+
+def managed(c: TestClient) -> None:
+    """Features switched into zbui, so PATCH can change them; pairing starts on."""
+    assert c.post(IMPORT).status_code == 200
+
+
+def bodies(fake: FakeZ2M) -> list[tuple[str, dict[str, Any]]]:
+    return [(t, {k: v for k, v in b.items() if k != "transaction"}) for t, b in fake.sent]
+
+
+def closes(c: TestClient) -> list[tuple[str, str | None, dict[str, Any]]]:
+    return [
+        (r["actor"], r["target"], r["detail"])
+        for r in audits(c)
+        if r["action"] == "bridge.permit_join"
+    ]
+
+
+def pairing_on(c: TestClient) -> bool:
+    on: bool = c.get("/api/v1/site").json()["features"]["pairing"]
+    return on
+
+
+def closed(result: str) -> list[tuple[str, str | None, dict[str, Any]]]:
+    return [("zbui", None, {"time": 0, "reason": "pairing turned off", "result": result})]
+
+
+@pytest.mark.parametrize("state", ["online", None])
+def test_pairing_off_closes_the_window(
+    paired: tuple[TestClient, FakeZ2M], state: str | None
+) -> None:
+    c, fake = paired
+    if state is not None:
+        feed(c, f"{T}/bridge/state", {"state": state})
+    managed(c)
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    assert bodies(fake) == [(f"{T}/bridge/request/permit_join", {"time": 0})]
+    assert closes(c) == closed("ok")
+    assert not pairing_on(c)
+
+
+def test_pairing_off_with_the_bridge_offline_sends_nothing(
+    paired: tuple[TestClient, FakeZ2M],
+) -> None:
+    c, fake = paired
+    feed(c, f"{T}/bridge/state", {"state": "offline"})
+    managed(c)
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    assert fake.sent == []
+    assert closes(c) == []
+    assert not pairing_on(c)
+
+
+@pytest.mark.parametrize(
+    ("first", "step"),
+    [
+        ({"pairing": False}, {"pairing": True}),
+        (None, {"control": True}),
+        ({"pairing": False}, {"control": True}),
+    ],
+    ids=["pairing-on", "control-while-on", "control-while-off"],
+)
+def test_other_changes_send_nothing(
+    paired: tuple[TestClient, FakeZ2M], first: dict[str, bool] | None, step: dict[str, bool]
+) -> None:
+    c, fake = paired
+    managed(c)
+    if first is not None:
+        assert c.patch(FEATURES, json=first).status_code == 200
+    fake.sent.clear()
+    before = len(closes(c))
+    assert c.patch(FEATURES, json=step).status_code == 200
+    assert fake.sent == []
+    assert len(closes(c)) == before
+
+
+@pytest.mark.parametrize("failure", ["error", "timeout", "disconnected", "broken"])
+def test_a_failed_close_does_not_fail_the_switch(
+    paired: tuple[TestClient, FakeZ2M], failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    c, fake = paired
+    managed(c)
+    ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+    if failure == "error":
+        fake.refuse = {"permit_join"}
+    elif failure == "timeout":
+        fake.silent = True
+        ingest.request_timeout = 0.05
+    elif failure == "disconnected":
+        ingest.client = None
+    else:
+        fake.broken = True
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    assert not pairing_on(c)
+    result = {"error": "error", "timeout": "timeout"}.get(failure, "unreachable")
+    assert closes(c) == closed(result)
+    assert ingest._pending == {}
+    warned = [r for r in caplog.records if r.name == "zbui.pairing"]
+    assert [(r.levelname, r.result) for r in warned] == [("WARNING", result)]
+
+
+def test_pairing_back_on_before_the_close_sends_nothing(
+    paired: tuple[TestClient, FakeZ2M],
+) -> None:
+    from zbui.pairing import PairingCloser
+
+    c, fake = paired
+    managed(c)
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    assert c.patch(FEATURES, json={"pairing": True}).status_code == 200
+    fake.sent.clear()
+    before = len(closes(c))
+    svc = c.app.state.svc  # type: ignore[attr-defined]
+    closer = PairingCloser(svc.ingest, svc.registry, svc.storage, svc.features)
+    c.portal.call(closer.on_features, svc.features.values, {"pairing": False})
+    assert fake.sent == []
+    assert len(closes(c)) == before
