@@ -205,7 +205,9 @@ typing of `PANELS`.
 `web/src/designations/types/<type>/index.ts` default-exports a `DesignationType`
 (`web/src/designations/kind.ts`): `kind`; `label` (`Powered appliance`, the kind option);
 `term` (`Appliance`, the device page's row heading); `hint` (the line under the editor's
-heading); `Fields` (props `{ device; working: <bindable> }`); `empty(device)`;
+heading); `applies(device)`, whether the type can be set on the device, which must agree with
+the server type's `check` ([designation-applies.md](designation-applies.md)); `Fields` (props
+`{ device; working: <bindable> }`); `empty(device)`;
 `edit(designation)`; `write(working)`; and `describe(device, designation, tempUnit)`, the row's
 text. Core keeps an edit in progress
 across device-list reloads, as `DeviceSettings.svelte` does today, by deriving the working

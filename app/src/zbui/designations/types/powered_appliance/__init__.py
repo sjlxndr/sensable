@@ -18,6 +18,12 @@ from zbui.text import clean_text
 from .cycles import running
 
 PROPERTY_TYPES = ("numeric", "binary")
+NEEDS_POWER = "a powered appliance needs a device that supplies power (a switch)"
+
+
+def supplies_power(dev: Device) -> bool:
+    """Zigbee2MQTT exposes a switch for the device (docs/specs/designation-applies.md)."""
+    return any(p.group == "switch" for p in dev.properties.values())
 
 
 class PoweredAppliance(_Strict):
@@ -50,6 +56,8 @@ class PoweredApplianceIn(BaseModel):
 
 
 def check(dev: Device, d: PoweredApplianceIn) -> PoweredAppliance:
+    if not supplies_power(dev):
+        raise ValueError(f"designation: {NEEDS_POWER}")
     try:
         name = clean_text(d.name, "name")
     except ValueError as exc:
@@ -59,6 +67,8 @@ def check(dev: Device, d: PoweredApplianceIn) -> PoweredAppliance:
 
 
 def check_config(dev: Device, d: PoweredAppliance) -> list[str]:
+    if not supplies_power(dev):
+        return [f"kind: {NEEDS_POWER}"]
     try:
         check_property(dev, d.property, PROPERTY_TYPES, "property")
     except ValueError as exc:

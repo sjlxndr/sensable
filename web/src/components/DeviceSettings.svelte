@@ -37,7 +37,12 @@
   let labelText = $derived(storedLabel);
   const storedStale = $derived(device.stale_after ?? '');
   let stale = $derived(storedStale);
-  const types = Object.values(DESIGNATION_TYPES);
+  // The types that apply to the device, and a stored designation's own type so it can be removed.
+  const types = $derived(
+    Object.values(DESIGNATION_TYPES).filter(
+      (t) => t.applies(device) || t.kind === device.designation?.kind,
+    ),
+  );
   // The designation fields' string holds the stored designation and the first type's empty value
   // for the device.
   const stored = $derived(

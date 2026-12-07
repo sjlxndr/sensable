@@ -1,6 +1,6 @@
 # Spec: a designation type says which devices it applies to
 
-Status: draft.
+Status: implemented (PR #199).
 
 Builds on [kind-add-ons.md](kind-add-ons.md) (the designation type contract) and
 [chart-panel.md](chart-panel.md) (the powered-appliance type).
@@ -93,9 +93,11 @@ Acceptance criteria:
    (pytest), and a config designation on one still loads (the chart's existing
    `test_each_shade_entry_answers_its_own_periods_in_order`, whose Mister is on a sensor, passes
    unchanged).
-6. The powered-appliance type's existing web tests (`DeviceSettings.test.ts` and
-   `Device.test.ts` in its folder) give their plug a `switch`-group `state`, as the backend
-   fixture's `greenhouse_plug` already has.
+6. The powered-appliance type's existing editor test (`DeviceSettings.test.ts` in its folder)
+   gives its plug a `switch`-group `state`, as the backend fixture's `greenhouse_plug` already
+   has. Its device-page test (`Device.test.ts`) is unchanged: it shows a designation's row on a
+   sensor, which Behavior 5 keeps. The core editor test that picks `probeTypeOther` gives its
+   device a property named `other`.
 7. kind-add-ons.md's "Web designation type" lists `applies`, and says it and the server type's
    `check` must agree. chart-panel.md's "A designation" points here for "or measures".
    CHANGELOG has a line under *Unreleased*.
