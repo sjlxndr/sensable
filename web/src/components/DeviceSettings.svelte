@@ -51,7 +51,9 @@
       : 'null',
   );
   const held = $derived(JSON.parse(stored) as { d: Designation | null; empty: unknown } | null);
-  let kind = $derived(held?.d?.kind ?? types[0]?.kind ?? '');
+  // A string, so a reload that offers the same types keeps the kind picked in the editor.
+  const firstKind = $derived(types[0]?.kind ?? '');
+  let kind = $derived(held?.d?.kind ?? firstKind);
   let working = $derived.by(() => {
     const w = $state(held?.d ? DESIGNATION_TYPES[held.d.kind]!.edit(held.d) : held?.empty);
     return w;

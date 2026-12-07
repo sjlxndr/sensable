@@ -89,10 +89,11 @@ Acceptance criteria:
    refusal for a device with no `switch` property and nothing for one with.
 4. The tests in criteria 2 and 3 use the same two device shapes: a `state` binary in the
    `switch` group with a `power` numeric, and a `temperature` numeric with no group.
-5. A stored designation on a device with no `switch` property still answers its running periods
-   (pytest), and a config designation on one still loads (the chart's existing
+5. A designation stored in the database on a device with no `switch` property still loads and
+   is answered on the device (pytest), and one in `config/zbui.yaml` on such a device still
+   loads and answers its running periods (the chart's existing
    `test_each_shade_entry_answers_its_own_periods_in_order`, whose Mister is on a sensor, passes
-   unchanged).
+   unchanged). Both reach the chart through the same `periods`, which calls no `check`.
 6. The powered-appliance type's existing editor test (`DeviceSettings.test.ts` in its folder)
    gives its plug a `switch`-group `state`, as the backend fixture's `greenhouse_plug` already
    has. Its device-page test (`Device.test.ts`) is unchanged: it shows a designation's row on a

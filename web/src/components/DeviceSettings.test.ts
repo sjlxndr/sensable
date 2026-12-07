@@ -191,6 +191,21 @@ describe('designation', () => {
     expect(sent.at(-1)?.body).toEqual({ designation: null });
   });
 
+  test('a reload keeps the type picked in the editor', async () => {
+    types.probe_type_other = probeTypeOther;
+    const d = () => {
+      const x = plug(null);
+      x.properties.push(prop('other', 'numeric'));
+      return x;
+    };
+    const { rerender } = render(DeviceSettings, { device: d() });
+    const kind = () => screen.getByLabelText('Designation kind') as HTMLSelectElement;
+    await fireEvent.change(kind(), { target: { value: 'probe_type_other' } });
+    await rerender({ device: d() });
+    expect(kind().value).toBe('probe_type_other');
+    expect(screen.getByText('What this device other-probes.')).toBeTruthy();
+  });
+
   test('offers no designation while no designation type is installed', () => {
     delete types.probe_type;
     render(DeviceSettings, { device: plug(null) });
