@@ -543,6 +543,6 @@ test.each([
   render(DevicePage, { id: 'a' });
   await settle();
   const control = screen.getByRole('region', { name: 'Control' });
-  const note = 'Rules control this; a change here lasts only while no rule holds.';
+  const note = 'Automation rules control this; a change here lasts only while no rule holds.';
   expect(within(control).queryAllByText(note)).toHaveLength(notes);
 });

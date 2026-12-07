@@ -283,7 +283,7 @@ def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) 
     expect(control).to_be_visible(timeout=20000)
     was_on = "State: On" in (control.text_content() or "")
     wanted = "Off" if was_on else "On"
-    rules = page.get_by_role("region", name="Rules")
+    rules = page.get_by_role("region", name="Automation rules")
     rules.get_by_role("button", name="Add rules").click()
     rules.get_by_label("Turn", exact=True).select_option(wanted.lower())
     rules.get_by_label("When", exact=True).select_option(value=th)
@@ -292,6 +292,12 @@ def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) 
     value = rules.get_by_role("spinbutton", name=re.compile(r"^Value"))
     fahrenheit = rules.get_by_label("Value (°F)", exact=True).count() > 0
     value.fill("113" if fahrenheit else "45")
+    size = page.viewport_size
+    assert size is not None
+    rules.screenshot(path=SHOTS / "rules-form.png")
+    page.set_viewport_size({"width": 390, "height": 844})
+    rules.screenshot(path=SHOTS / "rules-form-mobile.png")
+    page.set_viewport_size(size)
     rules.get_by_role("button", name="Save").click()
     status = rules.get_by_role("status")
     try:

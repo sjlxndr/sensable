@@ -76,7 +76,7 @@
 
   {#if rows.length}
     <section aria-labelledby="rules-heading">
-      <h2 id="rules-heading">Rules</h2>
+      <h2 id="rules-heading">Automation rules</h2>
       {#each rows as r (`${r.device.id}/${r.output.property}`)}
         <div class="card">
           <h3>

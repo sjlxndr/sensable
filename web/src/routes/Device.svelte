@@ -56,7 +56,7 @@
   );
   // Settings zbui can change have a section of their own; the rest stay in Current values.
   let listed = $state<string[]>([]);
-  // The properties that have rules, as the Rules section last read them.
+  // The properties that have rules, as the Automation rules section last read them.
   let ruled = $state<string[]>([]);
   const settings = $derived(
     (device?.properties ?? []).filter(
@@ -124,7 +124,12 @@
     if (!device) return;
     const on = device.state[p.property] === p.value_on;
     const value = on ? p.value_off : p.value_on;
-    if (!confirm(`Turn ${device.label} ${on ? 'off' : 'on'}?`)) return;
+    const turn = on ? 'off' : 'on';
+    const ask =
+      controls[0]?.property === p.property
+        ? `Turn ${device.label} ${turn}?`
+        : `Turn ${label(p, p.property)} ${turn} for ${device.label}?`;
+    if (!confirm(ask)) return;
     busy = p.property;
     message = null;
     try {
@@ -196,7 +201,7 @@
         <p class="small" role="status">{it ? statusLine(it, p, clock, app.appName) : ''}</p>
         {#if ruled.includes(p.property)}
           <p class="small muted">
-            Rules control this; a change here lasts only while no rule holds.
+            Automation rules control this; a change here lasts only while no rule holds.
           </p>
         {/if}
       {/each}

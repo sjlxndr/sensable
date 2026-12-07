@@ -30,7 +30,7 @@ class AppState {
   /** The latest request per device setting seen in events, by `requestKey`
    * (docs/specs/remote-settings.md). */
   remoteRequests = $state<Record<string, RemoteRequest>>({});
-  /** Bumped per device on each `automation` event; its Rules section reads them again
+  /** Bumped per device on each `automation` event; its Automation rules section reads them again
    * (docs/specs/automations.md). */
   automationChanges = $state<Record<string, number>>({});
   /** `expired`: the session ended, and the stream stays closed until the user signs in again. */

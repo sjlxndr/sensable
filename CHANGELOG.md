@@ -9,14 +9,14 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **Rules on controls** ([spec](docs/specs/automations.md),
   [ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Under
-  **Rules** on a plug's page, an admin sets rules that switch it from sensor readings ("On when
-  Thermometer Lower below 55 °F"), which value wins when rules disagree, and a fallback for
-  when a sensor goes quiet. Switching the plug by hand pauses its rules for an hour by default;
-  **Resume**, or a command from the app, ends the pause. Rules act only while device control is
-  on. A `TOGGLE` command for a property that has rules is refused.
-- **Rules on a location's page** ([spec](docs/specs/automations-by-location.md)). A location's
-  page lists the rules acting on the devices placed there, each with its status and a link to
-  the device's page, where they are edited.
+  **Automation rules** on a plug's page, an admin sets rules that switch it from sensor readings
+  ("On when Thermometer Lower below 55 °F"), which value wins when rules disagree, and a fallback
+  for when a sensor goes quiet. Switching the plug by hand pauses its rules for an hour by default;
+  **Resume**, or a command from the app, ends the pause. Rules act only while device control is on.
+  A `TOGGLE` command for a property that has rules is refused.
+- **Automation rules on a location's page** ([spec](docs/specs/automations-by-location.md)). A
+  location's page lists the rules acting on the devices placed there, each with its status and a
+  link to the device's page, where they are edited.
 - **A Devices page** ([spec](docs/specs/devices-page.md)). **Devices** in the navigation lists
   every device as a card that opens its page, for everyone.
 - **Change settings on devices** ([spec](docs/specs/remote-settings.md),
@@ -308,6 +308,9 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- On a device page, switching a control other than the first asks about that control ("Turn
+  Metering only mode on for Plug 1?"), not about the device. The automation rules form lays its
+  fields out in labeled rows with room between them.
 - **Turning pairing off closes an open join window**
   ([spec](docs/specs/pairing-off-closes-window.md), #156). Switching pairing off under Admin →
   Features also tells Zigbee2MQTT to stop letting devices join, rather than leaving a window
