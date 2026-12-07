@@ -72,7 +72,8 @@ export function outputCandidates(d: Device): Property[] {
   );
 }
 
-/** Devices with a numeric property a rule can read, by label. */
+/** Devices with a numeric property, by label. A removed one is listed too, and the server
+ * refuses a rule on it. */
 export function sensors(devices: Record<string, Device>): Device[] {
   return Object.values(devices)
     .filter((d) => numericProperties(d).length)
