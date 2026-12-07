@@ -9,6 +9,8 @@ Status: implemented (PR #192).
   some kind of contention resolver" (2026-12-06).
 * "when someone switches a rule-controlled device by hand, the pause will be overruled if any
   control commands are sent to the device from the app" (2026-12-06).
+* "If there's a state change without our having sent a state change command, that's a manual
+  action" (2026-12-06), with the two exceptions in decision 5 kept.
 
 ## Audience
 
@@ -46,6 +48,11 @@ Conflicts among the stated constraints, and how this spec settles each:
    wrong state); acting on the last reading (stale data with no limit).
 4. A command sent from the app ends a pause and starts none: only a hand switch pauses, and the
    rules resume at once (owner, 2026-12-06). Rejected: an app command starting its own pause.
+5. Any change in the output's reported state that no zbui command asked for is a hand switch,
+   whatever made it, except the first report after the device was quiet and the first after
+   zbui starts (owner, 2026-12-06). Rejected: no exceptions, which would pause the heater's
+   rules for the pause length after every power cut, when the plug returns in its power-on
+   state, and after every restart.
 
 ## Terms
 
