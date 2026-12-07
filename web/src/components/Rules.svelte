@@ -8,15 +8,14 @@
     draftOf,
     numericProperties,
     outputCandidates,
-    ruleSentence,
     sensors,
-    statusSentence,
     type Automation,
     type Display,
     type Draft,
     type RuleDraft,
   } from '../lib/automations';
   import { label } from '../lib/format';
+  import RuleSummary from './RuleSummary.svelte';
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
 
@@ -139,14 +138,7 @@
       <div class="card">
         {#if candidates.length > 1}<h3>{label(p, p.property)}</h3>{/if}
         {#if a}
-          <p role="status" id="{id}-status">{statusSentence(a, show)}</p>
-          <ul>
-            {#each a.rules as r (r.id)}<li>{ruleSentence(r, show)}</li>{/each}
-          </ul>
-          <p class="small muted">
-            When rules disagree, {a.winner} wins. While a sensor is quiet: {a.fallback}. A switch by
-            hand pauses the rules for {Math.round(a.pause_for / 60)} min.
-          </p>
+          <RuleSummary output={a} />
           {#if a.paused_until && app.has('operator')}
             <button aria-disabled={busy === p.property} onclick={() => resume(p.property)}>
               Resume

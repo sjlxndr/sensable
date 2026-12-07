@@ -1,11 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Automation } from '../lib/automations';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
-import type { Panel, Site } from '../lib/types';
+import type { Device, Panel, Property, Site } from '../lib/types';
 import LocationPage from './Location.svelte';
+
+const api = vi.hoisted(() => ({
+  answers: {} as Record<string, unknown[]>,
+  failing: new Set<string>(),
+  gets: [] as string[],
+}));
+vi.mock('../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../lib/api')>()),
+  get: (path: string) => {
+    api.gets.push(path);
+    if (api.failing.has(path)) return Promise.reject(new Error('down'));
+    return Promise.resolve(api.answers[path] ?? []);
+  },
+}));
 
 vi.mock('../panels/registry', async () => ({
   PANEL_KINDS: { probe: (await import('../testing/probes')).probe },
@@ -32,6 +47,11 @@ beforeEach(() => {
   } as unknown as Site;
   app.me = null;
   app.devices = {};
+  app.panels = [];
+  app.automationChanges = {};
+  api.answers = {};
+  api.failing = new Set();
+  api.gets = [];
 });
 
 describe('panels on a location', () => {
@@ -94,5 +114,173 @@ describe('panels on a location', () => {
     const text = section('Gone one').textContent!.replace(/\s+/g, ' ');
     expect(text).toContain("This panel's kind, gone, is not installed.");
     expect(section('Gone one').querySelector('code')?.textContent).toBe('gone');
+  });
+});
+
+// docs/specs/automations-by-location.md
+describe('rules on a location', () => {
+  const settle = () => new Promise((done) => setTimeout(done));
+  const path = (id: string) => `/devices/${id}/automation`;
+
+  function switchable(property: string, name = property): Property {
+    return {
+      property,
+      name,
+      type: 'binary',
+      access: 7,
+      writable: true,
+      value_on: 'ON',
+      value_off: 'OFF',
+    } as Property;
+  }
+  const reading = {
+    property: 'temperature',
+    name: 'temperature',
+    type: 'numeric',
+    unit: '°C',
+    access: 1,
+  } as Property;
+
+  function dev(id: string, label: string, properties: Property[], at = 'greenhouse'): Device {
+    return {
+      id,
+      friendly_name: id,
+      label,
+      properties,
+      state: {},
+      card_properties: [],
+      in_catalog: true,
+      location: { id: at, name: at },
+    } as unknown as Device;
+  }
+
+  function automation(property: string, value = 12.8): Automation {
+    return {
+      property,
+      winner: 'off',
+      fallback: 'on',
+      pause_for: 3600,
+      paused_until: null,
+      rules: [
+        { id: 1, sensor: 'lower', property: 'temperature', op: 'below', value, hold: 0, set: 'on' },
+      ],
+      status: { reason: 'idle', value: null, rule: null, sensor: null, since: null },
+    };
+  }
+
+  const LOWER = dev('lower', 'Thermometer Lower', [reading]);
+  const HEATER = dev('heater', 'Heater', [switchable('state')]);
+  const STRIP = dev('strip', 'Strip', [switchable('state_l2', 'L2'), switchable('state_l1', 'L1')]);
+  const FAN = dev('fan', 'Fan', [switchable('state')]);
+
+  async function page(): Promise<void> {
+    render(LocationPage, { id: 'greenhouse' });
+    await settle();
+  }
+  const rules = () => screen.getByRole('region', { name: 'Rules' });
+
+  beforeEach(() => {
+    app.me = testMe(['viewer'], { units: 'fahrenheit' });
+    app.site = {
+      ...app.site!,
+      features: { control: true },
+      timezone: 'UTC',
+      units: { temperature: 'celsius' },
+    } as unknown as Site;
+  });
+
+  test('sits between the panels and the devices, with a link and summary per output', async () => {
+    app.panels = [panel('p1', 'Probe one')];
+    app.devices = { lower: LOWER, heater: HEATER };
+    api.answers[path('heater')] = [automation('state')];
+    await page();
+    const order = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'));
+    const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(names.indexOf('Rules')).toBeGreaterThan(names.indexOf('Probe one'));
+    expect(names.indexOf('Rules')).toBeLessThan(names.indexOf('Devices'));
+    expect(order.length).toBe(3);
+    const link = within(rules()).getByRole('link', { name: 'Heater' });
+    expect(link.getAttribute('href')).toBe('/devices/heater');
+    expect(within(rules()).getByRole('status').textContent).toBe('No rule holds');
+    expect(within(rules()).getByRole('listitem').textContent).toBe(
+      'On when Thermometer Lower below 55 °F',
+    );
+    expect(rules().textContent).not.toContain('State');
+  });
+
+  test('lists outputs by device label, then property label, naming a property only when several could be outputs', async () => {
+    app.devices = { strip: STRIP, heater: HEATER, lower: LOWER };
+    api.answers[path('heater')] = [automation('state')];
+    api.answers[path('strip')] = [automation('state_l1'), automation('state_l2')];
+    await page();
+    const heads = within(rules())
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
+    expect(heads).toEqual(['Heater', 'Strip: L1', 'Strip: L2']);
+  });
+
+  test('shows no section where no device has rules', async () => {
+    app.devices = { lower: LOWER, heater: HEATER };
+    await page();
+    expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+  });
+
+  test('leaves out a device in a location inside this one, and does not read it', async () => {
+    app.devices = { heater: HEATER, fan: dev('fan', 'Fan', [switchable('state')], 'bench') };
+    api.answers[path('fan')] = [automation('state')];
+    await page();
+    expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+    expect(api.gets).toEqual([path('heater')]);
+  });
+
+  test('reads only the devices that could be outputs, each once', async () => {
+    app.devices = { lower: LOWER, heater: HEATER, fan: FAN };
+    await page();
+    expect(api.gets.sort()).toEqual([path('fan'), path('heater')]);
+  });
+
+  test('offers no Resume and no form to any role, even while paused', async () => {
+    app.devices = { heater: HEATER, lower: LOWER };
+    api.answers[path('heater')] = [
+      {
+        ...automation('state'),
+        paused_until: '2026-12-06T17:30:00Z',
+        status: { reason: 'paused', value: null, rule: null, sensor: null, since: null },
+      },
+    ];
+    for (const role of ['viewer', 'operator', 'admin'] as const) {
+      app.me = testMe([role]);
+      await page();
+      expect(within(rules()).getByRole('status').textContent).toMatch(/^Paused until/);
+      expect(within(rules()).queryAllByRole('button')).toEqual([]);
+      expect(rules().querySelector('form')).toBeNull();
+      cleanup();
+    }
+  });
+
+  test('reads a device again on its automation event, and on a reconnect', async () => {
+    app.devices = { heater: HEATER, fan: FAN, lower: LOWER };
+    await page();
+    api.gets = [];
+    app.automationChanges = { ...app.automationChanges, heater: 1 };
+    await settle();
+    expect(api.gets).toEqual([path('heater')]);
+    api.gets = [];
+    app.automationChanges = { ...app.automationChanges, other: 1 };
+    await settle();
+    expect(api.gets).toEqual([]);
+    app.resyncs++;
+    await settle();
+    expect(api.gets.sort()).toEqual([path('fan'), path('heater')]);
+  });
+
+  test('a failed read leaves that device out and the rest shown', async () => {
+    app.devices = { heater: HEATER, fan: FAN, lower: LOWER };
+    api.answers[path('heater')] = [automation('state')];
+    api.answers[path('fan')] = [automation('state')];
+    api.failing.add(path('fan'));
+    await page();
+    expect(within(rules()).getByRole('link', { name: 'Heater' })).toBeTruthy();
+    expect(within(rules()).queryByRole('link', { name: 'Fan' })).toBeNull();
   });
 });
