@@ -4,12 +4,12 @@ import { formatValue, label, type TempUnit } from '../../../lib/format';
 import type { Device, Property } from '../../../lib/types';
 import type { ApplianceWorking, PoweredAppliance } from './types';
 
-/** Properties a designation can follow: numeric or binary. */
 /** A device that supplies power: Zigbee2MQTT exposes a switch for it. */
 export function applies(d: Device): boolean {
   return d.properties.some((p) => p.group === 'switch');
 }
 
+/** Properties a designation can follow: numeric or binary. */
 export function designationProperties(d: Device): Property[] {
   return d.properties.filter((p) => p.type === 'numeric' || p.type === 'binary');
 }
