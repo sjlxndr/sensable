@@ -264,6 +264,56 @@ def test_device_setting_shows_applied(browser: Browser) -> None:
         expect(form.get_by_role("button", name="Save")).to_be_focused()
 
 
+def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) -> None:
+    """docs/specs/automations.md, criterion 15: an admin adds a rule on the plug from the
+    greenhouse thermometer; a simulated reading past its value switches the plug; the plug's
+    own button pauses the rule; Resume ends the pause. Leaves the plug with no rules and the
+    thermometer reporting its simulated values."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    th = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+    page.goto(f"{BASE}/devices/{plug}")
+    control = page.get_by_role("region", name="Control").get_by_role(
+        "button", name=re.compile(r"^State: ")
+    )
+    expect(control).to_be_visible(timeout=20000)
+    was_on = "State: On" in (control.text_content() or "")
+    wanted = "Off" if was_on else "On"
+    rules = page.get_by_role("region", name="Rules")
+    rules.get_by_role("button", name="Add rules").click()
+    rules.get_by_label("Turn", exact=True).select_option(wanted.lower())
+    rules.get_by_label("When", exact=True).select_option(value=th)
+    rules.get_by_label("Reading", exact=True).select_option("temperature")
+    rules.get_by_label("Is", exact=True).select_option("above")
+    value = rules.get_by_role("spinbutton", name=re.compile(r"^Value"))
+    fahrenheit = rules.get_by_label("Value (°F)", exact=True).count() > 0
+    value.fill("113" if fahrenheit else "45")
+    rules.get_by_role("button", name="Save").click()
+    status = rules.get_by_role("status")
+    try:
+        sim("set", "greenhouse_th", "temperature", "50")
+        expect(control).to_contain_text(f"State: {wanted}", timeout=30000)
+        expect(status).to_contain_text(f"{wanted}:", timeout=20000)
+        page.screenshot(path=SHOTS / "rules.png", full_page=True)
+
+        sim("switch", "greenhouse_plug")
+        expect(status).to_contain_text("Paused until", timeout=30000)
+        expect(control).to_contain_text(f"State: {'On' if was_on else 'Off'}")
+
+        rules.get_by_role("button", name="Resume").click()
+        expect(control).to_contain_text(f"State: {wanted}", timeout=30000)
+        expect(status).not_to_contain_text("Paused")
+    finally:
+        sim("clear", "greenhouse_th")
+        page.once("dialog", lambda d: d.accept())
+        rules.get_by_role("button", name="Remove all").click()
+        expect(rules.get_by_text("No rules.")).to_be_visible()
+
+
 def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_role("figure", name="Greenhouse temperatures")).to_be_visible(timeout=20000)

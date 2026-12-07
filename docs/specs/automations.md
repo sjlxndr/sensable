@@ -333,3 +333,15 @@ audit`) and secret scanning (gitleaks).
   report with another value then counts as a hand switch. Accepted: it is a real change zbui
   did not make.
 * Hold progress resets on every save, since rules get new ids.
+* MQTT is not yet connected when the engine first evaluates at startup: that evaluation works
+  out each output's status and sends nothing, and the first tick after connecting, within
+  30 s, sends what it wants (criterion 5).
+* A save publishes one `automation` event, whether or not the status changes, so another open
+  device page shows the new rules.
+* A hidden device's outputs are found for an admin only; a viewer or operator gets 404, as on
+  every other route (Behavior 15).
+* The form takes hold and pause lengths in minutes, and the value in the viewer's temperature
+  unit, rounded to two decimals; it sends seconds and the property's own unit.
+* The status sentence for `winner` reads "Off: its rules disagree, and off wins since 4:02
+  pm"; a rule's sentence names the sensor's property only when it is not the sensor's first
+  numeric property ("Off when Thermometer Lower humidity above 90 %").

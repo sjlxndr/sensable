@@ -289,6 +289,12 @@ class Simulator:
         elif action == "clear":
             d.override.clear()
             d.last_report = -1e9
+        elif action == "switch":
+            # The device's own button: flip `state` and report it, as `on_set` would.
+            if not d.online or d.state.get("state") not in ("ON", "OFF"):
+                return
+            d.state["state"] = "OFF" if d.state["state"] == "ON" else "ON"
+            d.last_report = -1e9
 
     async def on_set(self, c: aiomqtt.Client, name: str, payload: dict[str, Any]) -> None:
         """Emulate Z2M handling `<name>/set`: apply, then publish the new state."""
@@ -383,7 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("run", help="publish simulated traffic (default)")
     ctl = sub.add_parser("ctl", help="inject a condition into a running simulator")
     ctl.add_argument(
-        "action", choices=["offline", "online", "stale", "resume", "set", "clear", "join"]
+        "action",
+        choices=["offline", "online", "stale", "resume", "set", "clear", "switch", "join"],
     )
     ctl.add_argument(
         "device",
