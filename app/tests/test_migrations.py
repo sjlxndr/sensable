@@ -531,3 +531,81 @@ def test_migration_0016_adds_remote_settings_and_its_downgrade_drops_it(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0017_adds_automations_and_its_downgrade_drops_them(
+    settings: Settings,
+) -> None:
+    """docs/specs/automations.md, Storage."""
+    from datetime import UTC, datetime
+
+    outs = sa.table(
+        "automation_outputs",
+        sa.column("device_id", sa.String()),
+        sa.column("property", sa.String()),
+        sa.column("winner", sa.String()),
+        sa.column("fallback", sa.String()),
+        sa.column("pause_for", sa.Integer()),
+        sa.column("paused_until", UTCDateTime()),
+    )
+    rules = sa.table(
+        "automation_rules",
+        sa.column("id", sa.Integer()),
+        sa.column("device_id", sa.String()),
+        sa.column("property", sa.String()),
+        sa.column("position", sa.Integer()),
+        sa.column("sensor_id", sa.String()),
+        sa.column("sensor_property", sa.String()),
+        sa.column("op", sa.String()),
+        sa.column("value", sa.Float()),
+        sa.column("hold", sa.Integer()),
+        sa.column("set", sa.String()),
+    )
+    out = {
+        "device_id": PLUG,
+        "property": "state",
+        "winner": "off",
+        "fallback": "on",
+        "pause_for": 3600,
+        "paused_until": datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
+    }
+    rule = {
+        "device_id": PLUG,
+        "property": "state",
+        "position": 0,
+        "sensor_id": TH,
+        "sensor_property": "temperature",
+        "op": "below",
+        "value": 12.8,
+        "hold": 0,
+        "set": "on",
+    }
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            if conn.dialect.name == "sqlite":
+                await conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+            await conn.run_sync(migrate, command.upgrade, "0016")
+            assert not {"automation_outputs", "automation_rules"} & await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0017")
+            await conn.execute(sa.insert(outs), [out])
+            await conn.execute(sa.insert(rules), [rule, {**rule, "position": 1}])
+            assert [dict(r) for r in (await conn.execute(sa.select(outs))).mappings()] == [out]
+            # A rule belongs to an output that exists.
+            with pytest.raises(sa.exc.IntegrityError):
+                async with conn.begin_nested():
+                    await conn.execute(sa.insert(rules), [{**rule, "property": "other"}])
+            # Removing the output removes its rules.
+            await conn.execute(sa.delete(outs))
+            assert (await conn.execute(sa.select(sa.func.count()).select_from(rules))).scalar() == 0
+            await conn.run_sync(migrate, command.downgrade, "0016")
+            assert not {"automation_outputs", "automation_rules"} & await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0017")
+        await eng.dispose()
+
+    asyncio.run(go())

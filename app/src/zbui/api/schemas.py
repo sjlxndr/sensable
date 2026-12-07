@@ -440,6 +440,67 @@ class CommandIn(BaseModel):
     value: Any
 
 
+OnOff = Literal["on", "off"]
+
+
+class AutomationRuleIn(BaseModel):
+    """One rule of an output (docs/specs/automations.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sensor: str = Field(description="The id of the device whose reading the rule reads.")
+    property: str = Field(description="One of the sensor's numeric properties.")
+    op: Literal["below", "above"]
+    value: float = Field(allow_inf_nan=False, description="In the property's unit.")
+    hold: int = Field(
+        0, ge=0, le=86400, description="Seconds the readings must stay past the value."
+    )
+    set: OnOff = Field(description="The output value the rule asks for while it holds.")
+
+
+class AutomationIn(BaseModel):
+    """An output's settings and rules, replacing any it has."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    winner: OnOff = Field(description="The value sent when holding rules disagree.")
+    fallback: OnOff = Field(description="The value sent while a rule's sensor is quiet.")
+    pause_for: int = Field(
+        3600, ge=60, le=86400, description="Seconds a hand switch pauses the rules for."
+    )
+    rules: list[AutomationRuleIn] = Field(min_length=1, max_length=20)
+
+
+class AutomationRuleOut(BaseModel):
+    id: int
+    sensor: str
+    property: str
+    op: Literal["below", "above"]
+    value: float
+    hold: int
+    set: OnOff
+
+
+class AutomationStatusOut(BaseModel):
+    reason: Literal["rule", "fallback", "winner", "idle", "paused", "control_off"]
+    value: OnOff | None = Field(description="The wanted value; null when there is none.")
+    rule: int | None = Field(description="The first holding rule asking for it, for `rule`.")
+    sensor: str | None = Field(description="The quiet sensor, for `fallback`.")
+    since: datetime | None = Field(description="When this status began.")
+
+
+class AutomationOut(BaseModel):
+    """An output: a device's on/off property that rules set (docs/specs/automations.md)."""
+
+    property: str
+    winner: OnOff
+    fallback: OnOff
+    pause_for: int
+    paused_until: datetime | None
+    rules: list[AutomationRuleOut]
+    status: AutomationStatusOut
+
+
 class RemoteSettingIn(BaseModel):
     value: Any = Field(description="A value the setting's description takes.")
 

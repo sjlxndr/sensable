@@ -56,6 +56,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 ```bash
 ./zbui sim set greenhouse_th temperature 2    # force a reading
 ./zbui sim offline greenhouse_plug            # device goes offline
+./zbui sim switch greenhouse_plug             # someone presses the plug's button
 ./zbui sim clear greenhouse_th                # back to normal
 ```
 

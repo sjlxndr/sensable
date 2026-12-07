@@ -8,6 +8,7 @@
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RemoteSettings from '../components/RemoteSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
+  import Rules from '../components/Rules.svelte';
   import TimeRange from '../components/TimeRange.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { ApiError, get, send } from '../lib/api';
@@ -55,6 +56,8 @@
   );
   // Settings zbui can change have a section of their own; the rest stay in Current values.
   let listed = $state<string[]>([]);
+  // The properties that have rules, as the Rules section last read them.
+  let ruled = $state<string[]>([]);
   const settings = $derived(
     (device?.properties ?? []).filter(
       (p) => p.category === 'config' && !listed.includes(p.property),
@@ -191,6 +194,11 @@
           {label(p, p.property)}: {on ? 'On' : 'Off'} — turn {on ? 'off' : 'on'}
         </button>
         <p class="small" role="status">{it ? statusLine(it, p, clock, app.appName) : ''}</p>
+        {#if ruled.includes(p.property)}
+          <p class="small muted">
+            Rules control this; a change here lasts only while no rule holds.
+          </p>
+        {/if}
       {/each}
       {#if message}<p class="small" role="status">{message}</p>{/if}
     </section>
@@ -254,6 +262,7 @@
     </div>
   </section>
 
+  <Rules {device} bind:ruled />
   <RemoteSettings {device} bind:listed />
 
   <section aria-labelledby="ev">

@@ -268,6 +268,26 @@ level ([spec](specs/alerts-switch.md)).
   for a device already offline once it is on for that device.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
+### Rules on controls
+
+`automations.Automations` sets a device's on/off property (an **output**) from sensor
+readings, while device control is on ([spec](specs/automations.md),
+[ADR-0027](adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Each rule
+reads one numeric property, below or above a value, held for a time, and asks for on or off.
+
+- **Wanted value:** none while paused; the output's fallback while any of its rules reads a
+  quiet sensor (removed, offline or stale, as for alerts, until its next report); else the
+  value the holding rules agree on, or the output's winner when they disagree; else none.
+- **Sending:** through `Ingest.publish_set` and `CommandTracker`, audited as `automation.set`
+  first; one tracked command per wanted value until the device reports again.
+- **Hand switch:** `Ingest` asks the engine before the tracker and the merge whether a report
+  changes the output to a value no zbui command asked for; if so, the output pauses for its
+  pause length, stored with an `automation.pause` audit row. A command through the command
+  route, or Resume, ends the pause.
+- **When:** after reports and availability changes from the devices involved, every 30 s, on
+  a save, a resume and at startup. Rules, settings and pauses are stored
+  (`automation_outputs`, `automation_rules`); hold progress is in memory.
+
 ## 7. Auth: proxy evaluation
 
 Requirement recap: third-party IdPs only, email allowlist in config, unauthenticated traffic
@@ -415,5 +435,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D18 | Device administration | One Administration page for admins; re-interview and reconfigure through Zigbee2MQTT's bridge API, no flag | [0022](adr/0022-device-administration-from-the-zbui-ui.md) |
 | D19 | Tracking what zbui asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
 | D20 | Changing settings on devices | Part of device control, behind a transport interface (Zigbee2MQTT first); stored and tracked until a report carries the value, resent when the device reports, up to a day | [0026](adr/0026-remote-settings-behind-a-transport-interface.md) |
+| D21 | Rules on controls | Rules switch an on/off property while their condition holds; a winner per output settles disagreement, a fallback covers a quiet sensor, a hand switch pauses the rules for a time and an app command ends the pause | [0027](adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |
