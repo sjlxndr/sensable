@@ -134,6 +134,36 @@ class CommandTracker:
                 it.task.cancel()
 
     # ------------------------------------------------------------------ reads
+    def pending(self, device: str, prop: str) -> Intent | None:
+        """The pending intent for this device and property, if any."""
+        return next(
+            (
+                it
+                for it in self._intents.values()
+                if it.status == "pending" and it.device == device and it.property == prop
+            ),
+            None,
+        )
+
+    def asks_for(self, dev: Device, prop: str, reported: Any) -> bool:
+        """Whether a command zbui sent asks for ``reported``: one pending, or one that ended not
+        confirmed or replaced within the keep time (docs/specs/automations.md, Behavior 6)."""
+        cutoff = utcnow() - timedelta(seconds=self.keep_ended)
+        return any(
+            it.device == dev.id
+            and it.property == prop
+            and (
+                it.status == "pending"
+                or (
+                    it.status in ("not_confirmed", "replaced")
+                    and it.ended is not None
+                    and it.ended >= cutoff
+                )
+            )
+            and matches(dev, prop, it.value, reported)
+            for it in self._intents.values()
+        )
+
     def get(self, intent_id: str) -> Intent | None:
         return self._intents.get(intent_id)
 

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 from .. import __version__
 from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
+from ..automations import Output, can_be_output
 from ..config import Panel, Role, fmt_duration, parse_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..features import FeaturesError
@@ -42,6 +43,8 @@ from .schemas import (
     AlertsImportOut,
     AlertsOut,
     AlertUnackIn,
+    AutomationIn,
+    AutomationOut,
     BridgeOut,
     CommandIn,
     CommandIntent,
@@ -1316,6 +1319,9 @@ async def command(
             f"PUT /devices/{{id}}/remote-settings/{body.property}",
         )
     _validate_command(d, body)
+    output = s.automations.outputs.get((d.id, body.property))
+    if output is not None and body.value == "TOGGLE":
+        raise ApiError(422, f"rules control {body.property!r}: send on or off, not TOGGLE")
     payload = {body.property: body.value}
     topic = f"{s.ingest.base}/{d.friendly_name}/set"
     # Audited before the publish, so a command that cannot be audited is not sent.
@@ -1332,9 +1338,99 @@ async def command(
         intent = CommandIntent.model_validate(
             s.commands.record(d.id, body.property, body.value).out()
         )
+    if output is not None:
+        # A command from the app ends a pause and starts none (docs/specs/automations.md).
+        await s.automations.resume(output, p.email)
     if intent is None:
         return CommandOut(status="sent", topic=topic, payload=payload, intent=None)
     return CommandOut(status="pending", topic=topic, payload=payload, intent=intent)
+
+
+# ---------------------------------------------------------------- automations
+def _output(s: Any, p: Principal, device_id: str, prop: str) -> Output:
+    # A hidden device is found for an admin only, as every other route leaves it out.
+    d = get_device(s, device_id, hidden=p.has(Role.admin))
+    out: Output | None = s.automations.outputs.get((d.id, prop))
+    if out is None:
+        raise ApiError(404, f"{prop!r} has no rules")
+    return out
+
+
+@router.get(
+    "/devices/{device_id}/automation",
+    response_model=list[AutomationOut],
+    tags=["automations"],
+    description="The device's outputs: its on/off properties that rules set, each with its "
+    "rules and its status. Empty for a device with none. A hidden device is 404 but for an "
+    "admin.",
+)
+async def list_automation(
+    device_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]
+) -> list[AutomationOut]:
+    d = get_device(s, device_id, hidden=p.has(Role.admin))
+    return [AutomationOut.model_validate(o.out()) for o in s.automations.for_device(d.id)]
+
+
+@router.put(
+    "/devices/{device_id}/automation/{prop}",
+    response_model=AutomationOut,
+    tags=["automations"],
+    description="Create or replace an output's settings and rules; a pause it has is kept. "
+    "The property must be a writable on/off property that is not a setting on the device; "
+    "each rule's sensor must be a device zbui has, not removed, and its property numeric. "
+    "Requires the admin role.",
+)
+async def put_automation(
+    device_id: str, prop: str, body: AutomationIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> AutomationOut:
+    d = get_device(s, device_id, hidden=True)
+    if not can_be_output(d, prop, s.remote.is_setting(d, prop)):
+        raise ApiError(422, f"{prop!r} is not a writable on/off property of the device")
+    for i, r in enumerate(body.rules):
+        sensor = s.registry.get(r.sensor)
+        if sensor is None or sensor.removed:
+            raise ApiError(422, f"rules[{i}]: no device {r.sensor!r}")
+        spec = sensor.properties.get(r.property)
+        if spec is None or spec.type != "numeric":
+            raise ApiError(422, f"rules[{i}]: {r.property!r} is not a numeric property")
+    rules = [r.model_dump() for r in body.rules]
+    out = await s.automations.save(
+        d.id,
+        prop,
+        body.winner,
+        body.fallback,
+        body.pause_for,
+        rules,
+        p.email,
+        {"property": prop, **body.model_dump()},
+    )
+    return AutomationOut.model_validate(out.out())
+
+
+@router.delete(
+    "/devices/{device_id}/automation/{prop}",
+    status_code=204,
+    tags=["automations"],
+    description="Remove an output's rules; the device keeps whatever value it has. Requires "
+    "the admin role.",
+)
+async def delete_automation(
+    device_id: str, prop: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> None:
+    await s.automations.delete(_output(s, p, device_id, prop), p.email)
+
+
+@router.post(
+    "/devices/{device_id}/automation/{prop}/resume",
+    status_code=204,
+    tags=["automations"],
+    description="End an output's pause, so its rules act again; a no-op when it has none. "
+    "Requires the operator role, not device control.",
+)
+async def resume_automation(
+    device_id: str, prop: str, p: Operator, s: Annotated[Any, Depends(svc)]
+) -> None:
+    await s.automations.resume(_output(s, p, device_id, prop), p.email)
 
 
 def _remote_out(s: Any, d: Device) -> list[RemoteSettingOut]:
@@ -1744,7 +1840,8 @@ async def test_sub(
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `remote-setting` when a request to change a setting on a device changes (the "
     "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), and `site` when locations, device settings, panels, features, alert "
+    "without `error`), `automation` when an output's status or pause changes or its rules are saved or "
+    "deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert "
     "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
     "`/me`). "
     "Clients refetch on reconnect.",

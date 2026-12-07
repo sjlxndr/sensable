@@ -520,3 +520,51 @@ def test_a_set_applies_a_writable_config_property_and_the_next_steps_keep_it() -
     out = step(th, env, now + 600, now + 600, 5)
     assert out is not None and out["temperature_units"] == "fahrenheit"
     assert out["humidity"] != 10  # not a config property: ignored
+
+
+def test_switch_flips_the_plug_and_reports_at_once() -> None:
+    """docs/specs/automations.md, acceptance criterion 15."""
+    sim = _sim()
+    (plug,) = [d for d in sim.devices.values() if d.model == "3RSP02028BZ"]
+    env = Environment(seed=1)
+    now = time.time()
+    step(plug, env, now, now, 5)
+    before = plug.state["state"]
+
+    async def go() -> None:
+        await sim.control(None, {"action": "switch", "device": plug.name})  # type: ignore[arg-type]
+
+    asyncio.run(go())
+    out = step(plug, env, now + 1, now + 1, 1)
+    assert out is not None and out["state"] == ("OFF" if before == "ON" else "ON")
+
+
+def test_switch_leaves_an_offline_device_and_one_without_state_alone() -> None:
+    sim = _sim()
+    (plug,) = [d for d in sim.devices.values() if d.model == "3RSP02028BZ"]
+    th = sim.devices["th"]
+    env = Environment(seed=1)
+    now = time.time()
+    step(plug, env, now, now, 5)
+    step(th, env, now, now, 5)
+    before = plug.state["state"]
+    plug.online = False
+
+    async def go() -> None:
+        await sim.control(None, {"action": "switch", "device": plug.name})  # type: ignore[arg-type]
+        await sim.control(None, {"action": "switch", "device": "th"})  # type: ignore[arg-type]
+
+    asyncio.run(go())
+    assert plug.state["state"] == before
+    assert "state" not in th.state
+
+
+def test_ctl_accepts_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[dict[str, Any]] = []
+
+    async def capture(msg: dict[str, Any]) -> None:
+        sent.append(msg)
+
+    monkeypatch.setattr(cli, "send_control", capture)
+    assert cli.main(["ctl", "switch", "greenhouse_plug"]) == 0
+    assert sent[0]["action"] == "switch" and sent[0]["device"] == "greenhouse_plug"

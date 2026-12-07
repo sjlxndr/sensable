@@ -37,6 +37,8 @@ vi.mock('uplot', () => {
 // responses arrive.
 // What `GET /devices/{id}/remote-settings` answers; none unless a test sets them.
 const remoteSettings = vi.hoisted(() => ({ list: [] as unknown[] }));
+// What `GET /devices/{id}/automation` answers; none unless a test sets them.
+const automation = vi.hoisted(() => ({ list: [] as unknown[] }));
 const pending = vi.hoisted(
   () => [] as { path: string; resolve: (v: unknown) => void; reject: (e: Error) => void }[],
 );
@@ -47,7 +49,9 @@ vi.mock('../lib/api', async (actual) => ({
       ? Promise.resolve({ items: [] })
       : path.endsWith('/remote-settings')
         ? Promise.resolve(remoteSettings.list)
-        : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
+        : path.endsWith('/automation')
+          ? Promise.resolve(automation.list)
+          : new Promise((resolve, reject) => pending.push({ path, resolve, reject })),
   // No write answers: a test sees its control while the request is still running.
   send: () => new Promise(() => {}),
 }));
@@ -150,6 +154,7 @@ afterEach(() => {
   app.me = null;
   app.site = null;
   remoteSettings.list = [];
+  automation.list = [];
 });
 
 // docs/specs/derived-humidity.md, Device page (issue #83)
@@ -496,4 +501,48 @@ test('listed settings move out of Current values', async () => {
   expect(now.textContent).not.toContain('Temperature units');
   const remote = screen.getByRole('region', { name: 'Settings on the device' });
   expect(remote.textContent).toContain('Temperature units');
+});
+
+// docs/specs/automations.md, Behavior 19: beside a control that rules set, the page says so.
+test.each([
+  [true, 1],
+  [false, 0],
+])('a control with rules (%s) carries the note', async (ruled, notes) => {
+  const d = device('a');
+  d.properties = [
+    ...d.properties,
+    {
+      ...prop('state', ''),
+      type: 'binary',
+      access: 7,
+      writable: true,
+      value_on: 'ON',
+      value_off: 'OFF',
+    },
+  ];
+  d.state = { state: 'OFF' };
+  app.devices = { a: d };
+  app.me = testMe(['operator'], { units: 'celsius' });
+  app.site = {
+    timezone: 'UTC',
+    features: { control: true, pairing: false, push: false },
+  } as unknown as Site;
+  automation.list = ruled
+    ? [
+        {
+          property: 'state',
+          winner: 'off',
+          fallback: 'off',
+          pause_for: 3600,
+          paused_until: null,
+          rules: [],
+          status: { reason: 'idle', value: null, rule: null, sensor: null, since: null },
+        },
+      ]
+    : [];
+  render(DevicePage, { id: 'a' });
+  await settle();
+  const control = screen.getByRole('region', { name: 'Control' });
+  const note = 'Rules control this; a change here lasts only while no rule holds.';
+  expect(within(control).queryAllByText(note)).toHaveLength(notes);
 });

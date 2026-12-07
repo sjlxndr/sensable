@@ -111,12 +111,12 @@ working.
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
 `tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
-`tests/test_app_name.py` and `tests/test_remote_settings.py`, and every kind's and type's tests
-(the `src/zbui/panels/kinds` and `src/zbui/designations/types` directories), against
-`timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships. Plain PostgreSQL is no
-longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)). A new core storage
-test file joins that list there and here; a kind's tests need no entry. To run them on their
-own, from `app/`:
+`tests/test_app_name.py`, `tests/test_remote_settings.py` and `tests/test_automations.py`, and
+every kind's and type's tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types`
+directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
+A new core storage test file joins that list there and here; a kind's tests need no entry. To
+run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
@@ -129,7 +129,8 @@ ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
   tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-  tests/test_remote_settings.py src/zbui/panels/kinds src/zbui/designations/types
+  tests/test_remote_settings.py tests/test_automations.py src/zbui/panels/kinds \
+  src/zbui/designations/types
 docker rm -f zbui-ts
 ```
 

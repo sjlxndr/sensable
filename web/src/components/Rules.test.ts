@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+// docs/specs/automations.md, Behaviors 16 to 18 and acceptance criterion 14.
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { Automation, AutomationStatus } from '../lib/automations';
+import { app } from '../lib/state.svelte';
+import { testMe } from '../testing/me';
+import type { Device, Property, Site } from '../lib/types';
+import Rules from './Rules.svelte';
+
+const api = vi.hoisted(() => ({
+  list: [] as unknown[],
+  gets: 0,
+  sent: [] as { method: string; path: string; body: unknown }[],
+  answer: null as unknown,
+}));
+vi.mock('../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../lib/api')>()),
+  get: () => {
+    api.gets++;
+    return Promise.resolve(api.list);
+  },
+  send: (method: string, path: string, body?: unknown) => {
+    api.sent.push({ method, path, body });
+    return Promise.resolve(api.answer);
+  },
+}));
+
+const settle = () => new Promise((done) => setTimeout(done));
+
+function prop(property: string, over: Partial<Property> = {}): Property {
+  return {
+    property,
+    type: 'numeric',
+    name: property,
+    access: 1,
+    writable: false,
+    diagnostic: false,
+    derived: false,
+    ...over,
+  };
+}
+
+function dev(id: string, label: string, properties: Property[]): Device {
+  return {
+    id,
+    friendly_name: id,
+    label,
+    properties,
+    state: {},
+    in_catalog: true,
+  } as unknown as Device;
+}
+
+const PLUG = dev('plug', 'Heater', [
+  prop('state', { type: 'binary', access: 7, writable: true, value_on: 'ON', value_off: 'OFF' }),
+  prop('power', { unit: 'W' }),
+]);
+const LOWER = dev('lower', 'Thermometer Lower', [
+  prop('temperature', { unit: '°C' }),
+  prop('humidity', { unit: '%' }),
+]);
+
+function automation(status: Partial<AutomationStatus>, over: Partial<Automation> = {}): Automation {
+  return {
+    property: 'state',
+    winner: 'off',
+    fallback: 'on',
+    pause_for: 3600,
+    paused_until: null,
+    rules: [
+      {
+        id: 7,
+        sensor: 'lower',
+        property: 'temperature',
+        op: 'below',
+        value: 12.8,
+        hold: 0,
+        set: 'on',
+      },
+    ],
+    status: { reason: 'idle', value: null, rule: null, sensor: null, since: null, ...status },
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  api.list = [];
+  api.gets = 0;
+  api.sent = [];
+  api.answer = null;
+  app.me = testMe(['viewer'], { units: 'fahrenheit', display: { clock: '12h' } });
+  app.site = {
+    features: { control: true },
+    timezone: 'UTC',
+    units: { temperature: 'celsius' },
+    app_name: 'zbui',
+  } as unknown as Site;
+  app.devices = { plug: PLUG, lower: LOWER };
+  app.automationChanges = {};
+});
+
+async function show(): Promise<HTMLElement> {
+  render(Rules, { device: PLUG });
+  await settle();
+  return screen.getByRole('region', { name: 'Rules' });
+}
+
+test.each([
+  [
+    { reason: 'rule', value: 'on', rule: 7, since: '2026-12-06T16:02:00Z' },
+    {},
+    /^On: Thermometer Lower below 55 °F since 4:02\sPM$/,
+  ],
+  [{ reason: 'paused' }, { paused_until: '2026-12-06T17:30:00Z' }, /^Paused until 5:30\sPM$/],
+  [
+    { reason: 'fallback', value: 'on', sensor: 'lower' },
+    {},
+    /^At its fallback, on: Thermometer Lower is quiet$/,
+  ],
+  [{ reason: 'idle' }, {}, /^No rule holds$/],
+  [{ reason: 'control_off' }, {}, /^Device control is off$/],
+  [
+    { reason: 'winner', value: 'off', since: '2026-12-06T16:02:00Z' },
+    {},
+    /^Off: its rules disagree, and off wins since 4:02\sPM$/,
+  ],
+] as [Partial<AutomationStatus>, Partial<Automation>, RegExp][])(
+  'the status reads as a sentence: %o',
+  async (status, over, expected) => {
+    api.list = [automation(status, over)];
+    const section = await show();
+    expect(within(section).getByRole('status').textContent?.trim()).toMatch(expected);
+  },
+);
+
+test('rules read as sentences in the viewer’s unit, with the property when not the first', async () => {
+  api.list = [
+    automation(
+      {},
+      {
+        rules: [
+          {
+            id: 1,
+            sensor: 'lower',
+            property: 'temperature',
+            op: 'below',
+            value: 12.8,
+            hold: 600,
+            set: 'on',
+          },
+          {
+            id: 2,
+            sensor: 'lower',
+            property: 'humidity',
+            op: 'above',
+            value: 90,
+            hold: 0,
+            set: 'off',
+          },
+        ],
+      },
+    ),
+  ];
+  const items = within(await show())
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
+  expect(items).toEqual([
+    'On when Thermometer Lower below 55 °F for 10 min',
+    'Off when Thermometer Lower humidity above 90 %',
+  ]);
+});
+
+test('a viewer with Celsius sees the stored value', async () => {
+  app.me = testMe(['viewer'], { units: 'celsius' });
+  api.list = [automation({})];
+  expect(within(await show()).getByRole('listitem').textContent).toBe(
+    'On when Thermometer Lower below 12.8 °C',
+  );
+});
+
+test('the form is for admins only', async () => {
+  api.list = [automation({})];
+  for (const roles of [['viewer'], ['operator']]) {
+    app.me = testMe(roles);
+    const section = await show();
+    expect(within(section).queryByRole('button', { name: 'Edit rules' })).toBeNull();
+    expect(within(section).queryByRole('button', { name: 'Remove all' })).toBeNull();
+    cleanup();
+  }
+  app.me = testMe(['admin']);
+  expect(within(await show()).getByRole('button', { name: 'Edit rules' })).toBeTruthy();
+});
+
+test('the form sends the value back in °C, durations in seconds', async () => {
+  app.me = testMe(['admin'], { units: 'fahrenheit' });
+  api.list = [automation({})];
+  api.answer = automation({});
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Edit rules' }));
+  const value = within(section).getByRole('spinbutton', { name: 'Value (°F)' }) as HTMLInputElement;
+  expect(value.value).toBe('55.04');
+  await fireEvent.input(value, { target: { value: '50' } });
+  await fireEvent.input(
+    within(section).getByRole('spinbutton', { name: 'For at least (minutes)' }),
+    {
+      target: { value: '5' },
+    },
+  );
+  await fireEvent.change(
+    within(section).getByRole('combobox', { name: 'While a sensor is quiet' }),
+    {
+      target: { value: 'off' },
+    },
+  );
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(api.sent).toHaveLength(1);
+  const { method, path, body } = api.sent[0]!;
+  expect([method, path]).toEqual(['PUT', '/devices/plug/automation/state']);
+  const b = body as {
+    fallback: string;
+    pause_for: number;
+    rules: { value: number; hold: number }[];
+  };
+  expect(b.fallback).toBe('off');
+  expect(b.pause_for).toBe(3600);
+  expect(b.rules[0]!.value).toBeCloseTo(10, 6);
+  expect(b.rules[0]!.hold).toBe(300);
+});
+
+test('Remove all sends the DELETE', async () => {
+  app.me = testMe(['admin']);
+  api.list = [automation({})];
+  vi.stubGlobal('confirm', () => true);
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove all' }));
+  await settle();
+  expect(api.sent.map((s) => [s.method, s.path])).toEqual([
+    ['DELETE', '/devices/plug/automation/state'],
+  ]);
+  vi.unstubAllGlobals();
+});
+
+test.each([
+  [['viewer'], true, false],
+  [['operator'], true, true],
+  [['admin'], true, true],
+  [['operator'], false, false],
+])('Resume for %o while paused %s: shown %s', async (roles, paused, shown) => {
+  app.me = testMe(roles);
+  api.list = [
+    automation(paused ? { reason: 'paused' } : {}, {
+      paused_until: paused ? '2026-12-06T17:30:00Z' : null,
+    }),
+  ];
+  const button = within(await show()).queryByRole('button', { name: 'Resume' });
+  expect(!!button).toBe(shown);
+  if (button) {
+    await fireEvent.click(button);
+    expect(api.sent.map((s) => [s.method, s.path])).toEqual([
+      ['POST', '/devices/plug/automation/state/resume'],
+    ]);
+  }
+});
+
+test('an automation event for the device reads the rules again', async () => {
+  api.list = [automation({ reason: 'idle' })];
+  const section = await show();
+  expect(api.gets).toBe(1);
+  api.list = [automation({ reason: 'control_off' })];
+  app.automationChanges.other = 1;
+  await settle();
+  expect(api.gets).toBe(1);
+  app.automationChanges.plug = 1;
+  await settle();
+  expect(api.gets).toBe(2);
+  expect(within(section).getByRole('status').textContent?.trim()).toBe('Device control is off');
+});
+
+test('the section shows with control off only while the device has rules', async () => {
+  app.site = {
+    features: { control: false },
+    timezone: 'UTC',
+    units: { temperature: 'celsius' },
+  } as unknown as Site;
+  render(Rules, { device: PLUG });
+  await settle();
+  expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+  cleanup();
+  api.list = [automation({ reason: 'control_off' })];
+  expect(await show()).toBeTruthy();
+});
+
+test('a device with no on/off control has no section', async () => {
+  render(Rules, { device: LOWER });
+  await settle();
+  expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+});

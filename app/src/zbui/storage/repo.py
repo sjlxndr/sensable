@@ -22,6 +22,8 @@ from .tables import (
     alert_rules,
     alert_state,
     audit_log,
+    automation_outputs,
+    automation_rules,
     device_alerts,
     device_locations,
     device_settings,
@@ -888,6 +890,79 @@ class Storage:
                 )
             )
             await conn.execute(insert(remote_settings).values(**row))
+            if audit is not None:
+                await self._audit_in(conn, *audit)
+
+    # ---------------------------------------------------------------- automations
+    async def load_automations(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Every output and every rule, rules in position order (docs/specs/automations.md)."""
+        async with self.engine.connect() as conn:
+            outs = await conn.execute(select(automation_outputs))
+            rules = await conn.execute(
+                select(automation_rules).order_by(automation_rules.c.position)
+            )
+            return [dict(r) for r in outs.mappings()], [dict(r) for r in rules.mappings()]
+
+    async def save_automation(
+        self, output: dict[str, Any], rules: list[dict[str, Any]], audit: Audit
+    ) -> list[int]:
+        """Create or replace an output's settings and rules, keeping its pause, with the audit
+        row, in one transaction. Answers the new rules' ids in order."""
+        key = (output["device_id"], output["property"])
+        async with self.engine.begin() as conn:
+            where = and_(
+                automation_outputs.c.device_id == key[0], automation_outputs.c.property == key[1]
+            )
+            found = (await conn.execute(select(automation_outputs).where(where))).first()
+            if found is None:
+                await conn.execute(insert(automation_outputs).values(**output, paused_until=None))
+            else:
+                await conn.execute(update(automation_outputs).where(where).values(**output))
+            await conn.execute(
+                delete(automation_rules).where(
+                    automation_rules.c.device_id == key[0], automation_rules.c.property == key[1]
+                )
+            )
+            ids: list[int] = []
+            for position, rule in enumerate(rules):
+                res = await conn.execute(
+                    insert(automation_rules).values(
+                        device_id=key[0], property=key[1], position=position, **rule
+                    )
+                )
+                ids.append(int(res.inserted_primary_key[0]))  # type: ignore[index]
+            await self._audit_in(conn, *audit)
+            return ids
+
+    async def delete_automation(self, device_id: str, prop: str, audit: Audit) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                delete(automation_rules).where(
+                    automation_rules.c.device_id == device_id, automation_rules.c.property == prop
+                )
+            )
+            await conn.execute(
+                delete(automation_outputs).where(
+                    automation_outputs.c.device_id == device_id,
+                    automation_outputs.c.property == prop,
+                )
+            )
+            await self._audit_in(conn, *audit)
+
+    async def set_automation_pause(
+        self, device_id: str, prop: str, until: datetime | None, audit: Audit | None
+    ) -> None:
+        """Store an output's pause (None: no pause), with the audit row if any, in one
+        transaction."""
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(automation_outputs)
+                .where(
+                    automation_outputs.c.device_id == device_id,
+                    automation_outputs.c.property == prop,
+                )
+                .values(paused_until=until)
+            )
             if audit is not None:
                 await self._audit_in(conn, *audit)
 

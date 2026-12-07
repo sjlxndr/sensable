@@ -12,6 +12,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     Float,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
@@ -271,4 +272,38 @@ remote_settings = Table(
     Column("sends", Integer, nullable=False),
     Column("last_sent", UTCDateTime(), nullable=True),
     Column("ended_at", UTCDateTime(), nullable=True),
+)
+
+# Rules that set a device's on/off property from sensor readings (docs/specs/automations.md).
+automation_outputs = Table(
+    "automation_outputs",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("property", String(128), primary_key=True),
+    Column("winner", String(3), nullable=False),  # on | off
+    Column("fallback", String(3), nullable=False),  # on | off
+    Column("pause_for", Integer, nullable=False),  # seconds
+    Column("paused_until", UTCDateTime(), nullable=True),
+)
+
+automation_rules = Table(
+    "automation_rules",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("device_id", String(64), nullable=False),
+    Column("property", String(128), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("sensor_id", String(64), nullable=False),
+    Column("sensor_property", String(128), nullable=False),
+    Column("op", String(5), nullable=False),  # below | above
+    Column("value", Float, nullable=False),
+    Column("hold", Integer, nullable=False),  # seconds
+    Column("set", String(3), nullable=False),  # on | off
+    ForeignKeyConstraint(
+        ["device_id", "property"],
+        ["automation_outputs.device_id", "automation_outputs.property"],
+        ondelete="CASCADE",
+    ),
+    # Ids are never reused, so a saved rule set never takes a deleted rule's id.
+    sqlite_autoincrement=True,
 )
