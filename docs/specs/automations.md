@@ -7,6 +7,8 @@ Status: draft (requirements being gathered).
 * "enable conditional changes to the controls. Example: Lower thermometer goes below 55, heater
   plug turns on. Upper thermometer goes over 65, heater plug turns off. There would have to be
   some kind of contention resolver" (2026-12-06).
+* "when someone switches a rule-controlled device by hand, the pause will be overruled if any
+  control commands are sent to the device from the app" (2026-12-06).
 
 ## Audience
 
