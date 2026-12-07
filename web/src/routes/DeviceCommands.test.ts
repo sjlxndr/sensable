@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Intent } from '../lib/commands';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
-import type { Device, Site } from '../lib/types';
+import type { Device, Property, Site } from '../lib/types';
 import DevicePage from './Device.svelte';
 
 vi.mock('uplot', () => {
@@ -237,8 +237,9 @@ describe('the confirmation', () => {
       return false;
     });
     const d = plug();
+    const [state] = d.properties as [Property];
     d.properties.push({
-      ...d.properties[0],
+      ...state,
       property: 'metering_only_mode',
       name: 'metering_only_mode',
       label: 'Metering only mode',

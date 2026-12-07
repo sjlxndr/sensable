@@ -27,9 +27,9 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ## Behavior
 
-1. A location's page shows a **Rules** section when at least one device placed directly in that
-   location has an output (a property with rules, [automations.md](automations.md), Terms), and
-   no section otherwise. It sits between the location's panels and its **Devices** section.
+1. A location's page shows an **Automation rules** section when at least one device placed directly
+   in that location has an output (a property with rules, [automations.md](automations.md), Terms),
+   and no section otherwise. It sits between the location's panels and its **Devices** section.
 2. For each such output, in the order of the devices' labels and then the property's label, the
    section shows the device's label as a link to its page, followed by the property's label
    when the device has more than one property that could be an output, and then the output's
@@ -46,9 +46,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    and when the event stream reconnects (`app.resyncs`). A read that fails leaves that
    device's outputs out of the section until its next read succeeds, as the device page shows
    none.
-5. The summary is one component, `web/src/components/RuleSummary.svelte`, taking one output.
-   The device page's Rules section (`Rules.svelte`) shows each output's summary through it and
-   keeps its own fetch, Resume and form, and its region and `role="status"` element, so its
+5. The summary is one component, `web/src/components/RuleSummary.svelte`, taking one output. The
+   device page's Automation rules section (`Rules.svelte`) shows each output's summary through it
+   and keeps its own fetch, Resume and form, and its region and `role="status"` element, so its
    behavior does not change.
 
 ## Scope

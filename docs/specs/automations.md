@@ -15,6 +15,8 @@ Status: implemented (PR #192).
   infrastructure, regardless of my specific use case" (2026-12-06), on whether a plug's
   metering-only mode should be offered as an output. It is: any property the Terms allow is an
   output, and none is left out for seeming unlikely at one site.
+* "rename it as automation rules" (2026-12-06): the device page's and a location page's section
+  is **Automation rules**, since the alert settings already have a **Rules** heading.
 
 ## Audience
 
@@ -189,8 +191,8 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ### Device page
 
-16. A device with an output-capable property shows a **Rules** section to everyone while
-    device control is on, or while it has rules. For each output it shows the status in a
+16. A device with an output-capable property shows an **Automation rules** section to everyone
+    while device control is on, or while it has rules. For each output it shows the status in a
     sentence ("On: Thermometer Lower below 55 °F since 4:02 pm", "Paused until 5:30 pm",
     "At its fallback, on: Thermometer Lower is quiet", "No rule holds", "Device control is
     off"), and each rule in a sentence.
@@ -199,8 +201,8 @@ Conflicts among the stated constraints, and how this spec settles each:
     with add and remove, each with a sensor (devices with a numeric property, by label), a
     property, below or above, a value in the viewer's unit, a hold, and on or off. Save sends
     the `PUT`; Remove all sends the `DELETE`.
-19. Next to an output's control, the page says "Rules control this; a change here lasts only
-    while no rule holds."
+19. Next to an output's control, the page says "Automation rules control this; a change here
+    lasts only while no rule holds."
 
 ## Storage
 
@@ -264,11 +266,11 @@ their component.
     that changes nothing publishes none.
 12. Every refusal in the threat model, each its own test.
 13. `app/tests/test_migrations.py` covers `0017` upgrading and downgrading.
-14. The Rules section in `web/src/components/` has vitest tests for: each status sentence,
-    "Device control is off" included; rules in sentences with the value converted to °F for a
-    viewer who wants it; the form's `PUT` body with the value sent back in °C; Remove all
-    sending the `DELETE`; Resume shown to operators and admins only while paused; the form
-    shown to admins only; the note beside the control; a fetch again on an `automation` event.
+14. The Automation rules section in `web/src/components/` has vitest tests for: each status
+    sentence, "Device control is off" included; rules in sentences with the value converted to °F
+    for a viewer who wants it; the form's `PUT` body with the value sent back in °C; Remove all
+    sending the `DELETE`; Resume shown to operators and admins only while paused; the form shown to
+    admins only; the note beside the control; a fetch again on an `automation` event.
 15. `tests/e2e/test_e2e.py`: an admin adds a rule on the simulator's plug from a simulated
     thermometer; `sim set` drives the temperature past the value; the plug's state on the
     device page changes. `sim switch` on the plug shows the pause; Resume ends it. The
