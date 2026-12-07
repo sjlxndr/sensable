@@ -41,7 +41,7 @@ def catalog(*, without: str | None = None) -> list[dict[str, Any]]:
     devices = [d for d in bridge_devices() if d["ieee_address"] != without]
     for d in devices:
         if d["ieee_address"] == PLUG:
-            d["definition"]["exposes"].append(
+            d["definition"]["exposes"] += [
                 {
                     "type": "binary",
                     "name": "child_lock",
@@ -50,8 +50,18 @@ def catalog(*, without: str | None = None) -> list[dict[str, Any]]:
                     "value_on": "LOCK",
                     "value_off": "UNLOCK",
                     "category": "config",
-                }
-            )
+                },
+                # Read-only, and writable without its two values: neither can be an output.
+                {
+                    "type": "binary",
+                    "name": "overload",
+                    "property": "overload",
+                    "access": 1,
+                    "value_on": True,
+                    "value_off": False,
+                },
+                {"type": "binary", "name": "pulse", "property": "pulse", "access": 7},
+            ]
     return devices
 
 
@@ -731,6 +741,10 @@ def test_put_applies_defaults_and_answers_the_output(rig: Rig) -> None:
     assert rig.output() == out
     rows = rig.acted("automation.update")
     assert [(r["actor"], r["target"]) for r in rows] == [("admin@example.com", PLUG)]
+    detail = rows[0]["detail"]
+    assert detail["property"] == "state" and detail["winner"] == "off"
+    assert detail["fallback"] == "on" and detail["pause_for"] == 3600
+    assert detail["rules"] == [{**LOWER_ON, "hold": 0}]
 
 
 def test_put_keeps_an_existing_pause(rig: Rig) -> None:
@@ -812,7 +826,11 @@ def test_writes_need_the_csrf_header(rig: Rig) -> None:
 
 
 def test_requests_need_an_identity(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
     assert rig.c.get(AUTO, headers=H).status_code == 401
+    assert rig.c.put(OUTPUT, json={}, headers=H).status_code == 401
+    assert rig.c.delete(OUTPUT, headers=H).status_code == 401
+    assert rig.c.post(f"{OUTPUT}/resume", headers=H).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -884,7 +902,9 @@ def test_put_refuses_a_removed_sensor(rig: Rig) -> None:
     assert rig.put({"winner": "off", "fallback": "on", "rules": [UPPER_OFF]}).status_code == 422
 
 
-@pytest.mark.parametrize("prop", ["power", "power_on_behavior", "child_lock", "nothing"], ids=str)
+@pytest.mark.parametrize(
+    "prop", ["power", "power_on_behavior", "child_lock", "overload", "pulse", "nothing"], ids=str
+)
 def test_put_refuses_a_property_that_cannot_be_an_output(rig: Rig, prop: str) -> None:
     body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON]}
     assert rig.c.put(f"{AUTO}/{prop}", json=body, headers=ADMIN).status_code == 422
@@ -897,6 +917,9 @@ def test_resume_and_delete_refuse_a_property_that_is_not_an_output(rig: Rig) -> 
 
 def test_an_unknown_device_is_404(rig: Rig) -> None:
     assert rig.c.get("/api/v1/devices/0xnothere/automation", headers=VIEWER).status_code == 404
+    gone = "/api/v1/devices/0xnothere/automation/state"
+    assert rig.c.post(f"{gone}/resume", headers=OP).status_code == 404
+    assert rig.c.delete(gone, headers=ADMIN).status_code == 404
     body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON]}
     assert (
         rig.c.put(
@@ -904,3 +927,110 @@ def test_an_unknown_device_is_404(rig: Rig) -> None:
         ).status_code
         == 404
     )
+
+
+# ---------------------------------------------------------------- races and failed writes
+
+
+def gate_sends(rig: Rig) -> asyncio.Event:
+    """Holds each send after its `automation.set` row is written, until the event is set."""
+    gate: asyncio.Event = rig.c.portal.call(asyncio.Event)
+    audit = rig.svc.storage.audit
+
+    async def gated(
+        actor: str, action: str, target: str | None, detail: dict[str, Any] | None = None
+    ) -> None:
+        await audit(actor, action, target, detail)
+        if action == "automation.set":
+            await gate.wait()
+
+    rig.svc.storage.audit = gated
+    return gate
+
+
+def held_report(rig: Rig, dev: str, payload: dict[str, Any]) -> Any:
+    raw = json.dumps(payload).encode()
+    task = rig.c.portal.start_task_soon(rig.svc.ingest.handle, f"{T}/{NAMES[dev]}", raw, utcnow())
+    rig.c.portal.call(asyncio.sleep, 0.05)  # the send now waits after its audit
+    return task
+
+
+def test_a_hand_switch_after_the_audit_stops_the_send(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    gate = gate_sends(rig)
+    task = held_report(rig, TH, {"temperature": 10.0})
+    rig.report(PLUG, {"state": "ON"})  # by hand, before zbui's ON is published
+    rig.c.portal.call(gate.set)
+    task.result(5)
+    assert rig.sets() == []
+    assert len(rig.acted("automation.set")) == 1
+    assert rig.output()["paused_until"] is not None
+
+
+def test_an_output_deleted_during_a_send_is_sent_nothing(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    gate = gate_sends(rig)
+    task = held_report(rig, TH, {"temperature": 10.0})
+    assert rig.c.delete(OUTPUT, headers=ADMIN).status_code == 204
+    rig.c.portal.call(gate.set)
+    task.result(5)
+    assert rig.sets() == []
+
+
+def test_a_change_during_an_evaluation_is_evaluated_after_it(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    gate = gate_sends(rig)
+    task = held_report(rig, TH, {"temperature": 10.0})
+    rig.report(TH, {"temperature": 15.0})  # no rule holds now; its evaluation waits
+    rig.c.portal.call(gate.set)
+    task.result(5)
+    assert rig.sets() == ["ON"]
+    assert rig.output()["status"]["reason"] == "idle"
+
+
+def test_a_pause_whose_write_fails_is_written_at_the_next_tick(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    write = rig.svc.storage.set_automation_pause
+
+    async def broken(*args: Any) -> None:
+        raise RuntimeError("database gone")
+
+    rig.svc.storage.set_automation_pause = broken
+    with pytest.raises(RuntimeError):
+        rig.report(PLUG, {"state": "ON"})
+    rig.svc.storage.set_automation_pause = write
+    assert rig.acted("automation.pause") == []
+    rig.tick(utcnow())
+    assert len(rig.acted("automation.pause")) == 1
+
+
+def test_a_resume_whose_write_fails_leaves_the_pause(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    rig.report(PLUG, {"state": "ON"})
+    write = rig.svc.storage.set_automation_pause
+
+    async def broken(*args: Any) -> None:
+        raise RuntimeError("database gone")
+
+    rig.svc.storage.set_automation_pause = broken
+    with pytest.raises(RuntimeError):
+        rig.c.post(f"{OUTPUT}/resume", headers=OP)
+    rig.svc.storage.set_automation_pause = write
+    assert rig.output()["paused_until"] is not None
+
+
+def test_a_rule_on_a_derived_property_acts(rig: Rig) -> None:
+    rig.rules(rule(prop="dew_point", value=5.0))
+    rig.report(TH, {"temperature": 10.0, "humidity": 40.0})  # dew point about -3 °C
+    assert rig.sets() == ["ON"]
+
+
+def test_a_sensor_back_from_stale_acts_only_on_its_next_report(rig: Rig) -> None:
+    t0 = utcnow()
+    rig.report(PLUG, {"state": "ON"}, t0)
+    rig.rules(rule(TH, "above", 18.0, "off"), fallback="on")
+    rig.report(TH, {"temperature": 15.0}, t0)
+    rig.tick(t0 + timedelta(minutes=31))  # stale: at its fallback, already on
+    assert rig.output()["status"]["reason"] == "fallback"
+    rig.report(TH, {"temperature": 20.0}, t0 + timedelta(minutes=32))
+    assert rig.sets() == ["OFF"]

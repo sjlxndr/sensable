@@ -1840,8 +1840,8 @@ async def test_sub(
     "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `remote-setting` when a request to change a setting on a device changes (the "
     "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
-    "without `error`), `automation` when an output's status or pause changes (refetch "
-    "`GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert "
+    "without `error`), `automation` when an output's status or pause changes or its rules are saved or "
+    "deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert "
     "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
     "`/me`). "
     "Clients refetch on reconnect.",

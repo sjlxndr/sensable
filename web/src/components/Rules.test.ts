@@ -43,7 +43,14 @@ function prop(property: string, over: Partial<Property> = {}): Property {
 }
 
 function dev(id: string, label: string, properties: Property[]): Device {
-  return { id, friendly_name: id, label, properties, state: {} } as unknown as Device;
+  return {
+    id,
+    friendly_name: id,
+    label,
+    properties,
+    state: {},
+    in_catalog: true,
+  } as unknown as Device;
 }
 
 const PLUG = dev('plug', 'Heater', [
@@ -290,4 +297,18 @@ test('a device with no on/off control has no section', async () => {
   render(Rules, { device: LOWER });
   await settle();
   expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull();
+});
+
+test('the sensor picker leaves out a device Zigbee2MQTT no longer lists', async () => {
+  app.me = testMe(['admin']);
+  const gone = dev('gone', 'Old probe', [prop('temperature', { unit: '°C' })]);
+  app.devices = { plug: PLUG, lower: LOWER, gone: { ...gone, in_catalog: false } };
+  api.list = [automation({})];
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Edit rules' }));
+  const picker = within(section).getByRole('combobox', { name: 'When' });
+  const options = within(picker)
+    .getAllByRole('option')
+    .map((o) => o.textContent);
+  expect(options).toEqual(['Heater', 'Thermometer Lower']);
 });

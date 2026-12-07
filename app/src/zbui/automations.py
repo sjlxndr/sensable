@@ -77,7 +77,11 @@ class Output:
     paused_until: datetime | None
     rules: list[Rule]
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    again: bool = False  # evaluate once more when the evaluation holding the lock ends
+    # Evaluate once more, at this time, when the evaluation holding the lock ends.
+    again: datetime | None = None
+    # Serializes the pause's writes, so they commit in the order memory changed.
+    writes: asyncio.Lock = field(default_factory=asyncio.Lock)
+    deleted: bool = False
     tried: Any = None  # the raw value sent since the device last reported
     unwritten: bool = False  # a pause set in memory and not yet stored
     status: Status | None = None
@@ -245,16 +249,20 @@ class Automations:
         await self.storage.delete_automation(
             out.device, out.property, (actor, "automation.delete", out.device, None)
         )
+        out.deleted = True  # an evaluation already under way sends nothing more
         del self.outputs[(out.device, out.property)]
         self.bus.publish("automation", {"device": out.device})
 
     async def resume(self, out: Output, actor: str) -> None:
         """End the output's pause, if it has one, and evaluate it."""
-        if out.paused_until is None:
-            return
-        out.paused_until, out.unwritten = None, False
-        audit = (actor, "automation.resume", out.device, {"property": out.property})
-        await self.storage.set_automation_pause(out.device, out.property, None, audit)
+        async with out.writes:
+            until = out.paused_until
+            if until is None:
+                return
+            audit = (actor, "automation.resume", out.device, {"property": out.property})
+            await self.storage.set_automation_pause(out.device, out.property, None, audit)
+            if out.paused_until == until:  # a hand switch meanwhile keeps its own pause
+                out.paused_until, out.unwritten = None, False
         await self.evaluate(out, utcnow())
 
     # ------------------------------------------------------------------ reports
@@ -311,21 +319,27 @@ class Automations:
         """Evaluate the output; one evaluation at a time, and a request made meanwhile runs
         once more after it rather than waiting (Behavior 3)."""
         if out.lock.locked():
-            out.again = True
+            out.again = now
             return
         async with out.lock:
             while True:
-                out.again = False
+                out.again = None
                 await self._evaluate(out, now)
-                if not out.again:
+                if out.again is None:
                     return
+                now = out.again
 
     async def _evaluate(self, out: Output, now: datetime) -> None:
         if out.paused_until is not None and out.paused_until <= now:
-            out.paused_until = None
-            if not out.unwritten:
-                await self.storage.set_automation_pause(out.device, out.property, None, None)
-            out.unwritten = False
+            async with out.writes:
+                until = out.paused_until
+                if until is not None and until <= now:
+                    if not out.unwritten:
+                        await self.storage.set_automation_pause(
+                            out.device, out.property, None, None
+                        )
+                    if out.paused_until == until:
+                        out.paused_until, out.unwritten = None, False
         status = self._status(out, now)
         if status != out.status:
             out.status, out.since = status, now
@@ -349,7 +363,7 @@ class Automations:
         reason = status.rule if status.reason == "rule" else status.reason
         detail = {"property": out.property, "value": wanted, "reason": reason}
         await self.storage.audit("zbui", "automation.set", dev.id, detail)
-        if out.paused_until is not None:
+        if out.paused_until is not None or out.deleted:
             return
         try:
             await self.ingest.publish_set(dev.friendly_name, {out.property: wanted})
@@ -420,20 +434,20 @@ class Automations:
         ]
 
     async def _write_pause(self, out: Output) -> None:
-        if not out.unwritten:
-            return
-        out.unwritten = False
-        detail = {
-            "property": out.property,
-            "value": self._reported(out),
-            "until": out.paused_until.isoformat() if out.paused_until else None,
-        }
-        await self.storage.set_automation_pause(
-            out.device,
-            out.property,
-            out.paused_until,
-            ("zbui", "automation.pause", out.device, detail),
-        )
+        async with out.writes:
+            until = out.paused_until
+            if not out.unwritten or out.deleted:
+                return
+            detail = {
+                "property": out.property,
+                "value": self._reported(out),
+                "until": until.isoformat() if until else None,
+            }
+            await self.storage.set_automation_pause(
+                out.device, out.property, until, ("zbui", "automation.pause", out.device, detail)
+            )
+            if out.paused_until == until:  # a newer hand switch is written next time
+                out.unwritten = False
 
     def _reported(self, out: Output) -> Any:
         dev = self.registry.get(out.device)

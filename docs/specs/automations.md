@@ -108,10 +108,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    30 s, calling `tick(now)`, which tests call directly), and at once after an output's rules
    or settings change, after a resume, and at startup. A change to `features.control` takes
    effect at the next tick.
-5. The engine keeps each output's last published status and publishes `automation` on the bus,
-   with the device id, when the status or pause changes. The events stream (`/api/v1/events`)
-   carries it, and its route description names it; the device page fetches the output again
-   on it.
+5. The engine keeps each output's last published status and publishes `automation` on the bus, with
+   the device id, when the status or pause changes, and once when its rules are saved or deleted.
+   The events stream (`/api/v1/events`) carries it, and its route description names it; the device
+   page fetches the output again on it.
 
 ### Pause
 
@@ -279,6 +279,9 @@ their component.
 
 * A push notification when a rule switches an output, or when an output goes to its fallback.
 * Shading periods under rule control on charts.
+* Fewer tries for a plug that ignores `/set` but keeps reporting: today each report allows a new
+  try, so such a plug gets one `automation.set` row per tracker cycle
+  ([#193](https://github.com/sjlxndr/zbui/issues/193)).
 
 ## Threat model
 

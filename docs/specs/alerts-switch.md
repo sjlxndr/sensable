@@ -73,7 +73,7 @@ Changing any of them takes a file edit and `./zbui up`. A rule has one severity,
    file's rules' locations. Every reader of the alert settings reads the database's:
    * the engine (`AlertEngine`);
    * the cap (`Notifier._allowed`);
-   * the default stale-after: `_stale_after` in `alerts.py`, `stale_after_default` in
+   * the default stale-after: `stale_after` in `alerts.py`, `stale_after_default` in
      `GET /site` (`get_site` in `app/src/zbui/api/routes.py`), and the panel staleness window
      (`PanelContext` in `app/src/zbui/panels/kind.py`);
    * the location-delete check (`Locations.delete` in `app/src/zbui/layout.py`, Behavior 12);

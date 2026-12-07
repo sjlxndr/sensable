@@ -113,10 +113,10 @@ working.
 `tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
 `tests/test_app_name.py`, `tests/test_remote_settings.py` and `tests/test_automations.py`, and
 every kind's and type's tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types`
-directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships. Plain PostgreSQL is no
-longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)). A new core storage
-test file joins that list there and here; a kind's tests need no entry. To run them on their
-own, from `app/`:
+directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
+A new core storage test file joins that list there and here; a kind's tests need no entry. To
+run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \

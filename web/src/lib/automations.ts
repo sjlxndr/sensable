@@ -75,7 +75,7 @@ export function outputCandidates(d: Device): Property[] {
 /** Devices with a numeric property a rule can read, by label. */
 export function sensors(devices: Record<string, Device>): Device[] {
   return Object.values(devices)
-    .filter((d) => numericProperties(d).length)
+    .filter((d) => d.in_catalog && numericProperties(d).length)
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
