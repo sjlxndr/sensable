@@ -330,6 +330,8 @@ class Automations:
                 now = out.again
 
     async def _evaluate(self, out: Output, now: datetime) -> None:
+        if out.deleted:
+            return
         if out.paused_until is not None and out.paused_until <= now:
             async with out.writes:
                 until = out.paused_until

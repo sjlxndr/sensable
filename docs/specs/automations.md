@@ -165,7 +165,9 @@ Conflicts among the stated constraints, and how this spec settles each:
     on every save; a pause the output has is kept. Audited as `automation.update` with the body
     as detail. It answers the output as `GET` shows it, and evaluates the output.
 13. `DELETE /api/v1/devices/{id}/automation/{property}` (admin) removes the output and its
-    rules, audited as `automation.delete`. The device keeps whatever value it has.
+    rules, audited as `automation.delete`. The device keeps whatever value it has. Once the
+    delete is stored, an evaluation of the output already under way sends nothing more, and
+    one that starts after it does nothing.
 14. Resume and `DELETE` for a property that is not an output of the device answer 404.
 15. Rules are stored whether or not device control is on, and keyed by device id, so a rename
     keeps them. A removed device keeps its rules: as a sensor it is quiet, and as an output it

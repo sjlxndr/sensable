@@ -977,6 +977,16 @@ def test_an_output_deleted_during_a_send_is_sent_nothing(rig: Rig) -> None:
     assert rig.sets() == []
 
 
+def test_an_evaluation_after_the_delete_writes_nothing(rig: Rig) -> None:
+    rig.rules(LOWER_ON)
+    out = rig.svc.automations.outputs[(PLUG, "state")]  # as a tick holds it
+    assert rig.c.delete(OUTPUT, headers=ADMIN).status_code == 204
+    rig.report(TH, {"temperature": 10.0})
+    rig.c.portal.call(rig.svc.automations.evaluate, out, utcnow())
+    assert rig.acted("automation.set") == []
+    assert rig.sets() == []
+
+
 def test_a_change_during_an_evaluation_is_evaluated_after_it(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     gate = gate_sends(rig)
