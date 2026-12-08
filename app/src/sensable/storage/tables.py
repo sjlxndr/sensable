@@ -59,7 +59,7 @@ metadata = MetaData(
 devices = Table(
     "devices",
     metadata,
-    # IEEE address, or "unknown-<hash>" for messages seen before the catalog.
+    # zigbee:<IEEE address>, or zigbee:unknown-<hash> for messages seen before the catalog.
     Column("id", String(64), primary_key=True),
     Column("friendly_name", String(255), nullable=False, index=True),
     Column("type", String(32)),
@@ -74,6 +74,8 @@ devices = Table(
     Column("last_state", JSONType),
     Column("in_catalog", Boolean, nullable=False, default=False),
     Column("created_at", UTCDateTime(), nullable=False),
+    # The transport that last reported the device (docs/specs/transports.md).
+    Column("transport", String(32), nullable=False),
 )
 
 messages = Table(
@@ -207,7 +209,7 @@ device_locations = Table(
 )
 
 # Per-device settings once an admin has moved them from the config to the database
-# (docs/specs/device-settings.md), keyed by IEEE address.
+# (docs/specs/device-settings.md), keyed by device ID.
 device_settings = Table(
     "device_settings",
     metadata,

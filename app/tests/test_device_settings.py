@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_events, audit_log, device_settings, kv
 
@@ -24,9 +25,9 @@ from .kinds import PROBE, PROBE_TYPE
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 KINDS = [PROBE]
@@ -169,16 +170,16 @@ def test_preview_writes_nothing_then_switch_copies(settings: Settings) -> None:
     cfg = config(
         greenhouse_th={"label": "Greenhouse sensor", "stale_after": "30m"},
         old_plug={"hidden": True},
-        **{PLUG: {"stale_after": "1h"}},  # shadowed by the friendly-name key
+        **{PLUG: {"stale_after": "1h"}},  # the ID key wins over the friendly-name key
     )
     with stack(settings, cfg) as c:
         r = preview(c)
         assert r.status_code == 200, r.text
         body = r.json()
         assert body == {
-            "devices": 2,  # greenhouse_th, and outdoor_th for its label
+            "devices": 3,  # greenhouse_th, outdoor_th for its label, and the plug by its ID
             "panels": 1,
-            "unresolved": sorted(["devices.old_plug", f"devices.{PLUG}"]),
+            "unresolved": ["devices.old_plug"],
             "unresolved_optional": [],
             "invalid": [],
         }
@@ -188,7 +189,7 @@ def test_preview_writes_nothing_then_switch_copies(settings: Settings) -> None:
         assert r.json() == body
         assert site(c)["device_settings_source"] == "database"
         assert device(c, TH)["stale_after"] == "30m"
-        assert device(c, PLUG)["stale_after"] is None
+        assert device(c, PLUG)["stale_after"] == "1h"
         assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}
 
 
@@ -459,7 +460,7 @@ def test_a_panel_line_survives_a_rename_and_name_refs_follow_the_mode(settings: 
         assert not any(r.startswith("panels.") for r in refs)
         assert "devices.outdoor_th" in refs  # its label still comes from the file
         renamed = [
-            {**d, "friendly_name": "porch_th"} if d.get("ieee_address") == OUTDOOR else d
+            {**d, "friendly_name": "porch_th"} if zigbee_id(d.get("ieee_address")) == OUTDOOR else d
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
@@ -471,7 +472,7 @@ def plug_with(*extra: dict[str, Any], without: str | None = None) -> list[dict[s
     """The bridge's devices, the plug exposing ``extra`` and not ``without``."""
     out = bridge_devices()
     for d in out:
-        if d.get("ieee_address") == PLUG:
+        if zigbee_id(d.get("ieee_address")) == PLUG:
             exposes = d["definition"]["exposes"]
             if without:
                 exposes = [
@@ -657,7 +658,7 @@ def test_label_is_stored_answered_and_audited(settings: Settings) -> None:
     with stack(settings) as c:
         assert device(c, PLUG)["label"] == "Space heater"
         renamed = [
-            {**d, "friendly_name": "porch_plug"} if d.get("ieee_address") == PLUG else d
+            {**d, "friendly_name": "porch_plug"} if zigbee_id(d.get("ieee_address")) == PLUG else d
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
@@ -726,8 +727,8 @@ def test_start_copies_labels_once_on_an_install_already_switched(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
     cfg = labels_cfg(
-        greenhouse_th={"label": "Greenhouse sensor", "stale_after": "3h"},
-        **{TH: {"label": "Shadowed"}},
+        greenhouse_th={"label": "Shadowed", "stale_after": "3h"},
+        **{TH: {"label": "Greenhouse sensor"}},  # the ID key wins over the friendly-name key
         outdoor_th={"label": "a\x07b"},
         greenhouse_plug={"label": "   "},
         nosuch={"label": "Ghost"},
@@ -745,7 +746,7 @@ def test_start_copies_labels_once_on_an_install_already_switched(
         [row] = audits(c, "device_settings.labels")
         assert row["actor"] == "sensable"
         assert row["detail"]["copied"] == 1
-        assert row["detail"]["unresolved"] == [f"devices.{TH}", "devices.nosuch"]
+        assert row["detail"]["unresolved"] == ["devices.greenhouse_th", "devices.nosuch"]
         [bad] = row["detail"]["invalid"]
         assert bad.startswith("devices.outdoor_th.label: ")
     assert any("devices.nosuch" in r.getMessage() for r in caplog.records)

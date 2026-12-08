@@ -20,6 +20,7 @@ from .. import __version__
 from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
 from ..automations import Output, can_be_output
+from ..catalog import ieee_of
 from ..config import Panel, Role, fmt_duration, parse_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..features import FeaturesError
@@ -780,7 +781,9 @@ async def rename_device(
 
     try:
         async with asyncio.timeout(s.ingest.rename_timeout):
-            resp = await s.ingest.bridge_request("device/rename", {"from": d.id, "to": name})
+            resp = await s.ingest.bridge_request(
+                "device/rename", {"from": ieee_of(d.id), "to": name}
+            )
     except RuntimeError as exc:
         raise ApiError(503, str(exc)) from exc
     except TimeoutError as exc:
@@ -1588,7 +1591,13 @@ async def remove_device(
     if not d.in_catalog:
         raise ApiError(404, "device not found")
     await bridge_call(
-        s, p, "device.remove", d.id, "device/remove", {"id": d.id, "force": force}, {"force": force}
+        s,
+        p,
+        "device.remove",
+        d.id,
+        "device/remove",
+        {"id": ieee_of(d.id), "force": force},
+        {"force": force},
     )
     return Response(status_code=204)
 
@@ -1610,7 +1619,7 @@ async def maintain(
     try:
         await s.storage.audit(p.email, f"device.{what}", d.id, {})
         try:
-            answer = await s.ingest.bridge_send(f"device/{what}", {"id": d.id})
+            answer = await s.ingest.bridge_send(f"device/{what}", {"id": ieee_of(d.id)})
         except RuntimeError as exc:
             raise ApiError(503, str(exc)) from exc
         req = tracker.record(d.id, what, answer)

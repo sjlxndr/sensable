@@ -54,7 +54,8 @@ locations:
   - id: porch
     name: Porch (ambient)
 
-# Optional per-device settings, keyed by Zigbee2MQTT friendly name (or IEEE address).
+# Optional per-device settings, keyed by Zigbee2MQTT friendly name (or device ID,
+# zigbee:<IEEE address>).
 devices:
   greenhouse_th:
     location: greenhouse
@@ -86,7 +87,7 @@ panels:
     title: Greenhouse temperatures  # heading
     settings:
       lines:                    # 1 to 16; numeric properties with at most two units
-        - device: greenhouse_th # friendly name or IEEE address
+        - device: greenhouse_th # friendly name or device ID
           property: temperature
         - device: outdoor_th
           property: temperature

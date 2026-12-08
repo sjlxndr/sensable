@@ -77,8 +77,6 @@ def name_refs(
     count for nothing.
     """
     name = dev.friendly_name
-    if name == dev.id:
-        return []
     ov = cfg.devices.get(name)
     in_effect = ov is not None and (
         not settings.database or (bool(ov.location) and not layout.database)

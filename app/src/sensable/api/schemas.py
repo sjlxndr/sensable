@@ -95,7 +95,7 @@ class DeviceSettingsImportOut(BaseModel):
     panels: int = Field(description="Panels copied.")
     unresolved: list[str] = Field(
         description="Config paths not copied: `devices` entries holding a setting whose key "
-        "matches no device in the device list, or is the IEEE key of a device whose friendly-name "
+        "matches no device in the device list, or is the friendly-name key of a device whose ID "
         "key wins; and, for a panel its kind does not copy, the path its kind names under "
         "`panels.<id>.settings`."
     )
@@ -299,7 +299,9 @@ class PanelOut(BaseModel):
 
 
 class DeviceOut(BaseModel):
-    id: str = Field(description="IEEE address, or `unknown-<hash>` before Zigbee2MQTT lists it.")
+    id: str = Field(
+        description="`zigbee:<IEEE address>`, or `zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
+    )
     friendly_name: str
     label: str
     location: LocationOut | None
@@ -422,7 +424,7 @@ class DeviceNameOut(BaseModel):
     )
     id_label: str | None = Field(
         description="The label Sensable shows for the device after a rename: its stored label once "
-        "device settings are managed in Sensable, else `devices.<IEEE address>.label`."
+        "device settings are managed in Sensable, else `devices.<device ID>.label`."
     )
 
 

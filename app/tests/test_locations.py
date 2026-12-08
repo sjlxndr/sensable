@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
 from sensable.storage.tables import audit_log
@@ -23,9 +24,9 @@ from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 
@@ -132,7 +133,7 @@ def test_config_mode_is_the_default_and_behaves_as_today(settings: Settings) -> 
 def test_config_mode_follows_a_rename_as_today(settings: Settings) -> None:
     with stack(settings) as c:
         renamed = [
-            {**d, "friendly_name": "bench"} if d["ieee_address"] == TH else d
+            {**d, "friendly_name": "bench"} if zigbee_id(d["ieee_address"]) == TH else d
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
@@ -389,7 +390,7 @@ def test_move_survives_a_rename(settings: Settings) -> None:
         switch(c)
         move(c, TH, "porch")
         renamed = [
-            {**d, "friendly_name": "bench"} if d["ieee_address"] == TH else d
+            {**d, "friendly_name": "bench"} if zigbee_id(d["ieee_address"]) == TH else d
             for d in bridge_devices()
         ]
         feed(c, "zigbee2mqtt/bridge/devices", renamed)
@@ -409,7 +410,7 @@ def test_move_refusals(settings: Settings) -> None:
         feed(
             c,
             "zigbee2mqtt/bridge/devices",
-            [d for d in bridge_devices() if d["ieee_address"] != PLUG],
+            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
         )
         assert move(c, PLUG, "porch").status_code == 409
         assert audits(c, "device.location") == []

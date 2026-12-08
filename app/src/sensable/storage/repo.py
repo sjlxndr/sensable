@@ -15,7 +15,7 @@ from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
-from ..catalog import placeholder_id
+from ..catalog import ZIGBEE2MQTT, placeholder_id
 from . import migrate
 from .tables import (
     alert_events,
@@ -146,13 +146,15 @@ class Storage:
         if existing:
             await conn.execute(update(devices).where(devices.c.id == row["id"]).values(**row))
         else:
-            await conn.execute(insert(devices).values(created_at=utcnow(), **row))
+            await conn.execute(
+                insert(devices).values(created_at=utcnow(), transport=ZIGBEE2MQTT, **row)
+            )
 
     async def sync_catalog(self, catalog: Sequence[dict[str, Any]]) -> None:
         """Apply the device list from ``bridge/devices``.
 
-        Placeholder rows (``name:<friendly>``) created before the catalog arrived are merged
-        into the real IEEE-keyed device so no history is lost.
+        Placeholder rows (``zigbee:unknown-<hash>``) created before the catalog arrived are
+        merged into the listed device so no history is lost.
         """
         async with self.engine.begin() as conn:
             ids = [d["id"] for d in catalog]
@@ -201,6 +203,7 @@ class Storage:
                 await conn.execute(
                     insert(devices).values(
                         id=device_id,
+                        transport=ZIGBEE2MQTT,
                         friendly_name=friendly_name,
                         properties={},
                         last_seen=ts,

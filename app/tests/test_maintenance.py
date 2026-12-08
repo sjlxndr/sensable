@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
+from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
@@ -25,9 +26,9 @@ from .test_pairing import FakeZ2M, audits
 
 T = "zigbee2mqtt"
 H = {"X-Requested-With": "sensable"}
-PLUG = "0x282c020000000003"
-SENSOR = "0xa4c1380000000001"
-OUTDOOR = "0xa4c1380000000002"
+PLUG = "zigbee:0x282c020000000003"
+SENSOR = "zigbee:0xa4c1380000000001"
+OUTDOOR = "zigbee:0xa4c1380000000002"
 ACTIONS = ["interview", "configure"]
 
 
@@ -182,7 +183,11 @@ def test_unknown_or_hidden_device(stack: Stack, device_id: str, action: str) -> 
 
 @pytest.mark.parametrize("action", ACTIONS)
 def test_device_not_in_zigbee2mqtts_list(stack: Stack, action: str) -> None:
-    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
+    )
     r = stack.c.post(url(PLUG, action))
     assert r.status_code == 409 and "device list" in r.json()["detail"]
     assert stack.fake.sent == []
@@ -203,7 +208,7 @@ def test_answers_at_once_with_a_pending_request(stack: Stack, action: str) -> No
     assert isinstance(req["id"], str) and req["deadline"] is not None
     assert [t for t, _ in stack.requested()] == [f"{T}/bridge/request/device/{action}"]
     _, body = stack.requested()[0]
-    assert set(body) == {"id", "transaction"} and body["id"] == PLUG
+    assert set(body) == {"id", "transaction"} and body["id"] == ieee_of(PLUG)
     assert isinstance(body["transaction"], str)
 
 
@@ -219,7 +224,11 @@ def test_ok_ends_the_request_ok(stack: Stack, action: str) -> None:
 @pytest.mark.parametrize(
     ("action", "setup", "text"),
     [
-        ("interview", "unresponsive", f"Interview of 'greenhouse_plug' ({PLUG}) failed: Error:"),
+        (
+            "interview",
+            "unresponsive",
+            f"Interview of 'greenhouse_plug' ({ieee_of(PLUG)}) failed: Error:",
+        ),
         ("configure", "unresponsive", "Failed to configure (ZCL command timeout)"),
         ("configure", "not_configurable", "Device 'greenhouse_plug' cannot be configured"),
     ],
@@ -227,7 +236,7 @@ def test_ok_ends_the_request_ok(stack: Stack, action: str) -> None:
 def test_an_error_ends_it_with_zigbee2mqtts_text(
     stack: Stack, action: str, setup: str, text: str
 ) -> None:
-    getattr(stack.fake, setup).add(PLUG)
+    getattr(stack.fake, setup).add(ieee_of(PLUG))
     r = stack.c.post(url(PLUG, action))
     assert r.status_code == 202
     ended = stack.ended(r.json()["id"])
@@ -401,7 +410,7 @@ def test_list_refuses_an_unauthenticated_request(stack: Stack) -> None:
 
 
 def test_list_is_newest_first_with_error_text_and_no_requester(stack: Stack) -> None:
-    stack.fake.unresponsive.add(PLUG)
+    stack.fake.unresponsive.add(ieee_of(PLUG))
     a = stack.c.post(url(PLUG, "interview")).json()
     stack.ended(a["id"])
     b = stack.c.post(url(SENSOR, "configure")).json()
@@ -430,7 +439,11 @@ def test_list_leaves_out_hidden_and_gone_devices(
     assert stack.requests() == []
     monkeypatch.undo()
     assert len(stack.requests()) == 1
-    feed(stack.c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
+    )
     assert stack.requests() == []
 
 
@@ -438,7 +451,7 @@ def test_a_rename_while_pending_does_not_end_it(stack: Stack) -> None:
     stack.fake.silent = True
     req = stack.c.post(url(PLUG, "interview")).json()
     renamed = [
-        {**d, "friendly_name": "plug_2"} if d["ieee_address"] == PLUG else d
+        {**d, "friendly_name": "plug_2"} if zigbee_id(d["ieee_address"]) == PLUG else d
         for d in bridge_devices()
     ]
     feed(stack.c, f"{T}/bridge/devices", renamed)
@@ -449,7 +462,7 @@ def test_a_rename_while_pending_does_not_end_it(stack: Stack) -> None:
 
 
 def test_each_change_publishes_an_event_without_error_text(stack: Stack) -> None:
-    stack.fake.unresponsive.add(PLUG)
+    stack.fake.unresponsive.add(ieee_of(PLUG))
     req = stack.c.post(url(PLUG, "interview")).json()
     stack.ended(req["id"])
     mine = [e for e in stack.events if e["id"] == req["id"]]

@@ -617,7 +617,13 @@ def test_migration_0017_adds_automations_and_its_downgrade_drops_them(
 ALERT_SETTINGS = {
     "offline": {"on": False, "severity": "warning"},
     "stale": {"on": False, "severity": "warning", "after": None},
-    "battery_low": {"on": False, "severity": "info", "percent": 20, "hysteresis": 5, "repeat": None},
+    "battery_low": {
+        "on": False,
+        "severity": "info",
+        "percent": 20,
+        "hysteresis": 5,
+        "repeat": None,
+    },
     "repeat": None,
     "max_notifications_per_hour": 10,
 }
@@ -1098,12 +1104,13 @@ def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) 
         th = f"/api/v1/devices/{quote(z(TH), safe='')}"
         assert c.get(th).status_code == 200, c.get(th).text
         assert c.get(th).json()["label"] == "Bench sensor"
-        assert c.get(th).json()["location"] == "greenhouse"
-        readings = c.get(
-            f"{th}/properties/temperature/readings",
-            params={"start": "2026-10-01T00:00:00Z", "end": "2026-12-02T00:00:00Z"},
-        ).json()
-        assert [p[1] for p in readings["points"]] == [9.0, 3.0]
+        assert c.get(th).json()["location"]["id"] == "greenhouse"
+        q = {"from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z", "resolution": "raw"}
+        readings = c.get(f"{th}/properties/temperature/readings", params=q).json()
+        assert [p["value"] for p in readings["items"]] == [3.0]
+        q = {**q, "from": "2026-10-01T00:00:00Z", "resolution": "hour"}
+        hourly = c.get(f"{th}/properties/temperature/readings", params=q).json()
+        assert hourly["items"][0]["value"] == 9.0  # the stored hour
         assert [a["device_id"] for a in c.get("/api/v1/alerts").json()] == [z(TH)]
         assert [r["device"] for r in c.get("/api/v1/alerts/settings").json()["rules"]] == [z(TH)]
         panel = c.get("/api/v1/panels/temps").json()

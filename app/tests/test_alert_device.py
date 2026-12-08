@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy.exc import IntegrityError
 
+from sensable.catalog import zigbee_id
 from sensable.config import Settings
 
 from .conftest import bridge_devices, feed
@@ -33,7 +34,7 @@ from .test_alert_settings import (
     _temp,
 )
 
-PLUG = "0x282c020000000003"  # greenhouse_plug, mains powered
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug, mains powered
 HEAT = "greenhouse-heat"
 COLD = "greenhouse-too-cold"
 ADMIN = "admin@example.com"
@@ -320,7 +321,7 @@ def test_a_removed_device_raises_nothing(c: TestClient) -> None:
     events = _events(c)
     _site(c, offline=OFFLINE_OFF)
     _available(c, "greenhouse_plug", "offline")
-    devices = [d for d in bridge_devices() if d.get("ieee_address") != PLUG]
+    devices = [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != PLUG]
     feed(c, f"{T}/bridge/devices", devices)
     _site(c, offline=OFFLINE_ON)
     assert events == []
@@ -554,7 +555,7 @@ def test_settings_are_kept_by_device_id_whatever_name_the_path_gives(c: TestClie
     assert _off(c, True, "greenhouse_th").status_code == 200
     assert set(c.portal.call(_svc(c).storage.load_device_alerts)) == {GH}
     renamed = [
-        {**d, "friendly_name": "gh_sensor"} if d.get("ieee_address") == GH else d
+        {**d, "friendly_name": "gh_sensor"} if zigbee_id(d.get("ieee_address")) == GH else d
         for d in bridge_devices()
     ]
     feed(c, f"{T}/bridge/devices", renamed)

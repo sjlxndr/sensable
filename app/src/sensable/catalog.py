@@ -176,9 +176,29 @@ def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
     return devices
 
 
+ZIGBEE = "zigbee:"
+"""The namespace of every device Zigbee2MQTT reports (docs/specs/transports.md)."""
+ZIGBEE2MQTT = "zigbee2mqtt"
+"""The transport that owns every device, until other transports exist."""
+
+
+def zigbee_id(ieee: str) -> str:
+    """The device ID of the device with this IEEE address."""
+    return ZIGBEE + ieee
+
+
+def ieee_of(device_id: str) -> str:
+    """The address Zigbee2MQTT knows a device by, given its ID."""
+    return device_id.removeprefix(ZIGBEE)
+
+
 def placeholder_id(friendly_name: str) -> str:
-    """Stable, URL-safe id for a device seen on MQTT before it appears in bridge/devices."""
-    return "unknown-" + hashlib.sha256(friendly_name.encode()).hexdigest()[:16]
+    """Stable id for a device seen on MQTT before it appears in bridge/devices."""
+    return zigbee_id("unknown-" + hashlib.sha256(friendly_name.encode()).hexdigest()[:16])
+
+
+def is_placeholder(device_id: str) -> bool:
+    return device_id.startswith(ZIGBEE + "unknown-")
 
 
 def infer_spec(prop: str, value: Any) -> PropertySpec | None:

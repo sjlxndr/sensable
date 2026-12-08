@@ -132,6 +132,7 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
         },
     )
     caplog.set_level(logging.WARNING, logger="sensable")
+    caplog.clear()  # the first start found no devices stored yet
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
     with TestClient(app, base_url="https://sensable.test"):
         pass

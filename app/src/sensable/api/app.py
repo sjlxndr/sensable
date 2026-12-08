@@ -26,6 +26,7 @@ from ..automations import Automations
 from ..bus import Bus
 from ..commands import CommandTracker
 from ..config import Role, Settings, SiteConfig, load_site_config
+from ..config_refs import log_unresolved, unresolved
 from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
@@ -137,6 +138,16 @@ async def build_services(
         cfg, device_settings, storage, registry, alerts, bus, locations
     )
     await device_settings_admin.start()
+    log_unresolved(
+        unresolved(
+            cfg,
+            registry,
+            {k.kind: k for k in kinds},
+            settings_from_file=not device_settings.database,
+            locations_from_file=not layout.database,
+            alerts_from_file=not alert_conf.database,
+        )
+    )
     await alerts.load()
     site_settings = SiteSettings(storage, bus, cfg)
     await site_settings.start()

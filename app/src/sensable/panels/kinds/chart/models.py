@@ -28,7 +28,7 @@ COLOR = "A palette color, 1 to 8; null or omitted for the color of the line's po
 
 
 class ChartLine(_Strict):
-    device: str = Field(description="Friendly name or IEEE address.")
+    device: str = Field(description="Device ID or friendly name.")
     property: str = Field(description="A numeric property the device reports.")
     label: Annotated[str, AfterValidator(_text("label"))] | None = Field(
         None, description="Default: the device's label. Trimmed; 1 to 60 characters."
@@ -55,8 +55,8 @@ class ChartSettings(_Strict):
     shade: list[str] = Field(
         default_factory=list,
         max_length=MAX_SHADE,
-        description="Devices whose designation's running periods are shaded: friendly names or "
-        "IEEE addresses.",
+        description="Devices whose designation's running periods are shaded: device IDs or "
+        "friendly names.",
     )
 
     @field_validator("lines")
@@ -82,7 +82,7 @@ class _Forbid(BaseModel):
 
 
 class ChartLineIn(_Forbid):
-    device: str = Field(description="IEEE address of a visible device in the device list.")
+    device: str = Field(description="ID of a visible device in the device list.")
     property: str = Field(description="A numeric property of the device.")
     label: str | None = Field(
         None, description="Trimmed; 1 to 60 characters. Omit for the device's label."
@@ -99,13 +99,13 @@ class ChartSettingsIn(_Forbid):
     shade: list[str] = Field(
         default_factory=list,
         max_length=MAX_SHADE,
-        description="IEEE addresses of visible devices carrying a designation, each once.",
+        description="IDs of visible devices carrying a designation, each once.",
     )
 
 
 class ChartLineOut(BaseModel):
     device: str = Field(
-        description="IEEE address; as written in config/sensable.yaml when it names no known device."
+        description="Device ID; as written in config/sensable.yaml when it names no known device."
     )
     property: str
     label: str | None
@@ -115,7 +115,7 @@ class ChartLineOut(BaseModel):
 
 class ChartShadeOut(BaseModel):
     device: str = Field(
-        description="IEEE address; as written in config/sensable.yaml when it names no known device."
+        description="Device ID; as written in config/sensable.yaml when it names no known device."
     )
     name: str | None = Field(description="The designation's name; null when it has none.")
     available: bool = Field(description="Only admins read an unavailable entry.")

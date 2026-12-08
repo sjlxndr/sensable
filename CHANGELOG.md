@@ -215,6 +215,19 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Device IDs carry their network** ([spec](docs/specs/transports.md), phase 1,
+  [ADR-0030](docs/adr/0030-namespaced-device-ids-and-layered-property-specs.md)). A Zigbee
+  device's ID is `zigbee:<IEEE address>` (`zigbee:unknown-<hash>` before Zigbee2MQTT lists it),
+  in the API, its URLs (`/devices/zigbee%3A0x...`), the live events and push notifications; the
+  pairing event's `ieee_address` is now `device`, holding the ID. The database is rewritten on
+  start-up by one migration; the audit log's details and past alert texts keep the addresses
+  they were written with. A device reference in `config/sensable.yaml` (a `devices` key, a panel's
+  or a rule's `device`) resolves as an ID first, then as a friendly name; a friendly name two
+  devices share names neither, and each reference that names no device is logged at start-up.
+  To move an existing install over, once: in `config/sensable.yaml`, write each bare IEEE address
+  that names a device whose friendly name is something else as `zigbee:<address>` (an address
+  that is still the device's friendly name keeps working), then restart; the start-up log lists
+  any missed.
 - **zbui is now Sensable** ([ADR-0028](docs/adr/0028-rename-to-sensable.md),
   [spec](docs/specs/transports.md), phase 0). The CLI is `./sensable`, the Python package
   `sensable`, the image `sensable`, the environment prefix `SENSABLE_` (the simulator's

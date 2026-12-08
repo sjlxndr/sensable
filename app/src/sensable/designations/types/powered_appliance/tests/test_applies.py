@@ -17,8 +17,8 @@ from .. import PoweredAppliance, PoweredApplianceIn, check, check_config
 
 REFUSAL = "a powered appliance needs a device that supplies power (a switch)"
 H = {"X-Requested-With": "sensable"}
-PLUG_ID = "0x282c020000000003"
-TH_ID = "0xa4c1380000000001"
+PLUG_ID = "zigbee:0x282c020000000003"
+TH_ID = "zigbee:0xa4c1380000000001"
 
 
 def device(*props: PropertySpec) -> Device:

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
+from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings
 from sensable.storage.tables import audit_log
 
@@ -24,8 +25,8 @@ H = {"X-Requested-With": "sensable"}
 PERMIT = "/api/v1/bridge/permit-join"
 FEATURES = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
-PLUG = "0x282c020000000003"
-SENSOR = "0xa4c1380000000001"
+PLUG = "zigbee:0x282c020000000003"
+SENSOR = "zigbee:0xa4c1380000000001"
 
 
 class FakeZ2M:
@@ -198,7 +199,11 @@ def test_permit_join_device_must_still_be_in_the_catalog(
     paired: tuple[TestClient, FakeZ2M],
 ) -> None:
     c, fake = paired
-    feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+    feed(
+        c,
+        f"{T}/bridge/devices",
+        [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
+    )
     r = c.post(PERMIT, json={"time": 60, "device": "greenhouse_plug"})
     assert r.status_code == 422 and "router" in r.json()["detail"]
     assert fake.sent == []
@@ -244,11 +249,11 @@ def test_permit_join_open_and_close(paired: tuple[TestClient, FakeZ2M]) -> None:
 
 def test_remove_device(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
-    assert c.delete(f"/api/v1/devices/zigbee:{PLUG}").status_code == 204
+    assert c.delete(f"/api/v1/devices/{PLUG}").status_code == 204
     assert fake.sent[-1][0] == f"{T}/bridge/request/device/remove"
     # Zigbee2MQTT is asked by the bare IEEE address (docs/specs/transports.md, Phase 1).
     assert {k: v for k, v in fake.sent[-1][1].items() if k != "transaction"} == {
-        "id": PLUG,
+        "id": ieee_of(PLUG),
         "force": False,
     }
     # The friendly name resolves to the same device.
@@ -256,14 +261,14 @@ def test_remove_device(paired: tuple[TestClient, FakeZ2M]) -> None:
     assert fake.sent[-1][1]["id"] == "0xa4c1380000000002"
     rows = audits(c)
     assert [(r["action"], r["target"], r["detail"]) for r in rows] == [
-        ("device.remove", f"zigbee:{PLUG}", {"force": False, "result": "ok"}),
+        ("device.remove", PLUG, {"force": False, "result": "ok"}),
         ("device.remove", "zigbee:0xa4c1380000000002", {"force": False, "result": "ok"}),
     ]
 
 
 def test_failed_remove_then_force(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
-    fake.unresponsive.add(SENSOR)
+    fake.unresponsive.add(ieee_of(SENSOR))
     r = c.delete(f"/api/v1/devices/{SENSOR}")
     assert r.status_code == 502
     assert "mgmtLeaveRsp" in r.json()["detail"]
@@ -275,7 +280,7 @@ def test_failed_remove_then_force(paired: tuple[TestClient, FakeZ2M]) -> None:
 
 def test_zigbee2mqtt_error_is_reported(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
-    fake.names.pop(PLUG)  # Sensable still lists it; Zigbee2MQTT no longer knows it
+    fake.names.pop(ieee_of(PLUG))  # Sensable still lists it; Zigbee2MQTT no longer knows it
     r = c.post(PERMIT, json={"time": 60, "device": "greenhouse_plug"})
     assert r.status_code == 502 and "does not exist" in r.json()["detail"]
 

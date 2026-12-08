@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.repo import utcnow
 
@@ -26,9 +27,9 @@ H = {"X-Requested-With": "sensable"}
 ADMIN = {**H, "X-Test-User": "admin@example.com"}
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th, the "lower" thermometer here
-OUT = "0xa4c1380000000002"  # outdoor_th, the "upper" one
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th, the "lower" thermometer here
+OUT = "zigbee:0xa4c1380000000002"  # outdoor_th, the "upper" one
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 AUTO = f"/api/v1/devices/{PLUG}/automation"
 OUTPUT = f"{AUTO}/state"
 CMD = f"/api/v1/devices/{PLUG}/commands"
@@ -38,9 +39,9 @@ NAMES = {TH: "greenhouse_th", OUT: "outdoor_th", PLUG: "greenhouse_plug"}
 
 def catalog(*, without: str | None = None) -> list[dict[str, Any]]:
     """The fixture, with a binary setting on the plug (`child_lock`) for the refusal tests."""
-    devices = [d for d in bridge_devices() if d["ieee_address"] != without]
+    devices = [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != without]
     for d in devices:
-        if d["ieee_address"] == PLUG:
+        if zigbee_id(d["ieee_address"]) == PLUG:
             d["definition"]["exposes"] += [
                 {
                     "type": "binary",
@@ -773,7 +774,7 @@ def test_a_rename_keeps_the_rules(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     devices = catalog()
     for d in devices:
-        if d["ieee_address"] == PLUG:
+        if zigbee_id(d["ieee_address"]) == PLUG:
             d["friendly_name"] = "heater_plug"
     feed(rig.c, f"{T}/bridge/devices", devices)
     assert rig.output()["rules"][0]["sensor"] == TH

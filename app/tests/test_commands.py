@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
@@ -21,7 +22,7 @@ from .test_pairing import audits
 
 T = "zigbee2mqtt"
 H = {"X-Requested-With": "sensable"}
-PLUG = "0x282c020000000003"
+PLUG = "zigbee:0x282c020000000003"
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {"X-Test-User": "viewer@example.com"}
 CMD = f"/api/v1/devices/{PLUG}/commands"
@@ -186,7 +187,11 @@ def test_resend_to_a_hidden_device_ends_it(stack: Stack, monkeypatch: pytest.Mon
 
 def test_resend_to_a_gone_device_ends_it(stack: Stack) -> None:
     a = stack.send("OFF").json()["intent"]
-    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != PLUG])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in catalog() if zigbee_id(d["ieee_address"]) != PLUG],
+    )
     wait(lambda: stack.tracker.get(a["id"]).status == "not_confirmed")
     assert len(stack.mqtt.sets()) == 1
 
@@ -212,7 +217,7 @@ def test_resend_whose_publish_raises_ends_it(stack: Stack, error: Exception) -> 
 def test_resend_after_a_rename_uses_the_new_name(stack: Stack) -> None:
     stack.send("OFF")
     renamed = [
-        {**d, "friendly_name": "potting_plug"} if d["ieee_address"] == PLUG else d
+        {**d, "friendly_name": "potting_plug"} if zigbee_id(d["ieee_address"]) == PLUG else d
         for d in catalog()
     ]
     feed(stack.c, f"{T}/bridge/devices", renamed)
@@ -366,7 +371,11 @@ def test_list_leaves_out_hidden_and_gone_devices(
     assert stack.intents() == []
     monkeypatch.undo()
     assert len(stack.intents()) == 1
-    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != PLUG])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in catalog() if zigbee_id(d["ieee_address"]) != PLUG],
+    )
     assert stack.intents() == []
 
 

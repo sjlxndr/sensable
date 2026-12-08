@@ -21,7 +21,7 @@ pytestmark = needs_chart
 T0 = datetime(2026, 3, 2, 12, tzinfo=UTC)
 NOW = T0 + timedelta(hours=10)
 PLUG = "greenhouse_plug"
-PLUG_ID = "0x282c020000000003"
+PLUG_ID = "zigbee:0x282c020000000003"
 HEATER = {"kind": "powered_appliance", "name": "Heater", "property": "power", "above": 50}
 CHART = {
     "kind": "chart",

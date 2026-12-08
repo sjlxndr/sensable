@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import BUILTIN_RULE_IDS, Settings, SiteConfig
 from sensable.push import Notifier
 
@@ -15,7 +16,7 @@ from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
 T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
-GH = "0xa4c1380000000001"
+GH = "zigbee:0xa4c1380000000001"
 
 
 def _setup(client: TestClient) -> tuple[Any, list[Any]]:
@@ -91,7 +92,7 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
     assert ("battery-low", "resolved") not in kinds  # 22 < 20 + 5 hysteresis
 
 
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
 H = {"X-Requested-With": "sensable"}
 
 
@@ -297,7 +298,7 @@ def test_state_survives_restart(client: TestClient) -> None:
 # ---------------------------------------------------------------- unplaced devices
 # docs/specs/alerts-unplaced-devices.md
 
-PLUG = "0x282c020000000003"  # greenhouse_plug
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 ANYWHERE = {
     "rules": [
         {"name": "Hot anywhere", "property": "temperature", "above": 30},
@@ -373,7 +374,11 @@ def test_a_device_zigbee2mqtt_does_not_list_still_alerts(settings: Settings) -> 
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
         _locations_in_sensable(c)
-        feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
+        feed(
+            c,
+            f"{T}/bridge/devices",
+            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
+        )
         assert not svc.registry.by_id[PLUG].in_catalog
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
