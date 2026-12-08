@@ -215,6 +215,23 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Zigbee2MQTT is one transport among others** ([spec](docs/specs/transports.md), phase 2a).
+  The app connects to each transport named in `SENSABLE_TRANSPORTS` (comma-separated in `.env`)
+  over its own MQTT connection, and to none when it is unset. Zigbee2MQTT's pairing, re-interview,
+  reconfigure and their routes, its rename and remove, and its status move into its own folder;
+  with it not enabled the UI shows none of them, and its devices keep their readings while
+  commands, settings, rename, remove and raw messages answer 409. The API changes:
+  `/bridge/permit-join` is `/transports/zigbee2mqtt/permit-join`; `/devices/{id}/interview`,
+  `/devices/{id}/configure` and `/maintenance` move under `/transports/zigbee2mqtt/`; `GET /site`
+  answers `transports`, one entry per enabled transport, in place of `bridge`, and the `bridge`
+  live event is now `transport`; each device has `transport`; a command's answer has no `topic`.
+  `sensable_mqtt_messages_total` gains a `transport` label and loses its `invalid` kind; dropped
+  messages and events are counted in `sensable_transport_dropped_total`. Rule references by
+  sensor name are stored as the sensor's ID (#208); a malformed Zigbee2MQTT device list entry is
+  skipped and logged (#209); after a restart, a name a removed and a listed device share reaches
+  the listed one (#210).
+  To move an existing install over, once: add `SENSABLE_TRANSPORTS=zigbee2mqtt` to `.env`, then
+  `./sensable up`.
 - **Device IDs carry their network** ([spec](docs/specs/transports.md), phase 1,
   [ADR-0030](docs/adr/0030-namespaced-device-ids-and-layered-property-specs.md)). A Zigbee
   device's ID is `zigbee:<IEEE address>` (`zigbee:unknown-<hash>` before Zigbee2MQTT lists it),

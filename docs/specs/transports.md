@@ -122,10 +122,11 @@ not its name. The export provides:
 | `namespaces` | The ID namespaces it produces |
 | `id_pattern` | The pattern every ID it produces matches after the namespace (below) |
 | `experimental` | True for ChirpStack and TTN until tested on hardware |
-| `size_limits` | Topic filters whose messages may exceed 64 KiB, each with its own limit; the core matches a received message's topic against them, first match first, and holds every other message to 64 KiB |
 | `capabilities` | A set of flags, below |
 | `settings_model` | A pydantic settings model read from the environment with the prefix `SENSABLE_<KIND>_` (its broker URL, user, topics, device cap and anything else it needs; from phase 2c, while in 2a the Zigbee2MQTT transport reads today's keys); its fields are the `.env` keys setup passes to the app for this transport |
-| `build(settings, core)` | Returns the running transport, given its settings and the core: the read-only device view, a publish that applies the topic refusal below, the live bus, the audit log, the feature flags and its own connection's state |
+| `provisional(id)` | Whether an ID stands for a device the transport has not listed yet (Zigbee2MQTT's `unknown-<hash>`); such a device is neither listed nor removed, and a `DeviceSeen` may replace it |
+| `router` | Optional: a FastAPI router mounted under `/api/v1/transports/<kind>/` while the transport is enabled, for features only this transport has |
+| `build(plugin, settings, core)` | Returns the running transport, given its export, its settings and the core: the read-only device view, a publish that applies the topic refusal below, the live bus, the audit log, the feature flags and its own connection's state |
 | `setup` | Optional (from phase 2c): run by `./sensable setup` when the transport is enabled; writes the transport's own files (Zigbee2MQTT's `configuration.yaml`) and names the Mosquitto users and ACL lines it needs |
 
 The running transport provides:
@@ -133,18 +134,17 @@ The running transport provides:
 | Method | Contract |
 |---|---|
 | `subscriptions()` | The MQTT topic filters to subscribe to, with their QoS |
+| `size_limits()` | Topic filters whose messages may exceed 64 KiB, each with its own limit; the core matches a received message's topic against them, first match first, and holds every other message to 64 KiB |
 | `parse(topic, payload, now)` | The neutral events the message means, in order; an empty list for a message it ignores; raises `ParseError` for a message it cannot read, which the core counts and logs. Performs no I/O |
 | `write(device, key, value)` | Publishes one command or settings change. Raises `RuntimeError` when it cannot be sent now |
 | `confirms(device, key, value, report)` | Whether a report carries a written value (ADR-0026's rule, unchanged) |
 | `delayed(device)` | Whether this device takes writes late |
 | `health()` | The transport's own status for the UI: `connected`, `upstream` (`online`, `offline` or null), labeled `facts` for the Settings page (Zigbee2MQTT: version, coordinator, channel) and a `details` object only the transport's own web code reads (Zigbee2MQTT: `permit_join`, `permit_join_end`) |
-| `provisional(id)` | Whether an ID stands for a device the transport has not listed yet (Zigbee2MQTT's `unknown-<hash>`); such a device is neither listed nor removed, and a `DeviceSeen` may replace it |
-| `rename(device, name)`, `remove(device, force)` | Only with the `rename` and `remove` flags |
-| `router()` | Optional: a FastAPI router mounted under `/api/v1/transports/<kind>/`, for features only this transport has |
+| `rename(device, name, actor)`, `remove(device, force, actor)` | Only with the `rename` and `remove` flags. `rename` answers the name it took; both audit as `actor` and raise `TransportError(status, detail)`, which the route answers |
 
 Which properties are settings and which take commands is the core's decision, made from the
 resolved spec (see [Property specs](#property-specs)), with ADR-0026's rule for Zigbee2MQTT moved
-into the core unchanged (`_setting_type` in `app/src/sensable/remote/zigbee2mqtt.py`): a property is
+into the core unchanged (`setting_type` in `app/src/sensable/remote/__init__.py`): a property is
 a setting when its resolved spec is not derived, is reported and settable, has category
 `config`, and is numeric, binary with both values, or enum; a property takes commands when it is
 settable and not a setting. The transport only writes. ADR-0026's `handles` and `settings` go:
@@ -171,8 +171,8 @@ Neutral events, all naming the namespaced device ID:
 |---|---|---|
 | `DeviceSeen` | name, model, vendor, description, power source, role, its self-described specs or none, and optionally the ID of a provisional device it replaces | creates or updates the device, owned by this transport; a replaced provisional device's state and last seen move to it and the provisional one is deleted (Zigbee2MQTT's `unknown-<hash>` placeholders, which `Registry.apply_catalog` and `Storage.sync_catalog` handle today) |
 | `DeviceList` | every ID the transport knows (`complete_list` only) | marks the transport's own other devices removed |
-| `Report` | the values, the raw payload, and whether it is a republish | does what `Ingest._state` does now: derived values, readings, alerts, rules, write confirmation |
-| `Availability` | `online` or `offline` | does what `Ingest._availability` does now |
+| `Report` | the values, the raw payload, whether it is a republish, and the device's name for a device the core does not know | does what `Ingest._state` does now: derived values, readings, alerts, rules, write confirmation |
+| `Availability` | `online` or `offline`, and the device's name as for `Report` | does what `Ingest._availability` does now |
 | `Health` | a change in `health()` | publishes the `transport` live event |
 | `WriteFailed` | the ID of the request the network server failed | ends that request `failed` |
 
@@ -853,8 +853,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * `sensable_mqtt_messages_total` gains a `transport` label. Dropped events and messages are
   counted in `sensable_transport_dropped_total`, labeled by transport and reason (`namespace`,
   `pattern`, `foreign`, `cap`, `size`, `parse`).
-* The `catalog` live event stays, published once per `DeviceList` and once per message that
-  yielded a `DeviceSeen`.
+* The `catalog` live event stays, published once per message that yielded a `DeviceSeen` or a
+  `DeviceList`.
 * For a transport with `complete_list`, a device is listed (`in_catalog`) by a `DeviceSeen` and
   unlisted by a `DeviceList` that leaves it out; reports and availability changes never list it,
   as for Zigbee2MQTT today. For a transport without `complete_list`, any event naming a device
@@ -882,3 +882,12 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   theirs.
 * In 2a the Zigbee2MQTT transport reads today's environment names; 2c renames them, so each pull
   request has one cutover step.
+* `provisional` and `router` are on a transport's export, not the running transport: stored devices
+  load before any transport runs, and routes mount when the app is made, for enabled transports
+  only. `size_limits()` is the running transport's, since Zigbee2MQTT's depends on its base topic.
+* `make openapi` documents every installed transport's routes, so `docs/api/openapi.json` keeps
+  Zigbee2MQTT's.
+* A dropped message or event is logged with the transport, the topic or device, and the reason in
+  the message text, not only in the record's fields.
+* `tests/test_transports.py` joins the TimescaleDB run: it exercises the storage of listing and
+  ownership.
