@@ -142,7 +142,7 @@ The running transport provides:
 
 Which properties are settings and which take commands is the core's decision, made from the
 resolved spec (see [Property specs](#property-specs)), with ADR-0026's rule for Zigbee2MQTT moved
-into the core unchanged (`_setting_type` in `app/src/zbui/remote/zigbee2mqtt.py`): a property is
+into the core unchanged (`_setting_type` in `app/src/sensable/remote/zigbee2mqtt.py`): a property is
 a setting when its resolved spec is not derived, is reported and settable, has category
 `config`, and is numeric, binary with both values, or enum; a property takes commands when it is
 settable and not a setting. The transport only writes. ADR-0026's `handles` and `settings` go:
@@ -209,7 +209,7 @@ the others carry on. A `mqtts://` connection verifies the broker's certificate a
 system's trust store, with no option to skip it.
 
 `SENSABLE_TRANSPORTS` in `.env` is the list of enabled transports (none when unset), passed to the
-app by setup (`render_app` in `app/src/zbui/setup.py` writes `data/app.env`;
+app by setup (`render_app` in `app/src/sensable/setup.py` writes `data/app.env`;
 [env-passthrough.md](env-passthrough.md)). A name in it that is not an installed transport fails
 `check`, setup and startup, naming it. Setup also passes each enabled transport's own settings keys,
 the fields of its `settings_model`, which amends env-passthrough.md's allow-list.
@@ -385,25 +385,43 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
 ### Phase 1: namespaced IDs and the migration
 
 * One Alembic migration prefixes every stored device ID with `zigbee:`, including Zigbee2MQTT's
-  `unknown-<hash>` placeholders, and adds `devices.transport`, set to `zigbee2mqtt`. It rewrites:
-  `devices.id`; every `device_id` and `sensor_id` column; the `<rule_id>|<device_id>` keys in
-  `alert_state`; `audit_log`'s target; and the device IDs inside stored JSON: `panels.settings`
-  (`lines[].device`, `shade`), alert rule specs, device settings and
-  designations. The phase's research confirms the list by searching the tree for each table and
-  JSON field that holds a device ID, and adds what it finds to this list. The migration may name
-  the historical kinds whose settings hold device IDs, as the migrations already do.
+  `unknown-<hash>` placeholders, and adds `devices.transport`, set to `zigbee2mqtt`. The phase's
+  research searched `app/src/sensable/` for each table and JSON field that holds a device ID;
+  the migration rewrites exactly these:
+  * `devices.id`;
+  * the `device_id` column of `messages`, `readings`, `readings_hourly`, `alert_state`,
+    `alert_events`, `device_alerts`, `device_locations`, `device_settings`, `remote_settings`,
+    `automation_outputs` and `automation_rules`, and `automation_rules.sensor_id`;
+  * `alert_state.key`, `<rule_id>|<device_id>`;
+  * `audit_log.target` where it names a device: the whole target of the `device.*`,
+    `remote_setting.set` and `automation.*` actions, the device half of `alert.ack` and
+    `alert.unack` (`<rule_id>|<device_id>`) and of `alert_override.set` and
+    `alert_override.delete` (`<device_id>|<rule_id>`);
+  * inside stored JSON: the chart kind's `panels.settings` (`lines[].device` and `shade[]`) and
+    an alert rule's `spec.match.device`.
+
+  A column value is always prefixed. A target half or JSON reference is prefixed only when it is
+  a Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16), since a
+  panel copied from `config/sensable.yaml` may keep a friendly name that named no device.
+  Device settings, designations, `device_alerts.overrides` (keyed by rule), users' preferences
+  and `kv` hold no device ID. The migration names the chart kind, as the migrations already name
+  historical kinds.
 * History stays as written: `audit_log.detail` and `alert_events.body` are records of what was
   said at the time and keep bare IEEE addresses.
 * It runs on SQLite and TimescaleDB; on TimescaleDB, readings in compressed chunks are rewritten
   too.
 * The registry, ingest and the Zigbee2MQTT code produce `zigbee:<ieee>` IDs, and the pairing
-  event carries them.
+  event carries them, as `device` in place of `ieee_address`. A request to Zigbee2MQTT's bridge
+  (rename, remove, re-interview, reconfigure) names the device by its bare IEEE address.
 * A device reference in `config/sensable.yaml` (device keys, panel and rule `device` fields)
   resolves as a namespaced ID first, then as a friendly name. A Zigbee2MQTT device never renamed
   has its IEEE address as its friendly name, so a bare IEEE address is still a valid friendly
-  name and is not refused. A friendly name that two devices share resolves to neither. At
-  startup, each reference that resolves to no device, or to an ambiguous name, is logged naming
-  the reference.
+  name and is not refused. A friendly name that two devices share resolves to neither, here and
+  wherever the registry looks a device up by name (`Registry.get`); a state or availability
+  message still goes to the device Zigbee2MQTT last listed under its topic's name. At startup,
+  each reference in a section the file still sets that resolves to no device, or to an
+  ambiguous name, is logged naming the reference; sections managed in Sensable are already
+  logged as ignored.
 * The web app encodes device IDs in every URL it builds, and so does the server in the URLs it
   puts in push notifications (`push.py`).
 * Cutover, in the CHANGELOG entry: each bare IEEE address in `config/sensable.yaml` that names a
@@ -695,3 +713,11 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   `local-tls.md`, `idp/` and `plans/configurability.md`.
 * The display name is "Sensable" wherever the UI or the docs name the software, and `sensable`
   wherever it is an identifier: the CLI, package, image, MQTT user, audit actor and CSRF value.
+* Phase 1's migration prefixes a JSON reference or an audit target's device half only when it
+  matches a Zigbee2MQTT ID, so a friendly name a panel kept from the file stays a name.
+* On TimescaleDB, the migration decompresses each compressed `readings` chunk, rewrites it and
+  compresses it again, leaving compression as it found it.
+* `Registry.get` refuses a friendly name two devices share for every caller, the API's included;
+  topic messages keep going to the device last listed under the name.
+* The startup log of unresolved config references covers only sections the file still sets.
+* The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.
