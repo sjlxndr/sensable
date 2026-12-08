@@ -1083,6 +1083,7 @@ def test_migration_0018_prefixes_every_stored_device_id(settings: Settings) -> N
 def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) -> None:
     """docs/specs/transports.md, criterion 7: readings, alerts, settings, panels, rules and
     remote settings."""
+    from importlib.util import find_spec
     from urllib.parse import quote
 
     from fastapi.testclient import TestClient
@@ -1114,7 +1115,9 @@ def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) 
         assert [a["device_id"] for a in c.get("/api/v1/alerts").json()] == [z(TH)]
         assert [r["device"] for r in c.get("/api/v1/alerts/settings").json()["rules"]] == [z(TH)]
         panel = c.get("/api/v1/panels/temps").json()
-        assert [x["device"] for x in panel["settings"]["lines"]] == [z(TH), "Kitchen"]
+        # The chart kind reads its own settings; .github/kind-removal runs this without it.
+        if find_spec("sensable.panels.kinds.chart"):
+            assert [x["device"] for x in panel["settings"]["lines"]] == [z(TH), "Kitchen"]
         rs = {r["key"]: r["request"] for r in c.get(f"{th}/remote-settings").json()}
         assert rs["temperature_units"]["device"] == z(TH)
         plug = f"/api/v1/devices/{quote(z(PLUG), safe='')}"
