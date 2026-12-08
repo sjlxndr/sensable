@@ -143,9 +143,9 @@
     </div>
   {:else if !managed}
     <p class="small muted">
-      Device control and pairing come from config/zbui.yaml, and metrics from
-      <code>ZBUI_METRICS_ENABLED</code> in .env. Manage them in {app.appName} instead to turn each on
-      and off here.
+      Device control and pairing come from config/sensable.yaml, and metrics from
+      <code>SENSABLE_METRICS_ENABLED</code> in .env. Manage them in {app.appName} instead to turn each
+      on and off here.
     </p>
     <p>
       <button disabled={busy} onclick={openSwitch}>Manage features in {app.appName}</button>
@@ -168,7 +168,7 @@
         {#each ITEMS as item (item.key)}<li>{item.label}: {onOff(preview[item.key])}</li>{/each}
       </ul>
       <p>
-        From then on admins turn them on and off here, and editing config/zbui.yaml or .env no
+        From then on admins turn them on and off here, and editing config/sensable.yaml or .env no
         longer changes them.
       </p>
       <p><strong>This is one-way: there is no switch back to the files.</strong></p>

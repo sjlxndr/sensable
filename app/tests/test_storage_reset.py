@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The PostgreSQL reset between storage tests (docs/specs/storage-test-reset.md, Acceptance).
 
-Runs only with ZBUI_TEST_DATABASE_URL set: on SQLite every test already gets a new file.
+Runs only with SENSABLE_TEST_DATABASE_URL set: on SQLite every test already gets a new file.
 """
 
 import asyncio
@@ -17,9 +17,9 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, func, insert, select, table, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zbui.storage import migrate
-from zbui.storage.migrate import alembic_config
-from zbui.storage.tables import devices, messages, readings
+from sensable.storage import migrate
+from sensable.storage.migrate import alembic_config
+from sensable.storage.tables import devices, messages, readings
 
 from .conftest import _truncate_postgres, test_database_url
 

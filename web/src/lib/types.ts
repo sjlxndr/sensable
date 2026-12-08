@@ -21,7 +21,7 @@ export interface DeviceSettingsImport {
   unresolved: string[];
   /** Optional parts of a panel not copied, such as an entry whose device is unknown. */
   unresolved_optional: string[];
-  /** Config paths zbui would refuse, each with the reason; the switch is refused while any. */
+  /** Config paths Sensable would refuse, each with the reason; the switch is refused while any. */
   invalid: string[];
 }
 
@@ -38,15 +38,15 @@ export interface Site {
   units: { temperature: 'celsius' | 'fahrenheit' };
   features: { control: boolean; pairing: boolean; push: boolean };
   locations: Location[];
-  /** `config` while config/zbui.yaml sets locations; `database` once an admin moved them. */
+  /** `config` while config/sensable.yaml sets locations; `database` once an admin moved them. */
   locations_source: 'config' | 'database';
-  /** `database` once an admin moved panels and device settings out of config/zbui.yaml. */
+  /** `database` once an admin moved panels and device settings out of config/sensable.yaml. */
   device_settings_source: 'config' | 'database';
-  /** `database` once an admin moved control, pairing and metrics into zbui. */
+  /** `database` once an admin moved control, pairing and metrics into Sensable. */
   features_source: 'config' | 'database';
-  /** `config` while config/zbui.yaml sets alert rules and settings; `database` after the switch. */
+  /** `config` while config/sensable.yaml sets alert rules and settings; `database` after the switch. */
   alerts_source: 'config' | 'database';
-  /** `database` once viewers and operators are managed in zbui; null under the LAN-only verifier. */
+  /** `database` once viewers and operators are managed in Sensable; null under the LAN-only verifier. */
   users_source: 'config' | 'database' | null;
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
@@ -104,7 +104,7 @@ export interface Property {
   description?: string | null;
   category?: string | null;
   group?: string | null;
-  /** Computed by zbui from other properties (docs/specs/derived-humidity.md). */
+  /** Computed by Sensable from other properties (docs/specs/derived-humidity.md). */
   derived: boolean;
 }
 
@@ -135,7 +135,7 @@ export interface Device {
   designation: Designation | null;
   /** The readings chosen for the card, in order; null for the automatic choice. */
   card_properties: string[] | null;
-  /** The label set in zbui; null for none. `label` is the name shown. */
+  /** The label set in Sensable; null for none. `label` is the name shown. */
   stored_label: string | null;
 }
 
@@ -307,11 +307,11 @@ export interface FeatureChange {
 
 export interface Features extends FeatureValues {
   source: 'config' | 'database';
-  /** Per key, the latest change in zbui; null before the switch. */
+  /** Per key, the latest change in Sensable; null before the switch. */
   changed: Record<FeatureKey, FeatureChange | null>;
 }
 
-/** Alert rules and settings managed in zbui (docs/specs/alerts-switch.md). */
+/** Alert rules and settings managed in Sensable (docs/specs/alerts-switch.md). */
 export interface AlertLevel {
   on: boolean;
   value: number | null;
@@ -335,7 +335,7 @@ export interface AlertRuleSpec {
 
 export interface AlertRuleConfig extends AlertRuleSpec {
   id: string;
-  /** False when the rule names a device zbui does not know; it matches nothing. */
+  /** False when the rule names a device Sensable does not know; it matches nothing. */
   device_found: boolean;
 }
 

@@ -15,14 +15,14 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage.tables import audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 TH = "0xa4c1380000000001"  # greenhouse_th
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
@@ -88,7 +88,7 @@ def stack(
         verifier=HeaderVerifier(),
         background=False,
     )
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         yield c
@@ -97,7 +97,7 @@ def stack(
 @pytest.fixture
 def now(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[datetime]]:
     box = [NOW]
-    monkeypatch.setattr("zbui.panels.kind.utcnow", lambda: box[0])
+    monkeypatch.setattr("sensable.panels.kind.utcnow", lambda: box[0])
     yield box
 
 

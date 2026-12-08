@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy.exc import IntegrityError
 
-from zbui.config import Settings
+from sensable.config import Settings
 
 from .conftest import bridge_devices, feed
 from .test_alert_ack import _beside
@@ -42,7 +42,7 @@ ADMIN = "admin@example.com"
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
     box = [T0]
-    monkeypatch.setattr("zbui.alerts.utcnow", lambda: box[0])
+    monkeypatch.setattr("sensable.alerts.utcnow", lambda: box[0])
     return box
 
 

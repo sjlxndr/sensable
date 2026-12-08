@@ -11,9 +11,9 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.auth import AuthError, Identity
-from zbui.config import Settings, SiteConfig
+from sensable.api.app import create_app
+from sensable.auth import AuthError, Identity
+from sensable.config import Settings, SiteConfig
 
 FIXTURES = Path(__file__).parent / "fixtures"
 REPO = Path(__file__).resolve().parents[2]
@@ -112,8 +112,8 @@ _worker_databases: dict[str, str] = {}
 
 def test_database_url() -> str:
     """The PostgreSQL URL this process tests against, or "" for SQLite. Under pytest-xdist it
-    names the worker's own database on ``ZBUI_TEST_DATABASE_URL``'s server."""
-    url = os.environ.get("ZBUI_TEST_DATABASE_URL", "")
+    names the worker's own database on ``SENSABLE_TEST_DATABASE_URL``'s server."""
+    url = os.environ.get("SENSABLE_TEST_DATABASE_URL", "")
     return _worker_database(url) if url else ""
 
 
@@ -188,7 +188,7 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
     return Settings(
         database_url=url,
         static_dir=None,
-        public_url="https://zbui.test",
+        public_url="https://sensable.test",
         metrics_enabled=True,
         users_dir=tmp_path / "users",
     )
@@ -197,7 +197,7 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
     app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 

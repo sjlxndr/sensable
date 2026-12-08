@@ -34,7 +34,7 @@ self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (event) => {
-  let msg: PushMessage = { title: 'zbui', body: 'New alert' };
+  let msg: PushMessage = { title: 'Sensable', body: 'New alert' };
   try {
     msg = event.data?.json() ?? msg;
   } catch {

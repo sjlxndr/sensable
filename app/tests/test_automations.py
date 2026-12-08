@@ -14,15 +14,15 @@ import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage.repo import utcnow
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage.repo import utcnow
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_pairing import audits
 
 T = "zigbee2mqtt"
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 ADMIN = {**H, "X-Test-User": "admin@example.com"}
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
@@ -162,7 +162,7 @@ UPPER_OFF = rule(OUT, "above", 18.3, "off")  # above 65 °F: heater off
 @contextmanager
 def started(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[Rig]:
     app = create_app(settings, cfg or config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         feed(c, f"{T}/bridge/devices", catalog())
         yield Rig(c)
 
@@ -422,7 +422,7 @@ def test_each_send_is_audited_first_with_its_reason(rig: Rig) -> None:
     rig.report(TH, {"temperature": 10.0})
     rows = rig.acted("automation.set")
     assert [(r["actor"], r["target"], r["detail"]) for r in rows] == [
-        ("zbui", PLUG, {"property": "state", "value": "ON", "reason": rule_id})
+        ("sensable", PLUG, {"property": "state", "value": "ON", "reason": rule_id})
     ]
     assert rig.sets() == []  # written though the publish failed
 
@@ -451,7 +451,7 @@ def test_a_hand_switch_during_a_publish_leaves_the_command_replaced(rig: Rig) ->
     intents = [i for i in rig.svc.commands.list() if i.device == PLUG]
     assert [i.status for i in intents] == ["replaced"]
     pauses = len(rig.acted("automation.pause"))
-    rig.report(PLUG, {"state": "OFF"})  # the device applies zbui's OFF
+    rig.report(PLUG, {"state": "OFF"})  # the device applies Sensable's OFF
     assert len(rig.acted("automation.pause")) == pauses
 
 
@@ -548,7 +548,7 @@ def test_a_hand_switch_pauses_the_output(rig: Rig) -> None:
     until = datetime.fromisoformat(rig.output()["paused_until"])
     assert before + timedelta(minutes=30) <= until <= utcnow() + timedelta(minutes=30)
     rows = rig.acted("automation.pause")
-    assert [(r["actor"], r["target"]) for r in rows] == [("zbui", PLUG)]
+    assert [(r["actor"], r["target"]) for r in rows] == [("sensable", PLUG)]
     assert rows[0]["detail"]["property"] == "state" and rows[0]["detail"]["value"] == "ON"
     rig.report(TH, {"temperature": 20.0})
     rig.rules(LOWER_ON, rule(TH, "above", 18.0, "off"), pause_for=1800)
@@ -565,7 +565,7 @@ def test_a_hand_switch_ends_a_pending_app_command(rig: Rig) -> None:
     assert [i.status for i in intents] == ["replaced"]
 
 
-def test_a_report_applying_zbuis_command_does_not_pause(rig: Rig) -> None:
+def test_a_report_applying_sensables_command_does_not_pause(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     rig.report(TH, {"temperature": 10.0})
     rig.report(PLUG, {"state": "ON"})
@@ -788,7 +788,7 @@ def test_status_changes_and_pauses_publish_one_event_each(rig: Rig) -> None:
     assert rig.events == [{"device": PLUG}]  # the save, once
     rig.rules(LOWER_ON)  # a save that changes the status too: still once
     assert rig.events == [{"device": PLUG}] * 2
-    rig.report(PLUG, {"state": "ON"})  # applies zbui's ON
+    rig.report(PLUG, {"state": "ON"})  # applies Sensable's ON
     rig.report(TH, {"temperature": 15.0})  # rule -> idle
     rig.events.clear()
     rig.report(TH, {"temperature": 14.0})  # still idle
@@ -959,7 +959,7 @@ def test_a_hand_switch_after_the_audit_stops_the_send(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     gate = gate_sends(rig)
     task = held_report(rig, TH, {"temperature": 10.0})
-    rig.report(PLUG, {"state": "ON"})  # by hand, before zbui's ON is published
+    rig.report(PLUG, {"state": "ON"})  # by hand, before Sensable's ON is published
     rig.c.portal.call(gate.set)
     task.result(5)
     assert rig.sets() == []

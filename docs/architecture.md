@@ -1,6 +1,7 @@
 # Architecture (draft for review)
 
-Status: **accepted 2026-11-26; implemented in 0.1.0.** Each decision is recorded as an ADR in `docs/adr/` (MADR).
+Status: **accepted 2026-11-26; implemented in 0.1.0.** Each decision is recorded as an ADR in
+`docs/adr/` (MADR).
 
 ## 1. What this is
 
@@ -19,7 +20,8 @@ example in the docs. Nothing domain-specific lives in code:
 | Alert rule | Generic: threshold + hysteresis on any numeric property; stale/offline; low battery | Greenhouse < 4 °C |
 | Dashboard | Rendered from locations + device capabilities; a location's panels in place of its cards, and panels with no location at the top | Greenhouse vs outdoor chart |
 
-Name: **zbui** ([ADR-0013](adr/0013-project-name-zbui.md)).
+Name: **Sensable** ([ADR-0028](adr/0028-rename-to-sensable.md), superseding
+[ADR-0013](adr/0013-project-name-zbui.md)).
 
 ## 2. Components
 
@@ -33,7 +35,7 @@ flowchart LR
 
   subgraph Host["Docker host (only the proxy publishes ports)"]
     P[Identity-aware proxy<br/>Pomerium · TLS · authn/authz]
-    A[zbui app<br/>API · UI · ingest · alerts · push]
+    A[Sensable app<br/>API · UI · ingest · alerts · push]
     DB[(SQLite<br/>./data)]
     M[Mosquitto<br/>authn + per-client ACL]
     Z[Zigbee2MQTT<br/>./z2m state]
@@ -68,7 +70,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
    - `<base>/<friendly_name>` → state payload (JSON object).
    - `<base>/<friendly_name>/availability` → `{"state":"online"|"offline"}` (requires
      availability enabled in Z2M; enabled in our template).
-   - `<base>/bridge/response/<request>` → the answer to a bridge request zbui sent, matched by
+   - `<base>/bridge/response/<request>` → the answer to a bridge request Sensable sent, matched by
      topic and `transaction` (ADR-0015, ADR-0016).
 2. **Normalize.** For each state message that is a report, not one Z2M only republishes
    ([republished-state spec](specs/republished-state.md)): store the raw JSON once; for each key
@@ -83,12 +85,12 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
    Settings stored on a device (Zigbee2MQTT's `config` exposes it both reports and writes) are
    changed through `PUT /api/v1/devices/{id}/remote-settings/{key}` instead, behind a transport
-   interface in `app/src/zbui/remote/` that a second radio can implement; a change is stored
+   interface in `app/src/sensable/remote/` that a second radio can implement; a change is stored
    and tracked until a report carries it, for up to a day
    ([ADR-0026](adr/0026-remote-settings-behind-a-transport-interface.md),
    [spec](specs/remote-settings.md)).
 7. **Pair.** With pairing on (`features.pairing`, or **Admin → Features** once the `features`
-   area is managed in zbui, [spec](specs/features-switch.md)), admins open permit join and
+   area is managed in Sensable, [spec](specs/features-switch.md)), admins open permit join and
    remove devices through `<base>/bridge/request/permit_join` and
    `<base>/bridge/request/device/remove`
    ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Join progress from `bridge/event` reaches
@@ -97,15 +99,15 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 ## 4. Configuration model
 
 12-Factor: secrets and deployment values in `.env`; everything else in one commented
-`config/zbui.yaml`. Both have committed `*.example` files; real ones are git-ignored.
+`config/sensable.yaml`. Both have committed `*.example` files; real ones are git-ignored.
 
 ```yaml
-# config/zbui.example.yaml (sketch)
+# config/sensable.example.yaml (sketch)
 app_name: "Garden Sense"       # the app's own name in the UI, stored at start (specs/app-name.md)
-site:                          # until an admin moves them into zbui (specs/site-area.md)
+site:                          # until an admin moves them into Sensable (specs/site-area.md)
   name: "My Garden"            # shown in UI title / notifications
   timezone: America/Chicago    # all displayed times; storage and API are UTC
-units: { temperature: celsius } # default display unit, until moved into zbui (specs/units-retention.md)
+units: { temperature: celsius } # default display unit, until moved into Sensable (specs/units-retention.md)
 
 auth:
   verifier: pomerium           # pomerium | jwt-header | lan-only (ADR-0005)
@@ -118,7 +120,7 @@ auth:
     - email: bob@example.com
       roles: [viewer]
 
-locations:                     # seeds locations until an admin moves them into zbui (ADR-0017)
+locations:                     # seeds locations until an admin moves them into Sensable (ADR-0017)
   - id: greenhouse
     name: Greenhouse
   - id: porch
@@ -156,13 +158,13 @@ alerts:
       repeat: 2h               # re-notify interval while active
 ```
 
-The bootstrap script (`./zbui setup` or `make setup`) generates secrets, writes the Z2M and
+The bootstrap script (`./sensable setup` or `make setup`) generates secrets, writes the Z2M and
 Mosquitto configs from these values, renders Pomerium policy from `auth.users` (or, after the
-users switch below, from the file's admins and the users zbui manages), and validates everything
+users switch below, from the file's admins and the users Sensable manages), and validates everything
 against a JSON Schema, failing fast with a line-numbered error.
 
 Viewers and operators come from `auth.users` until an admin chooses **Admin → Users → Manage
-users in zbui** ([users-in-zbui.md](specs/users-in-zbui.md)). After that one-way switch the
+users in Sensable** ([users-in-zbui.md](specs/users-in-zbui.md)). After that one-way switch the
 database holds them; the app checks them together with the file's admins, and writes them to
 `data/app/users/users.json`. Pomerium's config is rendered by setup and by the `pomerium-render`
 service, which has no network and polls every 2 seconds, from that list and the non-secret base
@@ -170,27 +172,27 @@ setup writes to `data/pomerium-base/base.json`; the app never writes Pomerium's 
 ([ADR-0025](adr/0025-pomerium-config-rendered-by-its-own-container.md)).
 
 Locations and each device's `location` come from this file until an admin chooses **Admin →
-Locations → Manage locations in zbui** (ADR-0017). That one-way switch copies them into the
+Locations → Manage locations in Sensable** (ADR-0017). That one-way switch copies them into the
 database, which sets them from then on; the file's `locations` ids still say which ids the
 file's alert rules may name.
 
 Alert rules, the built-in alerts' settings, the default repeat and the notification cap follow
-it too: **Admin → Alerts → Manage alerts in zbui** copies the `alerts` section into the
+it too: **Admin → Alerts → Manage alerts in Sensable** copies the `alerts` section into the
 database, after which admins add, edit and delete rules and turn each built-in alert on or off
 there, with no restart ([spec](specs/alerts-switch.md)).
 
 Each device's `hidden`, `stale_after`, `designation` and `label`, its card's readings, and the
 top-level `panels` follow the same pattern with a switch of their own, **Devices → Device settings →
-Manage device settings in zbui** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After it,
-admins set hidden, stale-after, the designation, the card's readings and the label from each
+Manage device settings in Sensable** (phase 1 of ADR-0018, [spec](specs/device-settings.md)). After
+it, admins set hidden, stale-after, the designation, the card's readings and the label from each
 device's page, and edit panels on the Administration page and unhide devices on the Devices page
 ([spec](specs/admin-page.md), [panels](specs/location-panels.md), [chart
 panels](specs/chart-panel.md), [labels](specs/device-labels.md)); the file's values for those keys
 are ignored. `location` is unaffected by it.
 
 A panel `kind` and a designation `kind` are add-ons ([spec](specs/kind-add-ons.md)). Each lives
-in a folder of its own on both sides: `app/src/zbui/panels/kinds/<kind>/` and
-`web/src/panels/kinds/<kind>/` for a panel kind, `app/src/zbui/designations/types/<type>/` and
+in a folder of its own on both sides: `app/src/sensable/panels/kinds/<kind>/` and
+`web/src/panels/kinds/<kind>/` for a panel kind, `app/src/sensable/designations/types/<type>/` and
 `web/src/designations/types/<type>/` for a designation type, with the kind's tests beside its
 code. Two registries find them: the backend's discovery imports each folder at startup, and the
 frontend's `import.meta.glob` bundles each folder at build time. The core validates a panel's
@@ -204,9 +206,10 @@ folder deleted.
 
 - `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days, set under
-  **Admin → Site** once moved into zbui ([spec](specs/units-retention.md))
+  **Admin → Site** once moved into Sensable ([spec](specs/units-retention.md))
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`
-- `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept indefinitely
+- `readings_hourly` (min/max/sum/count): completed hours rolled up every 10 minutes, kept
+  indefinitely
 - Dew point and absolute humidity are stored in `readings` like reported properties, one row
   each per message from a device with temperature and humidity
   ([ADR-0020](adr/0020-derived-properties-computed-at-ingest.md))
@@ -216,12 +219,12 @@ folder deleted.
 - `alert_state`, `alert_events`, `users`, `push_subscriptions`, `user_prefs`
 - `alert_rules` ([spec](specs/alerts-switch.md)) and `device_alerts`, a device's alerts off
   and its own settings of rules and built-in alerts ([spec](specs/alerts-per-device.md)):
-  empty until an admin moves alerts into zbui
-- `locations` and `device_locations`: empty until an admin moves locations into zbui
+  empty until an admin moves alerts into Sensable
+- `locations` and `device_locations`: empty until an admin moves locations into Sensable
   ([ADR-0017](adr/0017-manage-locations-from-the-zbui-ui.md))
 - `device_settings` (device, hidden, stale_after_seconds, designation JSON, card_properties
   JSON) and `panels` (id, kind, location or null for the home page, position, title, settings
-  JSON): empty until an admin moves device settings into zbui
+  JSON): empty until an admin moves device settings into Sensable
   ([spec](specs/device-settings.md), [panels](specs/location-panels.md),
   [home page](specs/home-panels.md))
 
@@ -229,7 +232,7 @@ Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (
 years of this on a Pi.
 
 Storage is pluggable ([ADR-0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md)):
-`ZBUI_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
+`SENSABLE_DATABASE_URL` selects `sqlite` (default) or `postgresql`. On Postgres, if the
 `timescaledb` extension is present, `readings` becomes a hypertable and old chunks are compressed.
 The hourly rollup job is the same on every backend (see ADR-0004). Alembic migrations are
 dialect-aware, and the local suite (`.github/local-suite`) runs the storage tests against
@@ -252,13 +255,14 @@ level ([spec](specs/alerts-switch.md)).
   resolve, not on easing to a lower one; re-notify at most every `repeat`; global per-user
   cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
-  location (a location includes the locations inside it). Push endpoints returning 404/410 are deleted.
+  location (a location includes the locations inside it). Push endpoints returning 404/410 are
+  deleted.
 - **Acknowledging:** an operator acknowledges a firing alert for the whole site, until it
   clears or for a time: no reminders, and no push for an escalation below critical, until it
   escalates to critical, ends or the time runs out, which sends one reminder. Until then it is
   dismissed from the home page's banner, the device cards, the navigation badge and the tab
   title, and stays on the Alerts page ([spec](specs/alerts-ack.md)).
-- **Unplaced devices:** while locations are managed in zbui, a device in Zigbee2MQTT's list with
+- **Unplaced devices:** while locations are managed in Sensable, a device in Zigbee2MQTT's list with
   no location raises no alerts, and the alerts it had end silently, until an admin places it
   ([spec](specs/alerts-unplaced-devices.md)).
 - **Per device:** an admin can give a device its own setting of a rule (on or off, its own
@@ -281,7 +285,7 @@ reads one numeric property, below or above a value, held for a time, and asks fo
 - **Sending:** through `Ingest.publish_set` and `CommandTracker`, audited as `automation.set`
   first; one tracked command per wanted value until the device reports again.
 - **Hand switch:** `Ingest` asks the engine before the tracker and the merge whether a report
-  changes the output to a value no zbui command asked for; if so, the output pauses for its
+  changes the output to a value no Sensable command asked for; if so, the output pauses for its
   pause length, stored with an `automation.pause` audit row. A command through the command
   route, or Resume, ends the pause.
 - **When:** after reports and availability changes from the devices involved, every 30 s, on
@@ -303,9 +307,12 @@ never reaches the app, app gets a *verifiable* identity.
 | Containers | 1 | 2 | 1 + Caddy |
 | Per-route policy (e.g. Z2M frontend admin-only) | Yes, first-class | Awkward (second instance) | N/A |
 
-**Decision: Pomerium** ([ADR-0005](adr/0005-auth-pomerium-pluggable-idp.md)). The IdP is a config block: Google, GitHub, Microsoft Entra, Okta, Auth0 natively, or any generic OIDC issuer (Keycloak, Authentik, Zitadel). One IdP per Pomerium instance; several logins at once are done by pointing Pomerium at a federating broker, documented. It matches the requirement that the app sees nothing
-unauthenticated, gives a signed per-request assertion the app can verify cheaply, handles
-TLS itself, and per-route policy covers the admin-only Z2M frontend in the same config.
+**Decision: Pomerium** ([ADR-0005](adr/0005-auth-pomerium-pluggable-idp.md)). The IdP is a config
+block: Google, GitHub, Microsoft Entra, Okta, Auth0 natively, or any generic OIDC issuer (Keycloak,
+Authentik, Zitadel). One IdP per Pomerium instance; several logins at once are done by pointing
+Pomerium at a federating broker, documented. It matches the requirement that the app sees nothing
+unauthenticated, gives a signed per-request assertion the app can verify cheaply, handles TLS
+itself, and per-route policy covers the admin-only Z2M frontend in the same config.
 
 Notes:
 - **Self-hosted authenticate service.** Without `authenticate_service_url`, Pomerium uses its
@@ -328,7 +335,7 @@ Notes:
 
 | Concern | Behavior / mitigation |
 |---|---|
-| Manifest fetch | Browsers fetch the manifest **without credentials** by default, so it would get a login redirect and install would fail. Fix: serve `manifest.webmanifest` and icons on a public, unauthenticated Pomerium route, or use `<link rel="manifest" crossorigin="use-credentials">`. Plan: public route, because iOS handling of `use-credentials` has been inconsistent. The app serves the manifest itself, with the site name and the description and theme color set under **Admin → Site**; it needs no session there either, so anyone who can reach zbui can read those three values ([site-settings.md](specs/site-settings.md)). |
+| Manifest fetch | Browsers fetch the manifest **without credentials** by default, so it would get a login redirect and install would fail. Fix: serve `manifest.webmanifest` and icons on a public, unauthenticated Pomerium route, or use `<link rel="manifest" crossorigin="use-credentials">`. Plan: public route, because iOS handling of `use-credentials` has been inconsistent. The app serves the manifest itself, with the site name and the description and theme color set under **Admin → Site**; it needs no session there either, so anyone who can reach Sensable can read those three values ([site-settings.md](specs/site-settings.md)). |
 | Service worker script | Same-origin fetch with cookies. If the session has expired, the update check gets a redirect, which the SW spec treats as a failure. The installed SW keeps running; it updates after the next login. Harmless. |
 | API calls after session expiry | `fetch()` follows the redirect to a cross-origin IdP and fails (CORS). The client treats any opaque redirect / 401 from `/api/*` as "session expired" and does a top-level navigation to re-auth. If the IdP session is still alive this is a silent bounce. |
 | Session lifetime | Pomerium `cookie_expire` raised from its default to ~30 days (configurable) so an installed PWA doesn't log out daily; access is still revocable instantly by removing the user from the allowlist (the app re-checks on every request). |
@@ -351,16 +358,16 @@ Notes:
 **Decision:** setup asks which; all three are supported
 ([ADR-0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md)). Direct 443 if you have a routable
 IP (end-to-end TLS); Cloudflare Tunnel (`cloudflared` in its own compose profile) for CGNAT; the
-host's existing reverse proxy (`compose.proxy.yaml`) when another site already holds 80/443. Z2M frontend is
-never on the public route either way; default is a LAN-only bind, with an admin-only Pomerium
-route as an option.
+host's existing reverse proxy (`compose.proxy.yaml`) when another site already holds 80/443. Z2M
+frontend is never on the public route either way; default is a LAN-only bind, with an admin-only
+Pomerium route as an option.
 
 ## 9. Security baseline (ASVS L2 as checklist)
 
-- Only the proxy publishes ports to the Internet (with `ZBUI_TLS=proxy`, the operator's own proxy
-  does). All other services on internal networks.
+- Only the proxy publishes ports to the Internet (with `SENSABLE_TLS=proxy`, the operator's own
+  proxy does). All other services on internal networks.
 - Mosquitto: `allow_anonymous false`, password file generated by setup, ACLs:
-  `zigbee2mqtt` rw `zigbee2mqtt/#`; `zbui` read `zigbee2mqtt/#`, write device commands
+  `zigbee2mqtt` rw `zigbee2mqtt/#`; `sensable` read `zigbee2mqtt/#`, write device commands
   (`zigbee2mqtt/+/set`, `+/+/set` and `+/+/+/set`, which cover names with up to two `/`)
   and five bridge requests, `zigbee2mqtt/bridge/request/permit_join`,
   `zigbee2mqtt/bridge/request/device/remove` ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)),
@@ -376,7 +383,7 @@ route as an option.
 - Headers: HSTS (proxy), strict CSP (`default-src 'self'`; no inline scripts), `frame-ancestors
   'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Content-Type-Options`.
   The one exception is Swagger UI at `/api/v1/docs`, which exists only when
-  `ZBUI_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
+  `SENSABLE_API_DOCS_ENABLED=true` (development) and whose CSP allows cdn.jsdelivr.net and an
   inline script.
 - Secrets in `.env` / `secrets/` (git-ignored), generated, never defaulted. Pre-commit secret
   scan (gitleaks) of staged changes, and in the local suite gitleaks scans of the head's files
@@ -406,8 +413,8 @@ app/            backend (package, tests, Dockerfile)
 web/            frontend source (built into app image)
 simulator/      dev-only MQTT publisher
 deploy/         compose.yaml, mosquitto/, zigbee2mqtt/, pomerium/ templates
-config/         zbui.example.yaml, JSON Schema
-scripts/ zbui   setup / up / down / logs / backup / restore / pair / sim on|off
+config/         sensable.example.yaml, JSON Schema
+scripts/ sensable   setup / up / down / logs / backup / restore / pair / sim on|off
 docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 ```
 
@@ -433,7 +440,7 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D16 | Site config in the UI | Proposed: everything but `auth` and `site` moves to the UI, in four phases; `site` moves too, behind its own switch ([plan](plans/configurability.md) D3) | [0018](adr/0018-manage-site-config-from-the-zbui-ui.md) |
 | D17 | Derived properties | Dew point and absolute humidity computed at ingest, stored as readings | [0020](adr/0020-derived-properties-computed-at-ingest.md) |
 | D18 | Device administration | One Administration page for admins; re-interview and reconfigure through Zigbee2MQTT's bridge API, no flag | [0022](adr/0022-device-administration-from-the-zbui-ui.md) |
-| D19 | Tracking what zbui asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
+| D19 | Tracking what Sensable asked for | Commands resent until the device's state matches, three sends 15 s apart, in memory only; re-interview and reconfigure tracked in the background | [0023](adr/0023-track-what-zbui-asked-for.md) |
 | D20 | Changing settings on devices | Part of device control, behind a transport interface (Zigbee2MQTT first); stored and tracked until a report carries the value, resent when the device reports, up to a day | [0026](adr/0026-remote-settings-behind-a-transport-interface.md) |
 | D21 | Rules on controls | Rules switch an on/off property while their condition holds; a winner per output settles disagreement, a fallback covers a quiet sensor, a hand switch pauses the rules for a time and an app command ends the pause | [0027](adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md) |
 | D22 | Radios | Transport plug-ins found by discovery (Zigbee2MQTT, generic JSON, ChirpStack, The Things Network), one MQTT connection each; Zigbee2MQTT optional | [0029](adr/0029-radios-as-transport-plug-ins.md) |

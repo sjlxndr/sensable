@@ -187,7 +187,7 @@
     <p>
       Temperatures in {UNIT_NAMES[settings.units.temperature]}; raw messages kept
       {periodLabel(settings.retention.raw_messages)} and readings
-      {periodLabel(settings.retention.readings)}, from config/zbui.yaml.
+      {periodLabel(settings.retention.readings)}, from config/sensable.yaml.
     </p>
     {#if error}<p role="alert">{error}</p>{/if}
     <button disabled={busy} onclick={openSwitch}>
@@ -211,7 +211,7 @@
       <li>Raw messages: {periodLabel(preview.retention.raw_messages)}</li>
       <li>Readings: {periodLabel(preview.retention.readings)}</li>
     </ul>
-    <p>From then on admins change them here, and editing config/zbui.yaml no longer does.</p>
+    <p>From then on admins change them here, and editing config/sensable.yaml no longer does.</p>
     <p><strong>This is one-way: there is no switch back to the file.</strong></p>
   {/if}
 </Confirm>

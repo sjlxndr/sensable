@@ -76,7 +76,7 @@ test('shows the values in force under a Site heading', async () => {
     'Zigbee sensor monitoring and alerts',
   );
   expect((i.getByLabelText('Theme color') as HTMLInputElement).value).toBe('#0f1416');
-  expect(i.getByText(/anyone who can reach zbui can read/i)).toBeTruthy();
+  expect(i.getByText(/anyone who can reach Sensable can read/i)).toBeTruthy();
 });
 
 test('saving the defaults sends that group and announces it', async () => {
@@ -155,7 +155,7 @@ test('before the switch it shows the values in force and offers the switch', asy
   const n = naming();
   expect(n.queryByRole('textbox')).toBeNull();
   expect(flat(n.getByText(/Test Site/).closest('fieldset')!)).toContain('America/Chicago');
-  await fireEvent.click(n.getByRole('button', { name: 'Manage name and time zone in zbui' }));
+  await fireEvent.click(n.getByRole('button', { name: 'Manage name and time zone in Sensable' }));
   await settle();
   expect(calls.get).toHaveBeenCalledWith('/site/import');
   const d = dialog('This copies these values');
@@ -167,7 +167,7 @@ test('before the switch it shows the values in force and offers the switch', asy
   await settle();
   expect(calls.send).toHaveBeenCalledWith('POST', '/site/import');
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toContain('managed in zbui now');
+  expect(screen.getByRole('status').textContent).toContain('managed in Sensable now');
 });
 
 test('after the switch, a name field and a zone list with UTC first', async () => {
@@ -252,14 +252,14 @@ test('before the switch the unit and periods in force, and the switch', async ()
   await shown();
   const u = unitsGroup();
   expect(u.queryByRole('spinbutton')).toBeNull();
-  const text = flat(u.getByText(/config\/zbui\.yaml/).closest('fieldset')!);
+  const text = flat(u.getByText(/config\/sensable\.yaml/).closest('fieldset')!);
   expect(text).toContain('Fahrenheit');
   expect(text).toContain('20 days');
   expect(text).toContain('100 days');
-  await fireEvent.click(u.getByRole('button', { name: 'Manage units and retention in zbui' }));
+  await fireEvent.click(u.getByRole('button', { name: 'Manage units and retention in Sensable' }));
   await settle();
   expect(calls.get).toHaveBeenCalledWith('/site/units-retention/import');
-  const d = dialog('This copies these values into zbui');
+  const d = dialog('This copies these values into Sensable');
   expect(d.open).toBe(true);
   expect(flat(d)).toContain('Temperature: Fahrenheit');
   expect(flat(d)).toContain('Raw messages: 20 days');
@@ -270,7 +270,7 @@ test('before the switch the unit and periods in force, and the switch', async ()
   expect(calls.send).toHaveBeenCalledWith('POST', '/site/units-retention/import');
   expect(app.reloadSite).toHaveBeenCalled();
   expect(screen.getByRole('status').textContent).toContain(
-    'The temperature unit and retention are managed in zbui now.',
+    'The temperature unit and retention are managed in Sensable now.',
   );
 });
 

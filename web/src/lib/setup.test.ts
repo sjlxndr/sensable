@@ -24,7 +24,7 @@ describe('setupReasons', () => {
     expect(setupReasons(d, false)).toEqual(['Named by its address']);
   });
 
-  test('a device without a location is not, while locations are managed in zbui', () => {
+  test('a device without a location is not, while locations are managed in Sensable', () => {
     const d = device({ location: null });
     expect(setupReasons(d, true)).toEqual(['No location']);
     expect(setupReasons(d, false)).toEqual([]);

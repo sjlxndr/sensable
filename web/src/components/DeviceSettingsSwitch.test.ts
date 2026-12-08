@@ -31,7 +31,7 @@ beforeEach(() => {
 
 test('names the panels copied without some of their entries', async () => {
   render(DeviceSettingsSwitch);
-  await fireEvent.click(screen.getByRole('button', { name: 'Manage device settings in zbui' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage device settings in Sensable' }));
   await settle();
   const text = document.querySelector('dialog')!.textContent!.replace(/\s+/g, ' ');
   expect(text).toContain(

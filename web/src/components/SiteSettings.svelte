@@ -170,7 +170,7 @@
         {#if siteError}<p role="alert">{siteError}</p>{/if}
         <button class="primary" disabled={busy} onclick={saveSite}>Save name and time zone</button>
       {:else}
-        <p>{site.name}, with times shown in {site.timezone}, from config/zbui.yaml.</p>
+        <p>{site.name}, with times shown in {site.timezone}, from config/sensable.yaml.</p>
         {#if siteError}<p role="alert">{siteError}</p>{/if}
         <button disabled={busy} onclick={openSwitch}>
           Manage name and time zone in {app.appName}
@@ -280,7 +280,7 @@
         <li>Name: {preview.name}</li>
         <li>Time zone: {preview.timezone}</li>
       </ul>
-      <p>From then on admins change them here, and editing config/zbui.yaml no longer does.</p>
+      <p>From then on admins change them here, and editing config/sensable.yaml no longer does.</p>
       <p><strong>This is one-way: there is no switch back to the file.</strong></p>
     {/if}
   </Confirm>

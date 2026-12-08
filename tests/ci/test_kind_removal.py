@@ -13,18 +13,18 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 KIND_DIRS = [
-    "app/src/zbui/panels/kinds",
-    "app/src/zbui/designations/types",
+    "app/src/sensable/panels/kinds",
+    "app/src/sensable/designations/types",
     "web/src/panels/kinds",
     "web/src/designations/types",
 ]
 FAKE_PYTHON = r"""#!/usr/bin/env bash
 echo "python $* | cwd=$PWD | PYTHONPATH=$PYTHONPATH" >> "$LOG"
 if [[ "$1" == -c ]]; then
-  echo "${FAKE_ZBUI:-${PYTHONPATH%%:*}/zbui/__init__.py}"
+  echo "${FAKE_SENSABLE:-${PYTHONPATH%%:*}/sensable/__init__.py}"
   exit 0
 fi
-for d in app/src/zbui/panels/kinds app/src/zbui/designations/types \
+for d in app/src/sensable/panels/kinds app/src/sensable/designations/types \
   web/src/panels/kinds web/src/designations/types; do
   (cd .. && find "$d" -mindepth 1 -maxdepth 1 | sort | sed 's/^/left /') >> "$LOG"
 done
@@ -58,12 +58,12 @@ def repo(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     files = {
         ".github/kind-removal": (ROOT / ".github/kind-removal").read_text(),
         ".gitignore": ".venv\nnode_modules\n.tmp\n",
-        "app/src/zbui/__init__.py": "",
-        "app/src/zbui/panels/kinds/__init__.py": "",
-        "app/src/zbui/panels/kinds/alpha/__init__.py": "KIND = 1\n",
-        "app/src/zbui/panels/kinds/alpha/tests/test_alpha.py": "",
-        "app/src/zbui/designations/types/__init__.py": "",
-        "app/src/zbui/designations/types/beta/__init__.py": "TYPE = 1\n",
+        "app/src/sensable/__init__.py": "",
+        "app/src/sensable/panels/kinds/__init__.py": "",
+        "app/src/sensable/panels/kinds/alpha/__init__.py": "KIND = 1\n",
+        "app/src/sensable/panels/kinds/alpha/tests/test_alpha.py": "",
+        "app/src/sensable/designations/types/__init__.py": "",
+        "app/src/sensable/designations/types/beta/__init__.py": "TYPE = 1\n",
         "web/src/panels/kinds/alpha/index.ts": "export {};\n",
         "web/src/designations/types/beta/index.ts": "export {};\n",
         "web/src/panels/registry.ts": "export {};\n",
@@ -108,8 +108,8 @@ def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
     lines = log.read_text().splitlines()
     left = [x for x in lines if x.startswith("left ")]
     assert left == [
-        "left app/src/zbui/panels/kinds/__init__.py",
-        "left app/src/zbui/designations/types/__init__.py",
+        "left app/src/sensable/panels/kinds/__init__.py",
+        "left app/src/sensable/designations/types/__init__.py",
     ]
     runs = [x for x in lines if not x.startswith("left ")]
     work = runs[0].split("PYTHONPATH=")[1].split(":")[0].removesuffix("/app/src")
@@ -134,17 +134,17 @@ def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
     ]
     assert all(f"cwd={work}/web" in x for x in runs[2:])
     assert "npm: no node_modules" not in lines
-    assert (path / "app/src/zbui/panels/kinds/alpha/__init__.py").exists()
+    assert (path / "app/src/sensable/panels/kinds/alpha/__init__.py").exists()
     assert (path / "web/node_modules/pkg/index.js").read_text() == "module.exports = 1;\n"
 
 
-def test_it_refuses_when_zbui_resolves_outside_the_copy(
+def test_it_refuses_when_sensable_resolves_outside_the_copy(
     repo: tuple[Path, dict[str, str], Path],
 ) -> None:
     path, env, log = repo
-    r = run(path, {**env, "FAKE_ZBUI": str(path / "app/src/zbui/__init__.py")})
+    r = run(path, {**env, "FAKE_SENSABLE": str(path / "app/src/sensable/__init__.py")})
     assert r.returncode != 0
-    assert "zbui imports from" in r.stderr
+    assert "sensable imports from" in r.stderr
     assert not any(x.startswith("python -m pytest") for x in log.read_text().splitlines())
 
 
@@ -157,12 +157,12 @@ def test_a_failing_check_fails_it(repo: tuple[Path, dict[str, str], Path]) -> No
 
 def test_the_untracked_tree_is_not_copied(repo: tuple[Path, dict[str, str], Path]) -> None:
     path, env, _ = repo
-    (path / "app/src/zbui/stray.py").write_text("import nothing\n")
+    (path / "app/src/sensable/stray.py").write_text("import nothing\n")
     probe = path / ".venv/bin/python"
     probe.write_text(
         FAKE_PYTHON.replace(
             'exit "${FAKE_PYTEST_STATUS:-0}"',
-            '[[ -e src/zbui/stray.py ]] && echo "stray copied" >> "$LOG"\nexit 0',
+            '[[ -e src/sensable/stray.py ]] && echo "stray copied" >> "$LOG"\nexit 0',
         )
     )
     r = run(path, env)

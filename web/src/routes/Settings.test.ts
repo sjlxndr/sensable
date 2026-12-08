@@ -120,7 +120,7 @@ describe('Settings', () => {
     render(SettingsPage);
     const about = screen.getByRole('heading', { name: 'About' }).closest('section')!;
     expect(within(about).getByText('Garden Sense')).toBeTruthy();
-    expect(within(about).queryByText('zbui')).toBeNull();
+    expect(within(about).queryByText('Sensable')).toBeNull();
   });
 });
 

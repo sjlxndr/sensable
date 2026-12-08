@@ -1,0 +1,398 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Application factory and background-task lifecycle."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import BaseModel
+
+from .. import __version__
+from ..alert_config import AlertConfig, AlertConfigAdmin
+from ..alerts import AlertEngine
+from ..auth import IdentityVerifier, build_verifier
+from ..automations import Automations
+from ..bus import Bus
+from ..commands import CommandTracker
+from ..config import Role, Settings, SiteConfig, load_site_config
+from ..designations import kind as designation_kinds
+from ..designations.kind import DesignationType
+from ..device_settings import DeviceSettings, DeviceSettingsAdmin
+from ..features import Features
+from ..ingest import Ingest
+from ..kind_schemas import openapi_with_kinds
+from ..layout import Layout, Locations
+from ..maintenance import MaintenanceTracker
+from ..pairing import PairingCloser
+from ..panels import Panels
+from ..panels import kind as panel_kinds
+from ..panels.kind import PanelContext, PanelKind
+from ..push import Notifier
+from ..registry import Registry
+from ..remote import RemoteSettings
+from ..remote.zigbee2mqtt import Zigbee2MQTT
+from ..site_settings import SiteSettings
+from ..storage.repo import Storage
+from ..users import Users
+from . import problems
+from .deps import require
+from .problems import PROBLEM_RESPONSES, ApiError
+from .routes import router
+from .schemas import DeviceSettingsIn, PanelIn, PanelPutIn
+from .security import DOCS_CSP, SecurityMiddleware
+
+log = logging.getLogger(__name__)
+
+OPENAPI_URL = "/api/v1/openapi.json"
+# The web app manifest's fixed fields; the name, description and theme color are the site's
+# (docs/specs/site-settings.md). `id` never changes, or browsers read a new app. The icons are
+# the files in web/public/icons.
+MANIFEST: dict[str, Any] = {
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#0f1416",
+    "icons": [
+        {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable",
+        },
+    ],
+}
+
+
+@dataclass
+class Services:
+    settings: Settings
+    cfg: SiteConfig
+    storage: Storage
+    registry: Registry
+    bus: Bus
+    alerts: AlertEngine
+    notifier: Notifier
+    ingest: Ingest
+    verifier: IdentityVerifier
+    layout: Layout
+    locations: Locations
+    device_settings: DeviceSettings
+    device_settings_admin: DeviceSettingsAdmin
+    panels: Panels
+    panel_context: PanelContext
+    commands: CommandTracker
+    remote: RemoteSettings
+    maintenance: MaintenanceTracker
+    features: Features
+    alert_admin: AlertConfigAdmin
+    site_settings: SiteSettings
+    users: Users
+    automations: Automations
+    tasks: list[asyncio.Task[Any]] = field(default_factory=list)
+
+    @property
+    def site_name(self) -> str:
+        return self.site_settings.site["name"]
+
+
+async def build_services(
+    settings: Settings,
+    cfg: SiteConfig,
+    kinds: list[PanelKind],
+    types: list[DesignationType],
+    verifier: IdentityVerifier | None = None,
+) -> Services:
+    storage = await Storage.open(settings.database_url)
+    device_settings = DeviceSettings(cfg)
+    registry = Registry(cfg, device_settings)
+    registry.load_rows(await storage.list_devices())
+    bus = Bus()
+    layout = Layout(cfg)
+    alert_conf = AlertConfig(cfg)
+    alerts = AlertEngine(cfg, registry, storage, bus, layout, device_settings, alert_conf)
+    ctx = PanelContext(
+        cfg, storage, registry, device_settings, {t.kind: t for t in types}, alert_conf
+    )
+    panels = Panels(cfg, layout, ctx, {k.kind: k for k in kinds})
+    locations = Locations(cfg, layout, storage, registry, alerts, bus, panels)
+    alert_admin = AlertConfigAdmin(cfg, alert_conf, storage, registry, alerts, bus, locations)
+    await alert_admin.start()  # before locations: their start reads which rules are in force
+    await locations.start()
+    device_settings_admin = DeviceSettingsAdmin(
+        cfg, device_settings, storage, registry, alerts, bus, locations
+    )
+    await device_settings_admin.start()
+    await alerts.load()
+    site_settings = SiteSettings(storage, bus, cfg)
+    await site_settings.start()
+    users = Users(cfg, settings, storage, bus)
+    await users.start()
+    notifier = Notifier(
+        settings,
+        cfg,
+        storage,
+        alert_conf,
+        lambda: site_settings.user_defaults,
+        lambda: site_settings.units["temperature"],
+        lambda: users.emails,
+    )
+    features = Features(cfg, settings, storage, bus)
+    await features.start()
+    alerts.listeners.append(notifier.on_alert)
+    await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
+    ingest = Ingest(settings, registry, storage, alerts, bus)
+    remote = RemoteSettings(
+        storage,
+        registry,
+        bus,
+        [Zigbee2MQTT(ingest.publish_set)],
+        settings.remote_resend_after,
+        settings.remote_max_sends,
+        settings.remote_limit,
+    )
+    remote.enabled = lambda: features.control
+    await remote.start(features.control)
+    ingest.remote = remote
+    features.listeners.append(remote.on_features)
+    features.listeners.append(PairingCloser(ingest, registry, storage, features).on_features)
+    automations = Automations(registry, device_settings, storage, bus, alerts, features, ingest)
+    await automations.load()
+    ingest.automations = automations
+    await automations.tick()  # not yet connected: works out each output's status, sends nothing
+    return Services(
+        settings,
+        cfg,
+        storage,
+        registry,
+        bus,
+        alerts,
+        notifier,
+        ingest,
+        verifier or build_verifier(settings),
+        layout,
+        locations,
+        device_settings,
+        device_settings_admin,
+        panels,
+        ctx,
+        ingest.commands,
+        remote,
+        MaintenanceTracker(bus),
+        features,
+        alert_admin,
+        site_settings,
+        users,
+        automations,
+    )
+
+
+async def maintain_once(s: Services) -> None:
+    """One maintenance pass: roll up, then prune with the retention in force."""
+    await s.storage.rollup()
+    await s.storage.prune(*s.site_settings.retention_periods())
+
+
+async def _maintenance(s: Services) -> None:
+    while True:
+        try:
+            await maintain_once(s)
+        except Exception:
+            log.exception("maintenance failed")
+        await asyncio.sleep(600)
+
+
+def _refuse_uninstalled(
+    cfg: SiteConfig, kinds: list[PanelKind], types: list[DesignationType]
+) -> None:
+    names = {k.kind for k in kinds}
+    for p in cfg.panels:
+        if p.kind not in names:
+            raise ValueError(f"panels.{p.id}.kind: {p.kind!r} is not an installed panel kind")
+    tnames = {t.kind for t in types}
+    for key, ov in cfg.devices.items():
+        d = ov.designation
+        if d is not None and d.kind not in tnames:
+            raise ValueError(
+                f"devices.{key}.designation.kind: {d.kind!r} is not an installed designation type"
+            )
+
+
+def _panel_of(kind: str) -> Any:
+    """Resolves the panel a kind's route is reached for: 404 unless it is one of ``kind``."""
+
+    def dep(panel_id: str, request: Request) -> None:
+        p = request.app.state.svc.panels.get(panel_id)
+        if p is None or p.kind != kind:
+            raise ApiError(404, "panel not found")
+        request.state.panel = p
+
+    return dep
+
+
+def create_app(
+    settings: Settings | None = None,
+    cfg: SiteConfig | None = None,
+    *,
+    kinds: list[PanelKind] | None = None,
+    types: list[DesignationType] | None = None,
+    verifier: IdentityVerifier | None = None,
+    background: bool = True,
+) -> FastAPI:
+    """``kinds`` and ``types`` are the installed panel kinds and designation types, discovery's
+    when None; ``cfg`` may hold panels and designations of those alone."""
+    settings = settings or Settings()
+    kinds = panel_kinds.installed() if kinds is None else kinds
+    types = designation_kinds.installed() if types is None else types
+    cfg = cfg or load_site_config(settings.config_file, kinds, types)
+    _refuse_uninstalled(cfg, kinds, types)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        s = await build_services(settings, cfg, kinds, types, verifier)
+        app.state.svc = s
+        if background:
+            s.tasks = [
+                asyncio.create_task(s.ingest.run(), name="ingest"),
+                asyncio.create_task(s.alerts.run(), name="alerts"),
+                asyncio.create_task(_maintenance(s), name="maintenance"),
+                asyncio.create_task(s.remote.run(), name="remote-settings"),
+                asyncio.create_task(s.automations.run(), name="automations"),
+            ]
+        log.info(
+            "Sensable started",
+            extra={"version": __version__, "site": s.site_name, "users": len(s.users)},
+        )
+        try:
+            yield
+        finally:
+            s.commands.close()
+            s.remote.close()
+            s.maintenance.close()
+            for t in s.tasks:
+                t.cancel()
+            await asyncio.gather(*s.tasks, return_exceptions=True)
+            await s.storage.close()
+
+    app = FastAPI(
+        title="Sensable API",
+        version=__version__,
+        lifespan=lifespan,
+        openapi_url=OPENAPI_URL,
+        docs_url=None,
+        redoc_url=None,
+        description="Zigbee2MQTT monitoring API. Errors are RFC 9457 Problem Details; "
+        "timestamps RFC 3339 UTC; values SI/metric.",
+        license_info={"name": "Apache-2.0", "identifier": "Apache-2.0"},
+    )
+    app.add_middleware(
+        SecurityMiddleware,
+        public_origin=settings.public_origin,
+        hsts=settings.public_url.startswith("https://"),
+    )
+    problems.install(app)
+    app.include_router(router)
+    for k in kinds:
+        if k.router is not None:
+            app.include_router(
+                k.router,
+                prefix="/api/v1/panels/{panel_id}",
+                dependencies=[Depends(require(Role.viewer)), Depends(_panel_of(k.kind))],
+                responses=PROBLEM_RESPONSES,
+            )
+    fastapi_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            doc = fastapi_openapi()
+            bodies: list[type[BaseModel]] = [PanelIn, PanelPutIn, DeviceSettingsIn]
+            app.openapi_schema = openapi_with_kinds(doc, kinds, types, bodies)
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    async def readyz(request: Request) -> JSONResponse:
+        s: Services = request.app.state.svc
+        checks = {"database": await s.storage.ping(), "mqtt": s.ingest.connected}
+        ok = all(checks.values())
+        return JSONResponse(
+            {"status": "ok" if ok else "unavailable", "checks": checks},
+            status_code=200 if ok else 503,
+        )
+
+    if settings.api_docs_enabled:
+
+        @app.get("/api/v1/docs", include_in_schema=False)
+        async def api_docs() -> HTMLResponse:
+            resp = get_swagger_ui_html(
+                openapi_url=OPENAPI_URL,
+                title=f"{app.title} - Swagger UI",
+                swagger_favicon_url="/favicon.ico",
+            )
+            resp.headers["Content-Security-Policy"] = DOCS_CSP
+            return resp
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics(request: Request) -> Response:
+        if not request.app.state.svc.features.metrics:
+            return problems.problem(404, "not found")
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def manifest(request: Request) -> Response:
+        # Public: browsers fetch the manifest without credentials (docs/architecture.md).
+        s = request.app.state.svc
+        body = {
+            **MANIFEST,
+            "name": s.site_name,
+            "short_name": s.site_name,
+            "description": s.site_settings.branding["description"],
+            "theme_color": s.site_settings.branding["theme_color"],
+        }
+        return JSONResponse(
+            body, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"}
+        )
+
+    _mount_spa(app, settings.static_dir)
+    return app
+
+
+def _mount_spa(app: FastAPI, static: Path | None) -> None:
+    """Serve the built PWA. Unknown non-API paths return index.html (client-side routing)."""
+    if not static or not (static / "index.html").exists():
+        return
+    index = static / "index.html"
+    if (static / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
+    root = static.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> Response:
+        if path.startswith(("api/", "healthz", "readyz", "metrics")):
+            return problems.problem(404, "not found")
+        candidate = (root / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(root):
+            headers = {}
+            if candidate.name in ("sw.js", "index.html"):
+                headers["Cache-Control"] = "no-cache"  # must revalidate to pick up new builds
+            return FileResponse(candidate, headers=headers)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})

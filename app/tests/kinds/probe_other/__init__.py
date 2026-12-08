@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
 
-from zbui.config import _Strict
-from zbui.panels.kind import Copied, PanelKind
+from sensable.config import _Strict
+from sensable.panels.kind import Copied, PanelKind
 
 
 class ProbeOtherSettings(_Strict):

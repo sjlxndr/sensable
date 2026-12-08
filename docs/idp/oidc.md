@@ -3,10 +3,10 @@
 Use this when you already run an IdP, or to federate several social logins behind one broker.
 
 ```bash
-ZBUI_IDP_PROVIDER=oidc
-ZBUI_IDP_PROVIDER_URL=<issuer URL, i.e. what /.well-known/openid-configuration lives under>
-ZBUI_IDP_CLIENT_ID=zbui
-ZBUI_IDP_CLIENT_SECRET=...
+SENSABLE_IDP_PROVIDER=oidc
+SENSABLE_IDP_PROVIDER_URL=<issuer URL, i.e. what /.well-known/openid-configuration lives under>
+SENSABLE_IDP_CLIENT_ID=sensable
+SENSABLE_IDP_CLIENT_SECRET=...
 ```
 
 Client settings on the provider side:
@@ -21,5 +21,5 @@ Examples:
 - **Authentik:** create an OAuth2/OpenID Provider and an Application. Issuer
   `https://authentik.example.com/application/o/<slug>/`.
 
-The IdP must be reachable from the zbui host (Pomerium fetches its discovery document and keys)
+The IdP must be reachable from the Sensable host (Pomerium fetches its discovery document and keys)
 and from users' browsers.

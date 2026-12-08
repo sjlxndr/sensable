@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from zbui.push import format_value, generate_vapid_pem, vapid_public_key
+from sensable.push import format_value, generate_vapid_pem, vapid_public_key
 
 from .conftest import bridge_devices, feed
 

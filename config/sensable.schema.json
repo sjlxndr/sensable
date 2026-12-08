@@ -1,0 +1,679 @@
+{
+  "$defs": {
+    "AlertDefaults": {
+      "additionalProperties": false,
+      "properties": {
+        "offline": {
+          "default": true,
+          "description": "Alert when Zigbee2MQTT marks a device offline.",
+          "title": "Offline",
+          "type": "boolean"
+        },
+        "stale_after": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "PT2H",
+          "description": "Alert when a device sends nothing for this long.",
+          "title": "Stale After"
+        },
+        "battery_low": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 20,
+          "description": "Percent; null disables.",
+          "title": "Battery Low"
+        },
+        "repeat": {
+          "default": "PT6H",
+          "description": "Default re-notify interval.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Repeat",
+          "type": "string"
+        }
+      },
+      "title": "AlertDefaults",
+      "type": "object"
+    },
+    "Alerts": {
+      "additionalProperties": false,
+      "properties": {
+        "defaults": {
+          "$ref": "#/$defs/AlertDefaults"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/ThresholdRule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "max_notifications_per_hour": {
+          "default": 20,
+          "description": "Per-user cap; extra alerts are summarized.",
+          "minimum": 1,
+          "title": "Max Notifications Per Hour",
+          "type": "integer"
+        }
+      },
+      "title": "Alerts",
+      "type": "object"
+    },
+    "Auth": {
+      "additionalProperties": false,
+      "properties": {
+        "users": {
+          "description": "Who may sign in, checked at the proxy and again in the app. Admins are always set here; viewers and operators only until an admin moves them into Sensable (docs/specs/users-in-zbui.md).",
+          "items": {
+            "$ref": "#/$defs/User"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "title": "Auth",
+      "type": "object"
+    },
+    "DeviceOverride": {
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "stale_after": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides alerts.defaults.stale_after.",
+          "title": "Stale After"
+        },
+        "designation": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PoweredAppliance"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the device supplies or measures; at most one.",
+          "title": "Designation",
+          "default": null
+        }
+      },
+      "title": "DeviceOverride",
+      "type": "object"
+    },
+    "Features": {
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "default": false,
+          "description": "Allow operators to send commands to writable devices and change the settings stored on devices (ADR-0010, ADR-0026).",
+          "title": "Control",
+          "type": "boolean"
+        },
+        "pairing": {
+          "default": false,
+          "description": "Allow admins to open permit join and remove devices from the UI (ADR-0015).",
+          "title": "Pairing",
+          "type": "boolean"
+        }
+      },
+      "title": "Features",
+      "type": "object"
+    },
+    "Location": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional parent location id.",
+          "title": "Parent"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "Match": {
+      "additionalProperties": false,
+      "description": "Which devices a rule applies to. Empty means all devices.",
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Friendly name or IEEE address.",
+          "title": "Device"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        }
+      },
+      "title": "Match",
+      "type": "object"
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "description": "A view shown on a location, or on the home page when ``location`` is None\n(docs/specs/home-panels.md). ``settings`` is validated with its kind's model\n(docs/specs/kind-add-ons.md, \"Validation\").",
+      "properties": {
+        "kind": {
+          "description": "One of the installed panel kinds.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "description": "Unique across the site. Default: a slug of the title, or `panel`.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Id of the location it is shown on, or null for the top of the home page.",
+          "title": "Location"
+        },
+        "title": {
+          "description": "Heading.",
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "settings": {
+          "description": "The kind's settings.",
+          "title": "Settings"
+        }
+      },
+      "required": [
+        "kind",
+        "location",
+        "title",
+        "settings"
+      ],
+      "title": "Panel",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "chart"
+            },
+            "settings": {
+              "$ref": "#/$defs/ChartSettings"
+            }
+          }
+        }
+      ]
+    },
+    "Retention": {
+      "additionalProperties": false,
+      "description": "Seeds a fresh install; once an admin moves the unit and retention into Sensable, the file no\nlonger sets them.",
+      "properties": {
+        "raw_messages": {
+          "default": "P30D",
+          "description": "Raw JSON payloads.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Raw Messages",
+          "type": "string"
+        },
+        "readings": {
+          "default": "P1Y",
+          "description": "Full-resolution readings.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "Readings",
+          "type": "string"
+        }
+      },
+      "title": "Retention",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "viewer",
+        "operator",
+        "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "Sensable",
+          "description": "Shown in the UI title and notifications. Seeds a fresh install; once an admin moves the name and time zone into Sensable, the file no longer sets them.",
+          "title": "Name",
+          "type": "string"
+        },
+        "timezone": {
+          "default": "UTC",
+          "description": "UTC, or an IANA zone name such as America/Chicago, for display. Storage and API are UTC. Seeds a fresh install, as the name does.",
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "title": "Site",
+      "type": "object"
+    },
+    "ThresholdRule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to a slug of name. The built-in rules hold `offline`, `stale` and `battery-low`.",
+          "title": "Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/Match"
+        },
+        "property": {
+          "description": "Any numeric property the device exposes.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Above"
+        },
+        "below": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Below"
+        },
+        "hysteresis": {
+          "default": 0.0,
+          "description": "Clears only after moving this far back past the threshold.",
+          "minimum": 0,
+          "title": "Hysteresis",
+          "type": "number"
+        },
+        "for": {
+          "default": "PT0S",
+          "description": "Must hold this long to fire.",
+          "format": "duration",
+          "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+          "title": "For",
+          "type": "string"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "format": "duration",
+              "pattern": "^\\s*(\\d+(?:\\.\\d+)?)\\s*(s|m|h|d)\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Re-notify interval while firing.",
+          "title": "Repeat"
+        },
+        "severity": {
+          "default": "warning",
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "property"
+      ],
+      "title": "ThresholdRule",
+      "type": "object"
+    },
+    "Units": {
+      "additionalProperties": false,
+      "properties": {
+        "temperature": {
+          "default": "celsius",
+          "description": "Default display unit. The API always uses SI/metric. Seeds a fresh install; once an admin moves the unit and retention into Sensable, the file no longer sets them.",
+          "enum": [
+            "celsius",
+            "fahrenheit"
+          ],
+          "title": "Temperature",
+          "type": "string"
+        }
+      },
+      "title": "Units",
+      "type": "object"
+    },
+    "User": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "format": "email",
+          "title": "Email",
+          "type": "string"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/Role"
+          },
+          "title": "Roles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "title": "User",
+      "type": "object"
+    },
+    "ChartLine": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Friendly name or IEEE address.",
+          "title": "Device",
+          "type": "string"
+        },
+        "property": {
+          "description": "A numeric property the device reports.",
+          "title": "Property",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default: the device's label. Trimmed; 1 to 60 characters.",
+          "title": "Label"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A palette color, 1 to 8; null or omitted for the color of the line's position.",
+          "title": "Color"
+        }
+      },
+      "required": [
+        "device",
+        "property"
+      ],
+      "title": "ChartLine",
+      "type": "object"
+    },
+    "ChartSettings": {
+      "additionalProperties": false,
+      "description": "Lines and shading on one time axis (docs/specs/chart-panel.md).",
+      "properties": {
+        "lines": {
+          "description": "Drawn in this order; at most two distinct units across them.",
+          "items": {
+            "$ref": "#/$defs/ChartLine"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        },
+        "shade": {
+          "description": "Devices whose designation's running periods are shaded: friendly names or IEEE addresses.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Shade",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "title": "ChartSettings",
+      "type": "object"
+    },
+    "PoweredAppliance": {
+      "additionalProperties": false,
+      "description": "An appliance a device supplies, running while a property reads above a threshold\n(docs/specs/chart-panel.md).",
+      "properties": {
+        "kind": {
+          "const": "powered_appliance",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the appliance is called, e.g. Heater. Trimmed; 1 to 60 characters.",
+          "title": "Name",
+          "type": "string"
+        },
+        "property": {
+          "description": "A numeric or binary property the device reports.",
+          "title": "Property",
+          "type": "string"
+        },
+        "above": {
+          "description": "Running while the latest reading is strictly above this, in the property's stored unit (watts for power; binary properties are stored as 1/0).",
+          "title": "Above",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "property",
+        "above"
+      ],
+      "title": "PoweredAppliance",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``config/sensable.yaml``.",
+  "properties": {
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "site": {
+      "$ref": "#/$defs/Site"
+    },
+    "units": {
+      "$ref": "#/$defs/Units"
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "locations": {
+      "items": {
+        "$ref": "#/$defs/Location"
+      },
+      "title": "Locations",
+      "type": "array"
+    },
+    "devices": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DeviceOverride"
+      },
+      "description": "Keyed by Zigbee2MQTT friendly name or IEEE address.",
+      "title": "Devices",
+      "type": "object"
+    },
+    "panels": {
+      "description": "Views shown on locations, in this order within each location (docs/specs/location-panels.md).",
+      "items": {
+        "$ref": "#/$defs/Panel"
+      },
+      "title": "Panels",
+      "type": "array"
+    },
+    "alerts": {
+      "$ref": "#/$defs/Alerts"
+    },
+    "features": {
+      "$ref": "#/$defs/Features"
+    },
+    "retention": {
+      "$ref": "#/$defs/Retention"
+    },
+    "app_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The app's own name, shown where the UI names the software; Sensable until set. Stored at start whenever it differs from the stored name; removing it keeps the stored name (docs/specs/app-name.md).",
+      "title": "App Name"
+    }
+  },
+  "title": "SiteConfig",
+  "type": "object"
+}

@@ -334,8 +334,8 @@
     {/if}
   {:else if !managed}
     <p class="small muted">
-      Alert rules and the built-in alerts are set in config/zbui.yaml. Manage them in {app.appName} instead
-      to change them here.
+      Alert rules and the built-in alerts are set in config/sensable.yaml. Manage them in {app.appName}
+      instead to change them here.
     </p>
     <p><button disabled={busy} onclick={openSwitch}>Manage alerts in {app.appName}</button></p>
   {/if}
@@ -389,7 +389,9 @@
           {#each preview.dropped as d (d.rule)}<li>{d.rule}: {d.reason}</li>{/each}
         </ul>
       {/if}
-      <p>From then on admins change alerts here, and editing config/zbui.yaml no longer does.</p>
+      <p>
+        From then on admins change alerts here, and editing config/sensable.yaml no longer does.
+      </p>
       <p><strong>This is one-way: there is no switch back to the file.</strong></p>
     {/if}
   </Confirm>

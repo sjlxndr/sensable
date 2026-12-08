@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The site name and time zone move into zbui behind the `site` switch
+"""The site name and time zone move into Sensable behind the `site` switch
 (docs/specs/site-area.md)."""
 
 from __future__ import annotations
@@ -20,16 +20,16 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from zbui import config
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.push import generate_vapid_pem
-from zbui.setup import Plan
-from zbui.storage.tables import audit_log, kv
+from sensable import config
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.push import generate_vapid_pem
+from sensable.setup import Plan
+from sensable.storage.tables import audit_log, kv
 
 from .conftest import FIXTURES, HeaderVerifier, site_config
 
-H = {"X-Requested-With": "zbui", "Origin": "https://zbui.test"}
+H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
 IMPORT = "/api/v1/site/import"
 ADMIN = "admin@example.com"
@@ -48,7 +48,7 @@ REFUSED_ZONES = [
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
     app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c
 
@@ -217,7 +217,7 @@ def test_after_the_switch_the_file_is_ignored(
         assert in_force(c) == FILE
         assert c.get("/manifest.webmanifest").json()["name"] == FILE["name"]
     warned = [r.getMessage() for r in caplog.records if "site-area.md" in r.getMessage()]
-    assert any("config/zbui.yaml" in m and "site" in m for m in warned), warned
+    assert any("config/sensable.yaml" in m and "site" in m for m in warned), warned
 
 
 def test_no_warning_when_the_file_has_no_site_section(

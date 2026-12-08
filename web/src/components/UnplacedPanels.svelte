@@ -74,7 +74,7 @@
     <p class="small muted">
       These panels name a location that does not exist, so no page shows them.
       {#if managed}Move each to a location, or remove it.{:else}Give each a location that exists in
-        config/zbui.yaml, or remove it there.{/if}
+        config/sensable.yaml, or remove it there.{/if}
     </p>
   {/if}
   <ul class="unplaced">

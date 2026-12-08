@@ -95,7 +95,7 @@ describe("the Set up devices row's line", () => {
     expect(rowLine(r, T0, NAME)).toBe(line);
   });
 
-  test('a pending request 5 s or more past its deadline has no word from zbui', () => {
+  test('a pending request 5 s or more past its deadline has no word from Sensable', () => {
     const deadline = Date.parse(req().deadline!);
     expect(rowLine(req(), deadline + 4_999, NAME)).toBe('Re-interviewing…');
     expect(rowLine(req(), deadline + 5_000, NAME)).toBe(NO_WORD);

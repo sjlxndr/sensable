@@ -3,12 +3,12 @@ import json
 
 from fastapi.testclient import TestClient
 
-from zbui.config import Settings
+from sensable.config import Settings
 
 from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
 from .test_commands import catalog
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 
 
 def test_security_headers(client: TestClient) -> None:
@@ -34,7 +34,7 @@ def test_csrf(client: TestClient) -> None:
     )
     assert r.status_code == 403
     r = client.put(
-        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://zbui.test"}
+        "/api/v1/me/preferences", json=body, headers={**H, "Origin": "https://sensable.test"}
     )
     assert r.status_code == 200
     assert client.get("/api/v1/me").json()["prefs"]["units"] == "fahrenheit"
@@ -103,11 +103,11 @@ def test_roles_messages_and_control(client: TestClient) -> None:
 
 
 def test_control_enabled(settings: Settings) -> None:
-    from zbui.api.app import create_app
+    from sensable.api.app import create_app
 
     cfg = site_config(features={"control": True})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         feed(c, "zigbee2mqtt/bridge/devices", catalog())
         sent = []
 
@@ -153,11 +153,11 @@ def test_api_docs_off_by_default(client: TestClient) -> None:
 
 
 def test_api_docs_in_dev(settings: Settings) -> None:
-    from zbui.api.app import create_app
+    from sensable.api.app import create_app
 
     dev = settings.model_copy(update={"api_docs_enabled": True})
     app = create_app(dev, site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         r = c.get("/api/v1/docs")
         assert r.status_code == 200

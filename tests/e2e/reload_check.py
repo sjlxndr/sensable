@@ -2,8 +2,8 @@
 """TEST-ONLY: runs in the reload-check container on the edge network (tests/e2e/run.sh).
 
 Usage: reload_check.py cert | idp <host>
-  cert        Pomerium serves data/certs/server.crt for zbui.localhost within 30 s
-  idp <host>  sign-in from https://zbui.localhost/ redirects to <host> within 30 s
+  cert        Pomerium serves data/certs/server.crt for sensable.localhost within 30 s
+  idp <host>  sign-in from https://sensable.localhost/ redirects to <host> within 30 s
 """
 
 import hashlib
@@ -19,13 +19,13 @@ from pathlib import Path
 
 CA = "/certs/ca.crt"
 CTX = ssl.create_default_context(cafile=CA)
-OURS = ("zbui.localhost", "auth.zbui.localhost")
+OURS = ("sensable.localhost", "auth.sensable.localhost")
 
 
 def served_leaf() -> bytes:
     with (
-        socket.create_connection(("zbui.localhost", 443), 5) as s,
-        CTX.wrap_socket(s, server_hostname="zbui.localhost") as t,
+        socket.create_connection(("sensable.localhost", 443), 5) as s,
+        CTX.wrap_socket(s, server_hostname="sensable.localhost") as t,
     ):
         der = t.getpeercert(True)
     assert der
@@ -38,9 +38,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def idp_host() -> str:
-    """Follows Pomerium's sign-in redirects and returns the first host outside zbui's names."""
+    """Follows Pomerium's sign-in redirects and returns the first host outside Sensable's names."""
     opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=CTX))
-    url = "https://zbui.localhost/"
+    url = "https://sensable.localhost/"
     for _ in range(5):
         try:
             with opener.open(url, timeout=5) as r:

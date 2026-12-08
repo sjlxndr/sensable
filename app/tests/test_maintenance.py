@@ -17,14 +17,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import Settings
+from sensable.api.app import create_app
+from sensable.config import Settings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_pairing import FakeZ2M, audits
 
 T = "zigbee2mqtt"
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 PLUG = "0x282c020000000003"
 SENSOR = "0xa4c1380000000001"
 OUTDOOR = "0xa4c1380000000002"
@@ -143,7 +143,7 @@ def stack(settings: Settings) -> Iterator[Stack]:
     """Pairing is off (the default): neither route depends on `features.pairing`."""
     cfg = site_config(devices={"outdoor_th": {"hidden": True}})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
         ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
@@ -478,7 +478,7 @@ def test_pairing_routes_keep_their_timeout(settings: Settings) -> None:
     """Permit join and remove still wait `request_timeout` and say so as before."""
     cfg = site_config(features={"pairing": True})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
         ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
@@ -498,7 +498,7 @@ def test_pairing_routes_raise_their_publish_errors(settings: Settings) -> None:
     """A broker failing mid-publish still answers 503 for permit join, as before."""
     cfg = site_config(features={"pairing": True})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
         fake = FakeMaintenanceZ2M(ingest, {})

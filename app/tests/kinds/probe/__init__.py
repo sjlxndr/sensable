@@ -11,9 +11,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from zbui.config import _Strict
-from zbui.panels.kind import Copied, PanelContext, PanelKind, context, this_panel
-from zbui.registry import Device
+from sensable.config import _Strict
+from sensable.panels.kind import Copied, PanelContext, PanelKind, context, this_panel
+from sensable.registry import Device
 
 
 class ProbeLine(_Strict):

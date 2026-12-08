@@ -215,6 +215,29 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **zbui is now Sensable** ([ADR-0028](docs/adr/0028-rename-to-sensable.md),
+  [spec](docs/specs/transports.md), phase 0). The CLI is `./sensable`, the Python package
+  `sensable`, the image `sensable`, the environment prefix `SENSABLE_` (the simulator's
+  `SENSABLE_SIM_`), the site config `config/sensable.yaml`, the SQLite file `/data/sensable.db`,
+  the MQTT user `sensable` and the UI's default name "Sensable". The TimescaleDB role and
+  database are settings, `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB`, `sensable` unless
+  set. Nothing reads the old names. To move an existing install over, once:
+  1. Stop the stack (`./zbui down`), and take a backup (`./zbui backup`).
+  2. Pull the release; rename `config/zbui.yaml` to `config/sensable.yaml`; with SQLite, rename
+     `data/app/zbui.db` to `data/app/sensable.db`, and its `-wal` and `-shm` files with it if a
+     clean stop left any; rename each `ZBUI_` key in `.env` to `SENSABLE_`, and each `ZBSIM_` key
+     to `SENSABLE_SIM_`.
+  3. With `SENSABLE_TLS=proxy`: the stack's alias on the shared network becomes
+     `sensable-pomerium`, so point the host's reverse proxy at it; and with no
+     `SENSABLE_PROXY_NETWORK` set, the network's default name becomes `sensable-proxy`, which is
+     external, so create it (`docker network create sensable-proxy`) and attach the reverse proxy
+     to it, or set the variable to `zbui-proxy`.
+  4. With TimescaleDB: set `SENSABLE_POSTGRES_USER=zbui` and `SENSABLE_POSTGRES_DB=zbui` in
+     `.env`, since PostgreSQL ignores the environment on an existing data directory and the only
+     superuser cannot rename itself.
+  5. Rename the GitHub repo to `sjlxndr/sensable` and update the primary checkout's remote
+     (`git remote set-url origin https://github.com/sjlxndr/sensable.git`).
+  6. `./sensable up`: setup writes the new MQTT secret, the Mosquitto files and `data/app.env`.
 - **A powered appliance needs a device that supplies power**
   ([spec](docs/specs/designation-applies.md)). The Designation form appears only on a device that
   Zigbee2MQTT exposes a switch for, such as a plug or relay, and the server refuses a powered

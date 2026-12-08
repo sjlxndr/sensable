@@ -512,8 +512,9 @@ Each phase is its own pull request, and is done when its criteria pass.
 
 1. No file that `git ls-files` lists outside `docs/` and `CHANGELOG.md`, other than the test
    that asserts this, names zbui, `ZBUI_` or zbsim in its path or its content (a textual
-   property). Under `docs/`, the living documents are renamed by hand and checked at review,
-   since records and this spec name the old names on purpose.
+   property). A cited path under `docs/` is exempt, since records keep their file names. Under
+   `docs/`, the living documents are renamed by hand and checked at review, since records and
+   this spec name the old names on purpose.
 2. With no `app_name` stored, `GET /api/v1/site` answers "Sensable".
 3. `./sensable up` on a fresh checkout brings the stack up; the local suite, `make e2e` and
    `make e2e-proxy` pass.
@@ -686,3 +687,11 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   `alert_events.body`) keeps bare IEEE addresses.
 * `friendly_name` stays the API's name for a device's transport-side name.
 * The simulator package becomes `sensable_sim`.
+* Code may cite a record by its path under `docs/` (`docs/specs/users-in-zbui.md`), and the scan
+  of criterion 1 skips such a path, since records keep their file names.
+* The GitHub repo is renamed before phase 0 merges: the local suite fetches `main` from
+  `sjlxndr/sensable`, and GitHub redirects the old name for what is already on `main`.
+* The living documents under `docs/` are `architecture.md`, `exposure.md`, `hardware-day.md`,
+  `local-tls.md`, `idp/` and `plans/configurability.md`.
+* The display name is "Sensable" wherever the UI or the docs name the software, and `sensable`
+  wherever it is an identifier: the CLI, package, image, MQTT user, audit actor and CSRF value.

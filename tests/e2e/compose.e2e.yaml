@@ -5,11 +5,11 @@
 # server's, on 127.0.0.1: the mock IdP signs anyone in. Never use in a real deployment.
 services:
   mock-idp: &mock-idp
-    image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
+    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     entrypoint: ["python", "/e2e/mock_idp.py"]
-    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+    user: "${SENSABLE_UID:-1000}:${SENSABLE_GID:-1000}"
     environment:
-      MOCK_IDP_ISSUER: https://idp.zbui.localhost:9443
+      MOCK_IDP_ISSUER: https://idp.sensable.localhost:9443
       MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
       TLS_CERT: /certs/server.crt
       TLS_KEY: /certs/server.key
@@ -23,25 +23,25 @@ services:
       interval: 2s
     networks:
       edge:
-        aliases: [idp.zbui.localhost]
-  # run.sh switches ZBUI_IDP_PROVIDER_URL to this one to check Pomerium applies it in place.
+        aliases: [idp.sensable.localhost]
+  # run.sh switches SENSABLE_IDP_PROVIDER_URL to this one to check Pomerium applies it in place.
   mock-idp2:
     <<: *mock-idp
     profiles: [e2e-reload]
     environment:
-      MOCK_IDP_ISSUER: https://idp2.zbui.localhost:9443
+      MOCK_IDP_ISSUER: https://idp2.sensable.localhost:9443
       MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
       TLS_CERT: /certs/server.crt
       TLS_KEY: /certs/server.key
     networks:
       edge:
-        aliases: [idp2.zbui.localhost]
+        aliases: [idp2.sensable.localhost]
   # Probes Pomerium from inside Docker, as the app's JWKS fetch does (tests/e2e/reload_check.py).
   reload-check:
-    image: ${ZBUI_IMAGE:-zbui}:${ZBUI_VERSION:-local}
+    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     profiles: [e2e-check]
     entrypoint: ["python", "/e2e/reload_check.py"]
-    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+    user: "${SENSABLE_UID:-1000}:${SENSABLE_GID:-1000}"
     volumes:
       - ./tests/e2e:/e2e:ro
       - ./data/certs:/certs:ro
@@ -51,14 +51,14 @@ services:
   # change and fails every request in flight (ERR_NETWORK_CHANGED, ADR-0019). In its own
   # network namespace it sees only its own interface.
   browser:
-    image: zbui-e2e-browser:${ZBUI_E2E_PLAYWRIGHT:-none}
+    image: sensable-e2e-browser:${SENSABLE_E2E_PLAYWRIGHT:-none}
     profiles: [e2e-browser]
     build:
       context: ./tests/e2e
       dockerfile: browser.Dockerfile
       args:
-        PLAYWRIGHT_VERSION: ${ZBUI_E2E_PLAYWRIGHT:-none}
-    user: "${ZBUI_UID:-1000}:${ZBUI_GID:-1000}"
+        PLAYWRIGHT_VERSION: ${SENSABLE_E2E_PLAYWRIGHT:-none}
+    user: "${SENSABLE_UID:-1000}:${SENSABLE_GID:-1000}"
     environment:
       HOME: /tmp
     tmpfs: ["/tmp"]

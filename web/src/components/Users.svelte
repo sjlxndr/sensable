@@ -229,7 +229,7 @@
       {#if unwritten && !error}<div class="banner warn">{unwritten}</div>{/if}
     {:else if !managed}
       <p class="small muted">
-        Everyone who can sign in is listed in config/zbui.yaml. Manage viewers and operators in {app.appName}
+        Everyone who can sign in is listed in config/sensable.yaml. Manage viewers and operators in {app.appName}
         instead to add and remove them here.
       </p>
       <p>
@@ -258,9 +258,9 @@
         {/if}
         <p>
           The {preview.admins}
-          {preview.admins === 1 ? 'admin stays' : 'admins stay'} in config/zbui.yaml. From then on admins
-          add and remove viewers and operators here, and editing their entries in config/zbui.yaml no
-          longer changes who can sign in.
+          {preview.admins === 1 ? 'admin stays' : 'admins stay'} in config/sensable.yaml. From then on
+          admins add and remove viewers and operators here, and editing their entries in config/sensable.yaml
+          no longer changes who can sign in.
         </p>
         <p><strong>This is one-way: there is no switch back to the file.</strong></p>
       {/if}

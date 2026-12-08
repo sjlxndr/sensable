@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The temperature unit and retention move into zbui behind their one-way switch
+"""The temperature unit and retention move into Sensable behind their one-way switch
 (docs/specs/units-retention.md)."""
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.push import generate_vapid_pem
-from zbui.storage.repo import ROLLUP_KEY, utcnow
-from zbui.storage.tables import audit_log, kv, messages, readings
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.push import generate_vapid_pem
+from sensable.storage.repo import ROLLUP_KEY, utcnow
+from sensable.storage.tables import audit_log, kv, messages, readings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
-H = {"X-Requested-With": "zbui", "Origin": "https://zbui.test"}
+H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
 IMPORT = "/api/v1/site/units-retention/import"
 IMPACT = "/api/v1/site/units-retention/impact"
@@ -41,7 +41,7 @@ def file_config(**over: Any) -> SiteConfig:
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
     app = create_app(settings, cfg or file_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c
 
@@ -103,7 +103,7 @@ def in_force(c: TestClient) -> dict[str, Any]:
 
 def prune_calls(c: TestClient) -> list[tuple[timedelta, timedelta]]:
     """The durations each `maintain_once` pass hands to `prune`."""
-    from zbui.api.app import maintain_once
+    from sensable.api.app import maintain_once
 
     calls: list[tuple[timedelta, timedelta]] = []
 
@@ -244,7 +244,7 @@ def test_after_the_switch_the_file_is_ignored(
         assert c.get("/api/v1/site").json()["units"] == UNITS
         assert prune_calls(c) == [(timedelta(days=20), timedelta(days=100))]
     warned = [r.getMessage() for r in caplog.records if "units-retention.md" in r.getMessage()]
-    assert any("units" in m and "retention" in m and "config/zbui.yaml" in m for m in warned)
+    assert any("units" in m and "retention" in m and "config/sensable.yaml" in m for m in warned)
 
 
 def test_the_warning_names_the_one_section_the_file_holds(
@@ -256,7 +256,7 @@ def test_the_warning_names_the_one_section_the_file_holds(
     with caplog.at_level(logging.WARNING), stack(settings, only_retention):
         pass
     [warned] = [r.getMessage() for r in caplog.records if "units-retention.md" in r.getMessage()]
-    assert warned.startswith("ignoring retention in config/zbui.yaml"), warned
+    assert warned.startswith("ignoring retention in config/sensable.yaml"), warned
 
 
 def test_no_warning_when_the_file_has_neither_section(

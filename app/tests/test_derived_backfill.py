@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The derived-humidity backfill migration (docs/specs/derived-humidity.md, Backfill).
 
-Runs on SQLite, and on TimescaleDB when ZBUI_TEST_DATABASE_URL is set.
+Runs on SQLite, and on TimescaleDB when SENSABLE_TEST_DATABASE_URL is set.
 """
 
 import asyncio
@@ -15,10 +15,10 @@ from alembic import command
 from sqlalchemy import Connection, insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zbui.config import Settings
-from zbui.storage import migrate
-from zbui.storage.migrate import alembic_config
-from zbui.storage.tables import devices, kv, readings, readings_hourly
+from sensable.config import Settings
+from sensable.storage import migrate
+from sensable.storage.migrate import alembic_config
+from sensable.storage.tables import devices, kv, readings, readings_hourly
 
 BEFORE = "0004"
 H0 = datetime(2026, 1, 1, 10, tzinfo=UTC)

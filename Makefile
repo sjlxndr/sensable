@@ -1,4 +1,4 @@
-# Developer tasks. Operators use ./zbui instead.
+# Developer tasks. Operators use ./sensable instead.
 PY ?= .venv/bin/python
 
 .PHONY: dev-setup test test-app test-sim test-web lint format openapi schema e2e e2e-proxy images clean
@@ -30,12 +30,12 @@ format:
 	cd web && npm run format
 
 openapi:
-	cd app && ../$(PY) -c "import json; from zbui.api.app import create_app; from zbui.config import Settings, SiteConfig; \
+	cd app && ../$(PY) -c "import json; from sensable.api.app import create_app; from sensable.config import Settings, SiteConfig; \
 	app = create_app(Settings(database_url='sqlite+aiosqlite://', static_dir=None), SiteConfig(), background=False); \
 	open('../docs/api/openapi.json','w').write(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + '\n')"
 
 schema:
-	cd app && ../$(PY) -m zbui schema > ../config/zbui.schema.json
+	cd app && ../$(PY) -m sensable schema > ../config/sensable.schema.json
 
 e2e:
 	tests/e2e/run.sh

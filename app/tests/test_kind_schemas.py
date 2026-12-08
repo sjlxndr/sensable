@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from zbui.api.app import create_app
-from zbui.config import Settings, site_config_schema
+from sensable.api.app import create_app
+from sensable.config import Settings, site_config_schema
 
 from .conftest import HeaderVerifier, site_config
 from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
@@ -27,7 +27,7 @@ PROBE_SETTINGS = {"lines": [{"device": "0xa4c1380000000001", "property": "temper
 
 def openapi(kinds: list[Any], types: list[Any]) -> dict[str, Any]:
     settings = Settings(
-        database_url="sqlite+aiosqlite://", static_dir=None, public_url="https://zbui.test"
+        database_url="sqlite+aiosqlite://", static_dir=None, public_url="https://sensable.test"
     )
     cfg = site_config(kinds=kinds, types=types)
     app = create_app(

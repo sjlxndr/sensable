@@ -16,5 +16,5 @@ body:
     id: payload
     attributes:
       label: Sample payload
-      description: From zbui device page → "Show raw messages" (admin)
+      description: From Sensable device page → "Show raw messages" (admin)
       render: json

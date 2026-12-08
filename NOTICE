@@ -1,7 +1,7 @@
-zbui
-Copyright 2026 The zbui contributors
+Sensable
+Copyright 2026 The Sensable contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Device definitions in simulator/src/zbsim/models.json and app/tests/fixtures are derived from
+Device definitions in simulator/src/sensable_sim/models.json and app/tests/fixtures are derived from
 zigbee-herdsman-converters (MIT License, https://github.com/Koenkk/zigbee-herdsman-converters).

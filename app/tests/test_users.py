@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Viewers and operators managed in zbui behind the `users` switch (docs/specs/users-in-zbui.md)."""
+"""Viewers and operators managed in Sensable behind the `users` switch (docs/specs/users-in-zbui.md)."""
 
 from __future__ import annotations
 
@@ -17,15 +17,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from zbui import users as users_mod
-from zbui.api.app import create_app
-from zbui.config import Role, Settings, SiteConfig, Verifier
-from zbui.push import generate_vapid_pem
-from zbui.storage.tables import audit_log
+from sensable import users as users_mod
+from sensable.api.app import create_app
+from sensable.config import Role, Settings, SiteConfig, Verifier
+from sensable.push import generate_vapid_pem
+from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 U = "/api/v1/users"
 IMPORT = "/api/v1/users/import"
 ADMIN = "admin@example.com"
@@ -46,7 +46,7 @@ def users_cfg(*extra: dict[str, Any]) -> SiteConfig:
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
     app = create_app(settings, cfg or users_cfg(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c
 
@@ -162,7 +162,9 @@ def test_preview_then_switch(settings: Settings) -> None:
         assert list_file(settings) == sorted(copied, key=lambda u: u["email"])  # by email
         assert audits(c) == [(ADMIN, "users.import", None, {"users": copied})]
         assert "site" in sent
-        assert c.get("/api/v1/me", headers=me).json()["roles"] == ["operator"]  # one role in zbui
+        assert c.get("/api/v1/me", headers=me).json()["roles"] == [
+            "operator"
+        ]  # one role in Sensable
         assert switch(c).status_code == 409
         assert c.get(IMPORT).status_code == 409
     with stack(settings, users_cfg(both)) as c:

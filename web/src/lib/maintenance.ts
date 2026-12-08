@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Re-interviews and reconfigures zbui tracks until Zigbee2MQTT answers
+// Re-interviews and reconfigures Sensable tracks until Zigbee2MQTT answers
 // (docs/specs/maintenance-tracking.md).
 
 export interface MaintenanceRequest {
@@ -8,7 +8,7 @@ export interface MaintenanceRequest {
   action: 'interview' | 'configure';
   status: 'pending' | 'ok' | 'error' | 'unknown';
   created: string;
-  /** When zbui stops waiting for the answer, while pending. */
+  /** When Sensable stops waiting for the answer, while pending. */
   deadline: string | null;
   ended: string | null;
   /** Zigbee2MQTT's text for an `error`; the `maintenance` event leaves it out. */

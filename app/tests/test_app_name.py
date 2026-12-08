@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The app's own name, set in config/zbui.yaml and stored at start (docs/specs/app-name.md)."""
+"""The app's own name, set in config/sensable.yaml and stored at start (docs/specs/app-name.md)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig, load_site_config
-from zbui.storage.tables import audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig, load_site_config
+from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, site_config
 
@@ -24,7 +24,7 @@ from .conftest import HeaderVerifier, site_config
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 
@@ -57,7 +57,9 @@ def test_the_files_name_is_stored_and_audited_once(settings: Settings) -> None:
         assert in_force(c) == "Garden Sense"
     with stack(settings, named("Garden Sense")) as c:
         assert in_force(c) == "Garden Sense"
-        assert audits(c) == [("config/zbui.yaml", "app_name.set", None, {"value": "Garden Sense"})]
+        assert audits(c) == [
+            ("config/sensable.yaml", "app_name.set", None, {"value": "Garden Sense"})
+        ]
 
 
 def test_with_no_key_the_stored_name_stays_and_a_new_one_replaces_it(settings: Settings) -> None:
@@ -97,7 +99,7 @@ def test_the_name_is_trimmed() -> None:
 
 
 def test_a_name_over_60_characters_in_the_file_fails_loading(tmp_path: Path) -> None:
-    f = tmp_path / "zbui.yaml"
+    f = tmp_path / "sensable.yaml"
     f.write_text("app_name: " + "x" * 61 + "\n", encoding="utf-8")
     with pytest.raises(ValidationError, match="at most 60 characters"):
         load_site_config(f)
@@ -115,8 +117,8 @@ def test_the_site_refusals_before_the_switch_do_not_name_the_software(
         r = c.patch(
             "/api/v1/site/settings",
             json=body,
-            headers={"X-Requested-With": "zbui", "Origin": "https://zbui.test"},
+            headers={"X-Requested-With": "sensable", "Origin": "https://sensable.test"},
         )
         assert r.status_code == 409, r.text
-        assert "config/zbui.yaml" in r.json()["detail"]
-        assert re.search(r"(?<![/.\w])zbui(?![.\w])", r.json()["detail"]) is None
+        assert "config/sensable.yaml" in r.json()["detail"]
+        assert re.search(r"(?<![/.\w])Sensable(?![.\w])", r.json()["detail"]) is None

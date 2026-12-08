@@ -17,15 +17,15 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-BASE = "https://zbui.localhost"
-IDP = "https://idp.zbui.localhost:9443"
+BASE = "https://sensable.localhost"
+IDP = "https://idp.sensable.localhost:9443"
 ROOT = Path(__file__).resolve().parents[2]
 SHOTS = Path(os.environ.get("E2E_SCREENSHOTS", ROOT / "tests" / "e2e" / "screenshots"))
 
 
 def sim(*args: str) -> None:
     subprocess.run(
-        ["docker", "compose", "exec", "-T", "simulator", "zbsim", "ctl", *args],
+        ["docker", "compose", "exec", "-T", "simulator", "sensable_sim", "ctl", *args],
         cwd=ROOT,
         check=True,
     )
@@ -41,14 +41,14 @@ def browser() -> Browser:
         # redirect.
         rules = ", ".join(
             [
-                "MAP zbui.localhost:443 pomerium:443",
-                "MAP auth.zbui.localhost:443 pomerium:443",
-                "MAP idp.zbui.localhost:9443 mock-idp:9443",
+                "MAP sensable.localhost:443 pomerium:443",
+                "MAP auth.sensable.localhost:443 pomerium:443",
+                "MAP idp.sensable.localhost:9443 mock-idp:9443",
             ]
         )
         launch = {"args": [f"--host-resolver-rules={rules}"]}
         b = p.chromium.connect(
-            f"ws://127.0.0.1:{os.environ['ZBUI_E2E_BROWSER_PORT']}/",
+            f"ws://127.0.0.1:{os.environ['SENSABLE_E2E_BROWSER_PORT']}/",
             headers={"x-playwright-launch-options": json.dumps(launch)},
         )
         yield b
@@ -153,7 +153,7 @@ def test_pages_load_each_series_once(browser: Browser) -> None:
 def check_rename_form(page: Page, base: str) -> None:
     """ADR-0016 criterion 11: focus moves into the form and back, errors are announced.
 
-    Leaves the device's name unchanged: the only submit is a name zbui refuses with 422.
+    Leaves the device's name unchanged: the only submit is a name Sensable refuses with 422.
     """
     devices = page.evaluate(
         "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
@@ -389,13 +389,13 @@ def test_manage_device_settings(browser: Browser) -> None:
     expect(page).to_have_url(f"{BASE}/devices")
     expect(page.get_by_role("heading", level=1)).to_have_text("Devices")
     section = page.get_by_role("region", name="Device settings")
-    section.get_by_role("button", name="Manage device settings in zbui").click()
+    section.get_by_role("button", name="Manage device settings in Sensable").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("one-way")
     expect(dialog).to_contain_text("1 panel,")
     expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
     dialog.get_by_role("button", name="Switch").click()
-    expect(section.get_by_role("status")).to_contain_text("managed in zbui")
+    expect(section.get_by_role("status")).to_contain_text("managed in Sensable")
     expect(section.get_by_text("No hidden devices.")).to_be_visible()
 
     devices = page.evaluate(
@@ -661,8 +661,8 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
 
 
-def test_rename_the_site_in_zbui(browser: Browser) -> None:
-    """site-area.md criterion 8: an admin moves the name and time zone into zbui and renames the
+def test_rename_the_site_in_sensable(browser: Browser) -> None:
+    """site-area.md criterion 8: an admin moves the name and time zone into Sensable and renames the
     site; another user's open page takes the new title, and the manifest the new name. Puts the
     name back; the area stays switched, and later tests read the name from `GET /site`."""
     viewer = login(browser, "family@example.com")
@@ -674,12 +674,12 @@ def test_rename_the_site_in_zbui(browser: Browser) -> None:
     admin.goto(f"{BASE}/admin")
     section = admin.get_by_role("region", name="Site")
     naming = section.get_by_role("group", name="Name and time zone")
-    naming.get_by_role("button", name="Manage name and time zone in zbui").click()
-    dialog = admin.get_by_role("dialog", name="Manage name and time zone in zbui")
+    naming.get_by_role("button", name="Manage name and time zone in Sensable").click()
+    dialog = admin.get_by_role("dialog", name="Manage name and time zone in Sensable")
     expect(dialog).to_contain_text(f"Name: {before}")
     dialog.get_by_role("button", name="Switch").click()
     expect(section.get_by_role("status")).to_have_text(
-        "The name and time zone are managed in zbui now."
+        "The name and time zone are managed in Sensable now."
     )
 
     def rename(name: str) -> None:
@@ -702,8 +702,8 @@ def test_rename_the_site_in_zbui(browser: Browser) -> None:
     admin.context.close()
 
 
-def test_units_and_retention_in_zbui(browser: Browser) -> None:
-    """units-retention.md criterion 8: an admin moves the unit and retention into zbui and
+def test_units_and_retention_in_sensable(browser: Browser) -> None:
+    """units-retention.md criterion 8: an admin moves the unit and retention into Sensable and
     changes the unit; another user with no unit of their own sees it. Shortening readings shows
     the deletion confirmation, and Cancel leaves it unsaved. Puts the unit back; the area stays
     switched, and later tests read the unit from `GET /site`."""
@@ -716,12 +716,12 @@ def test_units_and_retention_in_zbui(browser: Browser) -> None:
     admin.goto(f"{BASE}/admin")
     section = admin.get_by_role("region", name="Site")
     group = section.get_by_role("group", name="Units and retention")
-    group.get_by_role("button", name="Manage units and retention in zbui").click()
-    dialog = admin.get_by_role("dialog", name="Manage units and retention in zbui")
+    group.get_by_role("button", name="Manage units and retention in Sensable").click()
+    dialog = admin.get_by_role("dialog", name="Manage units and retention in Sensable")
     expect(dialog).to_contain_text("Temperature: Celsius")
     dialog.get_by_role("button", name="Switch").click()
     expect(group.get_by_role("status")).to_have_text(
-        "The temperature unit and retention are managed in zbui now."
+        "The temperature unit and retention are managed in Sensable now."
     )
     readings = group.get_by_label("Readings (days)")
     kept = readings.input_value()
@@ -771,12 +771,12 @@ def test_manage_locations_last(browser: Browser) -> None:
     expect(section.get_by_text("[greenhouse]", exact=True)).to_be_visible()
     expect(section.get_by_role("button", name="Delete Greenhouse")).to_have_count(0)
 
-    section.get_by_role("button", name="Manage locations in zbui").click()
+    section.get_by_role("button", name="Manage locations in Sensable").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("one-way")
     expect(dialog).to_contain_text("3 locations")
     dialog.get_by_role("button", name="Switch").click()
-    expect(section.get_by_role("status")).to_contain_text("Locations are managed in zbui")
+    expect(section.get_by_role("status")).to_contain_text("Locations are managed in Sensable")
 
     section.get_by_label("New location").fill("Potting shed")
     section.get_by_role("button", name="Add location").click()
@@ -818,7 +818,7 @@ def test_manage_locations_last(browser: Browser) -> None:
 def test_adopt_a_joined_device(browser: Browser) -> None:
     """device-adoption.md criterion 11, and #56: a device that joins is set up from the
     Devices page, renamed in Zigbee2MQTT (the simulator) and placed. Runs after
-    test_manage_locations_last, which puts locations in zbui.
+    test_manage_locations_last, which puts locations in Sensable.
     """
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
@@ -944,7 +944,7 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     )
     sent = page.evaluate(
         "id => fetch(`/api/v1/devices/${encodeURIComponent(id)}/interview`, {method: 'POST', "
-        "headers: {Accept: 'application/json', 'X-Requested-With': 'zbui'}}).then(r => r.status)",
+        "headers: {Accept: 'application/json', 'X-Requested-With': 'sensable'}}).then(r => r.status)",
         plug["id"],
     )
     assert sent == 202
@@ -1044,7 +1044,7 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
 
 
 def test_manage_alerts_last(browser: Browser) -> None:
-    """alerts-switch.md criterion 12: an admin switches alerts to zbui, adds a rule with three
+    """alerts-switch.md criterion 12: an admin switches alerts to Sensable, adds a rule with three
     levels, sees it fire and escalate on simulated readings, and deletes it; alerts-ack.md
     criterion 8: in between, acknowledges the alert for an hour and withdraws it;
     alerts-per-device.md criterion 10: then gives greenhouse_th its own levels, which ease the
@@ -1057,12 +1057,12 @@ def test_manage_alerts_last(browser: Browser) -> None:
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     page.goto(f"{BASE}/admin")
     section = page.get_by_role("region", name="Alerts")
-    section.get_by_role("button", name="Manage alerts in zbui").click()
+    section.get_by_role("button", name="Manage alerts in Sensable").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("one-way")
     expect(dialog).to_contain_text("Greenhouse too cold")
     dialog.get_by_role("button", name="Switch").click()
-    expect(section.get_by_role("status")).to_contain_text("Alerts are managed in zbui")
+    expect(section.get_by_role("status")).to_contain_text("Alerts are managed in Sensable")
     expect(section.get_by_role("group", name="Device offline")).to_be_visible()
 
     devices = page.evaluate(
@@ -1158,7 +1158,7 @@ def test_manage_alerts_last(browser: Browser) -> None:
 
 
 def test_manage_users_last(browser: Browser) -> None:
-    """users-in-zbui.md criterion 9: an admin switches users into zbui and adds a viewer after
+    """users-in-sensable.md criterion 9: an admin switches users into Sensable and adds a viewer after
     confirming; the viewer signs in through Pomerium once the renderer has rewritten its config,
     sees the dashboard but not the Admin page; once removed, they are refused. The switch is
     one-way, so this runs last."""
@@ -1167,12 +1167,12 @@ def test_manage_users_last(browser: Browser) -> None:
     expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     admin.goto(f"{BASE}/admin")
     section = admin.get_by_role("region", name="Users")
-    section.get_by_role("button", name="Manage users in zbui").click()
+    section.get_by_role("button", name="Manage users in Sensable").click()
     dialog = admin.get_by_role("dialog")
     expect(dialog).to_contain_text("family@example.com: viewer")
     expect(dialog).to_contain_text("one-way")
     dialog.get_by_role("button", name="Switch").click()
-    expect(section.get_by_role("status")).to_contain_text("managed in zbui now")
+    expect(section.get_by_role("status")).to_contain_text("managed in Sensable now")
     expect(section.get_by_text("Admins are added on the host.")).to_be_visible()
 
     section.get_by_label("Email").fill(new)

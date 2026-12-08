@@ -11,7 +11,7 @@ services:
   mock-idp:
     networks:
       proxy:
-        aliases: [idp.zbui.localhost]
+        aliases: [idp.sensable.localhost]
   checker:
     image: curlimages/curl:8.18.0
     profiles: [e2e-check]

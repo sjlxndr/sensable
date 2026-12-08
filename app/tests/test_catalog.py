@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from zbui.catalog import parse_bridge_devices
+from sensable.catalog import parse_bridge_devices
 
 from .conftest import bridge_devices
 

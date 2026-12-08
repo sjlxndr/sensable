@@ -2,24 +2,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY: runs in the checker container on the proxy network (tests/e2e/proxy.sh).
 # Usage: proxy_check.sh [down | z2m <status> | site <name>]
-#   down           only that nginx answers with zbui stopped
-#   z2m <status>   Pomerium answers Host z2m.zbui.localhost with <status> within 30 s
+#   down           only that nginx answers with Sensable stopped
+#   z2m <status>   Pomerium answers Host z2m.sensable.localhost with <status> within 30 s
 #   site <name>    signed in, GET /api/v1/site reports site.name <name>
 # $C below is split into words on purpose (POSIX sh has no arrays).
 # shellcheck disable=SC2086
 set -eu
-B=https://zbui.localhost
-# Reach the zbui names through the test nginx, as a browser would through the operator's proxy.
+B=https://sensable.localhost
+# Reach the Sensable names through the test nginx, as a browser would through the operator's proxy.
 # curl answers *.localhost with loopback itself, so every name is routed with --connect-to.
-C="-sS --cacert /certs/ca.crt --connect-to zbui.localhost:443:proxy-nginx:443
-   --connect-to auth.zbui.localhost:443:proxy-nginx:443
-   --connect-to idp.zbui.localhost:9443:mock-idp:9443"
+C="-sS --cacert /certs/ca.crt --connect-to sensable.localhost:443:proxy-nginx:443
+   --connect-to auth.sensable.localhost:443:proxy-nginx:443
+   --connect-to idp.sensable.localhost:9443:mock-idp:9443"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
 jar=/tmp/jar
 sign_in() {
-  curl $C -o /dev/null "https://idp.zbui.localhost:9443/_test/set-email?email=you@example.com"
+  curl $C -o /dev/null "https://idp.sensable.localhost:9443/_test/set-email?email=you@example.com"
   code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "$B/")
   [ "$code" = 200 ] || fail "sign-in flow ended with $code"
 }
@@ -27,19 +27,19 @@ sign_in() {
 case "${1:-}" in
   down)
     code=$(curl $C -o /dev/null -w '%{http_code}' "$B/" || true)
-    [ "$code" = 502 ] || fail "nginx with zbui stopped: want 502, got $code"
-    ok "nginx serves (502) while zbui is stopped"
+    [ "$code" = 502 ] || fail "nginx with Sensable stopped: want 502, got $code"
+    ok "nginx serves (502) while Sensable is stopped"
     exit 0 ;;
   z2m)
     i=0
     while :; do
-      code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: z2m.zbui.localhost' \
-        http://zbui-pomerium:80/ || true)
+      code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: z2m.sensable.localhost' \
+        http://sensable-pomerium:80/ || true)
       [ "$code" = "$2" ] && break
-      i=$((i + 1)); [ "$i" -lt 15 ] || fail "Host z2m.zbui.localhost: want $2, got $code after 30 s"
+      i=$((i + 1)); [ "$i" -lt 15 ] || fail "Host z2m.sensable.localhost: want $2, got $code after 30 s"
       sleep 2
     done
-    ok "Host z2m.zbui.localhost answers $2"
+    ok "Host z2m.sensable.localhost answers $2"
     exit 0 ;;
   site)
     sign_in
@@ -54,15 +54,15 @@ esac
 # Refusal 4: an authenticated route without a session redirects to sign-in, over https.
 loc=$(curl $C -o /dev/null -w '%{redirect_url}' "$B/api/v1/devices")
 case "$loc" in
-  https://auth.zbui.localhost/*) ok "unauthenticated request redirects to $loc" ;;
-  *) fail "unauthenticated /api/v1/devices: want redirect to https://auth.zbui.localhost/, got '$loc'" ;;
+  https://auth.sensable.localhost/*) ok "unauthenticated request redirects to $loc" ;;
+  *) fail "unauthenticated /api/v1/devices: want redirect to https://auth.sensable.localhost/, got '$loc'" ;;
 esac
 
 # Sign in through the mock IdP; the session cookie must be Secure.
 sign_in
-awk '$6 == "_zbui" { found = 1; if ($4 != "TRUE") bad = 1 } END { exit found ? bad : 1 }' "$jar" \
-  || fail "session cookie _zbui missing or not Secure: $(cat "$jar")"
-ok "signed in; _zbui cookie is Secure"
+awk '$6 == "_sensable" { found = 1; if ($4 != "TRUE") bad = 1 } END { exit found ? bad : 1 }' "$jar" \
+  || fail "session cookie _sensable missing or not Secure: $(cat "$jar")"
+ok "signed in; _sensable cookie is Secure"
 
 out=$(curl $C -b "$jar" -w '\n%{http_code} %{content_type}' "$B/api/v1/devices")
 case "$out" in
@@ -81,9 +81,9 @@ esac
 [ -s /tmp/sse ] || fail "event stream sent nothing in 20 s"
 ok "event stream delivers"
 
-# The CSRF check compares Origin with ZBUI_PUBLIC_URL, so this proves the public URL is right.
+# The CSRF check compares Origin with SENSABLE_PUBLIC_URL, so this proves the public URL is right.
 code=$(curl $C -b "$jar" -X PUT -o /dev/null -w '%{http_code}' \
-  -H "Origin: $B" -H 'X-Requested-With: zbui' -H 'Content-Type: application/json' \
+  -H "Origin: $B" -H 'X-Requested-With: sensable' -H 'Content-Type: application/json' \
   --data '{"units": "celsius"}' "$B/api/v1/me/preferences")
 [ "$code" = 200 ] || fail "PUT /api/v1/me/preferences with Origin $B: $code"
 ok "state-changing request with the public Origin is accepted"
@@ -96,6 +96,6 @@ done
 ok "public PWA files are served without a session"
 
 # Refusal 5: a Host that matches no route gets no app content.
-code=$(curl -sS -o /tmp/body -w '%{http_code}' http://zbui-pomerium:80/api/v1/devices)
-[ "$code" = 404 ] || fail "Host zbui-pomerium: want 404, got $code: $(head -c 300 /tmp/body)"
+code=$(curl -sS -o /tmp/body -w '%{http_code}' http://sensable-pomerium:80/api/v1/devices)
+[ "$code" = 404 ] || fail "Host sensable-pomerium: want 404, got $code: $(head -c 300 /tmp/body)"
 ok "unknown Host gets 404"

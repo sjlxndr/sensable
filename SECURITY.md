@@ -12,7 +12,7 @@ Only the latest release receives security fixes until 1.0.
 
 ## Scope and design
 
-zbui is designed to be exposed to the Internet behind its identity-aware proxy. Relevant reports
+Sensable is designed to be exposed to the Internet behind its identity-aware proxy. Relevant reports
 include, among others:
 - authentication or allowlist bypass, including forged or replayed identity assertions;
 - CSRF, XSS or CSP bypass in the web UI;

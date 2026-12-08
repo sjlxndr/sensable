@@ -11,13 +11,13 @@ body:
     attributes: { label: Steps to reproduce }
   - type: input
     id: version
-    attributes: { label: zbui version, description: Settings → About }
+    attributes: { label: Sensable version, description: Settings → About }
   - type: input
     id: setup
-    attributes: { label: Setup, description: "Host (e.g. Pi 5 / x86), coordinator, ZBUI_TLS mode" }
+    attributes: { label: Setup, description: "Host (e.g. Pi 5 / x86), coordinator, SENSABLE_TLS mode" }
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: "`./zbui logs app` (remove emails, domains and tokens)"
+      description: "`./sensable logs app` (remove emails, domains and tokens)"
       render: text

@@ -14,14 +14,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage.tables import alert_events, audit_log, device_settings, kv
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage.tables import alert_events, audit_log, device_settings, kv
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE, PROBE_TYPE
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
 TH = "0xa4c1380000000001"  # greenhouse_th
@@ -65,7 +65,7 @@ def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestCli
         verifier=HeaderVerifier(),
         background=False,
     )
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         yield c
@@ -743,7 +743,7 @@ def test_start_copies_labels_once_on_an_install_already_switched(
         assert svc(c).device_settings.hidden(svc(c).registry.by_id[PLUG])
         assert has_kv(c, "device_settings.labels")
         [row] = audits(c, "device_settings.labels")
-        assert row["actor"] == "zbui"
+        assert row["actor"] == "sensable"
         assert row["detail"]["copied"] == 1
         assert row["detail"]["unresolved"] == [f"devices.{TH}", "devices.nosuch"]
         [bad] = row["detail"]["invalid"]

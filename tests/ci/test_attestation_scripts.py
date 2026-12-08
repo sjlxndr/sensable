@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-REPO = "owner/zbui"
+REPO = "owner/sensable"
 # Not the owner named in REPO, so a check that read the login from REPO would fail.
 LOGIN = "attester"
 MERGE, HEAD, BASE = "m" * 40, "h" * 40, "b" * 40
@@ -153,7 +153,7 @@ def test_check_attested_is_executable_in_git():
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 set -euo pipefail
-[[ "$*" == "ps --filter label=com.docker.compose.project=zbui-e2e --format {{.Ports}}" ]] ||
+[[ "$*" == "ps --filter label=com.docker.compose.project=sensable-e2e --format {{.Ports}}" ]] ||
   { echo "fake docker: unexpected call: $*" >&2; exit 97; }
 printf '%s\n' "$FAKE_DOCKER_PORTS"
 """
@@ -176,7 +176,7 @@ def test_e2e_stack_publishes_on_loopback_only(tmp_path: Path, ports: str, expose
     (bin_dir / "docker").write_text(FAKE_DOCKER)
     (bin_dir / "docker").chmod(0o755)
     r = subprocess.run(
-        ["bash", str(ROOT / "tests" / "e2e" / "loopback-only"), "zbui-e2e"],
+        ["bash", str(ROOT / "tests" / "e2e" / "loopback-only"), "sensable-e2e"],
         env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_DOCKER_PORTS": ports},
         capture_output=True,
         text=True,

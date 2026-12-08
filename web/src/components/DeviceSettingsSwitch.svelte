@@ -90,7 +90,7 @@
     </ul>
   {:else}
     <p class="small muted">
-      Panels, hidden devices and stale-after come from config/zbui.yaml. Manage them in {app.appName}
+      Panels, hidden devices and stale-after come from config/sensable.yaml. Manage them in {app.appName}
       instead to manage panels on the Administration page, under Edit panels, and to hide devices and
       set stale-after from each device's page.
     </p>
@@ -112,8 +112,8 @@
     {#if preview}
       {#if preview.invalid.length}
         <p>
-          config/zbui.yaml holds settings {app.appName} would refuse. Fix these, run
-          <code>./zbui up</code>, and try again:
+          config/sensable.yaml holds settings {app.appName} would refuse. Fix these, run
+          <code>./sensable up</code>, and try again:
         </p>
         <ul>
           {#each preview.invalid as x (x)}<li><code>{x}</code></li>{/each}
@@ -121,7 +121,7 @@
       {:else}
         <p>
           This copies the settings of {count(preview.devices, 'device')}, with
-          {count(preview.panels, 'panel')}, from config/zbui.yaml into {app.appName}'s database.
+          {count(preview.panels, 'panel')}, from config/sensable.yaml into {app.appName}'s database.
           From then on
           {app.appName} sets panels, hidden devices and stale-after, and editing the file no longer changes
           them.

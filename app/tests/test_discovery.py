@@ -13,16 +13,16 @@ from pathlib import Path
 
 import pytest
 
-from zbui.designations.kind import installed as installed_types
-from zbui.discovery import DiscoveryError, discover
-from zbui.panels.kind import installed as installed_kinds
+from sensable.designations.kind import installed as installed_types
+from sensable.discovery import DiscoveryError, discover
+from sensable.panels.kind import installed as installed_kinds
 
 from .conftest import REPO
 
 APP = REPO / "app"
 KIND_DIRS = [
-    APP / "src/zbui/panels/kinds",
-    APP / "src/zbui/designations/types",
+    APP / "src/sensable/panels/kinds",
+    APP / "src/sensable/designations/types",
     REPO / "web/src/panels/kinds",
     REPO / "web/src/designations/types",
 ]
@@ -102,19 +102,17 @@ def test_discover_accepts_a_type_whose_models_declare_its_kind(scratch: Path) ->
     assert found.kind == "fine"
 
 
-def test_discovery_imports_nothing_from_zbui() -> None:
-    code = (
-        "import sys, zbui.discovery; print(sorted(m for m in sys.modules if m.startswith('zbui')))"
-    )
+def test_discovery_imports_nothing_from_sensable() -> None:
+    code = "import sys, sensable.discovery; print(sorted(m for m in sys.modules if m.startswith('sensable')))"
     out = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     ).stdout
-    assert out.strip() == "['zbui', 'zbui.discovery']"
+    assert out.strip() == "['sensable', 'sensable.discovery']"
 
 
 def test_importing_the_config_discovers_nothing() -> None:
     code = (
-        "import sys, zbui.config, zbui.api.app; "
+        "import sys, sensable.config, sensable.api.app; "
         "print([m for m in sys.modules if '.kinds.' in m or '.types.' in m])"
     )
     out = subprocess.run(  # noqa: S603
@@ -138,11 +136,11 @@ def installed_names() -> set[str]:
 
 
 def core_files() -> list[Path]:
-    """Every source file of the core: under ``app/src/zbui``, ``app/tests`` and ``web/src``,
+    """Every source file of the core: under ``app/src/sensable``, ``app/tests`` and ``web/src``,
     outside the kind and type folders, the migrations, and ``app/tests/test_migrations.py``,
     which name historical kinds as the migrations do."""
-    roots = [APP / "src/zbui", APP / "tests", REPO / "web/src"]
-    skip = [*KIND_DIRS, APP / "src/zbui/storage/migrations"]
+    roots = [APP / "src/sensable", APP / "tests", REPO / "web/src"]
+    skip = [*KIND_DIRS, APP / "src/sensable/storage/migrations"]
     out = []
     for root in roots:
         for p in root.rglob("*"):
@@ -186,10 +184,10 @@ def test_core_names_no_kind() -> None:
     "src",
     [
         'KIND = "alpha"\n',
-        "from zbui.panels.kinds.alpha import KIND\n",
+        "from sensable.panels.kinds.alpha import KIND\n",
         "from .kinds.alpha import KIND\n",
         "from .types.beta_type import TYPE\n",
-        "import zbui.designations.types.beta_type\n",
+        "import sensable.designations.types.beta_type\n",
         "import alpha from '../panels/kinds/alpha/index';\n",
         "import {\n  a,\n} from '../designations/types/beta_type/index';\n",
         "x = `beta_type`;\n",

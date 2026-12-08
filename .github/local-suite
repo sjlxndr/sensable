@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The command a local-suite commit status records: every check zbui has, run from this
+# The command a local-suite commit status records: every check Sensable has, run from this
 # repository's root, or on a docs-only head only the gitleaks scans. merge-queue runs it in a
 # fresh clone of the commit it then attests, before it promotes the pull request, and
 # attested.yml fails a merge whose head it did not pass on.
@@ -54,30 +54,30 @@ fi
 # stops core.askPass and SSH_ASKPASS.
 if ! err="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' git -c credential.helper= \
   -c 'credential.helper=!gh auth git-credential' \
-  fetch -q https://github.com/sjlxndr/zbui.git "${fetch[@]}" 2>&1)"; then
+  fetch -q https://github.com/sjlxndr/sensable.git "${fetch[@]}" 2>&1)"; then
   echo "local-suite: could not fetch main: $err" >&2
   echo "local-suite: GitHub must be reachable, and gh's active account for github.com must be" \
-    "able to read sjlxndr/zbui" >&2
+    "able to read sjlxndr/sensable" >&2
   exit 1
 fi
 base="$(git rev-parse FETCH_HEAD)"
 
-# One run at a time for this user: the e2e compose projects and the zbsim:local and
-# zbui-e2e-browser tags are shared.
-exec 9>"$XDG_RUNTIME_DIR/zbui-local-suite.lock"
+# One run at a time for this user: the e2e compose projects and the sensable-sim:local and
+# sensable-e2e-browser tags are shared.
+exec 9>"$XDG_RUNTIME_DIR/sensable-local-suite.lock"
 flock 9
 
 sha="$(git rev-parse --short=12 HEAD)"
-# The e2e stack runs this tag, so the operator's zbui:local is neither used nor replaced.
-export ZBUI_IMAGE=zbui ZBUI_VERSION="suite-$sha"
-db="zbui-suite-$sha-$$"
+# The e2e stack runs this tag, so the operator's sensable:local is neither used nor replaced.
+export SENSABLE_IMAGE=sensable SENSABLE_VERSION="suite-$sha"
+db="sensable-suite-$sha-$$"
 mkdir -p "$root/.tmp"
-archive="$(mktemp "$root/.tmp/zbui-suite-$sha.XXXXXX.tar")"
-steps="$(mktemp -d "$root/.tmp/zbui-suite-steps.XXXXXX")"
+archive="$(mktemp "$root/.tmp/sensable-suite-$sha.XXXXXX.tar")"
+steps="$(mktemp -d "$root/.tmp/sensable-suite-steps.XXXXXX")"
 cleanup() {
   rm -rf "$steps"
   docker rm -f "$db" >/dev/null 2>&1 || true
-  docker image rm "$ZBUI_IMAGE:$ZBUI_VERSION" >/dev/null 2>&1 || true
+  docker image rm "$SENSABLE_IMAGE:$SENSABLE_VERSION" >/dev/null 2>&1 || true
   rm -f "$archive"
 }
 trap cleanup EXIT
@@ -105,8 +105,8 @@ case "$rc" in
 esac
 
 # Started before the installs, so the server initializes while they run.
-docker run -d --rm --name "$db" -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
-  -e POSTGRES_DB=zbui -p 127.0.0.1::5432 timescale/timescaledb:2.32.1-pg17 >/dev/null
+docker run -d --rm --name "$db" -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
+  -e POSTGRES_DB=sensable -p 127.0.0.1::5432 timescale/timescaledb:2.32.1-pg17 >/dev/null
 
 python3 -m venv .venv
 # The pip a new venv bundles is the host Python's, often behind its own advisories.
@@ -133,12 +133,12 @@ kind_removal() { .github/kind-removal; }
 timescale() {
   # Over TCP: while it initializes, the server listens on its socket only, then restarts.
   for _ in $(seq 60); do
-    docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui && break
+    docker exec "$db" pg_isready -q -h 127.0.0.1 -U sensable && break
     sleep 1
   done
-  docker exec "$db" pg_isready -q -h 127.0.0.1 -U zbui
+  docker exec "$db" pg_isready -q -h 127.0.0.1 -U sensable
   port="$(docker port "$db" 5432/tcp | head -n1 | sed 's/.*://')"
-  (cd app && ZBUI_TEST_DATABASE_URL="postgresql+asyncpg://zbui:zbui@127.0.0.1:$port/zbui" \
+  (cd app && SENSABLE_TEST_DATABASE_URL="postgresql+asyncpg://sensable:sensable@127.0.0.1:$port/sensable" \
     ../.venv/bin/pytest -q -p no:cacheprovider -n auto --maxprocesses=16 \
     tests/test_ingest.py tests/test_alerts.py tests/test_locations.py \
     tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
@@ -146,22 +146,22 @@ timescale() {
     tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
     tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
     tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-    tests/test_remote_settings.py tests/test_automations.py src/zbui/panels/kinds \
-    src/zbui/designations/types)
+    tests/test_remote_settings.py tests/test_automations.py src/sensable/panels/kinds \
+    src/sensable/designations/types)
   docker rm -f "$db" >/dev/null
 }
 
 # The host's architecture only, the one production runs (ADR-0019, Out of scope). It builds
-# zbsim:local, which a by-hand e2e run may be using: wait for it, under the lock the e2e runners
+# sensable-sim:local, which a by-hand e2e run may be using: wait for it, under the lock the e2e runners
 # take, released before they take it.
 images() {
   (
-    exec 9>"$XDG_RUNTIME_DIR/zbui-e2e.lock"
+    exec 9>"$XDG_RUNTIME_DIR/sensable-e2e.lock"
     flock -n 9 || { echo "local-suite: waiting for another e2e run to finish" >&2; flock 9; }
     docker compose build app simulator
   )
-  docker save -o "$archive" "$ZBUI_IMAGE:$ZBUI_VERSION"
-  docker run --rm -v "$archive:/image.tar:ro" -v zbui-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
+  docker save -o "$archive" "$SENSABLE_IMAGE:$SENSABLE_VERSION"
+  docker run --rm -v "$archive:/image.tar:ro" -v sensable-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \
     "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high --only-fixed
 }
 

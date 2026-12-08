@@ -200,7 +200,7 @@ describe('with nothing to edit', () => {
     render(PanelEditor, { start: 'greenhouse' });
     expect(
       screen.getByText(
-        'Panels are set in config/zbui.yaml until device settings are managed in zbui.',
+        'Panels are set in config/sensable.yaml until device settings are managed in Sensable.',
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Show panels of')).toBeNull();

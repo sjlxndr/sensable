@@ -10,17 +10,17 @@ from pathlib import Path
 import pytest
 import yaml
 
-from zbui import pomerium
-from zbui.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
-from zbui.config import Settings
-from zbui.setup import mosquitto_hash, parse_env, run
+from sensable import pomerium
+from sensable.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
+from sensable.config import Settings
+from sensable.setup import mosquitto_hash, parse_env, run
 
 from .conftest import REPO
 
 
 def _repo(tmp_path: Path, env: str) -> Path:
     (tmp_path / "config").mkdir()
-    shutil.copy(REPO / "config" / "zbui.example.yaml", tmp_path / "config" / "zbui.yaml")
+    shutil.copy(REPO / "config" / "sensable.example.yaml", tmp_path / "config" / "sensable.yaml")
     (tmp_path / "deploy" / "mosquitto").mkdir(parents=True)
     shutil.copy(REPO / "deploy/mosquitto/mosquitto.conf", tmp_path / "deploy/mosquitto")
     (tmp_path / ".env").write_text(env)
@@ -34,7 +34,7 @@ def _inputs_sha256(root: Path, rels: list[str]) -> str:
     return h.hexdigest()
 
 
-APP_INPUTS = ["config/zbui.yaml"]
+APP_INPUTS = ["config/sensable.yaml"]
 MOSQUITTO_INPUTS = [
     "data/mosquitto/config/passwd",
     "data/mosquitto/config/acl",
@@ -43,12 +43,12 @@ MOSQUITTO_INPUTS = [
 
 
 ENV = """COMPOSE_PROFILES=dev
-ZBUI_DOMAIN=zbui.localhost
-ZBUI_TLS=local
-ZBUI_IDP_PROVIDER=google
-ZBUI_IDP_CLIENT_ID=abc
-ZBUI_IDP_CLIENT_SECRET="s3cret # not a comment"
-ZBUI_ZIGBEE_CHANNEL=20
+SENSABLE_DOMAIN=sensable.localhost
+SENSABLE_TLS=local
+SENSABLE_IDP_PROVIDER=google
+SENSABLE_IDP_CLIENT_ID=abc
+SENSABLE_IDP_CLIENT_SECRET="s3cret # not a comment"
+SENSABLE_ZIGBEE_CHANNEL=20
 """
 
 
@@ -80,7 +80,7 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert z2m["advanced"]["channel"] == 20 and z2m["serial"]["adapter"] == "ember"
     assert z2m["mqtt"]["password"] == "!secret mqtt_password"
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
-    assert pom["authenticate_service_url"] == "https://auth.zbui.localhost"
+    assert pom["authenticate_service_url"] == "https://auth.sensable.localhost"
     main = pom["routes"][-1]
     assert main["policy"][0]["allow"]["or"] == [{"email": {"is": "you@example.com"}}]
     assert "IDP_CLIENT_SECRET=s3cret # not a comment" in (root / "secrets/pomerium.env").read_text()
@@ -88,9 +88,10 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
 
 
 def _database_url(root: Path) -> str:
-    return parse_env(root / "data/app.env")["ZBUI_DATABASE_URL"]
+    return parse_env(root / "data/app.env")["SENSABLE_DATABASE_URL"]
 
 
+@pytest.mark.example_config
 def test_timescale_names_default_to_sensable(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale"))
     assert run(root) == 0
@@ -98,6 +99,7 @@ def test_timescale_names_default_to_sensable(tmp_path: Path) -> None:
     assert _database_url(root) == f"postgresql+asyncpg://sensable:{pw}@timescale:5432/sensable"
 
 
+@pytest.mark.example_config
 def test_timescale_names_come_from_the_settings(tmp_path: Path) -> None:
     env = ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale")
     root = _repo(tmp_path, env + "SENSABLE_POSTGRES_USER=olduser\nSENSABLE_POSTGRES_DB=olddb\n")
@@ -112,27 +114,27 @@ def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     assert run(root) == 0
     mosq_file = root / "data/mosquitto.env"
     assert mosq_file.stat().st_mode & 0o777 == 0o600
-    app = parse_env(root / "data/app.env")["ZBUI_INPUTS_SHA256"]
-    mosq = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    app = parse_env(root / "data/app.env")["SENSABLE_INPUTS_SHA256"]
+    mosq = parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"]
     assert app == _inputs_sha256(root, APP_INPUTS)
     assert mosq == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
-    cfg = root / "config/zbui.yaml"
+    cfg = root / "config/sensable.yaml"
     cfg.write_text(cfg.read_text().replace("name: My Garden", "name: Other Garden"))
     assert run(root) == 0
-    app2 = parse_env(root / "data/app.env")["ZBUI_INPUTS_SHA256"]
+    app2 = parse_env(root / "data/app.env")["SENSABLE_INPUTS_SHA256"]
     assert app2 != app and app2 == _inputs_sha256(root, APP_INPUTS)
-    assert parse_env(mosq_file)["ZBUI_INPUTS_SHA256"] == mosq
+    assert parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"] == mosq
 
     (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=zigbee"))
     assert run(root) == 0
-    mosq2 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    mosq2 = parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"]
     assert mosq2 != mosq and mosq2 == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
     conf = root / "deploy/mosquitto/mosquitto.conf"
     conf.write_text(conf.read_text() + "# changed\n")
     assert run(root) == 0
-    mosq3 = parse_env(mosq_file)["ZBUI_INPUTS_SHA256"]
+    mosq3 = parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"]
     assert mosq3 != mosq2 and mosq3 == _inputs_sha256(root, MOSQUITTO_INPUTS)
 
 
@@ -156,8 +158,8 @@ def test_app_acl_allows_only_commands_and_five_bridge_requests(tmp_path: Path) -
     """
     root = _repo(tmp_path, ENV)
     run(root)
-    zbui = _acl_users((root / "data/mosquitto/config/acl").read_text())["zbui"]
-    assert zbui == [
+    app_user = _acl_users((root / "data/mosquitto/config/acl").read_text())["sensable"]
+    assert app_user == [
         "topic read zigbee2mqtt/#",
         "topic write zigbee2mqtt/+/set",
         "topic write zigbee2mqtt/+/+/set",
@@ -195,21 +197,24 @@ def test_channel_change_after_network_formed_is_refused(tmp_path: Path, capsys) 
 
 @pytest.mark.example_config
 def test_invalid_env_fails_fast(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
-    root = _repo(tmp_path, "ZBUI_TLS=acme\nZBUI_DOMAIN=zbui.localhost\nZBUI_ZIGBEE_CHANNEL=40\n")
+    root = _repo(
+        tmp_path,
+        "SENSABLE_TLS=acme\nSENSABLE_DOMAIN=sensable.localhost\nSENSABLE_ZIGBEE_CHANNEL=40\n",
+    )
     assert run(root) == 2
     err = capsys.readouterr().err
-    assert "ZBUI_IDP_CLIENT_ID is required" in err
+    assert "SENSABLE_IDP_CLIENT_ID is required" in err
     assert "11-26" in err and "real public domain" in err
 
 
 PROXY_ENV = """COMPOSE_PROFILES=zigbee
 COMPOSE_FILE=compose.yaml:compose.proxy.yaml
-ZBUI_DOMAIN=zbui.example.org
-ZBUI_TLS=proxy
-ZBUI_HTTPS_PORT=18443
-ZBUI_IDP_PROVIDER=google
-ZBUI_IDP_CLIENT_ID=abc
-ZBUI_IDP_CLIENT_SECRET=s3cret
+SENSABLE_DOMAIN=sensable.example.org
+SENSABLE_TLS=proxy
+SENSABLE_HTTPS_PORT=18443
+SENSABLE_IDP_PROVIDER=google
+SENSABLE_IDP_CLIENT_ID=abc
+SENSABLE_IDP_CLIENT_SECRET=s3cret
 """
 
 
@@ -224,21 +229,24 @@ def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, ca
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
     assert pom["address"] == ":80" and pom["insecure_server"] is True
     assert not {"autocert", "certificates", "http_redirect_addr"} & pom.keys()
-    assert pom["authenticate_service_url"] == "https://auth.zbui.example.org"
+    assert pom["authenticate_service_url"] == "https://auth.sensable.example.org"
     app = _app_env(root)
-    assert app["ZBUI_PUBLIC_URL"] == "https://zbui.example.org"
-    assert app["ZBUI_AUTH_JWKS_URL"] == "http://zbui.example.org/.well-known/pomerium/jwks.json"
-    assert "ZBUI_AUTH_JWKS_CA_FILE" not in app
-    assert "setup ok: https://zbui.example.org (tls=proxy," in capsys.readouterr().out
+    assert app["SENSABLE_PUBLIC_URL"] == "https://sensable.example.org"
+    assert (
+        app["SENSABLE_AUTH_JWKS_URL"]
+        == "http://sensable.example.org/.well-known/pomerium/jwks.json"
+    )
+    assert "SENSABLE_AUTH_JWKS_CA_FILE" not in app
+    assert "setup ok: https://sensable.example.org (tls=proxy," in capsys.readouterr().out
     assert not (root / "data/certs/ca.crt").exists()
 
 
 @pytest.mark.parametrize(
     ("tls", "domain", "extra"),
     [
-        ("local", "zbui.localhost", ""),
-        ("acme", "zbui.example.org", ""),
-        ("tunnel", "zbui.example.org", "ZBUI_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"),
+        ("local", "sensable.localhost", ""),
+        ("acme", "sensable.example.org", ""),
+        ("tunnel", "sensable.example.org", "SENSABLE_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"),
     ],
 )
 @pytest.mark.example_config
@@ -246,19 +254,19 @@ def test_the_public_url_has_no_port_whatever_the_host_port(  # type: ignore[no-u
     tmp_path: Path, capsys, tls: str, domain: str, extra: str
 ) -> None:
     env = (
-        f"ZBUI_DOMAIN={domain}\nZBUI_TLS={tls}\nZBUI_HTTPS_PORT=8443\nZBUI_IDP_PROVIDER=google\n"
-        f"ZBUI_IDP_CLIENT_ID=abc\nZBUI_IDP_CLIENT_SECRET=s3cret\n{extra}"
+        f"SENSABLE_DOMAIN={domain}\nSENSABLE_TLS={tls}\nSENSABLE_HTTPS_PORT=8443\nSENSABLE_IDP_PROVIDER=google\n"
+        f"SENSABLE_IDP_CLIENT_ID=abc\nSENSABLE_IDP_CLIENT_SECRET=s3cret\n{extra}"
     )
     root = _repo(tmp_path, env)
     assert run(root) == 0
     app = _app_env(root)
-    assert app["ZBUI_PUBLIC_URL"] == app["ZBUI_VAPID_SUBJECT"] == f"https://{domain}"
+    assert app["SENSABLE_PUBLIC_URL"] == app["SENSABLE_VAPID_SUBJECT"] == f"https://{domain}"
     assert f"setup ok: https://{domain} (tls={tls}," in capsys.readouterr().out
 
 
 @pytest.mark.example_config
 def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    # Only .env counts: ./zbui passes Compose the COMPOSE_FILE from .env, never the shell's.
+    # Only .env counts: ./sensable passes Compose the COMPOSE_FILE from .env, never the shell's.
     monkeypatch.setenv("COMPOSE_FILE", "compose.yaml:compose.proxy.yaml")
     cases = ("", "COMPOSE_FILE=compose.yaml\n", "COMPOSE_FILE=compose.yaml:other.yaml\n")
     for n, files in enumerate(cases):
@@ -271,8 +279,8 @@ def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monke
 
 
 # ---------------------------------------------------------------- local CA (docs/specs/local-ca-names.md)
-def _local_env(domain: str = "zbui.localhost", **extra: str) -> str:
-    env = ENV.replace("ZBUI_DOMAIN=zbui.localhost", f"ZBUI_DOMAIN={domain}")
+def _local_env(domain: str = "sensable.localhost", **extra: str) -> str:
+    env = ENV.replace("SENSABLE_DOMAIN=sensable.localhost", f"SENSABLE_DOMAIN={domain}")
     return env + "".join(f"{k}={v}\n" for k, v in extra.items())
 
 
@@ -316,21 +324,21 @@ def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  #
     assert run(root) == 0
     before = _ca_files(root)
     capsys.readouterr()
-    (root / ".env").write_text(_local_env("zbui.home.arpa"))
+    (root / ".env").write_text(_local_env("sensable.home.arpa"))
     assert run(root) == 0
     after = _ca_files(root)
     assert after["data/certs/ca.crt"] != before["data/certs/ca.crt"]
     assert after["secrets/local-ca.key"] != before["secrets/local-ca.key"]
-    assert _permitted(root) == ["zbui.home.arpa"]
+    assert _permitted(root) == ["sensable.home.arpa"]
     assert _verify_every_name(root) == [
-        "auth.zbui.home.arpa",
-        "z2m.zbui.home.arpa",
-        "zbui.home.arpa",
+        "auth.sensable.home.arpa",
+        "sensable.home.arpa",
+        "z2m.sensable.home.arpa",
     ]
     (note,) = _ca_notes(capsys.readouterr().out)
     assert "replaced local CA" in note
-    assert "auth.zbui.home.arpa, z2m.zbui.home.arpa, zbui.home.arpa" in note
-    assert "trust the new data/certs/ca.crt" in note and "./zbui restart" in note
+    assert "auth.sensable.home.arpa, sensable.home.arpa, z2m.sensable.home.arpa" in note
+    assert "trust the new data/certs/ca.crt" in note and "./sensable restart" in note
 
 
 @pytest.mark.example_config
@@ -347,12 +355,12 @@ def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path:
     assert run(root) == 0
     old_key = serialization.load_pem_private_key((root / "secrets/local-ca.key").read_bytes(), None)
     old_ca = x509.load_pem_x509_certificate((root / "data/certs/ca.crt").read_bytes())
-    names = ["auth.zbui.home.arpa", "z2m.zbui.home.arpa", "zbui.home.arpa"]
+    names = ["auth.sensable.home.arpa", "sensable.home.arpa", "z2m.sensable.home.arpa"]
     leaf_key = ec.generate_private_key(ec.SECP256R1())
     now = dt.datetime.now(dt.UTC)
     leaf = (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "zbui.home.arpa")]))
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sensable.home.arpa")]))
         .issuer_name(old_ca.subject)
         .public_key(leaf_key.public_key())
         .serial_number(1)
@@ -365,18 +373,18 @@ def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path:
         .sign(old_key, hashes.SHA256())
     )
     (root / "data/certs/server.crt").write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
-    (root / ".env").write_text(_local_env("zbui.home.arpa"))
+    (root / ".env").write_text(_local_env("sensable.home.arpa"))
     assert run(root) == 0
-    assert _permitted(root) == ["zbui.home.arpa"]
+    assert _permitted(root) == ["sensable.home.arpa"]
     assert _verify_every_name(root) == names
 
 
 @pytest.mark.parametrize(
     ("extra", "outside"),
     [
-        ({"ZBUI_AUTH_DOMAIN": "login.localhost"}, "login.localhost"),
+        ({"SENSABLE_AUTH_DOMAIN": "login.localhost"}, "login.localhost"),
         # A shared suffix without a label boundary is not under the domain.
-        ({"ZBUI_LOCAL_CERT_EXTRA_NAMES": "myzbui.localhost"}, "myzbui.localhost"),
+        ({"SENSABLE_LOCAL_CERT_EXTRA_NAMES": "mysensable.localhost"}, "mysensable.localhost"),
     ],
     ids=["auth", "suffix-not-a-label"],
 )
@@ -386,7 +394,7 @@ def test_fresh_ca_covers_a_name_outside_the_domain(
 ) -> None:
     root = _repo(tmp_path, _local_env(**extra))
     assert run(root) == 0
-    assert _permitted(root) == sorted([outside, "zbui.localhost"])
+    assert _permitted(root) == sorted([outside, "sensable.localhost"])
     assert outside in _verify_every_name(root)
 
 
@@ -394,8 +402,8 @@ def test_fresh_ca_covers_a_name_outside_the_domain(
     "extra",
     [
         {},
-        {"ZBUI_AUTH_DOMAIN": "Auth.ZBUI.localhost"},
-        {"ZBUI_LOCAL_CERT_EXTRA_NAMES": "idp.zbui.localhost"},
+        {"SENSABLE_AUTH_DOMAIN": "Auth.SENSABLE.localhost"},
+        {"SENSABLE_LOCAL_CERT_EXTRA_NAMES": "idp.sensable.localhost"},
     ],
     ids=["defaults", "auth-uppercase", "extra-under-domain"],
 )
@@ -405,7 +413,7 @@ def test_ca_permits_only_the_domain_when_every_name_is_under_it(
 ) -> None:
     root = _repo(tmp_path, _local_env(**extra))
     assert run(root) == 0
-    assert _permitted(root) == ["zbui.localhost"]
+    assert _permitted(root) == ["sensable.localhost"]
     _verify_every_name(root)
 
 
@@ -414,29 +422,29 @@ def test_extra_name_under_the_domain_keeps_the_ca(tmp_path: Path) -> None:
     root = _repo(tmp_path, _local_env())
     assert run(root) == 0
     before = _ca_files(root)
-    (root / ".env").write_text(_local_env(ZBUI_LOCAL_CERT_EXTRA_NAMES="idp.zbui.localhost"))
+    (root / ".env").write_text(_local_env(SENSABLE_LOCAL_CERT_EXTRA_NAMES="idp.sensable.localhost"))
     assert run(root) == 0
     after = _ca_files(root)
     assert after["data/certs/ca.crt"] == before["data/certs/ca.crt"]
     assert after["data/certs/server.crt"] != before["data/certs/server.crt"]
-    assert "idp.zbui.localhost" in _verify_every_name(root)
+    assert "idp.sensable.localhost" in _verify_every_name(root)
 
 
 @pytest.mark.example_config
 def test_removing_an_outside_name_keeps_the_ca(tmp_path: Path) -> None:
-    root = _repo(tmp_path, _local_env(ZBUI_LOCAL_CERT_EXTRA_NAMES="zbui.home.arpa"))
+    root = _repo(tmp_path, _local_env(SENSABLE_LOCAL_CERT_EXTRA_NAMES="sensable.home.arpa"))
     assert run(root) == 0
-    assert _permitted(root) == ["zbui.home.arpa", "zbui.localhost"]
+    assert _permitted(root) == ["sensable.home.arpa", "sensable.localhost"]
     ca = (root / "data/certs/ca.crt").read_bytes()
     (root / ".env").write_text(_local_env())
     assert run(root) == 0
     assert (root / "data/certs/ca.crt").read_bytes() == ca
-    assert "zbui.home.arpa" not in _verify_every_name(root)
+    assert "sensable.home.arpa" not in _verify_every_name(root)
 
 
 @pytest.mark.example_config
 def test_rerun_with_an_outside_name_changes_nothing(tmp_path: Path) -> None:
-    root = _repo(tmp_path, _local_env(ZBUI_AUTH_DOMAIN="login.localhost"))
+    root = _repo(tmp_path, _local_env(SENSABLE_AUTH_DOMAIN="login.localhost"))
     assert run(root) == 0
     before = _ca_files(root)
     assert run(root) == 0
@@ -479,48 +487,50 @@ def test_ca_without_key_identifier_is_replaced_with_one_note(tmp_path: Path, cap
     (root / "data/certs/ca.crt").write_bytes(old.public_bytes(serialization.Encoding.PEM))
     assert run(root) == 0
     (note,) = _ca_notes(capsys.readouterr().out)
-    assert "replaced outdated local CA" in note and "./zbui restart" in note
-    assert _permitted(root) == ["zbui.localhost"]
+    assert "replaced outdated local CA" in note and "./sensable restart" in note
+    assert _permitted(root) == ["sensable.localhost"]
     _verify_every_name(root)
 
 
 # ---------------------------------------------------------------- app settings from .env (docs/specs/env-passthrough.md)
-JWT_ENV = """ZBUI_DOMAIN=zbui.localhost
-ZBUI_TLS=local
-ZBUI_AUTH_VERIFIER=jwt-header
-ZBUI_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
-ZBUI_AUTH_AUDIENCE=aud-tag
+JWT_ENV = """SENSABLE_DOMAIN=sensable.localhost
+SENSABLE_TLS=local
+SENSABLE_AUTH_VERIFIER=jwt-header
+SENSABLE_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
+SENSABLE_AUTH_AUDIENCE=aud-tag
 """
-LAN_ENV = """ZBUI_DOMAIN=zbui.localhost
-ZBUI_TLS=local
-ZBUI_AUTH_VERIFIER=lan-only
+LAN_ENV = """SENSABLE_DOMAIN=sensable.localhost
+SENSABLE_TLS=local
+SENSABLE_AUTH_VERIFIER=lan-only
 """
 GENERAL = {
-    "ZBUI_LOG_LEVEL": "debug",
-    "ZBUI_METRICS_ENABLED": "true",
-    "ZBUI_API_DOCS_ENABLED": "true",
-    "ZBUI_COMMAND_RESEND_AFTER": "7.5",
-    "ZBUI_COMMAND_MAX_SENDS": "5",
-    "ZBUI_REMOTE_RESEND_AFTER": "30",
-    "ZBUI_REMOTE_MAX_SENDS": "4",
-    "ZBUI_REMOTE_LIMIT": "3600",
+    "SENSABLE_LOG_LEVEL": "debug",
+    "SENSABLE_METRICS_ENABLED": "true",
+    "SENSABLE_API_DOCS_ENABLED": "true",
+    "SENSABLE_COMMAND_RESEND_AFTER": "7.5",
+    "SENSABLE_COMMAND_MAX_SENDS": "5",
+    "SENSABLE_REMOTE_RESEND_AFTER": "30",
+    "SENSABLE_REMOTE_MAX_SENDS": "4",
+    "SENSABLE_REMOTE_LIMIT": "3600",
 }
 
 
 @pytest.fixture
-def no_zbui_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+def no_sensable_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     for k in list(os.environ):
-        if k.startswith("ZBUI_"):
+        if k.startswith("SENSABLE_"):
             monkeypatch.delenv(k)
     return monkeypatch
 
 
 def _set(env: str, **values: str) -> str:
-    """``env`` with each ``values`` key replaced or appended (key ``X`` is written ``ZBUI_X``)."""
+    """``env`` with each ``values`` key replaced or appended (key ``X`` is written ``SENSABLE_X``)."""
     lines = [
-        ln for ln in env.splitlines() if ln.split("=", 1)[0] not in {f"ZBUI_{k}" for k in values}
+        ln
+        for ln in env.splitlines()
+        if ln.split("=", 1)[0] not in {f"SENSABLE_{k}" for k in values}
     ]
-    return "\n".join(lines + [f"ZBUI_{k}={v}" for k, v in values.items()]) + "\n"
+    return "\n".join(lines + [f"SENSABLE_{k}={v}" for k, v in values.items()]) + "\n"
 
 
 def _load_settings(root: Path, mp: pytest.MonkeyPatch) -> Settings:
@@ -540,8 +550,8 @@ def _refused(tmp_path: Path, env: str, capsys, *names: str) -> None:  # type: ig
 
 
 @pytest.mark.example_config
-def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
-    no_zbui_env.setenv("ZBUI_MQTT_PORT", "not-a-number")  # not setup's to check
+def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    no_sensable_env.setenv("SENSABLE_MQTT_PORT", "not-a-number")  # not setup's to check
     env = _set(
         JWT_ENV,
         AUTH_AUDIENCE="'a$HOME #x ${FOO}'",
@@ -553,10 +563,10 @@ def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> 
     root = _repo(tmp_path, env)
     assert run(root) == 0
     app = _app_env(root)
-    assert app["ZBUI_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
-    assert app["ZBUI_AUTH_JWKS_URL"] == "https://team.example.com/cdn-cgi/access/certs"
-    no_zbui_env.delenv("ZBUI_MQTT_PORT")
-    v = build_verifier(_load_settings(root, no_zbui_env))
+    assert app["SENSABLE_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
+    assert app["SENSABLE_AUTH_JWKS_URL"] == "https://team.example.com/cdn-cgi/access/certs"
+    no_sensable_env.delenv("SENSABLE_MQTT_PORT")
+    v = build_verifier(_load_settings(root, no_sensable_env))
     assert isinstance(v, JwtHeaderVerifier)
     assert v.header == "Cf-Access-Jwt-Assertion"
     assert v.audience == "a$HOME #x ${FOO}"
@@ -568,17 +578,17 @@ def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> 
 @pytest.mark.parametrize(
     ("change", "name"),
     [
-        ({"AUTH_JWKS_URL": ""}, "ZBUI_AUTH_JWKS_URL"),
-        ({"AUTH_AUDIENCE": ""}, "ZBUI_AUTH_AUDIENCE"),
-        ({"AUTH_JWKS_URL": "http://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
-        ({"AUTH_JWKS_URL": "HTTP://team.example.com/certs"}, "ZBUI_AUTH_JWKS_URL"),
-        ({"AUTH_JWKS_URL": "https:///certs"}, "ZBUI_AUTH_JWKS_URL"),
-        ({"AUTH_JWKS_URL": "https://:443/certs"}, "ZBUI_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": ""}, "SENSABLE_AUTH_JWKS_URL"),
+        ({"AUTH_AUDIENCE": ""}, "SENSABLE_AUTH_AUDIENCE"),
+        ({"AUTH_JWKS_URL": "http://team.example.com/certs"}, "SENSABLE_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "HTTP://team.example.com/certs"}, "SENSABLE_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https:///certs"}, "SENSABLE_AUTH_JWKS_URL"),
+        ({"AUTH_JWKS_URL": "https://:443/certs"}, "SENSABLE_AUTH_JWKS_URL"),
     ],
 )
 @pytest.mark.example_config
 def test_jwt_header_needs_an_https_key_set_and_an_audience(  # type: ignore[no-untyped-def]
-    tmp_path: Path, capsys, no_zbui_env, change: dict[str, str], name: str
+    tmp_path: Path, capsys, no_sensable_env, change: dict[str, str], name: str
 ) -> None:
     _refused(tmp_path, _set(JWT_ENV, **change), capsys, name)
 
@@ -586,28 +596,41 @@ def test_jwt_header_needs_an_https_key_set_and_an_audience(  # type: ignore[no-u
 @pytest.mark.parametrize(
     ("base", "change", "name", "verifier"),
     [
-        (ENV, {"AUTH_JWKS_URL": "https://x.example.com/certs"}, "ZBUI_AUTH_JWKS_URL", "jwt-header"),
-        (ENV, {"AUTH_ALGORITHMS": "RS256"}, "ZBUI_AUTH_ALGORITHMS", "jwt-header"),
-        (JWT_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/8"}, "ZBUI_AUTH_LAN_CIDRS", "lan-only"),
-        (JWT_ENV, {"AUTH_LAN_EMAIL": "me@lan.invalid"}, "ZBUI_AUTH_LAN_EMAIL", "lan-only"),
+        (
+            ENV,
+            {"AUTH_JWKS_URL": "https://x.example.com/certs"},
+            "SENSABLE_AUTH_JWKS_URL",
+            "jwt-header",
+        ),
+        (ENV, {"AUTH_ALGORITHMS": "RS256"}, "SENSABLE_AUTH_ALGORITHMS", "jwt-header"),
+        (JWT_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/8"}, "SENSABLE_AUTH_LAN_CIDRS", "lan-only"),
+        (JWT_ENV, {"AUTH_LAN_EMAIL": "me@lan.invalid"}, "SENSABLE_AUTH_LAN_EMAIL", "lan-only"),
     ],
 )
 @pytest.mark.example_config
 def test_a_setting_for_another_verifier_is_refused(  # type: ignore[no-untyped-def]
-    tmp_path: Path, capsys, no_zbui_env, base: str, change: dict[str, str], name: str, verifier: str
+    tmp_path: Path,
+    capsys,
+    no_sensable_env,
+    base: str,
+    change: dict[str, str],
+    name: str,
+    verifier: str,
 ) -> None:
     _refused(tmp_path, _set(base, **change), capsys, name, verifier)
 
 
 @pytest.mark.example_config
-def test_an_empty_setting_for_another_verifier_is_unset(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
-    root = _repo(tmp_path, ENV + "ZBUI_AUTH_JWKS_URL=\n")
+def test_an_empty_setting_for_another_verifier_is_unset(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV + "SENSABLE_AUTH_JWKS_URL=\n")
     assert run(root) == 0
-    assert _app_env(root)["ZBUI_AUTH_JWKS_URL"].startswith("https://zbui.localhost/")
+    assert _app_env(root)["SENSABLE_AUTH_JWKS_URL"].startswith("https://sensable.localhost/")
 
 
 @pytest.mark.example_config
-def test_general_settings_pass_through_and_unset_ones_stay_out(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+def test_general_settings_pass_through_and_unset_ones_stay_out(
+    tmp_path: Path, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
     (tmp_path / "set").mkdir()
     root = _repo(tmp_path / "set", ENV + "".join(f"{k}={v}\n" for k, v in GENERAL.items()))
     assert run(root) == 0
@@ -623,42 +646,42 @@ def test_general_settings_pass_through_and_unset_ones_stay_out(tmp_path: Path, n
     (tmp_path / "list").mkdir()
     root = _repo(tmp_path / "list", _set(JWT_ENV, AUTH_ALGORITHMS=" RS256 , ,ES256"))
     assert run(root) == 0
-    assert _app_env(root)["ZBUI_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
+    assert _app_env(root)["SENSABLE_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
 
 
 @pytest.mark.parametrize(
     ("base", "change", "name"),
     [
-        (ENV, {"LOG_LEVEL": "verbose"}, "ZBUI_LOG_LEVEL"),
-        (ENV, {"COMMAND_MAX_SENDS": "0"}, "ZBUI_COMMAND_MAX_SENDS"),
-        (ENV, {"REMOTE_LIMIT": "0"}, "ZBUI_REMOTE_LIMIT"),
-        (ENV, {"METRICS_ENABLED": "maybe"}, "ZBUI_METRICS_ENABLED"),
-        (ENV, {"AUTH_VERIFIER": "bogus"}, "ZBUI_AUTH_VERIFIER"),
-        (JWT_ENV, {"AUTH_ALGORITHMS": "HS256"}, "ZBUI_AUTH_ALGORITHMS"),
-        (JWT_ENV, {"AUTH_ALGORITHMS": "none"}, "ZBUI_AUTH_ALGORITHMS"),
-        (JWT_ENV, {"AUTH_ALGORITHMS": ","}, "ZBUI_AUTH_ALGORITHMS"),
-        (JWT_ENV, {"AUTH_AUDIENCE": '"it\'s"'}, "ZBUI_AUTH_AUDIENCE"),
-        (JWT_ENV, {"AUTH_AUDIENCE": "aud\\"}, "ZBUI_AUTH_AUDIENCE"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/33"}, "ZBUI_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "0.0.0.0/0"}, "ZBUI_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "8.8.8.0/24"}, "ZBUI_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.1/8"}, "ZBUI_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": ","}, "ZBUI_AUTH_LAN_CIDRS"),
+        (ENV, {"LOG_LEVEL": "verbose"}, "SENSABLE_LOG_LEVEL"),
+        (ENV, {"COMMAND_MAX_SENDS": "0"}, "SENSABLE_COMMAND_MAX_SENDS"),
+        (ENV, {"REMOTE_LIMIT": "0"}, "SENSABLE_REMOTE_LIMIT"),
+        (ENV, {"METRICS_ENABLED": "maybe"}, "SENSABLE_METRICS_ENABLED"),
+        (ENV, {"AUTH_VERIFIER": "bogus"}, "SENSABLE_AUTH_VERIFIER"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": "HS256"}, "SENSABLE_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": "none"}, "SENSABLE_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_ALGORITHMS": ","}, "SENSABLE_AUTH_ALGORITHMS"),
+        (JWT_ENV, {"AUTH_AUDIENCE": '"it\'s"'}, "SENSABLE_AUTH_AUDIENCE"),
+        (JWT_ENV, {"AUTH_AUDIENCE": "aud\\"}, "SENSABLE_AUTH_AUDIENCE"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/33"}, "SENSABLE_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "0.0.0.0/0"}, "SENSABLE_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "8.8.8.0/24"}, "SENSABLE_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.1/8"}, "SENSABLE_AUTH_LAN_CIDRS"),
+        (LAN_ENV, {"AUTH_LAN_CIDRS": ","}, "SENSABLE_AUTH_LAN_CIDRS"),
     ],
 )
 @pytest.mark.example_config
 def test_a_value_the_app_would_refuse_fails_setup(  # type: ignore[no-untyped-def]
-    tmp_path: Path, capsys, no_zbui_env, base: str, change: dict[str, str], name: str
+    tmp_path: Path, capsys, no_sensable_env, base: str, change: dict[str, str], name: str
 ) -> None:
     _refused(tmp_path, _set(base, **change), capsys, name)
 
 
 @pytest.mark.example_config
-def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> None:  # type: ignore[no-untyped-def]
+def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
     env = _set(LAN_ENV, AUTH_LAN_CIDRS="192.168.1.0/24, fd00::/8", AUTH_LAN_EMAIL="me@lan.invalid")
     root = _repo(tmp_path, env)
     assert run(root) == 0
-    v = build_verifier(_load_settings(root, no_zbui_env))
+    v = build_verifier(_load_settings(root, no_sensable_env))
     assert isinstance(v, LanOnlyVerifier)
     assert v.nets == [ipaddress.ip_network("192.168.1.0/24"), ipaddress.ip_network("fd00::/8")]
     assert v.email == "me@lan.invalid"
@@ -666,11 +689,11 @@ def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_zbui_env) -> No
 
 @pytest.mark.example_config
 def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
-    tmp_path: Path, no_zbui_env
+    tmp_path: Path, no_sensable_env
 ) -> None:  # type: ignore[no-untyped-def]
     env = (
-        "ZBUI_DOMAIN=zbui.example.org\nZBUI_TLS=tunnel\nZBUI_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"
-        "ZBUI_IDP_PROVIDER=google\nZBUI_IDP_CLIENT_ID=abc\nZBUI_IDP_CLIENT_SECRET=s3cret\n"
+        "SENSABLE_DOMAIN=sensable.example.org\nSENSABLE_TLS=tunnel\nSENSABLE_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n"
+        "SENSABLE_IDP_PROVIDER=google\nSENSABLE_IDP_CLIENT_ID=abc\nSENSABLE_IDP_CLIENT_SECRET=s3cret\n"
     )
     root = _repo(tmp_path, env)
     assert run(root) == 0
@@ -678,9 +701,12 @@ def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
     assert pom["address"] == ":80" and pom["insecure_server"] is True
     assert not {"autocert", "certificates", "http_redirect_addr"} & pom.keys()
     app = _app_env(root)
-    assert app["ZBUI_AUTH_JWKS_URL"] == "http://zbui.example.org/.well-known/pomerium/jwks.json"
-    assert "ZBUI_AUTH_JWKS_CA_FILE" not in app
-    assert app["ZBUI_PUBLIC_URL"] == "https://zbui.example.org"
+    assert (
+        app["SENSABLE_AUTH_JWKS_URL"]
+        == "http://sensable.example.org/.well-known/pomerium/jwks.json"
+    )
+    assert "SENSABLE_AUTH_JWKS_CA_FILE" not in app
+    assert app["SENSABLE_PUBLIC_URL"] == "https://sensable.example.org"
 
 
 # ---------------------------------------------------------------- the renderer's base (docs/specs/users-in-zbui.md)
@@ -690,7 +716,7 @@ def test_setup_writes_the_renderers_base_without_secrets(tmp_path: Path) -> None
     assert run(root) == 0
     path = root / "data/pomerium-base/base.json"
     base = json.loads(path.read_text())
-    assert base["verifier"] == "pomerium" and base["domain"] == "zbui.localhost"
+    assert base["verifier"] == "pomerium" and base["domain"] == "sensable.localhost"
     assert {"email": "you@example.com", "role": "admin"} in base["users"]
     text = path.read_text()
     env = (root / "secrets/pomerium.env").read_text().splitlines()

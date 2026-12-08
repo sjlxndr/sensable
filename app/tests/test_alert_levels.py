@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.config import Settings
-from zbui.push import generate_vapid_pem
+from sensable.config import Settings
+from sensable.push import generate_vapid_pem
 
 from .test_alert_settings import H, _events, _level, _rule, _stack, _svc, _switch, _temp
 

@@ -16,14 +16,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage.tables import audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage.tables import audit_log
 
 from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
 TH = "0xa4c1380000000001"  # greenhouse_th
@@ -180,7 +180,7 @@ def stack(
         verifier=HeaderVerifier(),
         background=False,
     )
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", catalog())
         z2m = FakeZ2M(catalog())
@@ -301,7 +301,7 @@ def test_no_response_times_out_and_is_audited(settings: Settings) -> None:
         r = rename(c, TH, "Bench")
         assert r.status_code == 504
         detail = r.json()["detail"]
-        assert "./zbui build" in detail and "./zbui up" in detail
+        assert "./sensable build" in detail and "./sensable up" in detail
         [a] = rename_audits(c)
         assert a["detail"] == {"from": "greenhouse_th", "to": "Bench", "result": "timeout"}
 

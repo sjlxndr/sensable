@@ -12,13 +12,13 @@ Steps marked ⚠️ change the host or the coordinator. Read them before running
 
 ## 0. Before you unbox (do this the day before)
 
-- [ ] The stack runs with the simulator: `COMPOSE_PROFILES=dev`, `./zbui up`, the UI shows
+- [ ] The stack runs with the simulator: `COMPOSE_PROFILES=dev`, `./sensable up`, the UI shows
       the simulated devices, and you can sign in from your phone.
-- [ ] You have a backup of the current state: `./zbui backup`.
-- [ ] The final Zigbee channel is chosen (`ZBUI_ZIGBEE_CHANNEL`, default 25). Check which 2.4 GHz
-      Wi-Fi channels your access points use: channel 25 sits above Wi-Fi channel 11, 15 sits
-      between Wi-Fi 1 and 6, 20 between 6 and 11. **Changing it after pairing means re-pairing
-      every device.**
+- [ ] You have a backup of the current state: `./sensable backup`.
+- [ ] The final Zigbee channel is chosen (`SENSABLE_ZIGBEE_CHANNEL`, default 25). Check which 2.4
+      GHz Wi-Fi channels your access points use: channel 25 sits above Wi-Fi channel 11, 15 sits
+      between Wi-Fi 1 and 6, 20 between 6 and 11. **Changing it after pairing means re-pairing every
+      device.**
 - [ ] You know the host's LAN IP (`ip -4 addr`) for the Zigbee2MQTT admin page.
 
 ## 1. Plug in the coordinator
@@ -86,7 +86,7 @@ Containers run as your user, so your user's group must be able to open the devic
 stat -c '%G %g' "$(readlink -f "$DEV")"   # usually: dialout 20
 ```
 
-Put that group id in `.env` as `ZBUI_SERIAL_GID` (default 20). You don't need to add yourself to
+Put that group id in `.env` as `SENSABLE_SERIAL_GID` (default 20). You don't need to add yourself to
 `dialout` on the host; only the container gets the group.
 
 ## 2. Check, and if needed flash, the coordinator firmware
@@ -96,7 +96,7 @@ shipped with 6.10.x, which only works with the deprecated `ezsp` driver. Flash o
 with the stack stopped, **before** Zigbee2MQTT ever starts on it.
 
 ```bash
-./zbui down                                   # nothing may hold the serial port
+./sensable down                                   # nothing may hold the serial port
 pipx install universal-silabs-flasher         # or: python3 -m pip install --user universal-silabs-flasher
 universal-silabs-flasher --device "$DEV" probe   # $DEV from step 1
 ```
@@ -122,10 +122,12 @@ docker run --rm --device "$(readlink -f "$DEV")":/dev/zigbee \
 ⚠️ **Flashing** (reversible: you can always flash another image, but don't unplug mid-flash):
 
 1. Download a Zigbee **NCP** firmware for the ZBDongle-E (EFR32MG21). Use **software flow
-   control, 115200 baud**, because that's what `ZBUI_ZIGBEE_RTSCTS=false` and
-   `ZBUI_ZIGBEE_BAUDRATE=115200` expect. Sources:
-   - ITead's official repo: `github.com/itead/Sonoff_Zigbee_Dongle_Firmware` (Dongle-E → EZNet folder)
-   - Community builds: `github.com/darkxst/silabs-firmware-builder` releases (`zbdonglee_zigbee_ncp_*_115200_sw.gbl`)
+   control, 115200 baud**, because that's what `SENSABLE_ZIGBEE_RTSCTS=false` and
+   `SENSABLE_ZIGBEE_BAUDRATE=115200` expect. Sources:
+   - ITead's official repo: `github.com/itead/Sonoff_Zigbee_Dongle_Firmware` (Dongle-E → EZNet
+     folder)
+   - Community builds: `github.com/darkxst/silabs-firmware-builder` releases
+     (`zbdonglee_zigbee_ncp_*_115200_sw.gbl`)
 
    Check the file's SHA-256 against the release page.
 2. Flash. If `probe` gave you `Permission denied`, replace `universal-silabs-flasher` in both
@@ -143,26 +145,26 @@ Then move the dongle back to the server.
 
 ## 3. Switch the stack from simulator to hardware
 
-1. Stop everything, including the simulator: `./zbui down`.
+1. Stop everything, including the simulator: `./sensable down`.
 2. Edit `.env`:
    ```bash
    COMPOSE_PROFILES=zigbee                        # remove "dev"
-   ZBUI_ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
-   ZBUI_ZIGBEE_ADAPTER=ember
-   ZBUI_ZIGBEE_BAUDRATE=115200
-   ZBUI_ZIGBEE_RTSCTS=false
-   ZBUI_ZIGBEE_CHANNEL=25                         # final answer
-   ZBUI_SERIAL_GID=20
-   ZBUI_Z2M_FRONTEND_BIND=192.168.1.10            # this host's LAN IP
+   SENSABLE_ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
+   SENSABLE_ZIGBEE_ADAPTER=ember
+   SENSABLE_ZIGBEE_BAUDRATE=115200
+   SENSABLE_ZIGBEE_RTSCTS=false
+   SENSABLE_ZIGBEE_CHANNEL=25                         # final answer
+   SENSABLE_SERIAL_GID=20
+   SENSABLE_Z2M_FRONTEND_BIND=192.168.1.10            # this host's LAN IP
    ```
-3. Run `./zbui setup`. This removes the simulator's MQTT account. It won't touch an existing
+3. Run `./sensable setup`. This removes the simulator's MQTT account. It won't touch an existing
    `data/z2m/configuration.yaml`; it was created with the channel from `.env`, so check it says
    `channel: 25`.
 4. Optional ⚠️: clear simulated history so charts start clean. This deletes the app database
    (readings, alert history, push subscriptions) and the broker's retained messages:
    ```bash
-   ./zbui backup                                     # just in case
-   rm data/app/zbui.db* && rm -r data/mosquitto/data
+   ./sensable backup                                     # just in case
+   rm data/app/sensable.db* && rm -r data/mosquitto/data
    ```
    If you skip this, the simulated devices disappear from the dashboard automatically once
    Zigbee2MQTT publishes its own device list. Their history stays in the database.
@@ -170,25 +172,27 @@ Then move the dongle back to the server.
 ## 4. Start Zigbee2MQTT and confirm it talks to the coordinator
 
 ```bash
-./zbui up
-./zbui logs zigbee2mqtt
+./sensable up
+./sensable logs zigbee2mqtt
 ```
 
 Look for:
-- `Starting zigbee-herdsman` → `Coordinator firmware version: '{"meta":{...,"revision":"7.4.x..."}}'`
+- `Starting zigbee-herdsman` → `Coordinator firmware version:
+  '{"meta":{...,"revision":"7.4.x..."}}'`
 - `Currently X devices are joined` and `Zigbee2MQTT started!`
 - On first start: network key, PAN ID and extended PAN ID are generated and written to
   `data/z2m/secret.yaml` / `configuration.yaml`.
 
-In the zbui UI: **Settings → About** shows Zigbee2MQTT online, coordinator `EmberZNet`, channel 25.
+In the Sensable UI: **Settings → About** shows Zigbee2MQTT online, coordinator `EmberZNet`, channel
+25.
 
-**Back up now:** `./zbui backup`. `data/z2m` holds the network key and device database. Losing
+**Back up now:** `./sensable backup`. `data/z2m` holds the network key and device database. Losing
 it means re-pairing everything.
 
 Common failures:
 | Log says | Cause / fix |
 |---|---|
-| `Error: Failed to open serial port ... Permission denied` | `ZBUI_SERIAL_GID` doesn't match the device's group |
+| `Error: Failed to open serial port ... Permission denied` | `SENSABLE_SERIAL_GID` doesn't match the device's group |
 | `no such file or directory` for `/dev/serial/by-id/...` | wrong path in `.env`, or brltty grabbed it (step 1) |
 | `ASH ... RSTACK timeout` / `Failed to start EZSP layer` | firmware too old or a hardware-flow-control image (step 2), or the wrong baud rate |
 | `Resource busy` | something else holds the port: `sudo lsof "$(readlink -f "$DEV")"` |
@@ -199,32 +203,32 @@ Open the Zigbee2MQTT admin page at `http://<host-LAN-IP>:8080`. It asks for the 
 `data/z2m/secret.yaml` (`frontend_auth_token`).
 
 To pair from a phone or anywhere off the LAN, turn on the admin-only route instead
-([ADR-0007](adr/0007-z2m-frontend-lan-only.md)): set `ZBUI_Z2M_PROXY_ROUTE=true` in `.env`, add
+([ADR-0007](adr/0007-z2m-frontend-lan-only.md)): set `SENSABLE_Z2M_PROXY_ROUTE=true` in `.env`, add
 DNS for `z2m.<domain>`, then apply the change as the README's
-[Configuration](../README.md#configuration) section says. With `ZBUI_TLS=local` or `acme`, the
+[Configuration](../README.md#configuration) section says. With `SENSABLE_TLS=local` or `acme`, the
 certificate covers the name without further steps. With `tunnel`, add `z2m.<domain>` as a public
 hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and its certificate:
 [exposure option C](exposure.md#option-c-behind-a-reverse-proxy-you-already-run-zbui_tlsproxy).
 The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
 the token after sign-in.
 
-Admins can pair from zbui itself instead, once pairing is on: `features.pairing: true` in
-`config/zbui.yaml` (then `./zbui up`), or **Pairing** under **Admin → Features** once an admin
-has moved the `features` area into zbui ([spec](specs/features-switch.md)). **Devices → Pair
-devices** opens joining with a countdown and lists devices as they join and finish their
+Admins can pair from Sensable itself instead, once pairing is on: `features.pairing: true` in
+`config/sensable.yaml` (then `./sensable up`), or **Pairing** under **Admin → Features** once an
+admin has moved the `features` area into Sensable ([spec](specs/features-switch.md)). **Devices →
+Pair devices** opens joining with a countdown and lists devices as they join and finish their
 interview, and **Remove device** on a device's page unpairs it
 ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). However a device joins, **Devices → Set up
-devices** lists it until it is renamed and, once locations are managed in zbui, given a
-location; its **Set up** button renames it in Zigbee2MQTT and, while each is managed in zbui,
-sets its location and settings, in one place ([spec](specs/device-adoption.md)). The Z2M
-frontend can still rename it too.
+devices** lists it until it is renamed and, once locations are managed in Sensable, given a
+location; its **Set up** button renames it in Zigbee2MQTT and, while each is managed in Sensable,
+sets its location and settings, in one place ([spec](specs/device-adoption.md)). The Z2M frontend
+can still rename it too.
 
 An admin's device page, and its **Set up** panel, also have **Re-interview** and
 **Reconfigure**, with or without `features.pairing` ([spec](specs/z2m-maintenance.md)).
 Re-interview asks the device what it is again: use it when its model or readings are missing,
 typically after an interview that failed while it slept. Reconfigure resends how often it
 reports: use it when it has stopped reporting. Wake a battery device first by pressing its
-button. zbui answers at once and keeps track of the request for up to 10 minutes
+button. Sensable answers at once and keeps track of the request for up to 10 minutes
 ([spec](specs/maintenance-tracking.md)): the device's row under **Set up devices** on the
 Devices page shows it while it runs and how it ended, and the device page shows how it
 ended. Until it ends, another request for that device is refused.
@@ -233,11 +237,11 @@ ended. Until it ends, another request for that device is refused.
 to the greenhouse. Sensors pair to whatever is nearest, so they should find the plug.
 
 1. **Plug** (`greenhouse_plug`): plug it in under the porch near the greenhouse.
-   - Permit join: `./zbui pair 180`, **Devices → Pair devices** in zbui, or "Permit join (All)"
-     in the Z2M frontend.
+   - Permit join: `./sensable pair 180`, **Devices → Pair devices** in Sensable, or "Permit join
+     (All)" in the Z2M frontend.
    - Factory-reset the plug into pairing mode (THIRDREALITY: hold the button until the LED blinks;
      check the leaflet for the exact time).
-   - When it shows up, **rename** it to `greenhouse_plug`: **Devices → Set up devices** in zbui,
+   - When it shows up, **rename** it to `greenhouse_plug`: **Devices → Set up devices** in Sensable,
      or the Z2M frontend.
 2. **Greenhouse sensor** (`greenhouse_th`): permit join again, then press and hold the SNZB-02WD's
    pairing button (about 5 s, until its LED/screen indicates pairing). Do this **inside the
@@ -246,14 +250,14 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
 3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`, the
    same way.
 
-Names must match `config/zbui.yaml` for labels, locations and rules to apply. Other names still
-show up in the UI, just without your labels. Once an admin has moved locations into zbui
+Names must match `config/sensable.yaml` for labels, locations and rules to apply. Other names still
+show up in the UI, just without your labels. Once an admin has moved locations into Sensable
 (**Admin → Locations**), set a new device's location under **Devices → Set up devices**, and any
 device's from its page.
 
 ## 6. Check the mesh
 
-- **Link quality (LQI)** is on each device card in zbui and in the Z2M frontend.
+- **Link quality (LQI)** is on each device card in Sensable and in the Z2M frontend.
   - **> 80:** solid.
   - **30–80:** OK, but watch it.
   - **< 30:** fix the routing. Move the plug closer, re-orient the coordinator antenna, or add
@@ -264,31 +268,32 @@ device's from its page.
 
 ## 7. Verify end to end
 
-- [ ] All three devices are **Online** in zbui with fresh "seen" times.
+- [ ] All three devices are **Online** in Sensable with fresh "seen" times.
 - [ ] Charts are filling in.
 - [ ] Phone: open the site, **Add to Home Screen** (required for push on iOS), open it from the
       Home Screen, **Settings → Turn on notifications in this browser**, then **Send test**.
 - [ ] Trigger a real alert: hold the greenhouse sensor in your hand (temperature rises), or
-      temporarily set a rule like `above: 25` with `for: 0s`, then run `./zbui up`.
+      temporarily set a rule like `above: 25` with `for: 0s`, then run `./sensable up`.
 - [ ] Unplug the plug for ~10 minutes. You get a "Device offline" alert, then "Resolved" after you
-      plug it back in. (Z2M marks routers offline after `availability.active.timeout`, default 10 min.)
+      plug it back in. (Z2M marks routers offline after `availability.active.timeout`, default 10
+      min.)
 - [ ] Time a re-interview: on the plug's page press **Re-interview**, and note the seconds
       until "Re-interviewed …" or an error shows there. Then the same on `greenhouse_th`,
       pressing its button just before. Do the same with **Reconfigure**. If any takes more than
-      a few minutes, record it in an issue: zbui stops waiting at 10 minutes.
+      a few minutes, record it in an issue: Sensable stops waiting at 10 minutes.
 
 ## 8. Backups
 
-`./zbui backup` writes `backups/zbui-<timestamp>.tar.gz` with `.env`, `config/`, `secrets/`
+`./sensable backup` writes `backups/sensable-<timestamp>.tar.gz` with `.env`, `config/`, `secrets/`
 and `data/`. It contains secrets, so store it **encrypted and off this machine**.
 
 Schedule it nightly (crontab of the user who runs the stack):
 
 ```cron
-17 3 * * * cd /path/to/zbui && ./zbui backup >/dev/null 2>&1 && find backups -name 'zbui-*.tar.gz' -mtime +14 -delete
+17 3 * * * cd /path/to/sensable && ./sensable backup >/dev/null 2>&1 && find backups -name 'sensable-*.tar.gz' -mtime +14 -delete
 ```
 
 Then copy `backups/` off the host with your usual tool (restic, rclone to encrypted storage, …).
-Test a restore once on a spare machine: `./zbui restore backups/zbui-….tar.gz && ./zbui up`.
-The network key in `data/z2m` lets a new host with the **same coordinator** take over without
+Test a restore once on a spare machine: `./sensable restore backups/sensable-….tar.gz && ./sensable
+up`. The network key in `data/z2m` lets a new host with the **same coordinator** take over without
 re-pairing.
