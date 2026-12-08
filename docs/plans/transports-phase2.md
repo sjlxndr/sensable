@@ -4,6 +4,16 @@ Who reads it: whoever implements [phase 2 of transports.md](../specs/transports.
 
 This is the research inventory taken on 2026-12-08 at `34bc111`, before any phase 2 code. Decisions made since are in the spec's Assumptions.
 
+Superseded since it was taken, and settled in the spec:
+
+* Phase 2 ships as three pull requests: 2a (the contract, the move, the tests' move, #208 to
+  #210), 2b (property overrides) and 2c (setup, Compose, CLI, env renames, #150). The commit order
+  in section 7 is 2a's up to its step 8, with step 9 being 2b and step 10 being 2c; 2a also sets
+  `SENSABLE_TRANSPORTS=zigbee2mqtt` in `.env.example` and the e2e runners.
+* The conflict between criteria 10 and 11 is settled as option (a).
+* Criteria numbers here are the old ones: the spec's Phase 2a, 2b and 2c lists are current.
+* `SENSABLE_TRANSPORTS` is comma-separated in `.env` and a JSON array in `data/app.env`.
+
 All paths are relative to the worktree root `/home/sjlxndr/projects/zbui/.claude/worktrees/transports-p2` (branch `feature/transport-interface`, HEAD `34bc111`, tree clean). The work was read-only: nothing was written and no tests were run. Issues #150, #208, #209 and #210 were read with `gh issue view N -R sjlxndr/sensable`.
 
 **Three findings need a decision before the plan is written:**
