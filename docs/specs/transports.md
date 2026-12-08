@@ -482,10 +482,14 @@ Each phase is its own pull request, and is done when its criteria pass.
 
 ### Deferred
 
-* Per-model profiles, the second spec layer.
-* Showing raw messages for transports other than Zigbee2MQTT (conflict 2).
-* Removing the experimental label from ChirpStack and TTN, after a hardware test of each.
-* TTN `down/replace`, which would let a newer write replace a queued one at the network server.
+* Per-model profiles, the second spec layer
+  ([#200](https://github.com/sjlxndr/zbui/issues/200)).
+* Showing raw messages for transports other than Zigbee2MQTT, conflict 2
+  ([#201](https://github.com/sjlxndr/zbui/issues/201)).
+* Removing the experimental label from ChirpStack and TTN, after a hardware test of each
+  ([#202](https://github.com/sjlxndr/zbui/issues/202)).
+* TTN `down/replace`, which would let a newer write replace a queued one at the network server
+  ([#203](https://github.com/sjlxndr/zbui/issues/203)).
 
 ## Threat model
 
