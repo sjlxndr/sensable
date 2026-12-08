@@ -51,7 +51,8 @@ KIND = "zigbee2mqtt"
 REQUEST_TIMEOUT = 30.0
 # A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
 RENAME_TIMEOUT = 10.0
-# The retained device list carries every device's full description.
+# The retained device list carries every device's full description, and the definitions every
+# device's clusters.
 DEVICE_LIST_LIMIT = 8 * 1024 * 1024
 PAIRING_OFF = "pairing turned off"
 
@@ -83,6 +84,17 @@ def _json(v: Any) -> str:
     return json.dumps(v, sort_keys=True)
 
 
+def _str(v: Any) -> str | None:
+    return v if isinstance(v, str) else None
+
+
+def _field(payload: dict[str, Any], key: str, sub: str) -> Any:
+    """``payload[key][sub]``, or None when either is missing or ``payload[key]`` is not an
+    object."""
+    inner = payload.get(key)
+    return inner.get(sub) if isinstance(inner, dict) else None
+
+
 def _epoch_ms(v: Any) -> str | None:
     """Zigbee2MQTT's ``permit_join_end`` (epoch milliseconds) as an RFC 3339 string."""
     if isinstance(v, bool) or not isinstance(v, int | float):
@@ -111,7 +123,11 @@ class Zigbee2MQTT:
         return [Subscription(f"{self.base}/#", 1)]
 
     def size_limits(self) -> list[tuple[str, int]]:
-        return [(f"{self.base}/bridge/devices", DEVICE_LIST_LIMIT)]
+        return [
+            (f"{self.base}/bridge/devices", DEVICE_LIST_LIMIT),
+            # Ignored, but past 64 KiB on a real install (244 KB on 2.14.3 with 12 devices).
+            (f"{self.base}/bridge/definitions", DEVICE_LIST_LIMIT),
+        ]
 
     def parse(self, topic: str, payload: bytes, now: datetime) -> list[Event]:
         if not topic.startswith(self.base + "/"):
@@ -165,14 +181,17 @@ class Zigbee2MQTT:
         elif sub == "devices" and isinstance(payload, list):
             return self._devices(payload)
         elif sub == "state" and isinstance(payload, dict):
-            self.state = payload.get("state")
+            state = payload.get("state")
+            self.state = state if state in ("online", "offline") else None
             return [Health()]
         elif sub == "info" and isinstance(payload, dict):
+            channel = _field(payload, "network", "channel")
+            permit = payload.get("permit_join")
             self.info = {
-                "version": payload.get("version"),
-                "coordinator": (payload.get("coordinator") or {}).get("type"),
-                "channel": (payload.get("network") or {}).get("channel"),
-                "permit_join": payload.get("permit_join"),
+                "version": _str(payload.get("version")),
+                "coordinator": _str(_field(payload, "coordinator", "type")),
+                "channel": channel if isinstance(channel, int) and channel is not True else None,
+                "permit_join": permit if isinstance(permit, bool) else None,
                 "permit_join_end": _epoch_ms(payload.get("permit_join_end")),
             }
             return [Health()]

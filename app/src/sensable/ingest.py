@@ -69,8 +69,9 @@ class Ingest:
         self.automations: Automations | None = None
 
     # ------------------------------------------------------------------ refusals
-    def _refusal(self, conn: Connection, ev: Event) -> tuple[str, str] | None:
-        """(device ID, reason) when the event is refused, else None."""
+    def _refusal(self, conn: Connection, ev: Event, pending: set[str]) -> tuple[str, str] | None:
+        """(device ID, reason) when the event is refused, else None. ``pending`` holds the new IDs
+        that this message's earlier ``DeviceSeen`` events will create; they count toward the cap."""
         if isinstance(ev, DeviceList | Health):
             return None
         device_id = ev.info.id if isinstance(ev, DeviceSeen) else ev.id
@@ -87,21 +88,25 @@ class Ingest:
                 return ev.replaces, "foreign"
         if (
             device_id not in self.registry.by_id
+            and device_id not in pending
             and replaced is None
             and not isinstance(ev, WriteFailed)
         ):
             own = sum(1 for d in self.registry.by_id.values() if d.transport == conn.kind)
-            if own >= conn.settings.max_devices:
+            if own + len(pending) >= conn.settings.max_devices:
                 return device_id, "cap"
+            if isinstance(ev, DeviceSeen):
+                pending.add(device_id)
         return None
 
     # ------------------------------------------------------------------ dispatch
     async def apply(self, conn: Connection, events: Sequence[Event], now: datetime) -> None:
         seen: list[DeviceSeen] = []
+        pending: set[str] = set()
         described = 0
         listed = False
         for ev in events:
-            refused = self._refusal(conn, ev)
+            refused = self._refusal(conn, ev, pending)
             if refused is not None:
                 device_id, reason = refused
                 drop(conn.kind, reason)
@@ -120,6 +125,7 @@ class Ingest:
                 await self._seen(conn, seen)
                 described += len(seen)
                 listed, seen = True, []
+                pending.clear()
             if isinstance(ev, DeviceList):
                 async with self.registry.lock:
                     self.registry.apply_list(conn.kind, ev.ids)

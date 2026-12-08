@@ -173,6 +173,23 @@ def test_the_device_belongs_to_the_transport_that_last_sent_an_event_for_it(
     assert rows["shared:x1"]["transport"] == "bench_other"
 
 
+def test_listing_and_ownership_survive_a_restart(settings: Settings) -> None:
+    with started(settings) as c:
+        for d in ("bench:a1", "bench:a2", "shared:x1", "shared:x2"):
+            seen(c, d)
+        seen(c, "spare:b1", transport="bench_other")
+        listed(c, ["bench:a1"])  # unlists a2 and both shared devices, not spare:b1
+        report(c, "shared:x1", {"temperature": 2.0}, transport="bench_other")
+        available(c, "shared:x2", transport="bench_other")
+    with started(settings) as c:
+        reg = svc(c).registry
+        assert reg.get("bench:a1").in_catalog and not reg.get("bench:a2").in_catalog
+        assert reg.get("spare:b1").in_catalog
+        for d in ("shared:x1", "shared:x2"):
+            assert reg.get(d).in_catalog, d
+            assert reg.get(d).transport == "bench_other", d
+
+
 def test_write_failed_ends_the_settings_request_failed(c: TestClient) -> None:
     seen(c, "bench:a1", specs={"level": LEVEL})
     sent = mqtt(c)
@@ -323,33 +340,44 @@ def test_a_device_whose_transport_is_not_enabled_keeps_its_readings(orphan: Test
     assert d["state"]["temperature"] == 9.5 and d["transport"] == "bench"
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "body"),
-    [
-        ("post", "/commands", {"property": "state", "value": "ON"}),
-        ("put", "/remote-settings/level", {"value": 10}),
-        ("put", "/name", {"name": "porch2"}),
-        ("delete", "", None),
-        ("get", "/messages", None),
-    ],
-)
+GATED = [
+    ("post", "/commands", {"property": "state", "value": "ON"}),
+    ("put", "/remote-settings/level", {"value": 10}),
+    ("put", "/name", {"name": "porch2"}),
+    ("delete", "", None),
+    ("get", "/messages", None),
+]
+
+
+def _call(c: TestClient, method: str, device_id: str, path: str, body: Any, headers: Any) -> Any:
+    kw: dict[str, Any] = {"headers": headers}
+    if body is not None:
+        kw["json"] = body
+    return c.request(method, f"/api/v1/devices/{device_id}{path}", **kw)
+
+
+@pytest.mark.parametrize(("method", "path", "body"), GATED)
 def test_a_device_whose_transport_is_not_enabled_answers_409(
     orphan: TestClient, method: str, path: str, body: Any
 ) -> None:
-    kw: dict[str, Any] = {"headers": ADMIN}
-    if body is not None:
-        kw["json"] = body
-    r = orphan.request(method, f"/api/v1/devices/bench:a1{path}", **kw)
+    r = _call(orphan, method, "bench:a1", path, body, ADMIN)
     assert r.status_code == 409, r.text
     assert r.json()["detail"] == "Bench is not enabled"
+
+
+@pytest.mark.parametrize(("method", "path", "body"), GATED)
+def test_an_unknown_device_or_a_missing_role_answers_before_the_409(
+    orphan: TestClient, method: str, path: str, body: Any
+) -> None:
+    assert _call(orphan, method, "bench:nope", path, body, ADMIN).status_code == 404
+    viewer = {**H, "X-Test-User": "viewer@example.com"}
+    assert _call(orphan, method, "bench:a1", path, body, viewer).status_code == 403
 
 
 def test_a_device_whose_transport_is_not_enabled_has_its_pending_settings_cancelled(
     orphan: TestClient,
 ) -> None:
     orphan.portal.call(svc(orphan).remote.sweep)
-    out = orphan.get("/api/v1/devices/bench:a1/remote-settings", headers=OP).json()
-    assert out == [] or out[0]["request"]["status"] == "cancelled"
     assert svc(orphan).remote.get("bench:a1", "level").status == "cancelled"
 
 

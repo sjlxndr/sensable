@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -177,6 +177,7 @@ class Removes(Protocol):
     async def remove(self, device: Device, force: bool, actor: str) -> None: ...
 
 
+@runtime_checkable
 class Closes(Protocol):
     def close(self) -> None: ...
 

@@ -8,7 +8,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -30,7 +30,7 @@ from ..registry import Device
 from ..remote import RemoteError
 from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
-from ..transports import Capability, TransportError
+from ..transports import Capability, Removes, Renames, TransportError
 from ..users import UsersError
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
@@ -762,7 +762,7 @@ async def rename_device(
     conn = require_transport(s, d, Capability.rename)
     old = d.friendly_name
     try:
-        name = await conn.running.rename(d, body.name, p.email)
+        name = await cast(Renames, conn.running).rename(d, body.name, p.email)
     except TransportError as exc:
         raise ApiError(exc.status, exc.detail) from exc
     return RenameOut(from_=old, to=name)
@@ -1506,7 +1506,7 @@ async def remove_device(
     if not d.in_catalog:
         raise ApiError(404, "device not found")
     try:
-        await conn.running.remove(d, force, p.email)
+        await cast(Removes, conn.running).remove(d, force, p.email)
     except TransportError as exc:
         raise ApiError(exc.status, exc.detail) from exc
     return Response(status_code=204)

@@ -1,6 +1,7 @@
 # Spec: Sensable, with radios as transport plug-ins
 
-Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207).
+Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
+implemented (PR #211).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
@@ -126,7 +127,7 @@ not its name. The export provides:
 | `settings_model` | A pydantic settings model read from the environment with the prefix `SENSABLE_<KIND>_` (its broker URL, user, topics, device cap and anything else it needs; from phase 2c, while in 2a the Zigbee2MQTT transport reads today's keys); its fields are the `.env` keys setup passes to the app for this transport |
 | `provisional(id)` | Whether an ID stands for a device the transport has not listed yet (Zigbee2MQTT's `unknown-<hash>`); such a device is neither listed nor removed, and a `DeviceSeen` may replace it |
 | `router` | Optional: a FastAPI router mounted under `/api/v1/transports/<kind>/` while the transport is enabled, for features only this transport has |
-| `build(plugin, settings, core)` | Returns the running transport, given its export, its settings and the core: the read-only device view, a publish that applies the topic refusal below, the live bus, the audit log, the feature flags and its own connection's state |
+| `build(plugin, settings, core)` | Returns the running transport, given its export, its settings and the core: the registry and the storage, a publish that applies the topic refusal below, the live bus, the audit log, the feature flags and its own connection's state |
 | `setup` | Optional (from phase 2c): run by `./sensable setup` when the transport is enabled; writes the transport's own files (Zigbee2MQTT's `configuration.yaml`) and names the Mosquitto users and ACL lines it needs |
 
 The running transport provides:
@@ -200,8 +201,9 @@ count only the transport's own devices.
 
 A message larger than its topic's limit (64 KiB unless the transport's `size_limits` raise it) is
 dropped before `parse`, counted and logged naming the transport and topic. Zigbee2MQTT subscribes
-to `<base>/#` and raises the limit for `<base>/bridge/devices` alone to 8 MiB: that retained
-message holds every device's full description, so a real install's list can pass 64 KiB.
+to `<base>/#` and raises the limit for `<base>/bridge/devices` and `<base>/bridge/definitions` to
+8 MiB: the retained device list holds every device's full description, so a real install's list
+can pass 64 KiB, and the definitions, which Sensable ignores, already do.
 
 ### Connections
 
@@ -741,6 +743,10 @@ criteria pass.
   ([#203](https://github.com/sjlxndr/zbui/issues/203)).
 * Forgetting a device in Sensable on a transport without `remove`, for devices a gateway created
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
+* Storing a device whose first event is an availability change: `Storage.set_availability` updates
+  only an existing row, so on a transport without `complete_list` such a device is listed until a
+  restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one
+  (phase 3).
 
 ## Threat model
 
@@ -749,7 +755,7 @@ cloud service (TTN) run by a third party.
 
 * **Device and gateway payloads** are controlled by whoever holds the radio or the gateway's
   credentials. They may be malformed, oversized, or claim any ID inside their transport's namespace.
-  A message over its topic's limit (64 KiB, or 8 MiB for Zigbee2MQTT's device list) is dropped
+  A message over its topic's limit (64 KiB, or 8 MiB for Zigbee2MQTT's device list and definitions) is dropped
   before parsing (criterion 17); a payload of the wrong shape is dropped whole, and within one
   every field is parsed to the expected type or dropped alone (criterion 21, phase 3); a payload
   that does not parse is counted and ignored (criterion 17; criteria 21 and 29 for phases 3 to
@@ -834,14 +840,16 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.
 * Phase 2 ships as three pull requests, 2a, 2b and 2c (the owner, 2026-12-08), and the core's
   tests move off Zigbee2MQTT feeds onto the throwaway transport (the owner, 2026-12-08).
-* `build(settings, core)` hands a transport more than a device view, and `health()` and
+* `build(plugin, settings, core)` hands a transport the registry and the storage rather than a
+  read-only device view, and `health()` and
   `provisional(id)` are as the contract table says. Each connection applies its messages one at a
   time, so `parse` reads device state through the view without the registry lock.
 * `GET /api/v1/site` answers `transports`, one entry per enabled transport: `kind`, `title`,
   `experimental`, `capabilities` and its `health()`. The `transport` live event carries one such
   entry, and replaces the `bridge` event.
 * A message's limit is 64 KiB unless the transport's `size_limits` raise it for that topic;
-  Zigbee2MQTT's retained device list takes up to 8 MiB.
+  Zigbee2MQTT's retained device list and definitions take up to 8 MiB: on the owner's install
+  (Zigbee2MQTT 2.14.3, 12 devices) `bridge/definitions` measured 244 KB and `bridge/devices` 70 KB.
 * `sensable_mqtt_messages_total` loses its `invalid` kind: a message `parse` cannot read is counted
   once, in `sensable_transport_dropped_total` with the reason `parse`.
 * `DeviceOut` gains `transport`, the owning transport's kind; the web reads that transport's

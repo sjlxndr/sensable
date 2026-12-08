@@ -231,7 +231,7 @@ All notable changes to this project are documented here. The format follows
   skipped and logged (#209); after a restart, a name a removed and a listed device share reaches
   the listed one (#210).
   To move an existing install over, once: add `SENSABLE_TRANSPORTS=zigbee2mqtt` to `.env`, then
-  `./sensable up`.
+  `./sensable build` and `./sensable up`.
 - **Device IDs carry their network** ([spec](docs/specs/transports.md), phase 1,
   [ADR-0030](docs/adr/0030-namespaced-device-ids-and-layered-property-specs.md)). A Zigbee
   device's ID is `zigbee:<IEEE address>` (`zigbee:unknown-<hash>` before Zigbee2MQTT lists it),

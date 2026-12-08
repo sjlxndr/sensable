@@ -206,8 +206,8 @@ frontend's `import.meta.glob` bundles each folder at build time. The core valida
 `settings` and a device's `designation` with the installed kind's models and names no kind
 itself. A stored panel whose kind is not installed is kept as it was and listed as not
 installed; a stored designation whose type is not installed is kept and reads as none.
-`.github/kind-removal` checks that the core passes its tests with every kind
-folder deleted.
+`.github/kind-removal` checks that the core passes its tests with every kind, type
+and transport folder deleted.
 
 ## 5. Storage
 
@@ -289,7 +289,7 @@ reads one numeric property, below or above a value, held for a time, and asks fo
 - **Wanted value:** none while paused; the output's fallback while any of its rules reads a
   quiet sensor (removed, offline or stale, as for alerts, until its next report); else the
   value the holding rules agree on, or the output's winner when they disagree; else none.
-- **Sending:** through `Ingest.publish_set` and `CommandTracker`, audited as `automation.set`
+- **Sending:** through `Transports.write` and `CommandTracker`, audited as `automation.set`
   first; one tracked command per wanted value until the device reports again.
 - **Hand switch:** `Ingest` asks the engine before the tracker and the merge whether a report
   changes the output to a value no Sensable command asked for; if so, the output pauses for its

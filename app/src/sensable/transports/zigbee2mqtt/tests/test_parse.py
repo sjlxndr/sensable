@@ -297,3 +297,56 @@ def test_a_state_message_for_a_removed_device_does_not_list_it_again(client: Tes
     d = client.get(f"/api/v1/devices/zigbee:{TH}").json()
     assert d["in_catalog"] is False
     assert d["state"]["temperature"] == 20.0
+
+
+def test_one_device_list_past_the_cap_creates_only_up_to_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sensable.transports.zigbee2mqtt.settings.MAX_DEVICES", 2)
+    before = _dropped("cap")
+    addresses = [f"0x00000000000000b{i}" for i in range(4)]
+    feed(client, f"{T}/bridge/devices", [listed(a, f"cap_{a[-2:]}") for a in addresses])
+    assert len(ids(client)) == 2
+    assert _dropped("cap") == before + 2
+
+
+def test_definitions_over_the_default_limit_are_ignored_not_dropped(client: TestClient) -> None:
+    before = _dropped("size")
+    feed(client, f"{T}/bridge/definitions", {"clusters": "x" * (300 * 1024)})
+    assert _dropped("size") == before
+
+
+@pytest.mark.parametrize("state", ["error", "starting", 3])
+def test_a_bridge_state_other_than_online_or_offline_reads_as_unknown(
+    client: TestClient, state: Any
+) -> None:
+    feed(client, f"{T}/bridge/state", {"state": state})
+    r = client.get("/api/v1/site")
+    assert r.status_code == 200, r.text
+    (z,) = [t for t in r.json()["transports"] if t["kind"] == "zigbee2mqtt"]
+    assert z["upstream"] is None
+
+
+@pytest.mark.parametrize(
+    "info", [{"network": 3}, {"coordinator": "x"}, {"network": {"channel": [1]}}]
+)
+def test_a_bridge_info_field_of_the_wrong_shape_reads_as_absent(
+    client: TestClient, info: dict[str, Any]
+) -> None:
+    feed(client, f"{T}/bridge/info", {"version": "2.14.3", **info})
+    r = client.get("/api/v1/site")
+    assert r.status_code == 200, r.text
+    (z,) = [t for t in r.json()["transports"] if t["kind"] == "zigbee2mqtt"]
+    assert z["facts"] == [{"label": "Version", "value": "2.14.3"}]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [3, "x", {**listed(OUTDOOR, "o"), "definition": "x"}, {**listed(OUTDOOR, "o"), "type": []}],
+)
+def test_a_malformed_device_list_entry_is_refused_and_the_others_read(
+    client: TestClient, bad: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    feed(client, f"{T}/bridge/devices", [bad, listed(PLUG, "plug")])
+    assert ids(client) == [f"zigbee:{PLUG}"]
+    assert "bridge/devices entry" in caplog.text

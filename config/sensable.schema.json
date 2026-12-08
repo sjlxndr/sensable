@@ -5,7 +5,7 @@
       "properties": {
         "offline": {
           "default": true,
-          "description": "Alert when Zigbee2MQTT marks a device offline.",
+          "description": "Alert when its transport marks a device offline.",
           "title": "Offline",
           "type": "boolean"
         },
@@ -639,7 +639,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/DeviceOverride"
       },
-      "description": "Keyed by device ID or Zigbee2MQTT friendly name.",
+      "description": "Keyed by device ID or the name its transport reports.",
       "title": "Devices",
       "type": "object"
     },

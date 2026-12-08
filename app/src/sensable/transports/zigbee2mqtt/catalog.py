@@ -65,9 +65,20 @@ log = logging.getLogger(__name__)
 _IEEE = re.compile(r"0x[0-9a-f]{16}")
 
 
-def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
+def _text(d: dict[str, Any], key: str) -> str | None:
+    v = d.get(key)
+    if v is not None and not isinstance(v, str):
+        raise ValueError(f"{key} is not a string")
+    return v
+
+
+def parse_bridge_devices(payload: list[Any]) -> list[DeviceInfo]:
+    """Each well-formed entry; a malformed one is refused and logged, and the others are read."""
     devices: list[DeviceInfo] = []
     for d in payload:
+        if not isinstance(d, dict):
+            log.warning("bridge/devices entry refused: not an object")
+            continue
         ieee = d.get("ieee_address")
         name = d.get("friendly_name")
         if not isinstance(ieee, str) or not _IEEE.fullmatch(ieee):
@@ -76,36 +87,43 @@ def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
         if not isinstance(name, str) or not 1 <= len(name) <= 255:
             log.warning("bridge/devices entry %s refused: bad friendly_name", ieee)
             continue
-        definition = d.get("definition") or {}
-        specs = flatten_exposes(definition.get("exposes") or [])
-        props = {s.property: s for s in specs}
-        # Z2M always adds linkquality to state payloads; newer definitions may omit it from exposes.
-        if d.get("type") != "Coordinator" and "linkquality" not in props:
-            props["linkquality"] = PropertySpec(
-                property="linkquality",
-                type="numeric",
-                name="linkquality",
-                unit="lqi",
-                value_min=0,
-                value_max=255,
-                category="diagnostic",
-            )
-        devices.append(
-            DeviceInfo(
-                id=zigbee_id(ieee),
-                friendly_name=name,
-                type=d.get("type"),
-                model=definition.get("model") or d.get("model_id"),
-                vendor=definition.get("vendor") or d.get("manufacturer"),
-                description=definition.get("description"),
-                power_source=d.get("power_source"),
-                supported=bool(d.get("supported", True)),
-                interview_completed=bool(d.get("interview_completed", True)),
-                disabled=bool(d.get("disabled", False)),
-                properties=props,
-            )
-        )
+        try:
+            devices.append(_device(d, ieee, name))
+        except (AttributeError, TypeError, ValueError) as exc:
+            log.warning("bridge/devices entry %s refused: %s", ieee, exc)
     return devices
+
+
+def _device(d: dict[str, Any], ieee: str, name: str) -> DeviceInfo:
+    definition = d.get("definition") or {}
+    if not isinstance(definition, dict):
+        raise ValueError("definition is not an object")
+    specs = flatten_exposes(definition.get("exposes") or [])
+    props = {s.property: s for s in specs}
+    # Z2M always adds linkquality to state payloads; newer definitions may omit it from exposes.
+    if d.get("type") != "Coordinator" and "linkquality" not in props:
+        props["linkquality"] = PropertySpec(
+            property="linkquality",
+            type="numeric",
+            name="linkquality",
+            unit="lqi",
+            value_min=0,
+            value_max=255,
+            category="diagnostic",
+        )
+    return DeviceInfo(
+        id=zigbee_id(ieee),
+        friendly_name=name,
+        type=_text(d, "type"),
+        model=_text(definition, "model") or _text(d, "model_id"),
+        vendor=_text(definition, "vendor") or _text(d, "manufacturer"),
+        description=_text(definition, "description"),
+        power_source=_text(d, "power_source"),
+        supported=bool(d.get("supported", True)),
+        interview_completed=bool(d.get("interview_completed", True)),
+        disabled=bool(d.get("disabled", False)),
+        properties=props,
+    )
 
 
 ZIGBEE = "zigbee:"

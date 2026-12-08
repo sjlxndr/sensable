@@ -256,3 +256,15 @@ describe('the confirmation', () => {
     expect(server.posted).toBe(0);
   });
 });
+
+// docs/specs/transports.md, criterion 12: no control the device's transport would refuse.
+describe('the device transport', () => {
+  test.each([
+    ['lacks commands', [transportEntry({ capabilities: ['settings'] })]],
+    ['is not enabled', []],
+  ])('shows no controls when it %s', (_, transports) => {
+    app.site = { ...app.site!, transports } as Site;
+    render(DevicePage, { id: 'plug' });
+    expect(screen.queryByRole('region', { name: 'Control' })).toBeNull();
+  });
+});

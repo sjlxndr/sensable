@@ -19,7 +19,17 @@ import aiomqtt
 from prometheus_client import Counter
 
 from .storage.repo import utcnow
-from .transports import Capability, Core, Event, ParseError, Running, Transport, TransportError
+from .transports import (
+    Capability,
+    Closes,
+    ConnectionSettings,
+    Core,
+    Event,
+    ParseError,
+    Running,
+    Transport,
+    TransportError,
+)
 
 if TYPE_CHECKING:
     from .bus import Bus
@@ -55,7 +65,7 @@ def drop(kind: str, reason: str) -> None:
 class Connection:
     """One transport's MQTT client and the running transport behind it."""
 
-    def __init__(self, plugin: Transport, settings: Any, apply: Apply) -> None:
+    def __init__(self, plugin: Transport, settings: ConnectionSettings, apply: Apply) -> None:
         self.plugin = plugin
         self.kind = plugin.kind
         self.settings = settings
@@ -277,6 +287,5 @@ class Transports:
 
     def close(self) -> None:
         for c in self.connections.values():
-            close = getattr(c.running, "close", None)
-            if close is not None:
-                close()
+            if isinstance(c.running, Closes):
+                c.running.close()

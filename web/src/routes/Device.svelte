@@ -70,8 +70,8 @@
     ),
   );
   const controls = $derived(
-    app.site?.features.control && app.has('operator')
-      ? (device?.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
+    app.site?.features.control && app.has('operator') && device && app.can(device, 'commands')
+      ? (device.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
       : [],
   );
   // When the page last looked at the clock for its command lines; moved by the deadline reads.
