@@ -312,8 +312,8 @@ alerts (it goes stale like any quiet device). Commands, settings, rename and rem
 does now for a device no transport handles (within its 60 s sweep). A transport that is enabled
 but lacks a flag answers 409, "<title> does not support <action>". These 409s replace the 404
 "device not found" that `RemoteSettings.request` answers today for a device no transport handles.
-Remove keeps today's gates and their order: `features.pairing` (403), then the admin role, then
-the 409s.
+Remove keeps today's gates and their order: the admin role (403), then `features.pairing` (403),
+then the 409s.
 
 ### The generic JSON schema
 
@@ -549,9 +549,9 @@ Each phase is its own pull request, and is done when its criteria pass.
     refuses, and an existing Zigbee device keeps its readings while its commands, settings, rename
     and remove answer 409 naming the transport as not enabled and its pending settings end
     `cancelled`. The CHANGELOG entry holds the phase's cutover steps.
-13. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check` and startup
-    naming it; the `zigbee` profile without the `zigbee2mqtt` transport fails `check` naming the
-    mismatch.
+13. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check`, setup and
+    startup naming it; the `zigbee` profile without the `zigbee2mqtt` transport fails `check` and
+    setup naming the mismatch.
 14. An admin sets and clears a property override; the device's spec shows the override's fields
     and their layer, later reports are read with them, a non-admin gets 403, an invalid field gets
     422, and each change is audited.
@@ -674,7 +674,12 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   bundled-broker transports share Mosquitto user `sensable`.
 * Mosquitto keeps running in every stack; only Zigbee2MQTT's container is profiled.
 * The TimescaleDB role and database names are settings, so an existing install keeps `zbui`.
-* A device whose transport is not enabled keeps its history and refuses writes with 409.
+* A device whose transport is not enabled keeps its history and refuses writes with 409, which
+  replaces today's 404 from `RemoteSettings.request`; its pending settings end at the next
+  60 s sweep.
+* Remove keeps today's gate order: the admin role, then `features.pairing`, then the 409s.
+* `SENSABLE_TRANSPORTS` is empty when unset, and the `zigbee` profile without the `zigbee2mqtt`
+  transport is refused.
 * Rename, remove and the raw-message view keep their core routes and answer 409 where the
   transport lacks the flag; only Zigbee2MQTT-only routes move.
 * Accepted ADRs and implemented specs keep saying zbui, and history (`audit_log.detail`,
