@@ -891,3 +891,14 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   the message text, not only in the record's fields.
 * `tests/test_transports.py` joins the TimescaleDB run: it exercises the storage of listing and
   ownership.
+* The web's `main.ts` alone imports the transport registry and hands its modules to
+  `app.start`; core components read them from the app state, so core code and tests import
+  nothing from `web/src/transports/`, and core tests set the modules directly.
+* A transport's live events are handled only while it is enabled. Rename, remove, the raw-message
+  view and a transport's admin section show only when the device's transport has the matching
+  capability; the Features page hides only the pairing switch when no enabled transport can pair.
+* The device page names the device's transport by title, labeled experimental when flagged, or by
+  kind with "not enabled" when it is not, since the web has no title for a transport that is not
+  enabled. Zigbee2MQTT's pairing card offers only its own routers to join through.
+* Core answers and log lines name no transport: a device not listed is "not in its transport's
+  device list".
