@@ -59,11 +59,11 @@ Zigbee2MQTT, generic JSON over MQTT, ChirpStack and The Things Network. With no 
 yet, ChirpStack and The Things Network are built against their documented payloads, fixtures and
 the simulator, and marked experimental until tested on hardware.
 
-Zigbee2MQTT and the coordinator become optional: each transport has a Compose profile, and setup
-checks only the enabled ones. Features only Zigbee2MQTT can offer (pairing, rename through the
-bridge, re-interview and reconfigure, the raw-message view, the Zigbee2MQTT frontend route, the
-bridge's status) move into its folder. Pairing stays Zigbee-only; a device on another transport
-appears when it first reports.
+Zigbee2MQTT and the coordinator become optional: a transport that needs a container has a Compose
+profile, and setup checks only the enabled transports. Features only Zigbee2MQTT can offer
+(pairing, rename and remove through the bridge, re-interview and reconfigure, the raw-message
+view, the Zigbee2MQTT frontend route, the bridge's status) move into its folder. Pairing stays
+Zigbee-only; a device on another transport appears when it first reports.
 
 A command to a device that takes writes late (LoRaWAN class A takes a downlink only after its
 next uplink) is stored and tracked the way ADR-0026 tracks a settings change: pending, confirmed
