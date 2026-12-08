@@ -111,7 +111,8 @@ class Registry:
     def load_rows(self, rows: list[dict[str, Any]]) -> None:
         from .catalog import PropertySpec
 
-        for r in rows:
+        # Listed devices are indexed last, so a name they share with a removed one is theirs.
+        for r in sorted(rows, key=lambda r: bool(r.get("in_catalog"))):
             dev = Device(r["id"], r["friendly_name"])
             stored = {
                 k: PropertySpec(

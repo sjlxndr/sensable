@@ -15,7 +15,7 @@ from sensable.api.app import create_app
 from sensable.catalog import placeholder_id
 from sensable.config import Settings
 from sensable.push import render
-from sensable.registry import Device
+from sensable.registry import Device, Registry
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE
@@ -57,6 +57,21 @@ def test_a_device_seen_before_the_list_gets_a_namespaced_placeholder(client: Tes
     feed(client, f"{T}/bridge/devices", [listed("0x00000000000000aa", "shed")])
     assert reg.get(placeholder_id("shed")) is None
     assert reg.get("zigbee:0x00000000000000aa").state == {"temperature": 7}
+
+
+@pytest.mark.parametrize("listed_first", [True, False])
+def test_a_name_a_removed_and_a_listed_device_share_reaches_the_listed_one_after_a_restart(
+    client: TestClient, listed_first: bool
+) -> None:
+    """Issue #210: rows come back from storage in no set order."""
+    svc = client.app.state.svc  # type: ignore[attr-defined]
+    rows = [
+        {"id": f"zigbee:{PLUG}", "friendly_name": "shed", "in_catalog": True},
+        {"id": f"zigbee:{TH}", "friendly_name": "shed", "in_catalog": False},
+    ]
+    reg = Registry(svc.registry.cfg, svc.registry.settings)
+    reg.load_rows(rows if listed_first else rows[::-1])
+    assert reg.resolve_topic_name("shed").id == f"zigbee:{PLUG}"
 
 
 # ---------------------------------------------------------------- resolution (criterion 8)
