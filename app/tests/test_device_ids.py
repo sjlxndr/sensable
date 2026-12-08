@@ -15,7 +15,6 @@ from sensable.api.app import create_app
 from sensable.config import Settings
 from sensable.push import render
 from sensable.registry import Device
-from sensable.transports.zigbee2mqtt.catalog import placeholder_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE
@@ -41,40 +40,6 @@ def ids(c: TestClient) -> list[str]:
     return sorted(d["id"] for d in c.get("/api/v1/devices").json()["items"])
 
 
-def test_a_listed_device_gets_a_zigbee_id(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
-    assert ids(client) == sorted(f"zigbee:{x}" for x in (TH, OUTDOOR, PLUG))
-    assert client.get(f"/api/v1/devices/zigbee:{TH}").json()["friendly_name"] == "greenhouse_th"
-
-
-def test_a_device_seen_before_the_list_gets_a_namespaced_placeholder(client: TestClient) -> None:
-    feed(client, f"{T}/shed", {"temperature": 7})
-    assert placeholder_id("shed").startswith("zigbee:unknown-")
-    reg = client.app.state.svc.registry  # type: ignore[attr-defined]
-    assert reg.get(placeholder_id("shed")) is reg.get("shed")
-    assert reg.get("shed").state == {"temperature": 7}
-    # Once listed, the placeholder's state moves to the device and the placeholder goes.
-    feed(client, f"{T}/bridge/devices", [listed("0x00000000000000aa", "shed")])
-    assert reg.get(placeholder_id("shed")) is None
-    assert reg.get("zigbee:0x00000000000000aa").state == {"temperature": 7}
-
-
-@pytest.mark.parametrize("listed_first", [True, False])
-def test_a_name_a_removed_and_a_listed_device_share_reaches_the_listed_one_after_a_restart(
-    client: TestClient, listed_first: bool
-) -> None:
-    """Issue #210: rows come back from storage in no set order."""
-    svc = client.app.state.svc  # type: ignore[attr-defined]
-    z = "zigbee2mqtt"
-    rows = [
-        {"id": f"zigbee:{PLUG}", "friendly_name": "shed", "in_catalog": True, "transport": z},
-        {"id": f"zigbee:{TH}", "friendly_name": "shed", "in_catalog": False, "transport": z},
-    ]
-    svc.registry.load_rows(rows if listed_first else rows[::-1])
-    assert svc.registry.by_name["shed"].id == f"zigbee:{PLUG}"
-    assert svc.transports.running(z).topic_id("shed") == f"zigbee:{PLUG}"
-
-
 # ---------------------------------------------------------------- resolution (criterion 8)
 
 
@@ -85,15 +50,6 @@ def test_a_reference_resolves_by_namespaced_id_then_by_friendly_name(client: Tes
     assert reg.get("greenhouse_th").id == f"zigbee:{TH}"
     # A renamed device's bare IEEE address is no longer any device's name.
     assert reg.get(TH) is None
-
-
-def test_a_bare_ieee_address_resolves_as_a_never_renamed_devices_name(
-    client: TestClient,
-) -> None:
-    fresh = "0x4ce175535aad0000"
-    feed(client, f"{T}/bridge/devices", [listed(fresh, fresh)])
-    reg = client.app.state.svc.registry  # type: ignore[attr-defined]
-    assert reg.get(fresh).id == f"zigbee:{fresh}"
 
 
 def test_a_name_two_devices_share_resolves_to_neither(client: TestClient) -> None:

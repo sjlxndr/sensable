@@ -1,0 +1,205 @@
+[
+  {
+    "id": "bench:0xa4c1380000000001",
+    "name": "greenhouse_th",
+    "type": "EndDevice",
+    "model": "SNZB-02WD",
+    "vendor": "SONOFF",
+    "description": "Waterproof (IP65) temperature and humidity sensor with screen",
+    "power_source": "Battery",
+    "specs": {
+      "battery": {
+        "type": "numeric",
+        "label": "Battery",
+        "unit": "%",
+        "access": 5,
+        "value_min": 0.0,
+        "value_max": 100.0,
+        "description": "Remaining battery in %, can take up to 24 hours before reported",
+        "category": "diagnostic"
+      },
+      "voltage": {
+        "type": "numeric",
+        "label": "Voltage",
+        "unit": "mV",
+        "access": 5,
+        "description": "Reported battery voltage in millivolts",
+        "category": "diagnostic"
+      },
+      "temperature": {
+        "type": "numeric",
+        "label": "Temperature",
+        "unit": "°C",
+        "access": 5,
+        "description": "Measured temperature value"
+      },
+      "humidity": {
+        "type": "numeric",
+        "label": "Humidity",
+        "unit": "%",
+        "access": 5,
+        "description": "Measured relative humidity"
+      },
+      "temperature_units": {
+        "type": "enum",
+        "label": "Temperature units",
+        "access": 7,
+        "values": [
+          "celsius",
+          "fahrenheit"
+        ],
+        "description": "Temperature units",
+        "category": "config"
+      },
+      "temperature_calibration": {
+        "type": "numeric",
+        "label": "Temperature calibration",
+        "unit": "°C",
+        "access": 7,
+        "value_min": -50.0,
+        "value_max": 50.0,
+        "value_step": 0.1,
+        "category": "config"
+      },
+      "humidity_calibration": {
+        "type": "numeric",
+        "label": "Humidity calibration",
+        "unit": "%",
+        "access": 7,
+        "value_min": -50.0,
+        "value_max": 50.0,
+        "value_step": 0.1,
+        "category": "config"
+      },
+      "linkquality": {
+        "type": "numeric",
+        "unit": "lqi",
+        "value_min": 0,
+        "value_max": 255,
+        "category": "diagnostic"
+      }
+    }
+  },
+  {
+    "id": "bench:0xa4c1380000000002",
+    "name": "outdoor_th",
+    "type": "EndDevice",
+    "model": "SNZB-02WD",
+    "vendor": "SONOFF",
+    "description": "Waterproof (IP65) temperature and humidity sensor with screen",
+    "power_source": "Battery",
+    "specs": {
+      "battery": {
+        "type": "numeric",
+        "label": "Battery",
+        "unit": "%",
+        "access": 5,
+        "value_min": 0.0,
+        "value_max": 100.0,
+        "category": "diagnostic"
+      },
+      "voltage": {
+        "type": "numeric",
+        "label": "Voltage",
+        "unit": "mV",
+        "access": 5,
+        "category": "diagnostic"
+      },
+      "temperature": {
+        "type": "numeric",
+        "label": "Temperature",
+        "unit": "°C",
+        "access": 5
+      },
+      "humidity": {
+        "type": "numeric",
+        "label": "Humidity",
+        "unit": "%",
+        "access": 5
+      },
+      "linkquality": {
+        "type": "numeric",
+        "unit": "lqi",
+        "value_min": 0,
+        "value_max": 255,
+        "category": "diagnostic"
+      }
+    }
+  },
+  {
+    "id": "bench:0x282c020000000003",
+    "name": "greenhouse_plug",
+    "type": "Router",
+    "model": "3RSP02028BZ",
+    "vendor": "Third Reality",
+    "description": "Zigbee / BLE smart plug with power",
+    "power_source": "Mains (single phase)",
+    "specs": {
+      "state": {
+        "type": "binary",
+        "label": "State",
+        "access": 7,
+        "value_on": "ON",
+        "value_off": "OFF",
+        "description": "On/off state of the switch",
+        "group": "switch"
+      },
+      "power_on_behavior": {
+        "type": "enum",
+        "label": "Power-on behavior",
+        "access": 7,
+        "values": [
+          "off",
+          "previous",
+          "on"
+        ],
+        "category": "config"
+      },
+      "ac_frequency": {
+        "type": "numeric",
+        "label": "AC frequency",
+        "unit": "Hz"
+      },
+      "power": {
+        "type": "numeric",
+        "label": "Power",
+        "unit": "W"
+      },
+      "power_factor": {
+        "type": "numeric",
+        "label": "Power factor"
+      },
+      "energy": {
+        "type": "numeric",
+        "label": "Energy",
+        "unit": "kWh"
+      },
+      "current": {
+        "type": "numeric",
+        "label": "Current",
+        "unit": "A"
+      },
+      "voltage": {
+        "type": "numeric",
+        "label": "Voltage",
+        "unit": "V"
+      },
+      "led_brightness": {
+        "type": "numeric",
+        "label": "LED brightness",
+        "unit": "%",
+        "access": 7,
+        "value_min": 0.0,
+        "value_max": 100.0,
+        "category": "config"
+      },
+      "linkquality": {
+        "type": "numeric",
+        "unit": "lqi",
+        "value_min": 0,
+        "value_max": 255,
+        "category": "diagnostic"
+      }
+    }
+  }
+]

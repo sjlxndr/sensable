@@ -15,6 +15,8 @@ from sensable.api.app import create_app
 from sensable.auth import AuthError, Identity
 from sensable.config import Settings, SiteConfig
 
+from .transports import TRANSPORTS
+
 FIXTURES = Path(__file__).parent / "fixtures"
 REPO = Path(__file__).resolve().parents[2]
 
@@ -173,6 +175,14 @@ def _truncate_postgres(url: str) -> None:
 
 @pytest.fixture
 def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
+    return make_settings(tmp_path, request, ["bench"])
+
+
+def make_settings(
+    tmp_path: Path, request: pytest.FixtureRequest, transports: list[str]
+) -> Settings:
+    """A test's settings, with ``transports`` enabled. The core's tests enable the throwaway
+    ``bench`` transport, which every app they make must be given (``tests.transports``)."""
     # .github/local-suite also runs the storage tests against TimescaleDB (ADR-0004), where a
     # test marked empty_schema starts with no tables and every other test with the schema
     # standing and empty (docs/specs/storage-test-reset.md).
@@ -191,13 +201,19 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
         public_url="https://sensable.test",
         metrics_enabled=True,
         users_dir=tmp_path / "users",
-        transports=["zigbee2mqtt"],
+        transports=transports,
     )
 
 
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c

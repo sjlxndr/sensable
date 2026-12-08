@@ -20,8 +20,9 @@ from fastapi.testclient import TestClient
 from sensable.api.app import create_app
 from sensable.config import Settings
 from sensable.transports.zigbee2mqtt.catalog import ieee_of, zigbee_id
+from tests.conftest import HeaderVerifier, site_config
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import bridge_devices, feed
 from .test_pairing import FakeZ2M, audits
 
 T = "zigbee2mqtt"

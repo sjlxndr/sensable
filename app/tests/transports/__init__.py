@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Throwaway transports for the core's tests (docs/specs/transports.md, Phase 2a), and helpers
 that send the core one event each through them. Core tests pass them to ``create_app``
-explicitly and name them in ``Settings.transports``; discovery never finds them."""
+explicitly and name them in ``Settings.transports``; discovery never finds them.
+
+``DEVICES`` is the test site's devices, as the bench transport describes them
+(``fixtures/devices.json``); ``ID`` maps each one's name to its ID, and ``devices`` lists them all.
+Each helper takes ``at`` for the time the core receives the message; ``message`` gives the topic
+and payload for a test that awaits ``Transports.handle`` itself."""
 
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -16,14 +23,25 @@ from .bench_other import transport as BENCH_OTHER
 __all__ = [
     "BENCH",
     "BENCH_OTHER",
+    "DEVICES",
+    "ID",
+    "TRANSPORTS",
     "FakeClient",
     "available",
+    "devices",
     "failed",
     "listed",
+    "message",
     "report",
     "seen",
     "send",
 ]
+
+TRANSPORTS = [BENCH, BENCH_OTHER]
+DEVICES: list[dict[str, Any]] = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "devices.json").read_text()
+)
+ID: dict[str, str] = {d["name"]: d["id"] for d in DEVICES}
 
 
 class FakeClient:
@@ -39,10 +57,18 @@ class FakeClient:
         self.sent.append((topic, json.loads(payload)))
 
 
-def send(c: TestClient, topic: str, payload: Any) -> None:
+def send(c: TestClient, topic: str, payload: Any, at: datetime | None = None) -> None:
     """Hand one message to the connection subscribed to its topic, as if the broker sent it."""
     raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    c.portal.call(c.app.state.svc.transports.handle, topic, raw)  # type: ignore[attr-defined]
+    c.portal.call(c.app.state.svc.transports.handle, topic, raw, at)  # type: ignore[attr-defined]
+
+
+def devices(c: TestClient, only: list[str] | None = None) -> None:
+    """Describe the test site's devices, or those named in ``only``, and list them."""
+    chosen = [d for d in DEVICES if only is None or d["name"] in only]
+    for d in chosen:
+        send(c, "bench/seen", d)
+    listed(c, [d["id"] for d in chosen])
 
 
 def _base(device_id: str, transport: str | None) -> str:
@@ -75,25 +101,49 @@ def listed(c: TestClient, ids: list[str], transport: str = "bench") -> None:
     send(c, f"{_base('', transport)}/list", {"ids": ids})
 
 
-def report(
-    c: TestClient,
+def message(
     device_id: str,
     values: dict[str, Any],
     *,
     name: str | None = None,
     republish: bool = False,
     transport: str | None = None,
-) -> None:
+) -> tuple[str, bytes]:
+    """The topic and payload of a report, for ``Transports.handle``."""
     body: dict[str, Any] = {"id": device_id, "values": values, "republish": republish}
     if name is not None:
         body["name"] = name
-    send(c, f"{_base(device_id, transport)}/state", body)
+    return f"{_base(device_id, transport)}/state", json.dumps(body).encode()
+
+
+def report(
+    c: TestClient,
+    device_id: str,
+    values: dict[str, Any],
+    *,
+    at: datetime | None = None,
+    name: str | None = None,
+    republish: bool = False,
+    transport: str | None = None,
+) -> None:
+    topic, raw = message(device_id, values, name=name, republish=republish, transport=transport)
+    send(c, topic, raw, at)
 
 
 def available(
-    c: TestClient, device_id: str, state: str = "online", *, transport: str | None = None
+    c: TestClient,
+    device_id: str,
+    state: str = "online",
+    *,
+    at: datetime | None = None,
+    transport: str | None = None,
 ) -> None:
-    send(c, f"{_base(device_id, transport)}/availability", {"id": device_id, "state": state})
+    send(
+        c,
+        f"{_base(device_id, transport)}/availability",
+        {"id": device_id, "state": state},
+        at,
+    )
 
 
 def failed(c: TestClient, device_id: str, request: str, *, transport: str | None = None) -> None:

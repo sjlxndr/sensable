@@ -4,7 +4,8 @@
 Each message under its base topic maps onto one neutral event, naming the device's whole ID, so
 a test can send the core any event, refused ones included:
 
-  <base>/seen          {"id", "name", "model"?, "specs"?: {property: PropertySpec fields},
+  <base>/seen          {"id", "name", "type"?, "model"?, "vendor"?, "description"?,
+                        "power_source"?, "specs"?: {property: PropertySpec fields},
                         "replaces"?}
   <base>/list          {"ids": [...]}
   <base>/state         {"id", "values": {...}, "name"?, "republish"?}
@@ -43,6 +44,9 @@ from sensable.transports import (
     TransportSettings,
     WriteFailed,
 )
+
+
+INFO = ("type", "model", "vendor", "description", "power_source")
 
 
 class BenchSettings(TransportSettings):
@@ -84,11 +88,14 @@ class Bench:
             raise ParseError("not a JSON object")
         if rest == "seen":
             specs = {
-                k: PropertySpec(property=k, name=k, **v)
+                k: PropertySpec(**{"property": k, "name": k, **v})
                 for k, v in (data.get("specs") or {}).items()
             }
             info = DeviceInfo(
-                id=data["id"], friendly_name=data["name"], model=data.get("model"), properties=specs
+                id=data["id"],
+                friendly_name=data["name"],
+                properties=specs,
+                **{k: data.get(k) for k in INFO},
             )
             return [DeviceSeen(info, replaces=data.get("replaces"))]
         if rest == "list":

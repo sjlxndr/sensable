@@ -20,9 +20,10 @@ from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import audit_log
 from sensable.transports.zigbee2mqtt.catalog import ieee_of, zigbee_id
+from tests.conftest import REPO, HeaderVerifier, site_config
+from tests.kinds import PROBE
 
-from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
-from .kinds import PROBE
+from .conftest import bridge_devices, feed
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
