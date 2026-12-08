@@ -146,8 +146,8 @@ timescale() {
     tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
     tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
     tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-    tests/test_remote_settings.py tests/test_automations.py src/sensable/panels/kinds \
-    src/sensable/designations/types)
+    tests/test_remote_settings.py tests/test_automations.py tests/test_transports.py \
+    src/sensable/panels/kinds src/sensable/designations/types src/sensable/transports)
   docker rm -f "$db" >/dev/null
 }
 

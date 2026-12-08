@@ -38,6 +38,7 @@ SENSABLE_IDP_CLIENT_SECRET=e2e-not-a-secret
 SENSABLE_IDP_PROVIDER_URL=https://idp.sensable.localhost:9443
 SENSABLE_LOCAL_CERT_EXTRA_NAMES=idp.sensable.localhost
 SENSABLE_SIM_SPEED=60
+SENSABLE_TRANSPORTS=zigbee2mqtt
 ENV
 cp config/sensable.example.yaml config/sensable.yaml
 uid="${SUDO_UID:-$(id -u)}"; gid="${SUDO_GID:-$(id -g)}"

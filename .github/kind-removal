@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Proves the core stands without any panel kind or designation type: in a copy of the tracked
-# tree with every kind and type folder deleted on both sides, the app's tests, vitest,
-# svelte-check and the web build pass. It leaves out the tests that compare against files
-# naming installed kinds. Spec: docs/specs/kind-add-ons.md, "Tests and checks".
+# Proves the core stands without any panel kind, designation type or transport: in a copy of the
+# tracked tree with every kind, type and transport folder deleted on both sides, the app's tests,
+# vitest, svelte-check and the web build pass. It leaves out the tests that compare against files
+# naming installed kinds. Specs: docs/specs/kind-add-ons.md, "Tests and checks", and
+# docs/specs/transports.md, criterion 11.
 # Needs this checkout's .venv and web/node_modules; .github/local-suite runs it after both.
 set -euo pipefail
 
@@ -13,6 +14,8 @@ kind_dirs=(
   app/src/sensable/designations/types
   web/src/panels/kinds
   web/src/designations/types
+  app/src/sensable/transports
+  web/src/transports
 )
 
 mkdir -p "$root/.tmp"
@@ -25,7 +28,8 @@ git -C "$root" ls-files -z \
   | tar -C "$root" --null -T - -cf - | tar -C "$work" -xf -
 cp -al "$root/web/node_modules" "$work/web/node_modules"
 
-# Each folder's children go; a backend folder keeps the __init__.py that makes it a package.
+# Each folder's children go; a backend folder keeps its __init__.py: the package, and for
+# transports the contract.
 for d in "${kind_dirs[@]}"; do
   find "$work/$d" -mindepth 1 -maxdepth 1 ! -name __init__.py -exec rm -rf {} +
 done
@@ -52,4 +56,4 @@ fi
   npm run check
   npm run build
 )
-echo "kind-removal: passed with no kind or type installed"
+echo "kind-removal: passed with no kind, type or transport installed"

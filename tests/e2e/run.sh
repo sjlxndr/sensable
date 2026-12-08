@@ -39,6 +39,7 @@ SENSABLE_IDP_CLIENT_SECRET=e2e-not-a-secret
 SENSABLE_IDP_PROVIDER_URL=https://idp.sensable.localhost:9443
 SENSABLE_LOCAL_CERT_EXTRA_NAMES=idp.sensable.localhost,idp2.sensable.localhost
 SENSABLE_SIM_SPEED=60
+SENSABLE_TRANSPORTS=zigbee2mqtt
 ENV
 # The browser image runs .venv's Playwright version: a client and its server must match.
 SENSABLE_E2E_PLAYWRIGHT="$("$ROOT/.venv/bin/python" -c \
