@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: superseded by ADR-0028
 date: 2026-11-26
 ---
 
 # Project name: zbui
+
+Superseded by [ADR-0028](0028-rename-to-sensable.md): the project is renamed Sensable.
 
 ## Context and Problem Statement
 

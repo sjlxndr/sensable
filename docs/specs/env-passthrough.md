@@ -2,6 +2,9 @@
 
 Status: implemented (PR #151).
 
+Amended by [transports.md](transports.md) (proposed): the allow-list also passes
+`SENSABLE_TRANSPORTS` and each enabled transport's own `SENSABLE_<KIND>_*` settings.
+
 Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
 `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` join the variables allowed with any verifier.
 
