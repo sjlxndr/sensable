@@ -1389,6 +1389,7 @@ async def put_automation(
     d = get_device(s, device_id, hidden=True)
     if not can_be_output(d, prop, s.remote.is_setting(d, prop)):
         raise ApiError(422, f"{prop!r} is not a writable on/off property of the device")
+    rules = []
     for i, r in enumerate(body.rules):
         sensor = s.registry.get(r.sensor)
         if sensor is None or sensor.removed:
@@ -1396,7 +1397,7 @@ async def put_automation(
         spec = sensor.properties.get(r.property)
         if spec is None or spec.type != "numeric":
             raise ApiError(422, f"rules[{i}]: {r.property!r} is not a numeric property")
-    rules = [r.model_dump() for r in body.rules]
+        rules.append({**r.model_dump(), "sensor": sensor.id})
     out = await s.automations.save(
         d.id,
         prop,

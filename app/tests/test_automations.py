@@ -510,6 +510,14 @@ def test_a_save_evaluates(rig: Rig) -> None:
     assert rig.sets() == ["ON"]
 
 
+def test_a_rule_naming_its_sensor_by_name_stores_the_id_and_acts_on_it(rig: Rig) -> None:
+    out = rig.rules(rule(NAMES[TH]))
+    assert out["rules"][0]["sensor"] == TH
+    assert rig.output()["rules"][0]["sensor"] == TH
+    rig.report(TH, {"temperature": 10.0})
+    assert rig.sets() == ["ON"]
+
+
 def test_an_availability_change_evaluates(rig: Rig) -> None:
     rig.rules(LOWER_ON, fallback="on")
     rig.avail(TH, "offline")
