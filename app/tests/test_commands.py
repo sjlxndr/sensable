@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import time
 from collections.abc import Callable, Iterator
@@ -12,31 +13,50 @@ from typing import Any
 import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from sensable.api.app import create_app
 from sensable.config import Settings
-from sensable.transports.zigbee2mqtt.catalog import zigbee_id
+from sensable.storage.tables import audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
-from .test_pairing import audits
+from .conftest import HeaderVerifier, site_config
+from .transports import DEVICES, ID, TRANSPORTS, listed, report, send
 
-T = "zigbee2mqtt"
+T = "bench"
 H = {"X-Requested-With": "sensable"}
-PLUG = "zigbee:0x282c020000000003"
+PLUG = ID["greenhouse_plug"]
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {"X-Test-User": "viewer@example.com"}
 CMD = f"/api/v1/devices/{PLUG}/commands"
 
 
 def catalog() -> list[dict[str, Any]]:
-    """The fixture, with the plug's `led_brightness` uncategorized: a writable number that is
-    not a remote setting, so the commands route still takes it (docs/specs/remote-settings.md)."""
-    devices = bridge_devices()
-    for d in devices:
-        for e in d.get("definition", {}).get("exposes", []) if d.get("definition") else []:
-            if e.get("property") == "led_brightness":
-                del e["category"]
-    return devices
+    """The test site's devices, with the plug's `led_brightness` uncategorized: a writable number
+    that is not a remote setting, so the commands route still takes it
+    (docs/specs/remote-settings.md)."""
+    entries = copy.deepcopy(DEVICES)
+    for d in entries:
+        if d["id"] == PLUG:
+            del d["specs"]["led_brightness"]["category"]
+    return entries
+
+
+def describe(c: TestClient, entries: list[dict[str, Any]]) -> None:
+    """Describe each entry and list exactly those, as the transport's device list would."""
+    for d in entries:
+        send(c, f"{T}/seen", d)
+    listed(c, [d["id"] for d in entries])
+
+
+def audits(c: TestClient) -> list[dict[str, Any]]:
+    svc = c.app.state.svc  # type: ignore[attr-defined]
+
+    async def rows() -> list[dict[str, Any]]:
+        async with svc.storage.engine.connect() as conn:
+            res = await conn.execute(select(audit_log).order_by(audit_log.c.id))
+            return [dict(r._mapping) for r in res]
+
+    return c.portal.call(rows)
 
 
 class FakeClient:
@@ -60,7 +80,7 @@ class Stack:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.transports.connection("zigbee2mqtt").client = self.mqtt
+        self.svc.transports.connection("bench").client = self.mqtt
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
 
@@ -79,7 +99,7 @@ class Stack:
         return self.c.post(CMD, json={"property": prop, "value": value}, headers=headers)
 
     def state(self, payload: dict[str, Any]) -> None:
-        feed(self.c, f"{T}/greenhouse_plug", payload)
+        report(self.c, PLUG, payload)
 
     def intents(self, headers: dict[str, str] = OP) -> list[dict[str, Any]]:
         r = self.c.get("/api/v1/commands", headers=headers)
@@ -106,9 +126,10 @@ def stack(settings: Settings) -> Iterator[Stack]:
         site_config(features={"control": True}),
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     with TestClient(app, base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         s.state({"state": "ON", "led_brightness": 50})
         yield s
@@ -187,18 +208,14 @@ def test_resend_to_a_hidden_device_ends_it(stack: Stack, monkeypatch: pytest.Mon
 
 def test_resend_to_a_gone_device_ends_it(stack: Stack) -> None:
     a = stack.send("OFF").json()["intent"]
-    feed(
-        stack.c,
-        f"{T}/bridge/devices",
-        [d for d in catalog() if zigbee_id(d["ieee_address"]) != PLUG],
-    )
+    describe(stack.c, [d for d in catalog() if d["id"] != PLUG])
     wait(lambda: stack.tracker.get(a["id"]).status == "not_confirmed")
     assert len(stack.mqtt.sets()) == 1
 
 
 def test_resend_with_mqtt_down_ends_it(stack: Stack) -> None:
     a = stack.send("OFF").json()["intent"]
-    stack.svc.transports.connection("zigbee2mqtt").client = None
+    stack.svc.transports.connection("bench").client = None
     wait(lambda: stack.one(a["id"])["status"] == "not_confirmed")
     assert len(stack.mqtt.sets()) == 1
 
@@ -216,11 +233,8 @@ def test_resend_whose_publish_raises_ends_it(stack: Stack, error: Exception) -> 
 
 def test_resend_after_a_rename_uses_the_new_name(stack: Stack) -> None:
     stack.send("OFF")
-    renamed = [
-        {**d, "friendly_name": "potting_plug"} if zigbee_id(d["ieee_address"]) == PLUG else d
-        for d in catalog()
-    ]
-    feed(stack.c, f"{T}/bridge/devices", renamed)
+    renamed = [{**d, "name": "potting_plug"} if d["id"] == PLUG else d for d in catalog()]
+    describe(stack.c, renamed)
     wait(lambda: len(stack.mqtt.sets()) >= 2)
     assert stack.mqtt.sets()[1] == (f"{T}/potting_plug/set", {"state": "OFF"})
 
@@ -328,9 +342,11 @@ def test_refused_commands_leave_no_intent(stack: Stack) -> None:
 
 
 def test_control_off_records_nothing(settings: Settings) -> None:
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         assert s.send("OFF").status_code == 403
         assert s.intents() == [] and s.events == [] and s.mqtt.sets() == []
@@ -371,11 +387,7 @@ def test_list_leaves_out_hidden_and_gone_devices(
     assert stack.intents() == []
     monkeypatch.undo()
     assert len(stack.intents()) == 1
-    feed(
-        stack.c,
-        f"{T}/bridge/devices",
-        [d for d in catalog() if zigbee_id(d["ieee_address"]) != PLUG],
-    )
+    describe(stack.c, [d for d in catalog() if d["id"] != PLUG])
     assert stack.intents() == []
 
 
@@ -406,7 +418,9 @@ def test_environment_sets_the_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_tracker_takes_its_numbers_from_settings(settings: Settings) -> None:
     custom = settings.model_copy(update={"command_resend_after": 7.5, "command_max_sends": 5})
-    app = create_app(custom, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        custom, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         t = c.app.state.svc.commands  # type: ignore[attr-defined]
         assert (t.resend_after, t.max_sends) == (7.5, 5)

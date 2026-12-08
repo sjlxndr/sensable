@@ -6,8 +6,9 @@ from fastapi.testclient import TestClient
 
 from sensable.config import Settings
 
-from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
-from .test_commands import catalog
+from .conftest import REPO, HeaderVerifier, site_config
+from .test_commands import catalog, describe
+from .transports import ID, TRANSPORTS, devices, report
 
 H = {"X-Requested-With": "sensable"}
 
@@ -42,7 +43,7 @@ def test_csrf(client: TestClient) -> None:
 
 
 def test_devices_and_pagination(client: TestClient) -> None:
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(client)
     r = client.get("/api/v1/devices", params={"limit": 2}).json()
     assert len(r["items"]) == 2 and r["next_cursor"]
     r2 = client.get("/api/v1/devices", params={"limit": 2, "cursor": r["next_cursor"]}).json()
@@ -56,7 +57,7 @@ def test_devices_and_pagination(client: TestClient) -> None:
 
 
 def test_readings_validation(client: TestClient) -> None:
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(client)
     url = "/api/v1/devices/greenhouse_th/properties/temperature/readings"
     assert client.get(url, params={"from": "2026-01-02T00:00:00"}).status_code == 422
     r = client.get(url, params={"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"})
@@ -69,9 +70,9 @@ def test_auto_answers_hourly_when_a_raw_window_holds_more_than_limit(
     client: TestClient,
 ) -> None:
     # issue #122: a raw answer of the first `limit` readings would stop short of now.
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(client)
     for v in (20.0, 20.5, 21.0, 21.5, 22.0):
-        feed(client, "zigbee2mqtt/greenhouse_th", {"temperature": v})
+        report(client, ID["greenhouse_th"], {"temperature": v})
     url = "/api/v1/devices/greenhouse_th/properties/temperature/readings"
     within = client.get(url, params={"limit": 5}).json()
     assert within["resolution"] == "raw"
@@ -86,8 +87,8 @@ def test_auto_answers_hourly_when_a_raw_window_holds_more_than_limit(
 
 
 def test_roles_messages_and_control(client: TestClient) -> None:
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
-    feed(client, "zigbee2mqtt/greenhouse_plug", {"state": "ON"})
+    devices(client)
+    report(client, ID["greenhouse_plug"], {"state": "ON"})
     url = "/api/v1/devices/greenhouse_plug"
     assert client.get(f"{url}/messages").status_code == 200
     assert (
@@ -107,15 +108,17 @@ def test_control_enabled(settings: Settings) -> None:
     from sensable.api.app import create_app
 
     cfg = site_config(features={"control": True})
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
-        feed(c, "zigbee2mqtt/bridge/devices", catalog())
+        describe(c, catalog())
         sent = []
 
         async def fake_write(dev: Any, key: str, value: Any) -> None:
             sent.append((dev.friendly_name, {key: value}))
 
-        c.app.state.svc.transports.running("zigbee2mqtt").write = fake_write  # type: ignore[attr-defined]
+        c.app.state.svc.transports.running("bench").write = fake_write  # type: ignore[attr-defined]
         url = "/api/v1/devices/greenhouse_plug/commands"
         viewer = {**H, "X-Test-User": "viewer@example.com"}
         op = {**H, "X-Test-User": "op@example.com"}
@@ -157,7 +160,9 @@ def test_api_docs_in_dev(settings: Settings) -> None:
     from sensable.api.app import create_app
 
     dev = settings.model_copy(update={"api_docs_enabled": True})
-    app = create_app(dev, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        dev, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         r = c.get("/api/v1/docs")
