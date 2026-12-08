@@ -16,7 +16,8 @@ from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, available, devices, report
 
 H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
@@ -37,10 +38,16 @@ DEFAULTS = {
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 
@@ -202,12 +209,7 @@ def _critical(settings: Settings, sticky: bool, kind: str) -> list[dict[str, Any
         assert c.patch("/api/v1/me/preferences", json=body, headers=H).status_code == 200
 
         def temp(v: float, at: datetime) -> None:
-            c.portal.call(  # type: ignore[union-attr]
-                svc(c).ingest.handle,
-                "zigbee2mqtt/greenhouse_th",
-                f'{{"temperature": {v}}}'.encode(),
-                at,
-            )
+            report(c, ID["greenhouse_th"], {"temperature": v}, at=at)
 
         temp(3.0, T0)
         c.portal.call(svc(c).alerts.tick, T0 + timedelta(minutes=11))  # type: ignore[union-attr]
@@ -232,7 +234,7 @@ def test_a_resolution_is_never_sticky(settings: Settings, sticky: bool) -> None:
 
 @pytest.mark.parametrize("sticky", [True, False])
 def test_a_warning_is_never_sticky(client: TestClient, sticky: bool) -> None:
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(client)
     n = svc(client).notifier
     n.private_pem = generate_vapid_pem()
     sent: list[dict[str, Any]] = []
@@ -254,12 +256,7 @@ def test_a_warning_is_never_sticky(client: TestClient, sticky: bool) -> None:
     )
     body = {"push": {"sticky_critical": sticky}}
     assert client.patch("/api/v1/me/preferences", json=body, headers=H).status_code == 200
-    client.portal.call(  # type: ignore[union-attr]
-        svc(client).ingest.handle,
-        "zigbee2mqtt/greenhouse_plug/availability",
-        b'{"state":"offline"}',
-        T0,
-    )
+    available(client, ID["greenhouse_plug"], "offline", at=T0)
     [msg] = sent
     assert msg["title"] == "Device offline"
     assert msg["require_interaction"] is False

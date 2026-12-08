@@ -18,18 +18,25 @@ from sensable.config import Settings, SiteConfig
 from sensable.storage import repo
 from sensable.storage.tables import audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, devices
 
 H = {"X-Requested-With": "sensable"}
 F = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
 COMMAND = "/api/v1/devices/greenhouse_plug/commands"
-PERMIT = "/api/v1/bridge/permit-join"
+REMOVE = f"/api/v1/devices/{ID['outdoor_th']}"
 ADMIN = "admin@example.com"
 
 
 def start(settings: Settings, cfg: SiteConfig | None = None) -> TestClient:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     c = TestClient(app, base_url="https://sensable.test")
     c.headers.update({"X-Test-User": ADMIN})
     return c
@@ -171,13 +178,13 @@ def test_an_empty_patch_changes_nothing(events: tuple[TestClient, list[str]]) ->
 
 def test_patch_takes_effect_without_a_restart(settings: Settings) -> None:
     with start(settings) as c:
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         sent: list[tuple[str, dict[str, Any]]] = []
 
-        async def fake_publish(name: str, payload: dict[str, Any]) -> None:
-            sent.append((name, payload))
+        async def fake_write(dev: Any, key: str, value: Any) -> None:
+            sent.append((dev.friendly_name, {key: value}))
 
-        c.app.state.svc.ingest.publish_set = fake_publish  # type: ignore[attr-defined]
+        c.app.state.svc.transports.running("bench").write = fake_write  # type: ignore[attr-defined]
         assert switch(c).status_code == 200
         cmd = {"property": "state", "value": "OFF"}
         assert c.post(COMMAND, json=cmd, headers=H).status_code == 403
@@ -186,12 +193,12 @@ def test_patch_takes_effect_without_a_restart(settings: Settings) -> None:
         assert c.patch(F, json={"control": False}, headers=H).status_code == 200
         assert c.post(COMMAND, json=cmd, headers=H).status_code == 403
 
-        assert c.post(PERMIT, json={"time": 60}, headers=H).status_code == 403
+        assert c.delete(REMOVE, headers=H).status_code == 403
         assert c.patch(F, json={"pairing": True}, headers=H).status_code == 200
-        r = c.post(PERMIT, json={"time": 60}, headers=H)
+        r = c.delete(REMOVE, headers=H)
         assert r.status_code != 403, r.json()
         assert c.patch(F, json={"pairing": False}, headers=H).status_code == 200
-        assert c.post(PERMIT, json={"time": 60}, headers=H).status_code == 403
+        assert c.delete(REMOVE, headers=H).status_code == 403
 
         assert c.get("/metrics").status_code == 200
         assert c.patch(F, json={"metrics": False}, headers=H).status_code == 200

@@ -215,7 +215,7 @@
       aria-describedby="device-label-hint{labelError ? ' label-error' : ''}"
     />
     <span id="device-label-hint" class="small muted">
-      Blank shows its Zigbee2MQTT name, {device.friendly_name}.
+      Blank shows its friendly name, {device.friendly_name}.
     </span>
     <button type="submit" disabled={busy}>Save label</button>
   </form>

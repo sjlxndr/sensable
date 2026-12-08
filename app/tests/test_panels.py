@@ -19,14 +19,15 @@ from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
 from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
+from .transports import ID, TRANSPORTS, devices
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+TH = ID["greenhouse_th"]
+OUTDOOR = ID["outdoor_th"]
+PLUG = ID["greenhouse_plug"]
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 
 KINDS = [PROBE, PROBE_OTHER]
@@ -87,10 +88,11 @@ def stack(
         types=types,
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 
@@ -252,9 +254,15 @@ def test_create_app_refuses_a_config_holding_a_kind_it_was_not_given(
     settings: Settings,
 ) -> None:
     with pytest.raises(ValueError, match="probe_other"):
-        create_app(settings, config(panels=[TEMPS, NOTE]), kinds=[PROBE], types=TYPES)
+        create_app(
+            settings,
+            config(panels=[TEMPS, NOTE]),
+            kinds=[PROBE],
+            types=TYPES,
+            transports=TRANSPORTS,
+        )
     with pytest.raises(ValueError, match="probe_type"):
-        create_app(settings, config(), kinds=KINDS, types=[])
+        create_app(settings, config(), kinds=KINDS, types=[], transports=TRANSPORTS)
 
 
 # ---------------------------------------------------------------- validation (criterion 5)

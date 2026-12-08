@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { expect, test, vi } from 'vitest';
-import type { Device, DeviceName } from '../lib/types';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { app } from '../lib/state.svelte';
+import type { Device, DeviceName, Site } from '../lib/types';
+import { transportEntry } from '../testing/transports';
 import RenameDevice from './RenameDevice.svelte';
 
 const NAME: DeviceName = {
@@ -18,8 +20,32 @@ vi.mock('../lib/api', async (actual) => ({
 
 const settle = () => new Promise((done) => setTimeout(done));
 
+beforeEach(() => {
+  app.site = { transports: [transportEntry({ title: 'Probe radio' })] } as unknown as Site;
+});
+
+test("names the owning transport by its entry's title", async () => {
+  const device = { id: '0xa4c1380000000001', transport: 'probe', friendly_name: 'n' } as Device;
+  render(RenameDevice, { device });
+  await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  expect(screen.getByRole('heading', { name: 'Rename in Probe radio' })).toBeTruthy();
+  expect(
+    screen
+      .getByText(/The name changes in/)
+      .textContent!.replace(/\s+/g, ' ')
+      .trim(),
+  ).toBe(
+    'The name changes in Probe radio, so anything else that uses the old name there stops ' +
+      'getting updates. History stays with the device.',
+  );
+});
+
 test('the references a rename breaks include alert rules, under a line naming both', async () => {
-  const device = { id: '0xa4c1380000000001', friendly_name: 'greenhouse_th' } as Device;
+  const device = {
+    id: '0xa4c1380000000001',
+    transport: 'probe',
+    friendly_name: 'greenhouse_th',
+  } as Device;
   render(RenameDevice, { device });
   await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await settle();
@@ -32,7 +58,11 @@ test('the references a rename breaks include alert rules, under a line naming bo
 
 test('names the label Sensable shows after the rename, and nothing about where it is set', async () => {
   answer.name = { ...NAME, id_label: 'Greenhouse sensor' };
-  const device = { id: '0xa4c1380000000001', friendly_name: 'greenhouse_th' } as Device;
+  const device = {
+    id: '0xa4c1380000000001',
+    transport: 'probe',
+    friendly_name: 'greenhouse_th',
+  } as Device;
   render(RenameDevice, { device });
   await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await settle();

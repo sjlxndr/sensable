@@ -14,15 +14,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings
 from sensable.storage.tables import audit_log
+from sensable.transports.zigbee2mqtt.catalog import ieee_of, zigbee_id
+from tests.conftest import HeaderVerifier, site_config
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import bridge_devices, feed
 
 T = "zigbee2mqtt"
 H = {"X-Requested-With": "sensable"}
-PERMIT = "/api/v1/bridge/permit-join"
+PERMIT = "/api/v1/transports/zigbee2mqtt/permit-join"
 FEATURES = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
 PLUG = "zigbee:0x282c020000000003"
@@ -40,7 +41,7 @@ class FakeZ2M:
     """
 
     def __init__(self, ingest: Any, names: dict[str, str]) -> None:
-        self.ingest = ingest
+        self.transports = ingest
         self.names = names  # ieee -> friendly name, as Zigbee2MQTT knows them
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.unresponsive: set[str] = set()
@@ -114,7 +115,7 @@ class FakeZ2M:
 
         async def deliver() -> None:
             for raw in raws:
-                await self.ingest.handle(f"{T}/bridge/response/{req}", raw)
+                await self.transports.handle(f"{T}/bridge/response/{req}", raw)
 
         asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(deliver()))
 
@@ -130,9 +131,9 @@ def paired(settings: Settings) -> Iterator[tuple[TestClient, FakeZ2M]]:
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
         fake = FakeZ2M(ingest, {d["ieee_address"]: d["friendly_name"] for d in bridge_devices()})
-        ingest.client = fake
+        ingest.connection("zigbee2mqtt").client = fake
         yield c, fake
 
 
@@ -288,16 +289,16 @@ def test_zigbee2mqtt_error_is_reported(paired: tuple[TestClient, FakeZ2M]) -> No
 def test_no_response_times_out(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
     fake.silent = True
-    c.app.state.svc.ingest.request_timeout = 0.05  # type: ignore[attr-defined]
+    c.app.state.svc.transports.running("zigbee2mqtt").request_timeout = 0.05  # type: ignore[attr-defined]
     assert c.post(PERMIT, json={"time": 60}).status_code == 504
     assert c.delete(f"/api/v1/devices/{PLUG}").status_code == 504
     assert [r["detail"]["result"] for r in audits(c)] == ["timeout", "timeout"]
-    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
+    assert c.app.state.svc.transports.running("zigbee2mqtt")._pending == {}  # type: ignore[attr-defined]
 
 
 def test_mqtt_disconnected(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, _ = paired
-    c.app.state.svc.ingest.client = None  # type: ignore[attr-defined]
+    c.app.state.svc.transports.connection("zigbee2mqtt").client = None  # type: ignore[attr-defined]
     assert c.post(PERMIT, json={"time": 60}).status_code == 503
     assert c.delete(f"/api/v1/devices/{PLUG}").status_code == 503
     assert audits(c) == []
@@ -309,7 +310,7 @@ def test_publish_failure(paired: tuple[TestClient, FakeZ2M]) -> None:
     r = c.post(PERMIT, json={"time": 60})
     assert r.status_code == 503 and "MQTT" in r.json()["detail"]
     assert audits(c) == []
-    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
+    assert c.app.state.svc.transports.running("zigbee2mqtt")._pending == {}  # type: ignore[attr-defined]
 
 
 def test_only_the_matching_response_answers(paired: tuple[TestClient, FakeZ2M]) -> None:
@@ -320,7 +321,7 @@ def test_only_the_matching_response_answers(paired: tuple[TestClient, FakeZ2M]) 
     r = c.post(PERMIT, json={"time": 30})
     assert r.status_code == 200
     assert [r["detail"]["result"] for r in audits(c)] == ["ok"]
-    assert c.app.state.svc.ingest._pending == {}  # type: ignore[attr-defined]
+    assert c.app.state.svc.transports.running("zigbee2mqtt")._pending == {}  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------- live state
@@ -335,12 +336,17 @@ def collect(c: TestClient, messages: list[tuple[str, Any]]) -> list[dict[str, An
         async with svc.bus.subscribe() as q:
             for topic, payload in messages:
                 raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-                await svc.ingest.handle(topic, raw)
+                await svc.transports.handle(topic, raw)
             while not q.empty():
                 out.append(q.get_nowait())
         return out
 
     return c.portal.call(go)
+
+
+def z2m_entry(c: TestClient) -> dict[str, Any]:
+    (t,) = [t for t in c.get("/api/v1/site").json()["transports"] if t["kind"] == "zigbee2mqtt"]
+    return t  # type: ignore[no-any-return]
 
 
 def test_permit_join_state_from_bridge_info(client: TestClient) -> None:
@@ -350,23 +356,24 @@ def test_permit_join_state_from_bridge_info(client: TestClient) -> None:
         client,
         [(f"{T}/bridge/info", {**info, "permit_join": True, "permit_join_end": end_ms})],
     )
-    b = client.get("/api/v1/site").json()["bridge"]
+    b = z2m_entry(client)["details"]
     assert b["permit_join"] is True
     assert b["permit_join_end"].startswith("2025-11-28T12:00:00")
-    (m,) = [m for m in msgs if m["event"] == "bridge"]
-    assert m["data"]["permit_join"] is True
-    assert m["data"]["permit_join_end"].startswith("2025-11-28T12:00:00")
+    (m,) = [m for m in msgs if m["event"] == "transport"]
+    assert m["data"]["details"]["permit_join"] is True
+    assert m["data"]["details"]["permit_join_end"].startswith("2025-11-28T12:00:00")
     # Closed: Zigbee2MQTT leaves the end time out.
     collect(client, [(f"{T}/bridge/info", {**info, "permit_join": False})])
-    b = client.get("/api/v1/site").json()["bridge"]
+    b = z2m_entry(client)["details"]
     assert b["permit_join"] is False and b["permit_join_end"] is None
 
 
 def test_bridge_state_event_keeps_info(client: TestClient) -> None:
     feed(client, f"{T}/bridge/info", {"version": "2.14.3", "permit_join": False})
     (m,) = collect(client, [(f"{T}/bridge/state", {"state": "online"})])
-    assert m["event"] == "bridge"
-    assert m["data"]["state"] == "online" and m["data"]["version"] == "2.14.3"
+    assert m["event"] == "transport"
+    assert m["data"]["upstream"] == "online"
+    assert {"label": "Version", "value": "2.14.3"} in m["data"]["facts"]
 
 
 def test_join_events_are_relayed(client: TestClient) -> None:
@@ -509,30 +516,28 @@ def test_a_failed_close_does_not_fail_the_switch(
 ) -> None:
     c, fake = paired
     managed(c)
-    ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+    ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
     if failure == "error":
         fake.refuse = {"permit_join"}
     elif failure == "timeout":
         fake.silent = True
-        ingest.request_timeout = 0.05
+        ingest.running("zigbee2mqtt").request_timeout = 0.05
     elif failure == "disconnected":
-        ingest.client = None
+        ingest.connection("zigbee2mqtt").client = None
     else:
         fake.broken = True
     assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
     assert not pairing_on(c)
     result = {"error": "error", "timeout": "timeout"}.get(failure, "unreachable")
     assert closes(c) == closed(result)
-    assert ingest._pending == {}
-    warned = [r for r in caplog.records if r.name == "sensable.pairing"]
+    assert ingest.running("zigbee2mqtt")._pending == {}
+    warned = [r for r in caplog.records if r.name == "sensable.transports.zigbee2mqtt.bridge"]
     assert [(r.levelname, r.result) for r in warned] == [("WARNING", result)]
 
 
 def test_pairing_back_on_before_the_close_sends_nothing(
     paired: tuple[TestClient, FakeZ2M],
 ) -> None:
-    from sensable.pairing import PairingCloser
-
     c, fake = paired
     managed(c)
     assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
@@ -540,7 +545,7 @@ def test_pairing_back_on_before_the_close_sends_nothing(
     fake.sent.clear()
     before = len(closes(c))
     svc = c.app.state.svc  # type: ignore[attr-defined]
-    closer = PairingCloser(svc.ingest, svc.registry, svc.storage, svc.features)
+    closer = svc.transports.running("zigbee2mqtt")
     c.portal.call(closer.on_features, svc.features.values, {"pairing": False})
     assert fake.sent == []
     assert len(closes(c)) == before

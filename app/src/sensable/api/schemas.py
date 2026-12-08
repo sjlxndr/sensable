@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""API models. Timestamps are RFC 3339 UTC; values are SI/metric as reported by Zigbee2MQTT."""
+"""API models. Timestamps are RFC 3339 UTC; values are SI/metric as devices report them."""
 
 from __future__ import annotations
 
@@ -54,16 +54,24 @@ class LocationOut(BaseModel):
     parent: str | None = None
 
 
-class BridgeOut(BaseModel):
-    state: str | None
-    version: str | None = None
-    coordinator: str | None = None
-    channel: int | None = None
-    permit_join: bool | None = None
-    permit_join_end: datetime | None = Field(
-        None, description="When Zigbee2MQTT closes permit join; null while it is closed."
+class TransportFact(BaseModel):
+    label: str
+    value: Any
+
+
+class TransportOut(BaseModel):
+    """An enabled transport (docs/specs/transports.md)."""
+
+    kind: str
+    title: str
+    experimental: bool
+    capabilities: list[str]
+    connected: bool = Field(description="Whether its MQTT connection is up.")
+    upstream: Literal["online", "offline"] | None = Field(
+        description="What the transport says of the network behind it; null when it says nothing."
     )
-    mqtt_connected: bool
+    facts: list[TransportFact] = Field(description="Labeled facts for the Settings page.")
+    details: dict[str, Any] = Field(description="Read only by the transport's own web code.")
 
 
 class LocationIn(BaseModel):
@@ -137,7 +145,7 @@ class DeviceSettingsIn(_Forbid):
     label: StrictStr | None = Field(
         None,
         description="The name Sensable shows for the device: trimmed, 1 to 60 characters, no control "
-        "characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
+        "characters. Null shows its friendly name; omit to leave it as is.",
     )
 
     @field_validator("label")
@@ -245,7 +253,7 @@ class SiteOut(BaseModel):
         description="`alerts.defaults.stale_after`; null when the site has no default, so only "
         "devices with their own stale-after raise stale alerts."
     )
-    bridge: BridgeOut
+    transports: list[TransportOut]
     version: str
     branding: Branding = Field(
         description="How the installed app presents itself (docs/specs/site-settings.md)."
@@ -300,7 +308,8 @@ class PanelOut(BaseModel):
 
 class DeviceOut(BaseModel):
     id: str = Field(
-        description="`zigbee:<IEEE address>`, or `zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
+        description="`<namespace>:<id>`: for Zigbee2MQTT `zigbee:<IEEE address>`, or "
+        "`zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
     )
     friendly_name: str
     label: str
@@ -312,6 +321,7 @@ class DeviceOut(BaseModel):
     power_source: str | None
     battery_powered: bool
     in_catalog: bool
+    transport: str = Field(description="The kind of the transport that owns the device.")
     availability: Literal["online", "offline"] | None
     last_seen: datetime | None
     properties: list[PropertyOut]
@@ -417,7 +427,7 @@ class AlertEventOut(BaseModel):
 
 
 class DeviceNameOut(BaseModel):
-    name: str = Field(description="Zigbee2MQTT friendly name.")
+    name: str = Field(description="The device's new friendly name at its transport.")
     name_refs: list[str] = Field(
         description="Config paths and alert rules (`alert rule <name>`) naming the device by this "
         "friendly name; a rename leaves them matching nothing."
@@ -438,7 +448,7 @@ class RenameOut(BaseModel):
 
 
 class CommandIn(BaseModel):
-    property: str = Field(description="A writable property from the device's exposes.")
+    property: str = Field(description="A writable property from the device's property specs.")
     value: Any
 
 
@@ -553,43 +563,13 @@ class CommandIntent(BaseModel):
     ended: datetime | None
 
 
-class MaintenanceRequestOut(BaseModel):
-    """A re-interview or reconfigure Sensable sent (docs/specs/maintenance-tracking.md)."""
-
-    id: str = Field(description="A random UUID.")
-    device: str
-    action: Literal["interview", "configure"]
-    status: Literal["pending", "ok", "error", "unknown"] = Field(
-        description="`unknown` when Zigbee2MQTT did not answer within the limit."
-    )
-    created: datetime
-    deadline: datetime | None = Field(
-        description="When Sensable stops waiting for the answer, while pending; otherwise null."
-    )
-    ended: datetime | None
-    error: str | None = Field(description="Zigbee2MQTT's error text for an `error`.")
-
-
 class CommandOut(BaseModel):
     status: Literal["pending", "sent"] = Field(
         description="`pending` with the intent for an absolute value; `sent` for a `TOGGLE`, "
         "which is not tracked."
     )
-    topic: str
     payload: dict[str, Any]
     intent: CommandIntent | None
-
-
-class PermitJoinIn(BaseModel):
-    time: int = Field(ge=1, le=254, description="Seconds to keep joining open.")
-    device: str | None = Field(
-        None, description="Id or friendly name of a router to join through; default: any."
-    )
-
-
-class PermitJoinOut(BaseModel):
-    time: int
-    device: str | None = Field(description="Id of the router joining is open through.")
 
 
 Theme = Literal["system", "light", "dark"]

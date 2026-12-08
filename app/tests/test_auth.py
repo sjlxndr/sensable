@@ -21,6 +21,7 @@ from sensable.auth import JwtHeaderVerifier
 from sensable.config import Settings
 
 from .conftest import site_config
+from .transports import TRANSPORTS
 
 KEY = ec.generate_private_key(ec.SECP256R1())
 OTHER = ec.generate_private_key(ec.SECP256R1())
@@ -74,7 +75,7 @@ def client(settings: Settings, jwks_url: str) -> Iterator[TestClient]:
         issuer=HOST,
         algorithms=["ES256"],
     )
-    app = create_app(settings, site_config(), verifier=v, background=False)
+    app = create_app(settings, site_config(), verifier=v, background=False, transports=TRANSPORTS)
     with TestClient(app, base_url=f"https://{HOST}") as c:
         yield c
 

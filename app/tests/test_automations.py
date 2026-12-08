@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,21 +16,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.repo import utcnow
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
-from .test_pairing import audits
+from .conftest import HeaderVerifier, site_config
+from .test_commands import audits, describe
+from .transports import DEVICES, ID, TRANSPORTS, available, message, report
 
-T = "zigbee2mqtt"
+T = "bench"
 H = {"X-Requested-With": "sensable"}
 ADMIN = {**H, "X-Test-User": "admin@example.com"}
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th, the "lower" thermometer here
-OUT = "zigbee:0xa4c1380000000002"  # outdoor_th, the "upper" one
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+TH = ID["greenhouse_th"]  # greenhouse_th, the "lower" thermometer here
+OUT = ID["outdoor_th"]  # outdoor_th, the "upper" one
+PLUG = ID["greenhouse_plug"]  # greenhouse_plug
 AUTO = f"/api/v1/devices/{PLUG}/automation"
 OUTPUT = f"{AUTO}/state"
 CMD = f"/api/v1/devices/{PLUG}/commands"
@@ -38,31 +39,30 @@ NAMES = {TH: "greenhouse_th", OUT: "outdoor_th", PLUG: "greenhouse_plug"}
 
 
 def catalog(*, without: str | None = None) -> list[dict[str, Any]]:
-    """The fixture, with a binary setting on the plug (`child_lock`) for the refusal tests."""
-    devices = [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != without]
+    """The test site's devices, with a binary setting on the plug (`child_lock`) for the
+    refusal tests."""
+    devices = [d for d in copy.deepcopy(DEVICES) if d["id"] != without]
     for d in devices:
-        if zigbee_id(d["ieee_address"]) == PLUG:
-            d["definition"]["exposes"] += [
+        if d["id"] == PLUG:
+            d["specs"].update(
                 {
-                    "type": "binary",
-                    "name": "child_lock",
-                    "property": "child_lock",
-                    "access": 7,
-                    "value_on": "LOCK",
-                    "value_off": "UNLOCK",
-                    "category": "config",
-                },
-                # Read-only, and writable without its two values: neither can be an output.
-                {
-                    "type": "binary",
-                    "name": "overload",
-                    "property": "overload",
-                    "access": 1,
-                    "value_on": True,
-                    "value_off": False,
-                },
-                {"type": "binary", "name": "pulse", "property": "pulse", "access": 7},
-            ]
+                    "child_lock": {
+                        "type": "binary",
+                        "access": 7,
+                        "value_on": "LOCK",
+                        "value_off": "UNLOCK",
+                        "category": "config",
+                    },
+                    # Read-only, and writable without its two values: neither can be an output.
+                    "overload": {
+                        "type": "binary",
+                        "access": 1,
+                        "value_on": True,
+                        "value_off": False,
+                    },
+                    "pulse": {"type": "binary", "access": 7},
+                }
+            )
     return devices
 
 
@@ -99,7 +99,7 @@ class Rig:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.ingest.client = self.mqtt
+        self.svc.transports.connection("bench").client = self.mqtt
         self.svc.commands.resend_after = 3600.0  # no resends unless a test asks for them
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
@@ -112,13 +112,10 @@ class Rig:
         self.svc.bus.publish = spy
 
     def report(self, dev: str, payload: dict[str, Any], at: datetime | None = None) -> None:
-        raw = json.dumps(payload).encode()
-        self.c.portal.call(self.svc.ingest.handle, f"{T}/{NAMES[dev]}", raw, at or utcnow())
+        report(self.c, dev, payload, at=at or utcnow())
 
     def avail(self, dev: str, state: str, at: datetime | None = None) -> None:
-        raw = json.dumps({"state": state}).encode()
-        topic = f"{T}/{NAMES[dev]}/availability"
-        self.c.portal.call(self.svc.ingest.handle, topic, raw, at or utcnow())
+        available(self.c, dev, state, at=at or utcnow())
 
     def tick(self, at: datetime) -> None:
         self.c.portal.call(self.svc.automations.tick, at)
@@ -162,9 +159,15 @@ UPPER_OFF = rule(OUT, "above", 18.3, "off")  # above 65 °F: heater off
 
 @contextmanager
 def started(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[Rig]:
-    app = create_app(settings, cfg or config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         yield Rig(c)
 
 
@@ -234,7 +237,7 @@ def test_a_stale_sensor_sends_the_fallback(rig: Rig) -> None:
 def test_a_removed_sensor_sends_the_fallback(rig: Rig) -> None:
     rig.rules(LOWER_ON, fallback="on")
     rig.report(TH, {"temperature": 15.0})
-    feed(rig.c, f"{T}/bridge/devices", catalog(without=TH))
+    describe(rig.c, catalog(without=TH))
     rig.tick(utcnow())
     assert rig.sets() == ["ON"]
 
@@ -351,9 +354,10 @@ def test_a_report_and_a_tick_at_once_send_once(rig: Rig) -> None:
     svc = rig.svc
 
     async def both() -> None:
-        raw = json.dumps({"temperature": 10.0}).encode()
+        topic, raw = message(TH, {"temperature": 10.0})
         await asyncio.gather(
-            svc.ingest.handle(f"{T}/greenhouse_th", raw, utcnow()), svc.automations.tick(utcnow())
+            svc.transports.handle(topic, raw, utcnow()),
+            svc.automations.tick(utcnow()),
         )
         await svc.automations.tick(utcnow())
 
@@ -439,10 +443,8 @@ def test_a_hand_switch_during_a_publish_leaves_the_command_replaced(rig: Rig) ->
     rig.rules(rule(TH, "above", 18.0, "off"))
     gate = rig.c.portal.call(asyncio.Event)
     rig.mqtt.gate = gate
-    raw = json.dumps({"temperature": 20.0}).encode()
-    pending = rig.c.portal.start_task_soon(
-        rig.svc.ingest.handle, f"{T}/greenhouse_th", raw, utcnow()
-    )
+    topic, raw = message(TH, {"temperature": 20.0})
+    pending = rig.c.portal.start_task_soon(rig.svc.transports.handle, topic, raw, utcnow())
     rig.c.portal.call(asyncio.sleep, 0.05)  # the send now waits on its publish
     rig.report(PLUG, {"state": "OFF"})  # by hand, while the OFF is on the wire
     rig.report(PLUG, {"state": "ON"})  # and back: a hand switch
@@ -507,6 +509,14 @@ def test_a_pause_left_unwritten_is_written_at_the_next_tick(rig: Rig) -> None:
 def test_a_save_evaluates(rig: Rig) -> None:
     rig.report(TH, {"temperature": 10.0})
     rig.rules(LOWER_ON)
+    assert rig.sets() == ["ON"]
+
+
+def test_a_rule_naming_its_sensor_by_name_stores_the_id_and_acts_on_it(rig: Rig) -> None:
+    out = rig.rules(rule(NAMES[TH]))
+    assert out["rules"][0]["sensor"] == TH
+    assert rig.output()["rules"][0]["sensor"] == TH
+    rig.report(TH, {"temperature": 10.0})
     assert rig.sets() == ["ON"]
 
 
@@ -774,9 +784,9 @@ def test_a_rename_keeps_the_rules(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     devices = catalog()
     for d in devices:
-        if zigbee_id(d["ieee_address"]) == PLUG:
-            d["friendly_name"] = "heater_plug"
-    feed(rig.c, f"{T}/bridge/devices", devices)
+        if d["id"] == PLUG:
+            d["name"] = "heater_plug"
+    describe(rig.c, devices)
     assert rig.output()["rules"][0]["sensor"] == TH
 
 
@@ -899,7 +909,7 @@ def test_put_refuses_a_value_that_is_not_finite(rig: Rig) -> None:
 
 def test_put_refuses_a_removed_sensor(rig: Rig) -> None:
     rig.report(OUT, {"temperature": 1.0})
-    feed(rig.c, f"{T}/bridge/devices", catalog(without=OUT))
+    describe(rig.c, catalog(without=OUT))
     assert rig.put({"winner": "off", "fallback": "on", "rules": [UPPER_OFF]}).status_code == 422
 
 
@@ -950,8 +960,8 @@ def gate_sends(rig: Rig) -> asyncio.Event:
 
 
 def held_report(rig: Rig, dev: str, payload: dict[str, Any]) -> Any:
-    raw = json.dumps(payload).encode()
-    task = rig.c.portal.start_task_soon(rig.svc.ingest.handle, f"{T}/{NAMES[dev]}", raw, utcnow())
+    topic, raw = message(dev, payload)
+    task = rig.c.portal.start_task_soon(rig.svc.transports.handle, topic, raw, utcnow())
     rig.c.portal.call(asyncio.sleep, 0.05)  # the send now waits after its audit
     return task
 

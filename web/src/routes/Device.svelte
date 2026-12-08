@@ -4,7 +4,6 @@
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
   import DeviceAlerts from '../components/DeviceAlerts.svelte';
-  import DeviceMaintenance from '../components/DeviceMaintenance.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import RemoteSettings from '../components/RemoteSettings.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
@@ -29,6 +28,13 @@
   let { id }: { id: string } = $props();
 
   const device = $derived(app.devices[id]);
+  // The owning transport while it is enabled, and its web code while that is installed.
+  const transport = $derived(device && app.transportOf(device));
+  const TransportAdmin = $derived(
+    device && app.can(device, 'maintenance')
+      ? app.transportModuleOf(device)?.DeviceAdmin
+      : undefined,
+  );
   const hours = $derived(app.rangeHours);
   // Which property the shared dew point / absolute humidity chart shows; the first by default.
   let measure = $state<string | null>(null);
@@ -64,8 +70,8 @@
     ),
   );
   const controls = $derived(
-    app.site?.features.control && app.has('operator')
-      ? (device?.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
+    app.site?.features.control && app.has('operator') && device && app.can(device, 'commands')
+      ? (device.properties ?? []).filter((p) => p.writable && p.type === 'binary' && !p.category)
       : [],
   );
   // When the page last looked at the clock for its command lines; moved by the deadline reads.
@@ -98,7 +104,10 @@
 
   const lqi = $derived(linkQuality(device?.state.linkquality));
   const canRemove = $derived(
-    !!app.site?.features.pairing && app.has('admin') && device?.in_catalog,
+    !!app.site?.features.pairing &&
+      app.has('admin') &&
+      device?.in_catalog &&
+      app.can(device, 'remove'),
   );
 
   $effect(() => {
@@ -148,10 +157,11 @@
 
   async function remove(force: boolean): Promise<void> {
     if (!device) return;
+    const title = transport!.title;
     const ask = force
-      ? `Force remove ${device.label}? This only deletes it from Zigbee2MQTT. The device keeps ` +
-        'the network key and can still talk on the network until you factory reset it.'
-      : `Remove ${device.label} from the Zigbee network? To use it again, you will have to pair it again.`;
+      ? `Force remove ${device.label}? This only deletes it from ${title}. The device keeps ` +
+        'its network key and can still talk on the network until you factory reset it.'
+      : `Remove ${device.label} from ${title}? To use it again, you will have to pair it again.`;
     if (!confirm(ask)) return;
     busy = 'remove';
     removeMessage = null;
@@ -181,7 +191,8 @@
     {[device.vendor, device.model].filter(Boolean).join(' ') || 'Unknown model'}
     {#if device.location}· {device.location.name}{/if}
     · seen {ago(device.last_seen, app.now)}
-    {#if !device.in_catalog}· <strong>not in Zigbee2MQTT's device list</strong>{/if}
+    {#if !transport}· <strong>{device.transport} is not enabled</strong>
+    {:else if !device.in_catalog}· <strong>not in {transport.title}'s device list</strong>{/if}
   </p>
 
   {#if controls.length}
@@ -294,6 +305,15 @@
         <dd>{device.friendly_name}</dd>
         <dt>Device ID</dt>
         <dd>{device.id}</dd>
+        <dt>Transport</dt>
+        <dd>
+          {#if transport}
+            {transport.title}
+            {#if transport.experimental}<span class="badge warn">Experimental</span>{/if}
+          {:else}
+            {device.transport}, not enabled
+          {/if}
+        </dd>
         <dt>Type</dt>
         <dd>{device.type ?? '—'}</dd>
         <dt>Power</dt>
@@ -309,10 +329,12 @@
       {#if app.has('admin') && device.in_catalog && app.site?.locations_source === 'database'}
         <DeviceLocation {device} />
       {/if}
-      {#if app.has('admin') && device.in_catalog}
+      {#if app.has('admin') && device.in_catalog && app.can(device, 'rename')}
         <RenameDevice {device} />
+      {/if}
+      {#if app.has('admin') && device.in_catalog && TransportAdmin}
         <!-- A fresh instance per device: a running request stays with the device it was sent for. -->
-        {#key device.id}<DeviceMaintenance {device} />{/key}
+        {#key device.id}<TransportAdmin {device} />{/key}
       {/if}
       {#if app.has('admin') && device.in_catalog && app.site?.device_settings_source === 'database'}
         <!-- A fresh instance per device: its fields keep an edit across reloads of this device. -->
@@ -321,7 +343,7 @@
       {#if app.has('admin') && device.in_catalog && app.site?.alerts_source === 'database'}
         {#key device.id}<DeviceAlerts {device} />{/key}
       {/if}
-      {#if app.has('admin')}
+      {#if app.has('admin') && app.can(device, 'raw_messages')}
         <p><button onclick={loadRaw}>Show raw messages</button></p>
         {#if raw}<pre>{raw}</pre>{/if}
       {/if}
@@ -337,7 +359,7 @@
             {removeMessage}
             {#if removeFailed}
               A battery device may be asleep: wake it (press its button) and try again. Force remove
-              deletes it from Zigbee2MQTT only, and the device keeps the network key until it is
+              deletes it from {transport!.title} only, and the device keeps its network key until it is
               factory reset.
             {/if}
           </p>

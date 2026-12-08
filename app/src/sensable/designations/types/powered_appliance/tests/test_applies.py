@@ -8,17 +8,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sensable.catalog import PropertySpec
 from sensable.config import Settings
+from sensable.properties import PropertySpec
 from sensable.registry import Device
-from tests.conftest import HeaderVerifier, bridge_devices, feed, site_config
+from tests.conftest import HeaderVerifier, site_config
+from tests.transports import ID, TRANSPORTS, devices
 
 from .. import PoweredAppliance, PoweredApplianceIn, check, check_config
 
 REFUSAL = "a powered appliance needs a device that supplies power (a switch)"
 H = {"X-Requested-With": "sensable"}
-PLUG_ID = "zigbee:0x282c020000000003"
-TH_ID = "zigbee:0xa4c1380000000001"
+PLUG_ID = ID["greenhouse_plug"]
+TH_ID = ID["greenhouse_th"]
 
 
 def device(*props: PropertySpec) -> Device:
@@ -65,10 +66,12 @@ def test_check_config_refuses_a_device_without_a_switch() -> None:
 def client(settings: Settings) -> Iterator[TestClient]:
     from sensable.api.app import create_app
 
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
         yield c
 
@@ -91,10 +94,12 @@ def test_the_switch_refuses_a_config_designation_on_a_sensor(settings: Settings)
 
     mister = {"kind": "powered_appliance", "name": "Mister", "property": "humidity", "above": 90}
     cfg = site_config(devices={"greenhouse_th": {"designation": mister}})
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         assert c.get(f"/api/v1/devices/{TH_ID}").json()["designation"]["name"] == "Mister"
         b = c.get("/api/v1/device-settings/import").json()
         assert b["invalid"] == [f"devices.greenhouse_th.designation.kind: {REFUSAL}"]
@@ -104,10 +109,12 @@ def test_a_stored_designation_on_a_sensor_still_loads(settings: Settings) -> Non
     from sensable.api.app import create_app
 
     mister = {"kind": "powered_appliance", "name": "Mister", "property": "humidity", "above": 90}
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
         row = {
             "device_id": TH_ID,
@@ -118,8 +125,10 @@ def test_a_stored_designation_on_a_sensor_still_loads(settings: Settings) -> Non
             "label": None,
         }
         c.portal.call(c.app.state.svc.storage.save_device_settings, [row])  # type: ignore[attr-defined]
-    again = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    again = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(again, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         assert c.get(f"/api/v1/devices/{TH_ID}").json()["designation"] == mister

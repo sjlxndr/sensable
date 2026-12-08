@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { app } from '../lib/state.svelte';
 import type { Features as FeaturesBody, Site } from '../lib/types';
+import { transportEntry } from '../testing/transports';
 import Features from './Features.svelte';
 
 const api = vi.hoisted(() => ({
@@ -37,8 +38,13 @@ function body(over: Partial<FeaturesBody> = {}): FeaturesBody {
   };
 }
 
-function site(source: 'config' | 'database'): Site {
-  return { features_source: source, timezone: 'UTC', app_name: 'Sensable' } as unknown as Site;
+function site(source: 'config' | 'database', transports = [transportEntry()]): Site {
+  return {
+    features_source: source,
+    timezone: 'UTC',
+    app_name: 'Sensable',
+    transports,
+  } as unknown as Site;
 }
 
 beforeEach(() => {
@@ -96,6 +102,21 @@ test('after the switch, a checkbox per setting with its last change', async () =
   expect(text(document.getElementById(pairing.getAttribute('aria-describedby')!)!)).toContain(
     'Turned on by admin@example.com',
   );
+});
+
+// docs/specs/transports.md, Assumptions: the switch for pairing shows only while a transport with
+// `pairing` is enabled.
+test.each([
+  ['no enabled transport has pairing', [transportEntry({ capabilities: ['rename'] })]],
+  ['no transport is enabled', []],
+])('leaves out the Pairing switch while %s', async (_, transports) => {
+  app.site = site('database', transports);
+  api.gets['/features'] = body();
+  render(Features);
+  await settle();
+  expect(screen.queryByRole('checkbox', { name: 'Pairing' })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'Device control' })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Metrics' })).toBeTruthy();
 });
 
 test('turning control on asks first, and saves only when confirmed', async () => {

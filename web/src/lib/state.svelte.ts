@@ -2,11 +2,21 @@
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
 import { mergeIntent, mergeList, type Intent } from './commands';
 import type { TempUnit } from './format';
-import { mergeRequest, mergeRequests, type MaintenanceRequest } from './maintenance';
-import { applyPairingEvent, type JoinEntry, type PairingEvent } from './pairing';
 import { DEFAULT_RANGE_HOURS } from './ranges';
 import { mergeRemote, requestKey, type RemoteRequest } from './remote';
-import type { Alert, Clock, Device, Me, Page, Panel, PrefsPatch, Site } from './types';
+import type { TransportModule } from './transport';
+import type {
+  Alert,
+  Capability,
+  Clock,
+  Device,
+  Me,
+  Page,
+  Panel,
+  PrefsPatch,
+  Site,
+  Transport,
+} from './types';
 
 class AppState {
   site = $state<Site | null>(null);
@@ -25,8 +35,6 @@ class AppState {
   alerts = $state<Alert[]>([]);
   /** Tracked device commands by id, pending and recently ended (docs/specs/command-tracking.md). */
   commands = $state<Record<string, Intent>>({});
-  /** Re-interviews and reconfigures by id, for an admin (docs/specs/maintenance-tracking.md). */
-  maintenance = $state<Record<string, MaintenanceRequest>>({});
   /** The latest request per device setting seen in events, by `requestKey`
    * (docs/specs/remote-settings.md). */
   remoteRequests = $state<Record<string, RemoteRequest>>({});
@@ -45,8 +53,8 @@ class AppState {
   /** Bumped when the system color scheme changes; charts redraw with the scheme's colors. */
   scheme = $state(0);
   lastEvent = $state<{ device: string; ts: string; state: Record<string, unknown> } | null>(null);
-  /** Devices seen joining since the page loaded, newest first. */
-  joins = $state<JoinEntry[]>([]);
+  /** The installed transports' web code by kind, as `start` was handed it; tests set it directly. */
+  transportModules: Record<string, TransportModule> = {};
   /** A result to announce on the page navigated to (`path`) after the page that produced it. */
   notice = $state<{ path: string; text: string } | null>(null);
 
@@ -70,6 +78,34 @@ class AppState {
   has(role: 'viewer' | 'operator' | 'admin'): boolean {
     const rank = { viewer: 0, operator: 1, admin: 2 } as const;
     return (this.me?.roles ?? []).some((r) => rank[r as keyof typeof rank] >= rank[role]);
+  }
+
+  /** The enabled transport of this kind; none while it is not enabled. */
+  transport(kind: string): Transport | undefined {
+    return this.site?.transports.find((t) => t.kind === kind);
+  }
+
+  /** The device's owning transport; none while it is not enabled. */
+  transportOf(device: Device): Transport | undefined {
+    return this.transport(device.transport);
+  }
+
+  /** Whether the device's owning transport is enabled and has the capability. */
+  can(device: Device, capability: Capability): boolean {
+    return !!this.transportOf(device)?.capabilities.includes(capability);
+  }
+
+  /** The web code of the device's owning transport, while it is enabled and installed. */
+  transportModuleOf(device: Device): TransportModule | undefined {
+    return this.transportOf(device) && this.transportModules[device.transport];
+  }
+
+  /** Each enabled transport whose web code is installed, in the site's order. */
+  get enabledTransports(): { entry: Transport; module: TransportModule }[] {
+    return (this.site?.transports ?? []).flatMap((entry) => {
+      const module = this.transportModules[entry.kind];
+      return module ? [{ entry, module }] : [];
+    });
   }
 
   private es: EventSource | null = null;
@@ -119,7 +155,7 @@ class AppState {
       this.alerts = alerts;
       await this.loadDevices();
       await this.loadCommands();
-      await this.loadMaintenance();
+      await this.loadTransports();
       this.error = null;
     } catch (e) {
       if (e instanceof SessionExpired) return;
@@ -159,8 +195,8 @@ class AppState {
     }
   }
 
-  /** The site alone: a bridge change between the first load and the stream opening was sent
-   * to no stream. Panels are left as they are, so charts do not fetch again. */
+  /** The site alone: a transport's change between the first load and the stream opening was
+   * sent to no stream. Panels are left as they are, so charts do not fetch again. */
   private async loadSite(): Promise<void> {
     try {
       this.site = await get<Site>('/site');
@@ -185,17 +221,9 @@ class AppState {
     }
   }
 
-  /** Only an admin may read them; anyone else is refused. */
-  async loadMaintenance(): Promise<void> {
-    if (!this.has('admin')) return;
-    try {
-      this.maintenance = mergeRequests(
-        this.maintenance,
-        await get<MaintenanceRequest[]>('/maintenance'),
-      );
-    } catch {
-      /* the next reconnect or deadline read will retry */
-    }
+  /** What each enabled transport keeps for itself. */
+  private async loadTransports(): Promise<void> {
+    await Promise.all(this.enabledTransports.map(({ module }) => module.load?.()));
   }
 
   async refreshAlerts(): Promise<void> {
@@ -206,7 +234,8 @@ class AppState {
     }
   }
 
-  start(): void {
+  start(transports: Record<string, TransportModule>): void {
+    this.transportModules = transports;
     onSessionExpired(() => {
       this.sessionExpired = true;
       this.live = 'expired';
@@ -234,7 +263,7 @@ class AppState {
         void this.loadSite();
         void this.loadDevices().then(() => this.refreshAlerts());
         void this.loadCommands();
-        void this.loadMaintenance();
+        void this.loadTransports();
       }
       this.opened = true;
       this.live = 'live';
@@ -271,28 +300,28 @@ class AppState {
       const m = JSON.parse((ev as MessageEvent).data) as { device: string };
       this.automationChanges[m.device] = (this.automationChanges[m.device] ?? 0) + 1;
     });
-    es.addEventListener('maintenance', (ev) => {
-      if (!this.has('admin')) return;
-      const r = JSON.parse((ev as MessageEvent).data) as MaintenanceRequest;
-      this.maintenance[r.id] = mergeRequest(this.maintenance[r.id], r);
-      // The event leaves out the error text; the list carries it.
-      if (r.status === 'error') void this.loadMaintenance();
-    });
     es.addEventListener('alert', () => void this.refreshAlerts());
     es.addEventListener('alert-ack', () => void this.refreshAlerts());
     // A device leaving or joining the device list changes which panels are available.
     es.addEventListener('catalog', () => void this.loadDevices().then(() => this.loadPanels()));
     es.addEventListener('site', () => void this.reloadSite());
-    es.addEventListener('bridge', (ev) => {
-      const m = JSON.parse((ev as MessageEvent).data);
-      if (this.site) Object.assign(this.site.bridge, m);
+    // One whole entry, replacing the entry of its kind.
+    es.addEventListener('transport', (ev) => {
+      const t = JSON.parse((ev as MessageEvent).data) as Transport;
+      if (!this.site) return;
+      const i = this.site.transports.findIndex((x) => x.kind === t.kind);
+      if (i >= 0) this.site.transports[i] = t;
+      else this.site.transports.push(t);
     });
-    es.addEventListener('pairing', (ev) => {
-      this.joins = applyPairingEvent(
-        this.joins,
-        JSON.parse((ev as MessageEvent).data) as PairingEvent,
-      );
-    });
+    // Every installed transport's events, each handled only while its transport is enabled: the
+    // site the stream opens with may not have loaded yet.
+    for (const module of Object.values(this.transportModules)) {
+      for (const [name, handle] of Object.entries(module.events ?? {})) {
+        es.addEventListener(name, (ev) => {
+          if (this.transport(module.kind)) handle(JSON.parse((ev as MessageEvent).data));
+        });
+      }
+    }
   }
 
   private async reconnect(): Promise<void> {

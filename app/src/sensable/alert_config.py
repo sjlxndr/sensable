@@ -696,7 +696,7 @@ class AlertConfigAdmin:
     def _device(self, dev: Device) -> DeviceAlerts:
         self.need_database()
         if not dev.in_catalog:
-            raise AlertConfigError(409, "device is not in Zigbee2MQTT's device list")
+            raise AlertConfigError(409, "device is not in its transport's device list")
         return self.conf.device(dev.id)
 
     def _listed(self, rule_id: str, dev: Device) -> bool:

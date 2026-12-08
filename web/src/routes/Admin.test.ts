@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
+import { transportEntry } from '../testing/transports';
 import type { Site } from '../lib/types';
 import AdminPage from './Admin.svelte';
 
@@ -48,7 +49,7 @@ const site = (pairing: boolean) =>
     locations_source: 'database',
     device_settings_source: 'database',
     features: { control: false, pairing, push: false },
-    bridge: { state: 'online', mqtt_connected: true, permit_join: false },
+    transports: [transportEntry()],
   }) as unknown as Site;
 
 const sections = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);

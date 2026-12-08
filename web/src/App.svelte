@@ -84,17 +84,19 @@
       <p>{app.error}</p>
     </div>
   {/if}
-  {#if app.site && !app.site.bridge.mqtt_connected}
-    <div class="banner warn" role="status">
-      <strong>Not connected to the MQTT broker.</strong>
-      <p>Showing the last known values.</p>
-    </div>
-  {:else if app.site?.bridge.state === 'offline'}
-    <div class="banner warn" role="status">
-      <strong>Zigbee2MQTT is offline.</strong>
-      <p>Readings will resume when it reconnects.</p>
-    </div>
-  {/if}
+  {#each app.site?.transports ?? [] as t (t.kind)}
+    {#if !t.connected}
+      <div class="banner warn" role="status">
+        <strong>{t.title} is disconnected.</strong>
+        <p>Showing the last known values.</p>
+      </div>
+    {:else if t.upstream === 'offline'}
+      <div class="banner warn" role="status">
+        <strong>{t.title} is offline.</strong>
+        <p>Readings will resume when it reconnects.</p>
+      </div>
+    {/if}
+  {/each}
   {#if firing.length && router.path === '/'}
     <a
       class="banner {firing.some((a) => a.severity === 'critical') ? 'crit' : 'warn'} alertlink"

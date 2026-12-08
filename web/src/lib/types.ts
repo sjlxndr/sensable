@@ -50,18 +50,43 @@ export interface Site {
   users_source: 'config' | 'database' | null;
   /** `alerts.defaults.stale_after` (`2h`); null when the site has no default. */
   stale_after_default: string | null;
-  bridge: {
-    state: string | null;
-    version: string | null;
-    coordinator: string | null;
-    channel: number | null;
-    permit_join: boolean | null;
-    /** RFC 3339; null while joining is closed. */
-    permit_join_end: string | null;
-    mqtt_connected: boolean;
-  };
+  /** One entry per enabled transport. */
+  transports: Transport[];
   version: string;
   branding: Branding;
+}
+
+/** What a transport can do (docs/specs/transports.md, "Capability flags"). */
+export type Capability =
+  | 'complete_list'
+  | 'pairing'
+  | 'rename'
+  | 'remove'
+  | 'maintenance'
+  | 'raw_messages'
+  | 'commands'
+  | 'settings';
+
+/** A labeled fact a transport reports for the Settings page. */
+export interface TransportFact {
+  label: string;
+  value: unknown;
+}
+
+/** An enabled transport and its health (`TransportOut`, docs/specs/transports.md). */
+export interface Transport {
+  /** Its folder's name, and what `Device.transport` holds for the devices it owns. */
+  kind: string;
+  title: string;
+  experimental: boolean;
+  capabilities: string[];
+  /** Whether its MQTT connection is up. */
+  connected: boolean;
+  /** What it says of the network behind it; null when it says nothing. */
+  upstream: 'online' | 'offline' | null;
+  facts: TransportFact[];
+  /** Read only by the transport's own web code. */
+  details: Record<string, unknown>;
 }
 
 /** How the installed app presents itself (docs/specs/site-settings.md). */
@@ -116,6 +141,9 @@ export interface DeviceName {
 
 export interface Device {
   id: string;
+  /** The kind of the transport that owns it; `Site.transports` has no entry for it while that
+   * transport is not enabled. */
+  transport: string;
   friendly_name: string;
   label: string;
   location: Location | null;

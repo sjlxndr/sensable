@@ -18,10 +18,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings
+from sensable.transports.zigbee2mqtt.catalog import ieee_of, zigbee_id
+from tests.conftest import HeaderVerifier, site_config
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import bridge_devices, feed
 from .test_pairing import FakeZ2M, audits
 
 T = "zigbee2mqtt"
@@ -64,7 +65,7 @@ class FakeMaintenanceZ2M(FakeZ2M):
         self.sent.append((topic, body))
         req = topic[len(f"{T}/bridge/request/") :]
         resp = {**self._answer(req, body), "transaction": body["transaction"]}
-        await self.ingest.handle(f"{T}/bridge/response/{req}", json.dumps(resp).encode())
+        await self.transports.handle(f"{T}/bridge/response/{req}", json.dumps(resp).encode())
 
     def _answer(self, req: str, body: dict[str, Any]) -> dict[str, Any]:
         if req not in ("device/interview", "device/configure"):
@@ -95,7 +96,7 @@ class FakeMaintenanceZ2M(FakeZ2M):
 
 
 def url(device_id: str, action: str) -> str:
-    return f"/api/v1/devices/{device_id}/{action}"
+    return f"/api/v1/transports/zigbee2mqtt/devices/{device_id}/{action}"
 
 
 def wait(cond: Callable[[], bool], timeout: float = 5.0) -> None:
@@ -112,7 +113,7 @@ class Stack:
         self.c = c
         self.fake = fake
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
-        self.tracker = self.svc.maintenance
+        self.tracker = self.svc.transports.running("zigbee2mqtt").maintenance
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
 
@@ -124,7 +125,7 @@ class Stack:
         self.svc.bus.publish = spy
 
     def requests(self, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
-        r = self.c.get("/api/v1/maintenance", headers=headers or {})
+        r = self.c.get("/api/v1/transports/zigbee2mqtt/maintenance", headers=headers or {})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -147,10 +148,10 @@ def stack(settings: Settings) -> Iterator[Stack]:
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
         names = {d["ieee_address"]: d["friendly_name"] for d in bridge_devices()}
         fake = FakeMaintenanceZ2M(ingest, names)
-        ingest.client = fake
+        ingest.connection("zigbee2mqtt").client = fake
         yield Stack(c, fake)
 
 
@@ -260,7 +261,7 @@ def test_no_answer_within_the_limit_ends_it_unknown(stack: Stack, action: str) -
     req = stack.c.post(url(PLUG, action)).json()
     ended = stack.ended(req["id"])
     assert (ended["status"], ended["error"]) == ("unknown", None)
-    assert stack.svc.ingest._pending == {}
+    assert stack.svc.transports.running("zigbee2mqtt")._pending == {}
     # A late answer changes nothing.
     _, body = stack.requested()[0]
     feed(
@@ -345,11 +346,11 @@ def test_two_at_once_for_one_device_send_one(stack: Stack) -> None:
 
 @pytest.mark.parametrize("action", ACTIONS)
 def test_mqtt_disconnected(stack: Stack, action: str) -> None:
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("zigbee2mqtt").client = None
     assert stack.c.post(url(PLUG, action)).status_code == 503
     assert stack.requests() == [] and stack.events == []
     assert [(r["action"], r["target"]) for r in audits(stack.c)] == [(f"device.{action}", PLUG)]
-    stack.svc.ingest.client = stack.fake
+    stack.svc.transports.connection("zigbee2mqtt").client = stack.fake
     assert stack.c.post(url(PLUG, action)).status_code == 202
 
 
@@ -401,12 +402,17 @@ def test_ended_requests_are_kept_then_dropped(stack: Stack) -> None:
 
 @pytest.mark.parametrize("user", ["viewer@example.com", "op@example.com"])
 def test_list_is_for_admins_only(stack: Stack, user: str) -> None:
-    r = stack.c.get("/api/v1/maintenance", headers={"X-Test-User": user})
+    r = stack.c.get("/api/v1/transports/zigbee2mqtt/maintenance", headers={"X-Test-User": user})
     assert r.status_code == 403
 
 
 def test_list_refuses_an_unauthenticated_request(stack: Stack) -> None:
-    assert stack.c.get("/api/v1/maintenance", headers={"X-Test-User": ""}).status_code == 401
+    assert (
+        stack.c.get(
+            "/api/v1/transports/zigbee2mqtt/maintenance", headers={"X-Test-User": ""}
+        ).status_code
+        == 401
+    )
 
 
 def test_list_is_newest_first_with_error_text_and_no_requester(stack: Stack) -> None:
@@ -494,13 +500,13 @@ def test_pairing_routes_keep_their_timeout(settings: Settings) -> None:
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
         fake = FakeMaintenanceZ2M(ingest, {})
         fake.silent = True
-        ingest.client = fake
-        ingest.request_timeout = 0.05
+        ingest.connection("zigbee2mqtt").client = fake
+        ingest.running("zigbee2mqtt").request_timeout = 0.05
         for r in (
-            c.post("/api/v1/bridge/permit-join", json={"time": 60}),
+            c.post("/api/v1/transports/zigbee2mqtt/permit-join", json={"time": 60}),
             c.delete(f"/api/v1/devices/{PLUG}"),
         ):
             assert r.status_code == 504
@@ -513,10 +519,10 @@ def test_pairing_routes_raise_their_publish_errors(settings: Settings) -> None:
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
         fake = FakeMaintenanceZ2M(ingest, {})
         fake.broken = True
-        ingest.client = fake
-        r = c.post("/api/v1/bridge/permit-join", json={"time": 60})
+        ingest.connection("zigbee2mqtt").client = fake
+        r = c.post("/api/v1/transports/zigbee2mqtt/permit-join", json={"time": 60})
         assert r.status_code == 503
-        assert ingest._pending == {}
+        assert ingest.running("zigbee2mqtt")._pending == {}

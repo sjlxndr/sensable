@@ -8,19 +8,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import BUILTIN_RULE_IDS, Settings, SiteConfig
 from sensable.push import Notifier
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, available, devices, listed, message, report
 
-T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
-GH = "zigbee:0xa4c1380000000001"
+GH = "bench:0xa4c1380000000001"
 
 
 def _setup(client: TestClient) -> tuple[Any, list[Any]]:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     svc = client.app.state.svc  # type: ignore[attr-defined]
     events: list[Any] = []
 
@@ -33,9 +32,8 @@ def _setup(client: TestClient) -> tuple[Any, list[Any]]:
 
 def _temp(client: TestClient, svc: Any, v: float, at: datetime) -> None:
     client.portal.call(
-        svc.ingest.handle,
-        f"{T}/greenhouse_th",
-        f'{{"temperature": {v}, "battery": 90}}'.encode(),
+        svc.transports.handle,
+        *message(ID["greenhouse_th"], {"temperature": v, "battery": 90}),
         at,
     )
 
@@ -76,23 +74,25 @@ def test_repeat_reminder(client: TestClient) -> None:
 
 def test_offline_and_stale_and_battery(client: TestClient) -> None:
     svc, events = _setup(client)
-    feed(client, f"{T}/greenhouse_plug/availability", {"state": "offline"})
-    feed(client, f"{T}/greenhouse_plug/availability", {"state": "online"})
+    available(client, ID["greenhouse_plug"], "offline")
+    available(client, ID["greenhouse_plug"], "online")
     assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired"), ("offline", "resolved")]
     events.clear()
-    client.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+    client.portal.call(svc.transports.handle, *message(ID["outdoor_th"], {"battery": 15}), T0)
     assert [(e.rule.id, e.kind) for e in events] == [("battery-low", "fired")]
     client.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
     assert ("stale", "fired") in [(e.rule.id, e.kind) for e in events]
     client.portal.call(
-        svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(hours=3, minutes=1)
+        svc.transports.handle,
+        *message(ID["outdoor_th"], {"battery": 22}),
+        T0 + timedelta(hours=3, minutes=1),
     )
     kinds = [(e.rule.id, e.kind) for e in events]
     assert ("stale", "resolved") in kinds
     assert ("battery-low", "resolved") not in kinds  # 22 < 20 + 5 hysteresis
 
 
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+OUTDOOR = "bench:0xa4c1380000000002"  # outdoor_th
 H = {"X-Requested-With": "sensable"}
 
 
@@ -109,15 +109,16 @@ def _devices(**over: dict[str, Any]) -> SiteConfig:
 
 @contextmanager
 def _stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 
 
-def _handle(c: TestClient, topic: str, payload: bytes, at: datetime) -> None:
-    svc = c.app.state.svc  # type: ignore[attr-defined]
-    c.portal.call(svc.ingest.handle, f"{T}/{topic}", payload, at)
+def _handle(c: TestClient, name: str, values: dict[str, Any], at: datetime) -> None:
+    report(c, ID.get(name, f"bench:{name}"), values, at=at, name=name)
 
 
 def _stored(c: TestClient, dev: str) -> list[tuple[str, str]]:
@@ -129,7 +130,7 @@ def _stored(c: TestClient, dev: str) -> list[tuple[str, str]]:
 def test_a_hidden_battery_device_raises_no_battery_low(settings: Settings) -> None:
     with _stack(settings, _devices(outdoor_th={"hidden": True})) as c:
         svc, events = _setup(c)
-        c.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+        c.portal.call(svc.transports.handle, *message(ID["outdoor_th"], {"battery": 15}), T0)
         assert events == []
         assert svc.alerts.active() == []
 
@@ -142,7 +143,7 @@ def test_a_battery_device_hidden_in_the_database_raises_no_battery_low(
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
         r = c.patch(f"/api/v1/devices/{OUTDOOR}/settings", json={"hidden": True}, headers=H)
         assert r.status_code == 200, r.text
-        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
+        _handle(c, "outdoor_th", {"battery": 15}, T0)
         assert events == []
         assert svc.alerts.active() == []
 
@@ -152,10 +153,10 @@ def test_a_restart_returns_a_config_hidden_devices_alerts_to_ok(
 ) -> None:
     with _stack(settings, _devices()) as c:
         svc, _ = _setup(c)
-        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
-        _handle(c, "outdoor_th/availability", b'{"state": "offline"}', T0)
+        _handle(c, "outdoor_th", {"battery": 15}, T0)
+        available(c, ID["outdoor_th"], "offline", at=T0)
         c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
-        _handle(c, "greenhouse_th", b'{"temperature": 3}', T0 + timedelta(hours=3, minutes=1))
+        _handle(c, "greenhouse_th", {"temperature": 3}, T0 + timedelta(hours=3, minutes=1))
         states = {k: st.state for k, st in svc.alerts.states.items()}
         for rule in ["battery-low", "offline", "stale"]:
             assert states[f"{rule}|{OUTDOOR}"] == "firing", rule
@@ -214,7 +215,7 @@ def test_a_restart_returns_a_rule_alert_to_ok_when_the_rule_no_longer_matches(
 ) -> None:
     with _stack(settings, _devices()) as c:
         svc, _ = _setup(c)
-        _handle(c, "greenhouse_th", b'{"temperature": 3}', T0)
+        _handle(c, "greenhouse_th", {"temperature": 3}, T0)
         c.portal.call(svc.alerts.tick, T0 + timedelta(minutes=11))
         assert svc.alerts.states[f"greenhouse-too-cold|{GH}"].state == "firing"
     with _stack(settings, _devices(greenhouse_th={"location": "porch"})) as c:
@@ -235,8 +236,8 @@ def test_a_restart_returns_to_ok_the_alerts_of_a_built_in_rule_turned_off(
 ) -> None:
     with _stack(settings, _devices()) as c:
         svc, _ = _setup(c)
-        _handle(c, "outdoor_th", b'{"battery": 15}', T0)
-        _handle(c, "outdoor_th/availability", b'{"state": "offline"}', T0)
+        _handle(c, "outdoor_th", {"battery": 15}, T0)
+        available(c, ID["outdoor_th"], "offline", at=T0)
         c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
         for rule in ["battery-low", "offline", "stale"]:
             assert svc.alerts.states[f"{rule}|{OUTDOOR}"].state == "firing", rule
@@ -253,12 +254,12 @@ def test_a_restart_returns_to_ok_the_alerts_of_a_built_in_rule_turned_off(
         ]
 
 
-def test_a_restart_keeps_the_battery_alert_of_a_device_zigbee2mqtt_does_not_list(
+def test_a_restart_keeps_the_battery_alert_of_a_device_its_transport_does_not_list(
     settings: Settings,
 ) -> None:
     with _stack(settings, _devices()) as c:
         svc, _ = _setup(c)
-        _handle(c, "mystery", b'{"battery": 10}', T0)
+        _handle(c, "mystery", {"battery": 10}, T0)
         assert [a["rule_id"] for a in svc.alerts.active()] == ["battery-low"]
     with _stack(settings, _devices()) as c:
         svc = c.app.state.svc  # type: ignore[attr-defined]
@@ -298,7 +299,7 @@ def test_state_survives_restart(client: TestClient) -> None:
 # ---------------------------------------------------------------- unplaced devices
 # docs/specs/alerts-unplaced-devices.md
 
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+PLUG = "bench:0x282c020000000003"  # greenhouse_plug
 ANYWHERE = {
     "rules": [
         {"name": "Hot anywhere", "property": "temperature", "above": 30},
@@ -330,9 +331,9 @@ def test_with_locations_in_sensable_an_unplaced_device_raises_nothing(settings: 
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
         _locations_in_sensable(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
-        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
-        _handle(c, "outdoor_th", b'{"temperature": 2, "battery": 15}', T0)
+        available(c, ID["greenhouse_plug"], "offline")
+        _handle(c, "greenhouse_th", {"temperature": 35}, T0)
+        _handle(c, "outdoor_th", {"temperature": 2, "battery": 15}, T0)
         c.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
         assert events == []
         assert svc.alerts.active() == []
@@ -343,9 +344,9 @@ def test_taking_a_location_away_ends_the_devices_alerts(settings: Settings) -> N
     with _stack(settings, _anywhere(placed=True)) as c:
         svc, events = _setup(c)
         _locations_in_sensable(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
-        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
-        _handle(c, "outdoor_th", b'{"temperature": 2}', T0)  # pending: held for 10m
+        available(c, ID["greenhouse_plug"], "offline")
+        _handle(c, "greenhouse_th", {"temperature": 35}, T0)
+        _handle(c, "outdoor_th", {"temperature": 2}, T0)  # pending: held for 10m
         assert sorted((a["rule_id"], a["state"]) for a in svc.alerts.active()) == [
             ("cold-anywhere", "pending"),
             ("hot-anywhere", "firing"),
@@ -363,24 +364,20 @@ def test_moving_locations_into_sensable_ends_the_alerts_of_devices_it_leaves_unp
 ) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        available(c, ID["greenhouse_plug"], "offline")
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
         _locations_in_sensable(c)
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
         assert svc.alerts.active() == []
 
 
-def test_a_device_zigbee2mqtt_does_not_list_still_alerts(settings: Settings) -> None:
+def test_a_device_its_transport_does_not_list_still_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
         _locations_in_sensable(c)
-        feed(
-            c,
-            f"{T}/bridge/devices",
-            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
-        )
+        listed(c, [i for i in ID.values() if i != PLUG])
         assert not svc.registry.by_id[PLUG].in_catalog
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        available(c, ID["greenhouse_plug"], "offline")
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
 
 
@@ -388,20 +385,20 @@ def test_placing_a_device_starts_its_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         _, events = _setup(c)
         _locations_in_sensable(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        available(c, ID["greenhouse_plug"], "offline")
         assert events == []
         _place(c, PLUG, "greenhouse")
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
         _place(c, GH, "greenhouse")
-        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        _handle(c, "greenhouse_th", {"temperature": 35}, T0)
         assert [(e.rule.id, e.kind) for e in events][1:] == [("hot-anywhere", "fired")]
 
 
 def test_with_locations_in_the_file_an_unplaced_device_still_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         _, events = _setup(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
-        _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
+        available(c, ID["greenhouse_plug"], "offline")
+        _handle(c, "greenhouse_th", {"temperature": 35}, T0)
         assert sorted((e.rule.id, e.kind) for e in events) == [
             ("hot-anywhere", "fired"),
             ("offline", "fired"),

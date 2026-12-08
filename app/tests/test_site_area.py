@@ -28,6 +28,7 @@ from sensable.setup import Plan
 from sensable.storage.tables import audit_log, kv
 
 from .conftest import FIXTURES, HeaderVerifier, site_config
+from .transports import TRANSPORTS
 
 H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
@@ -47,7 +48,13 @@ REFUSED_ZONES = [
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c

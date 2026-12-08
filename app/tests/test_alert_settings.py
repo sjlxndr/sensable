@@ -15,16 +15,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_state, audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, available, listed, message, report
+from .transports import devices as describe_devices
 
-T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
-GH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+GH = "bench:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "bench:0xa4c1380000000002"  # outdoor_th
 H = {"X-Requested-With": "sensable"}
 COLD = {
     "name": "Greenhouse too cold",
@@ -45,11 +45,17 @@ def _cfg(rules: list[dict[str, Any]] | None = None, **alerts: Any) -> SiteConfig
 def _stack(
     settings: Settings, cfg: SiteConfig | None = None, *, devices: bool = True
 ) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or _cfg(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or _cfg(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         if devices:
-            feed(c, f"{T}/bridge/devices", bridge_devices())
+            describe_devices(c)
         yield c
 
 
@@ -68,7 +74,7 @@ def _events(c: TestClient) -> list[Any]:
 
 
 def _temp(c: TestClient, v: float, at: datetime, dev: str = "greenhouse_th") -> None:
-    c.portal.call(_svc(c).ingest.handle, f"{T}/{dev}", f'{{"temperature": {v}}}'.encode(), at)
+    report(c, ID.get(dev, f"bench:{dev}"), {"temperature": v}, at=at, name=dev)
 
 
 def _switch(c: TestClient) -> dict[str, Any]:
@@ -285,7 +291,7 @@ def test_the_built_ins_follow_their_settings(settings: Settings) -> None:
     with _stack(settings) as c:
         _switch(c)
         events = _events(c)
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        available(c, ID["greenhouse_plug"], "offline")
         assert [(e.rule.id, e.kind, e.severity) for e in events] == [
             ("offline", "fired", "warning")
         ]
@@ -303,8 +309,8 @@ def test_the_built_ins_follow_their_settings(settings: Settings) -> None:
             headers=H,
         )
         assert [(e.kind, e.severity) for e in events[1:]] == [("resolved", "critical")]
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "online"})
-        feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+        available(c, ID["greenhouse_plug"], "online")
+        available(c, ID["greenhouse_plug"], "offline")
         assert len(events) == 2
 
         battery = {
@@ -315,7 +321,7 @@ def test_the_built_ins_follow_their_settings(settings: Settings) -> None:
             "repeat": "1d",
         }
         c.patch("/api/v1/alerts/settings", json={"battery_low": battery}, headers=H)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
+        c.portal.call(_svc(c).transports.handle, *message(ID["outdoor_th"], {"battery": 40}), T0)
         assert (events[-1].rule.id, events[-1].kind, events[-1].severity) == (
             "battery-low",
             "fired",
@@ -327,7 +333,7 @@ def test_blanking_the_default_stale_after_ends_stale_alerts(settings: Settings) 
     with _stack(settings) as c:
         _switch(c)
         events = _events(c)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
+        c.portal.call(_svc(c).transports.handle, *message(ID["outdoor_th"], {"battery": 90}), T0)
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=3))
         assert ("stale", "fired") in [(e.rule.id, e.kind) for e in events]
         stale = {"on": True, "severity": "warning", "after": None}
@@ -346,7 +352,7 @@ def test_with_stale_off_panels_and_the_site_keep_the_default(settings: Settings)
         svc = _svc(c)
         assert svc.panels.ctx.stale(svc.registry.by_id[OUTDOOR]) == timedelta(hours=2)
         events = _events(c)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
+        c.portal.call(_svc(c).transports.handle, *message(ID["outdoor_th"], {"battery": 90}), T0)
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=3))
         assert events == []
 
@@ -474,11 +480,7 @@ def test_a_rule_whose_device_is_gone_matches_nothing(settings: Settings) -> None
     with _stack(settings) as c:
         _switch(c)
         rule = _add(c, device=GH, location=None)
-        feed(
-            c,
-            f"{T}/bridge/devices",
-            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != GH],
-        )
+        listed(c, [i for i in ID.values() if i != GH])
         got = {r["id"]: r for r in c.get("/api/v1/alerts/settings").json()["rules"]}
         assert got[rule["id"]]["device_found"] is False
         body = {k: v for k, v in rule.items() if k not in ("id", "device_found")}
@@ -560,7 +562,7 @@ def test_rename_refs_name_database_rules_by_name(settings: Settings) -> None:
     }
     with _stack(settings, _cfg([porch]), devices=False) as c:
         _switch(c)  # no device is known yet, so the rule keeps the name it was written with
-        feed(c, f"{T}/bridge/devices", bridge_devices())
+        describe_devices(c)
         r = c.get(f"/api/v1/devices/{OUTDOOR}/name")
         assert "alert rule Porch heat" in r.json()["name_refs"]
 
@@ -778,7 +780,9 @@ def test_a_restart_keeps_the_alerts_of_a_rule_edited_after_the_switch(settings: 
         rule = c.get("/api/v1/alerts/settings").json()["rules"][0]
         body = _body(rule, property="humidity", direction="above", hold="0s", levels=humid)
         assert c.put(f"/api/v1/alert-rules/{rule['id']}", json=body, headers=H).status_code == 200
-        c.portal.call(_svc(c).ingest.handle, f"{T}/greenhouse_th", b'{"humidity": 90}', T0)
+        c.portal.call(
+            _svc(c).transports.handle, *message(ID["greenhouse_th"], {"humidity": 90}), T0
+        )
         assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
     with _stack(settings) as c:
         assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
@@ -867,11 +871,13 @@ def test_battery_low_follows_its_hysteresis_and_repeat(settings: Settings) -> No
         )
         assert r.status_code == 200, r.text
         events = _events(c)
-        handle = _svc(c).ingest.handle
-        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 19}', T0)
-        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(minutes=1))
+        handle = _svc(c).transports.handle
+        c.portal.call(handle, *message(ID["outdoor_th"], {"battery": 19}), T0)
+        c.portal.call(
+            handle, *message(ID["outdoor_th"], {"battery": 22}), T0 + timedelta(minutes=1)
+        )
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=2, minutes=1))
-        c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 26}', T0 + timedelta(hours=3))
+        c.portal.call(handle, *message(ID["outdoor_th"], {"battery": 26}), T0 + timedelta(hours=3))
         got = [(e.rule.id, e.kind) for e in events if e.rule.id == "battery-low"]
         assert got == [
             ("battery-low", "fired"),

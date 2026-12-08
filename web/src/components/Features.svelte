@@ -29,6 +29,12 @@
       risky: false,
     },
   ];
+  // The Pairing switch shows only while some enabled transport has `pairing`.
+  const switches = $derived(
+    app.site?.transports.some((t) => t.capabilities.includes('pairing'))
+      ? ITEMS
+      : ITEMS.filter((i) => i.key !== 'pairing'),
+  );
   const label = (key: FeatureKey) => ITEMS.find((i) => i.key === key)!.label;
   const onOff = (v: boolean) => (v ? 'on' : 'off');
 
@@ -118,7 +124,7 @@
   <h2 id="features-heading" tabindex="-1" bind:this={heading}>Features</h2>
   {#if managed && features}
     <div class="items">
-      {#each ITEMS as item (item.key)}
+      {#each switches as item (item.key)}
         {@const change = features.changed[item.key]}
         <div class="item">
           <label>
@@ -189,7 +195,7 @@
         settings stored on devices, from {app.appName}.
       </p>
     {:else if pending?.key === 'pairing'}
-      <p>Admins will be able to let new devices join the Zigbee network, and remove devices.</p>
+      <p>Admins will be able to let new devices join, and remove devices.</p>
     {/if}
   </Confirm>
 </section>

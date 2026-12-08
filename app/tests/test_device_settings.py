@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,19 +16,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_events, audit_log, device_settings, kv
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
 from .kinds import PROBE, PROBE_TYPE
+from .transports import DEVICES, ID, TRANSPORTS, available, devices, report, send
+from .transports import listed as transport_listed
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+TH = "bench:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "bench:0xa4c1380000000002"  # outdoor_th
+PLUG = "bench:0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 KINDS = [PROBE]
@@ -65,10 +67,11 @@ def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestCli
         types=TYPES,
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 
@@ -136,8 +139,12 @@ def alert_state(c: TestClient, rule: str, dev: str) -> str | None:
     return st.state if st else None
 
 
-def handle(c: TestClient, topic: str, payload: str, at: datetime) -> None:
-    c.portal.call(svc(c).ingest.handle, topic, payload.encode(), at)  # type: ignore[union-attr]
+def entry(device_id: str) -> dict[str, Any]:
+    return copy.deepcopy(next(d for d in DEVICES if d["id"] == device_id))
+
+
+def rename(c: TestClient, device_id: str, name: str) -> None:
+    send(c, "bench/seen", {**entry(device_id), "name": name})
 
 
 # ---------------------------------------------------------------- source and shown settings
@@ -318,7 +325,7 @@ def test_settings_refusals(settings: Settings, body: dict[str, Any]) -> None:
 def test_stale_after_is_used_by_tick(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
-        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 20}', T0)
+        report(c, ID["greenhouse_th"], {"temperature": 20}, at=T0)
         c.portal.call(svc(c).alerts.tick, T0 + timedelta(minutes=5))  # type: ignore[union-attr]
         assert alert_state(c, "stale", TH) in (None, "ok")  # the 2h default
         patch(c, TH, {"stale_after": "2m"})
@@ -328,7 +335,7 @@ def test_stale_after_is_used_by_tick(settings: Settings) -> None:
 
 def test_a_device_outside_the_device_list_is_unresolved(settings: Settings) -> None:
     with stack(settings, config(stray={"hidden": True})) as c:
-        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        report(c, "bench:stray", {"temperature": 20}, at=T0, name="stray")
         assert "devices.stray" in preview(c).json()["unresolved"]
         switch(c)
         stray = svc(c).registry.get("stray")
@@ -395,8 +402,8 @@ def test_unknown_hidden_and_outside_devices(settings: Settings) -> None:
             assert c.request(method, url, json=body, headers=H).status_code == 404
         assert patch(c, PLUG, {"hidden": True}).status_code == 200  # works on a hidden device
         assert patch(c, PLUG, {"hidden": False}).status_code == 200
-        # A device seen on MQTT but not in Zigbee2MQTT's device list.
-        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        # A device that reported but is not in the transport's device list.
+        report(c, "bench:stray", {"temperature": 20}, at=T0, name="stray")
         stray = svc(c).registry.get("stray").id
         for method, url, body in routes(stray)[3:]:
             r = c.request(method, url, json=body, headers=H)
@@ -409,10 +416,10 @@ def test_hiding_resolves_its_alerts(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
         tick = svc(c).alerts.tick
-        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 3, "battery": 5}', T0)
+        report(c, ID["greenhouse_th"], {"temperature": 3, "battery": 5}, at=T0)
         c.portal.call(tick, T0 + timedelta(minutes=11))  # type: ignore[union-attr]
         c.portal.call(tick, T0 + timedelta(hours=3))  # type: ignore[union-attr]
-        handle(c, "zigbee2mqtt/greenhouse_th/availability", '{"state": "offline"}', T0)
+        available(c, ID["greenhouse_th"], "offline", at=T0)
         for rule in ["greenhouse-too-cold", *built_in]:
             assert alert_state(c, rule, TH) == "firing", rule
         patch(c, TH, {"hidden": True})
@@ -421,7 +428,7 @@ def test_hiding_resolves_its_alerts(settings: Settings) -> None:
         assert [a for a in svc(c).alerts.active() if a["device_id"] == TH] == []
         patch(c, TH, {"hidden": False})
         later = T0 + timedelta(hours=4)
-        handle(c, "zigbee2mqtt/greenhouse_th", '{"temperature": 3}', later)
+        report(c, ID["greenhouse_th"], {"temperature": 3}, at=later)
         c.portal.call(tick, later + timedelta(minutes=11))  # type: ignore[union-attr]
         assert alert_state(c, "greenhouse-too-cold", TH) == "firing"  # evaluated again
 
@@ -459,34 +466,25 @@ def test_a_panel_line_survives_a_rename_and_name_refs_follow_the_mode(settings: 
         refs = c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["name_refs"]
         assert not any(r.startswith("panels.") for r in refs)
         assert "devices.outdoor_th" in refs  # its label still comes from the file
-        renamed = [
-            {**d, "friendly_name": "porch_th"} if zigbee_id(d.get("ieee_address")) == OUTDOOR else d
-            for d in bridge_devices()
-        ]
-        feed(c, "zigbee2mqtt/bridge/devices", renamed)
+        rename(c, OUTDOOR, "porch_th")
         assert compare(c) == {"device": OUTDOOR, "property": "temperature", "available": True}
 
 
 # ---------------------------------------------------------------- the card (card-properties.md)
-def plug_with(*extra: dict[str, Any], without: str | None = None) -> list[dict[str, Any]]:
-    """The bridge's devices, the plug exposing ``extra`` and not ``without``."""
-    out = bridge_devices()
-    for d in out:
-        if zigbee_id(d.get("ieee_address")) == PLUG:
-            exposes = d["definition"]["exposes"]
-            if without:
-                exposes = [
-                    e
-                    for e in exposes
-                    if e.get("property") != without
-                    and not any(f.get("property") == without for f in e.get("features", []))
-                ]
-            d["definition"]["exposes"] = [*exposes, *extra]
-    return out
+def plug_with(**extra: dict[str, Any]) -> dict[str, Any]:
+    """The plug as the transport describes it, adding the ``extra`` properties."""
+    plug = entry(PLUG)
+    plug["specs"].update(extra)
+    return plug
 
 
-NOTE = {"type": "text", "name": "note", "property": "note", "access": 7}
-IDENTIFY = {"type": "numeric", "name": "identify", "property": "identify", "access": 2}
+def replug(c: TestClient, plug: dict[str, Any]) -> None:
+    send(c, "bench/seen", plug)
+    transport_listed(c, [TH, OUTDOOR, PLUG])
+
+
+NOTE = {"type": "text", "label": "note", "access": 7}
+IDENTIFY = {"type": "numeric", "label": "identify", "access": 2}
 
 
 def card(c: TestClient, body: Any, dev: str = PLUG, headers: dict[str, str] = H) -> Any:
@@ -553,7 +551,7 @@ def test_card_shape_is_422(settings: Settings, body: Any, why: str) -> None:
 @pytest.mark.parametrize("name", ["note", "identify", "nothing_like_it"])
 def test_card_refuses_a_property_that_is_not_eligible(settings: Settings, name: str) -> None:
     with stack(settings) as c:
-        feed(c, "zigbee2mqtt/bridge/devices", plug_with(NOTE, IDENTIFY))
+        replug(c, plug_with(note=NOTE, identify=IDENTIFY))
         assert switch(c).status_code == 200
         r = card(c, ["power", name])
         assert r.status_code == 422, r.text
@@ -576,7 +574,9 @@ def test_a_stored_name_no_longer_listed_survives_a_save(settings: Settings) -> N
     with stack(settings) as c:
         assert switch(c).status_code == 200
         assert card(c, ["energy", "power"]).status_code == 200
-        feed(c, "zigbee2mqtt/bridge/devices", plug_with(without="energy"))
+        without = entry(PLUG)
+        del without["specs"]["energy"]
+        replug(c, without)
         assert "energy" not in [p["property"] for p in device(c, PLUG)["properties"]]
         assert device(c, PLUG)["card_properties"] == ["energy", "power"]
         assert card(c, ["power", "energy"]).status_code == 200
@@ -657,11 +657,7 @@ def test_label_is_stored_answered_and_audited(settings: Settings) -> None:
         assert label(c, "  Space heater  ").json()["label"] == "Space heater"
     with stack(settings) as c:
         assert device(c, PLUG)["label"] == "Space heater"
-        renamed = [
-            {**d, "friendly_name": "porch_plug"} if zigbee_id(d.get("ieee_address")) == PLUG else d
-            for d in bridge_devices()
-        ]
-        feed(c, "zigbee2mqtt/bridge/devices", renamed)
+        rename(c, PLUG, "porch_plug")
         assert device(c, PLUG)["label"] == "Space heater"
 
 
@@ -684,7 +680,7 @@ def test_label_of_sixty_accepted_and_order(settings: Settings) -> None:
         assert switch(c).status_code == 200
         assert label(c, "x" * 60).status_code == 200
         assert label(c, "Fine", "0xffffffffffffffff").status_code == 404
-        handle(c, "zigbee2mqtt/stray", '{"temperature": 20}', T0)
+        report(c, "bench:stray", {"temperature": 20}, at=T0, name="stray")
         r = label(c, "Fine", svc(c).registry.get("stray").id)
         assert r.status_code == 409 and "device list" in r.json()["detail"]
         assert len(audits(c, "device.settings")) == 1  # the 60-character label only
@@ -773,7 +769,7 @@ def test_the_stored_label_is_what_every_reader_shows(settings: Settings) -> None
         assert svc(c).panel_context.label(dev) == "Aardvark"
         assert label(c, "Aaa", OUTDOOR).status_code == 200  # "Outdoor" in the file sorts last
         assert svc(c).registry.visible()[0].id == OUTDOOR
-        handle(c, "zigbee2mqtt/greenhouse_th/availability", '{"state": "offline"}', T0)
+        available(c, ID["greenhouse_th"], "offline", at=T0)
         c.portal.call(svc(c).alerts.tick, T0)  # type: ignore[union-attr]
         [alert] = [a for a in c.get("/api/v1/alerts").json() if a["device_id"] == TH]
         assert alert["device_label"] == "Aardvark"

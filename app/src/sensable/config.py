@@ -273,7 +273,7 @@ class ThresholdRule(_Strict):
 
 
 class AlertDefaults(_Strict):
-    offline: bool = Field(True, description="Alert when Zigbee2MQTT marks a device offline.")
+    offline: bool = Field(True, description="Alert when its transport marks a device offline.")
     stale_after: Duration | None = Field(
         timedelta(hours=2), description="Alert when a device sends nothing for this long."
     )
@@ -334,7 +334,7 @@ class SiteConfig(_Strict):
     auth: Auth = Field(default_factory=Auth)
     locations: list[Location] = Field(default_factory=list)
     devices: dict[str, DeviceOverride] = Field(
-        default_factory=dict, description="Keyed by device ID or Zigbee2MQTT friendly name."
+        default_factory=dict, description="Keyed by device ID or the name its transport reports."
     )
     panels: list[Panel] = Field(
         default_factory=list,
@@ -446,11 +446,9 @@ class Settings(BaseSettings):
 
     public_url: str = "https://sensable.localhost"
 
-    mqtt_host: str = "mosquitto"
-    mqtt_port: int = 1883
-    mqtt_username: str = "sensable"
-    mqtt_password_file: Path | None = None
-    mqtt_base_topic: str = "zigbee2mqtt"
+    # The enabled transports, each a folder of sensable.transports (docs/specs/transports.md);
+    # each reads its own settings from the environment.
+    transports: list[str] = []
 
     # A device command is sent again this many seconds after a send no state has matched, up
     # to this many sends in all (docs/specs/command-tracking.md).
@@ -525,8 +523,3 @@ class Settings(BaseSettings):
     def public_origin(self) -> str:
         u = urlparse(self.public_url)
         return f"{u.scheme}://{u.netloc}"
-
-    def read_secret(self, path: Path | None) -> str | None:
-        if path is None:
-            return None
-        return path.read_text(encoding="utf-8").strip()

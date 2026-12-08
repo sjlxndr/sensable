@@ -2,7 +2,6 @@
 """Running periods of a powered appliance, as a chart panel shades them
 (docs/specs/chart-panel.md, "Running periods" and "API")."""
 
-import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -12,7 +11,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from sensable.config import Settings, load_site_config
-from tests.conftest import REPO, HeaderVerifier, bridge_devices, site_config
+from tests.conftest import REPO, HeaderVerifier, site_config
+from tests.transports import ID, TRANSPORTS, report
+from tests.transports import devices as list_devices
 
 from .conftest import needs_chart
 
@@ -21,7 +22,7 @@ pytestmark = needs_chart
 T0 = datetime(2026, 3, 2, 12, tzinfo=UTC)
 NOW = T0 + timedelta(hours=10)
 PLUG = "greenhouse_plug"
-PLUG_ID = "zigbee:0x282c020000000003"
+PLUG_ID = ID["greenhouse_plug"]
 HEATER = {"kind": "powered_appliance", "name": "Heater", "property": "power", "above": 50}
 CHART = {
     "kind": "chart",
@@ -56,6 +57,7 @@ def make_client(settings: Settings, **cfg: Any) -> TestClient:
         ),
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     c = TestClient(app, base_url="https://sensable.test")
     c.headers.update({"X-Test-User": "viewer@example.com"})
@@ -63,13 +65,11 @@ def make_client(settings: Settings, **cfg: Any) -> TestClient:
 
 
 def feed_at(c: TestClient, name: str, payload: dict[str, Any], ts: datetime) -> None:
-    raw = json.dumps(payload).encode()
-    c.portal.call(c.app.state.svc.ingest.handle, f"zigbee2mqtt/{name}", raw, ts)  # type: ignore[union-attr,attr-defined]
+    report(c, ID[name], payload, at=ts)
 
 
 def load_bridge(c: TestClient) -> None:
-    raw = json.dumps(bridge_devices()).encode()
-    c.portal.call(c.app.state.svc.ingest.handle, "zigbee2mqtt/bridge/devices", raw)  # type: ignore[union-attr,attr-defined]
+    list_devices(c)
 
 
 def watts(c: TestClient, readings: list[tuple[float, float]], base: datetime = T0) -> None:

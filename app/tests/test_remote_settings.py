@@ -15,46 +15,43 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
-from .test_commands import FakeClient
-from .test_pairing import audits
+from .conftest import HeaderVerifier, site_config
+from .test_commands import FakeClient, audits, describe
+from .transports import DEVICES, ID, TRANSPORTS, available, message, report
 
-T = "zigbee2mqtt"
+T = "bench"
 H = {"X-Requested-With": "sensable"}
-SENSOR = "zigbee:0xa4c1380000000001"
-PLUG = "zigbee:0x282c020000000003"
+SENSOR = ID["greenhouse_th"]
+PLUG = ID["greenhouse_plug"]
 OP = {**H, "X-Test-User": "op@example.com"}
 ADMIN = {**H, "X-Test-User": "admin@example.com"}
 VIEWER = {"X-Test-User": "viewer@example.com"}
 LIST = f"/api/v1/devices/{SENSOR}/remote-settings"
 T0 = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
-# Config exposes the fixture's sensor lacks, one per case Behavior 2 lists or leaves out.
-EXTRA = [
-    {"type": "binary", "name": "child_lock", "label": "Child lock", "property": "child_lock",
-     "access": 7, "value_on": "LOCK", "value_off": "UNLOCK", "category": "config"},
-    {"type": "binary", "name": "half_binary", "property": "half_binary", "access": 7,
-     "value_on": True, "category": "config"},
-    {"type": "numeric", "name": "set_only", "property": "set_only", "access": 2,
-     "value_min": 0, "value_max": 10, "category": "config"},
-    {"type": "text", "name": "nickname", "property": "nickname", "access": 7, "category": "config"},
-    {"type": "numeric", "name": "report_interval", "label": "Report interval",
-     "property": "report_interval", "access": 3, "value_step": 5, "value_max": 600, "unit": "s",
-     "category": "config"},
-    {"type": "numeric", "name": "plain", "property": "plain", "access": 7},
-    {"type": "numeric", "name": "odd_level", "property": "odd_level", "access": 3,
-     "value_min": 1, "value_max": 9, "value_step": 2, "category": "config"},
-]  # fmt: skip
+# Specs the fixture's sensor lacks, one per case Behavior 2 lists or leaves out.
+EXTRA: dict[str, dict[str, Any]] = {
+    "child_lock": {"type": "binary", "label": "Child lock", "access": 7,
+                   "value_on": "LOCK", "value_off": "UNLOCK", "category": "config"},
+    "half_binary": {"type": "binary", "access": 7, "value_on": True, "category": "config"},
+    "set_only": {"type": "numeric", "access": 2, "value_min": 0, "value_max": 10,
+                 "category": "config"},
+    "nickname": {"type": "text", "access": 7, "category": "config"},
+    "report_interval": {"type": "numeric", "label": "Report interval", "access": 3,
+                        "value_step": 5, "value_max": 600, "unit": "s", "category": "config"},
+    "plain": {"type": "numeric", "access": 7},
+    "odd_level": {"type": "numeric", "access": 3, "value_min": 1, "value_max": 9,
+                  "value_step": 2, "category": "config"},
+}  # fmt: skip
 
 
 def catalog() -> list[dict[str, Any]]:
-    devices = copy.deepcopy(bridge_devices())
+    devices = copy.deepcopy(DEVICES)
     for d in devices:
-        if zigbee_id(d["ieee_address"]) == SENSOR:
-            d["definition"]["exposes"] += EXTRA
+        if d["id"] == SENSOR:
+            d["specs"].update(EXTRA)
     return devices
 
 
@@ -67,7 +64,7 @@ class Stack:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.ingest.client = self.mqtt
+        self.svc.transports.connection("bench").client = self.mqtt
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
 
@@ -87,12 +84,14 @@ class Stack:
     def put(self, key: str, value: Any, headers: dict[str, str] = OP, device: str = SENSOR) -> Any:
         return self.c.put(url(key, device), json={"value": value}, headers=headers)
 
-    def state(self, payload: dict[str, Any], name: str = "greenhouse_th") -> None:
-        feed(self.c, f"{T}/{name}", payload)
+    def state(
+        self, payload: dict[str, Any], device: str = SENSOR, *, republish: bool = False
+    ) -> None:
+        report(self.c, device, payload, republish=republish)
         self.c.portal.call(self.remote.idle)
 
-    def online(self, state: str = "online", name: str = "greenhouse_th") -> None:
-        feed(self.c, f"{T}/{name}/availability", {"state": state})
+    def online(self, state: str = "online", device: str = SENSOR) -> None:
+        available(self.c, device, state)
         self.c.portal.call(self.remote.idle)
 
     def listing(self, headers: dict[str, str] = VIEWER) -> list[dict[str, Any]]:
@@ -124,6 +123,7 @@ def start(settings: Settings, cfg: SiteConfig | None = None) -> TestClient:
         cfg or site_config(features={"control": True}),
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     return TestClient(app, base_url="https://sensable.test")
 
@@ -131,7 +131,7 @@ def start(settings: Settings, cfg: SiteConfig | None = None) -> TestClient:
 @pytest.fixture
 def stack(settings: Settings) -> Iterator[Stack]:
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         s.state({"temperature": 20.0, "temperature_units": "celsius", "child_lock": "UNLOCK"})
         yield s
@@ -185,7 +185,7 @@ def test_a_boolean_reads_true_false_or_null(stack: Stack) -> None:
 def test_a_device_with_no_settings_lists_none(stack: Stack) -> None:
     r = stack.c.get(f"/api/v1/devices/{PLUG}/remote-settings", headers=VIEWER)
     assert [s["key"] for s in r.json()] == ["power_on_behavior", "led_brightness"]
-    r = stack.c.get("/api/v1/devices/zigbee:0xa4c1380000000002/remote-settings", headers=VIEWER)
+    r = stack.c.get(f"/api/v1/devices/{ID['outdoor_th']}/remote-settings", headers=VIEWER)
     keys = [s["key"] for s in r.json()]
     assert "temperature" not in keys and "battery" not in keys
 
@@ -201,20 +201,16 @@ def test_validation_takes_a_step_grid_from_the_min(stack: Stack) -> None:
 
 
 def test_confirms_a_number_without_a_step_within_a_millionth_of_it() -> None:
-    from sensable.catalog import PropertySpec
+    from sensable.properties import PropertySpec
     from sensable.registry import Device
-    from sensable.remote.zigbee2mqtt import Zigbee2MQTT
-
-    async def publish(name: str, payload: dict[str, Any]) -> None:
-        return None
+    from sensable.remote import confirms_by_spec
 
     dev = Device("d", "d")
     dev.properties["x"] = PropertySpec("x", "numeric", "x", access=7, category="config")
-    z = Zigbee2MQTT(publish)
-    assert z.confirms(dev, "x", 1000.0, {"x": 1000.0009})
-    assert not z.confirms(dev, "x", 1000.0, {"x": 1000.0011})
-    assert z.confirms(dev, "x", 0.0, {"x": 0.0000009})
-    assert not z.confirms(dev, "x", 0.0, {"x": 0.0000011})
+    assert confirms_by_spec(dev, "x", 1000.0, {"x": 1000.0009})
+    assert not confirms_by_spec(dev, "x", 1000.0, {"x": 1000.0011})
+    assert confirms_by_spec(dev, "x", 0.0, {"x": 0.0000009})
+    assert not confirms_by_spec(dev, "x", 0.0, {"x": 0.0000011})
 
 
 def test_confirms_within_less_than_half_a_step(stack: Stack) -> None:
@@ -259,7 +255,7 @@ def test_a_boolean_is_sent_as_the_expose_values(stack: Stack) -> None:
 
 
 def test_a_failed_send_ends_it_failed_with_503(stack: Stack) -> None:
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("bench").client = None
     r = stack.put("temperature_units", "fahrenheit")
     assert r.status_code == 503
     assert stack.request("temperature_units")["status"] == "failed"
@@ -279,7 +275,7 @@ def test_a_republish_with_the_value_applies_it(stack: Stack) -> None:
     held = {"temperature_units": "celsius", "last_seen": "2026-12-06T11:59:00Z"}
     stack.state(held)
     stack.put("temperature_units", "celsius")
-    stack.state(held)  # every key already held, with a string last_seen: a republish
+    stack.state(held, republish=True)  # every key already held: a republish
     assert stack.request("temperature_units")["status"] == "applied"
 
 
@@ -301,7 +297,7 @@ def test_a_republish_never_resends(stack: Stack) -> None:
     stack.state(held)
     stack.put("temperature_units", "fahrenheit")
     stack.later(120)
-    stack.state(held)  # a republish
+    stack.state(held, republish=True)  # a republish
     assert len(stack.sets()) == 1
 
 
@@ -345,22 +341,22 @@ def test_turning_control_off_cancels_it(stack: Stack) -> None:
 
 def test_starting_with_control_off_cancels_it(settings: Settings) -> None:
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         s.put("temperature_units", "fahrenheit")
     with start(settings, site_config(features={"control": False})) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         req = Stack(c).request("temperature_units")
         assert req["status"] == "cancelled"
 
 
 def test_a_restart_keeps_it_pending(settings: Settings) -> None:
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         made = s.put("temperature_units", "fahrenheit").json()
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         assert s.request("temperature_units")["status"] == "pending"
         s.state({"temperature_units": "fahrenheit"})
@@ -370,11 +366,7 @@ def test_a_restart_keeps_it_pending(settings: Settings) -> None:
 
 def test_a_device_leaving_the_list_cancels_it(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
-    feed(
-        stack.c,
-        f"{T}/bridge/devices",
-        [d for d in catalog() if zigbee_id(d["ieee_address"]) != SENSOR],
-    )
+    describe(stack.c, [d for d in catalog() if d["id"] != SENSOR])
     stack.sweep()
     assert stack.remote.get(SENSOR, "temperature_units").status == "cancelled"
 
@@ -387,9 +379,9 @@ def test_a_report_before_the_first_send_does_not_send(stack: Stack) -> None:
         sent.append(1)
         if len(sent) == 1:
             stack.later(120)
-            await stack.svc.ingest.handle(f"{T}/greenhouse_th", b'{"temperature": 25.0}')
+            await stack.svc.transports.handle(*message(SENSOR, {"temperature": 25.0}))
 
-    transport = stack.remote.transports[0]
+    transport = stack.svc.transports.running("bench")
     original = transport.write
     transport.write = write
     stack.put("temperature_units", "fahrenheit")
@@ -411,11 +403,11 @@ def test_a_resend_that_raises_stays_pending_and_uncounted(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     stack.later(60)
     stack.mqtt.fail = RuntimeError("boom")
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("bench").client = None
     stack.state({"temperature": 21.0})
     req = stack.request("temperature_units")
     assert (req["status"], req["sends"]) == ("pending", 1)
-    stack.svc.ingest.client = stack.mqtt
+    stack.svc.transports.connection("bench").client = stack.mqtt
     stack.mqtt.fail = None
     stack.state({"temperature": 21.5})
     assert stack.request("temperature_units")["sends"] == 2
@@ -425,11 +417,11 @@ def test_a_resend_after_a_rename_uses_the_new_name(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     renamed = catalog()
     for d in renamed:
-        if zigbee_id(d["ieee_address"]) == SENSOR:
-            d["friendly_name"] = "shed_th"
-    feed(stack.c, f"{T}/bridge/devices", renamed)
+        if d["id"] == SENSOR:
+            d["name"] = "shed_th"
+    describe(stack.c, renamed)
     stack.later(60)
-    stack.state({"temperature": 22.0}, name="shed_th")
+    stack.state({"temperature": 22.0})
     assert stack.sets()[-1] == (f"{T}/shed_th/set", {"temperature_units": "fahrenheit"})
 
 
@@ -445,7 +437,7 @@ def test_an_admin_holds_the_operator_role(stack: Stack) -> None:
 
 def test_control_off_refuses(settings: Settings) -> None:
     with start(settings, site_config(features={"control": False})) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         s = Stack(c)
         assert s.put("temperature_units", "fahrenheit").status_code == 403
         assert s.sets() == [] and s.setting("temperature_units")["request"] is None
@@ -504,11 +496,7 @@ def test_an_unknown_or_hidden_device_is_404(stack: Stack, monkeypatch: pytest.Mo
 
 
 def test_a_device_that_left_the_list_is_404(stack: Stack) -> None:
-    feed(
-        stack.c,
-        f"{T}/bridge/devices",
-        [d for d in catalog() if zigbee_id(d["ieee_address"]) != SENSOR],
-    )
+    describe(stack.c, [d for d in catalog() if d["id"] != SENSOR])
     assert stack.put("temperature_units", "fahrenheit").status_code == 404
     assert stack.sets() == []
 
@@ -532,11 +520,9 @@ def test_a_setting_gone_from_the_device_ends_cancelled_and_the_report_is_recorde
     stack.put("temperature_units", "fahrenheit")
     gone = catalog()
     for d in gone:
-        if zigbee_id(d["ieee_address"]) == SENSOR:
-            d["definition"]["exposes"] = [
-                e for e in d["definition"]["exposes"] if e.get("property") != "temperature_units"
-            ]
-    feed(stack.c, f"{T}/bridge/devices", gone)
+        if d["id"] == SENSOR:
+            del d["specs"]["temperature_units"]
+    describe(stack.c, gone)
     stack.later(60)
     stack.state({"temperature": 23.5})
     assert stack.remote.get(SENSOR, "temperature_units").status == "cancelled"
@@ -553,9 +539,7 @@ def test_a_report_during_the_store_cannot_overwrite_the_new_request(stack: Stack
             # The old request's value arrives while the new request is being stored. Bounded,
             # since a write for the old request would wait on the row this store holds.
             await asyncio.wait_for(
-                stack.svc.ingest.handle(
-                    f"{T}/greenhouse_th", b'{"temperature_units": "fahrenheit"}'
-                ),
+                stack.svc.transports.handle(*message(SENSOR, {"temperature_units": "fahrenheit"})),
                 2,
             )
         await save(row, audit)
@@ -573,7 +557,7 @@ def test_a_resend_does_not_hold_up_ingest(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     stack.later(60)
     release = asyncio.Event()
-    transport = stack.remote.transports[0]
+    transport = stack.svc.transports.running("bench")
 
     async def hang(dev: Any, key: str, value: Any) -> None:
         await release.wait()
@@ -581,11 +565,11 @@ def test_a_resend_does_not_hold_up_ingest(stack: Stack) -> None:
     transport.write = hang
     done = threading.Event()
 
-    def report() -> None:
-        feed(stack.c, f"{T}/greenhouse_th", {"temperature": 24.5})
+    def send_report() -> None:
+        report(stack.c, SENSOR, {"temperature": 24.5})
         done.set()
 
-    threading.Thread(target=report, daemon=True).start()
+    threading.Thread(target=send_report, daemon=True).start()
     try:
         assert done.wait(3), "ingest waited on the resend"
         assert stack.svc.registry.get(SENSOR).state["temperature"] == 24.5
@@ -596,7 +580,7 @@ def test_a_resend_does_not_hold_up_ingest(stack: Stack) -> None:
 
 def test_a_request_stored_but_never_sent_ends_failed_at_start(settings: Settings) -> None:
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         row = {
             "device_id": SENSOR,
             "key": "temperature_units",
@@ -610,7 +594,7 @@ def test_a_request_stored_but_never_sent_ends_failed_at_start(settings: Settings
         }
         c.portal.call(c.app.state.svc.storage.save_remote_request, row)  # type: ignore[attr-defined]
     with start(settings) as c:
-        feed(c, f"{T}/bridge/devices", catalog())
+        describe(c, catalog())
         assert Stack(c).request("temperature_units")["status"] == "failed"
 
 

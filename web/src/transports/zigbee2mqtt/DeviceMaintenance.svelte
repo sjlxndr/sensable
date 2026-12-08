@@ -1,15 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ApiError, send } from '../lib/api';
-  import {
-    latestRequest,
-    mergeRequest,
-    outcomeLine,
-    type MaintenanceRequest,
-  } from '../lib/maintenance';
-  import { app } from '../lib/state.svelte';
-  import type { Device } from '../lib/types';
+  import { ApiError, send } from '../../lib/api';
+  import type { Device } from '../../lib/types';
+  import { latestRequest, mergeRequest, outcomeLine, type MaintenanceRequest } from './maintenance';
+  import { zigbee2mqtt } from './store.svelte';
 
   // `outcome`: false where something else shows how the request ended (the Set up devices row).
   let { device, outcome = true }: { device: Device; outcome?: boolean } = $props();
@@ -25,17 +20,17 @@
   const buttons = $state<Partial<Record<Action, HTMLButtonElement>>>({});
 
   const status = $derived.by(() => {
-    const r = outcome ? latestRequest(app.maintenance, device.id) : undefined;
+    const r = outcome ? latestRequest(zigbee2mqtt.maintenance, device.id) : undefined;
     return (r && outcomeLine(r, device.label)) ?? '';
   });
 
   async function run(action: Action): Promise<void> {
-    const url = `/devices/${encodeURIComponent(device.id)}/${action}`;
+    const url = `/transports/zigbee2mqtt/devices/${encodeURIComponent(device.id)}/${action}`;
     error = null;
     busy = action;
     try {
       const r = await send<MaintenanceRequest>('POST', url);
-      app.maintenance[r.id] = mergeRequest(app.maintenance[r.id], r);
+      zigbee2mqtt.maintenance[r.id] = mergeRequest(zigbee2mqtt.maintenance[r.id], r);
     } catch (e) {
       error = e instanceof ApiError ? e.detail : String(e);
     }

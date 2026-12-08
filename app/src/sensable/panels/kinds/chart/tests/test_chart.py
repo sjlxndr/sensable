@@ -19,10 +19,10 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig, load_site_config
 from sensable.storage.tables import audit_log
-from tests.conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
+from tests.conftest import REPO, HeaderVerifier, site_config
+from tests.transports import DEVICES, ID, TRANSPORTS, devices, listed, report
 
 from .. import KIND as CHART
 from .conftest import needs_appliance
@@ -32,10 +32,10 @@ pytestmark = needs_appliance
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
-NOBODY = "zigbee:0xffffffffffffffff"
+TH = ID["greenhouse_th"]  # greenhouse_th
+OUTDOOR = ID["outdoor_th"]  # outdoor_th
+PLUG = ID["greenhouse_plug"]  # greenhouse_plug
+NOBODY = "bench:ffffffffffffffff"
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 
 HEATER: dict[str, Any] = {
@@ -84,10 +84,16 @@ def config(
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 
@@ -222,8 +228,7 @@ def capture_bus(c: TestClient) -> list[str]:
 
 
 def handle(c: TestClient, name: str, payload: dict[str, Any], at: datetime) -> None:
-    raw = json.dumps(payload).encode()
-    c.portal.call(svc(c).ingest.handle, f"zigbee2mqtt/{name}", raw, at)  # type: ignore[union-attr]
+    report(c, ID[name], payload, at=at)
 
 
 def iso(ts: datetime) -> str:
@@ -516,11 +521,7 @@ def test_an_unavailable_shade_entry_is_left_out(
     panels = [temps(settings={"shade": ["old_plug"]})] if why == "unknown" else None
     with stack(settings, config(panels, devices={"greenhouse_plug": plug})) as c:
         if why == "outside":
-            feed(
-                c,
-                "zigbee2mqtt/bridge/devices",
-                [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != PLUG],
-            )
+            listed(c, [d["id"] for d in DEVICES if d["id"] != PLUG])
         handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=5))
         assert chart(c, headers=VIEWER)["shade"] == []
         assert panel(c, "temps", VIEWER)["settings"]["shade"] == []
@@ -532,11 +533,7 @@ def test_an_unavailable_shade_entry_is_left_out(
 
 def test_a_line_outside_the_device_list_is_unavailable(settings: Settings) -> None:
     with stack(settings) as c:
-        feed(
-            c,
-            "zigbee2mqtt/bridge/devices",
-            [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != TH],
-        )
+        listed(c, [d["id"] for d in DEVICES if d["id"] != TH])
         assert lines_of(panel(c, "temps"))[0] == (TH, "temperature", False)
         assert [x["device"] for x in panel(c, "temps", VIEWER)["settings"]["lines"]] == [OUTDOOR]
 
@@ -985,7 +982,7 @@ def test_hidden_and_outside_devices_are_refused(settings: Settings, ref: str) ->
         assert r.status_code == 422 and named(r).startswith(field), r.text
         hide(c, target, False)
         assert attempt(target).status_code == 201
-        handle(c, "stray", {"temperature": 20}, NOW)
+        report(c, "bench:stray", {"temperature": 20}, at=NOW, name="stray")
         stray = svc(c).registry.get("stray").id
         r = attempt(stray)
         assert r.status_code == 422 and named(r).startswith(field), r.text

@@ -21,11 +21,11 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from .catalog import ACCESS_STATE
 from .config import DeviceOverride, Panel, SiteConfig, parse_duration
 from .designations.kind import DesignationType
 from .layout import new_id
 from .panels import panel_of_row, panel_rows, raw_settings
+from .properties import REPORTED
 from .text import clean_text, trim
 
 if TYPE_CHECKING:
@@ -175,7 +175,7 @@ def card_eligible(dev: Device, name: str) -> bool:
     """Whether a card may show the property: the device lists it, publishes it, and it is a
     numeric, binary or enum value (docs/specs/card-properties.md)."""
     p = dev.properties.get(name)
-    return p is not None and bool(p.access & ACCESS_STATE) and p.type in CARD_TYPES
+    return p is not None and bool(p.access & REPORTED) and p.type in CARD_TYPES
 
 
 def panel_detail(p: Panel) -> dict[str, Any]:
@@ -393,7 +393,7 @@ class DeviceSettingsAdmin:
     def _check(self, dev: Device) -> Entry:
         self._need_database()
         if not dev.in_catalog:
-            raise DeviceSettingsError(409, "device is not in Zigbee2MQTT's device list")
+            raise DeviceSettingsError(409, "device is not in its transport's device list")
         return self.settings.of(dev)
 
     @staticmethod

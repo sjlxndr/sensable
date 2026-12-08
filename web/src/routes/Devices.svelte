@@ -3,7 +3,6 @@
 <script lang="ts">
   import DeviceCard from '../components/DeviceCard.svelte';
   import DeviceSettingsSwitch from '../components/DeviceSettingsSwitch.svelte';
-  import Pairing from '../components/Pairing.svelte';
   import SetupDevices from '../components/SetupDevices.svelte';
   import { app } from '../lib/state.svelte';
 
@@ -15,7 +14,13 @@
 
 <div class="sections">
   {#if admin}
-    {#if app.site?.features.pairing}<Pairing />{/if}
+    {#if app.site?.features.pairing}
+      {#each app.enabledTransports as { entry, module } (entry.kind)}
+        {#if module.DevicesSection && entry.capabilities.includes('pairing')}
+          <module.DevicesSection transport={entry} />
+        {/if}
+      {/each}
+    {/if}
     <SetupDevices />
   {/if}
   <section aria-labelledby="all-devices-heading">

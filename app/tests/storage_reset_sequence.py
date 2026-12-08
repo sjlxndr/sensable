@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sensable.config import Settings
 from sensable.storage.migrate import alembic_config
 
-from .conftest import feed, test_database_url
+from .conftest import test_database_url
+from .transports import ID, report
 
 URL = test_database_url()
 pytestmark = pytest.mark.skipif(not URL, reason="runs only against PostgreSQL")
@@ -50,7 +51,7 @@ def head() -> str | None:
 
 
 def test_1_writes_a_message_through_the_app(client: TestClient) -> None:
-    feed(client, "zigbee2mqtt/greenhouse_th", {"temperature": 21.5})
+    report(client, ID["greenhouse_th"], {"temperature": 21.5}, name="greenhouse_th")
     assert run(lambda c: c.scalar(text("SELECT count(*) FROM messages")))
 
 

@@ -659,6 +659,15 @@ def test_general_settings_pass_through_and_unset_ones_stay_out(
     assert _app_env(root)["SENSABLE_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
 
 
+@pytest.mark.example_config
+def test_enabled_transports_pass_to_the_app_as_a_json_array(
+    tmp_path: Path, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV + "SENSABLE_TRANSPORTS= zigbee2mqtt , ,other\n")
+    assert run(root) == 0
+    assert _app_env(root)["SENSABLE_TRANSPORTS"] == '["zigbee2mqtt","other"]'
+
+
 @pytest.mark.parametrize(
     ("base", "change", "name"),
     [

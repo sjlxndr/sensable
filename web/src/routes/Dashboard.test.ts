@@ -29,6 +29,7 @@ const panel = (id: string, title: string, location_id: string | null, extra = {}
 const dev = (id: string, label: string, location: Location | null): Device =>
   ({
     id,
+    transport: 'probe',
     friendly_name: id,
     label,
     location,

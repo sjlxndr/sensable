@@ -20,6 +20,7 @@ const prop = (property: string, over: Partial<Property> = {}): Property => ({
 
 const plug = (card: string[] | null): Device => ({
   id: '0xplug',
+  transport: 'probe',
   friendly_name: 'greenhouse_plug',
   label: 'Heater outlet',
   location: null,

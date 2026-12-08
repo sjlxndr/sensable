@@ -24,7 +24,7 @@
   <div class="card">
     <h2>No devices yet</h2>
     <p>
-      Devices appear here automatically once Zigbee2MQTT reports them. Pair a device, or start the
+      Devices appear here automatically once a transport reports them. Add a device, or start the
       simulator with <code>COMPOSE_PROFILES=dev</code>.
     </p>
   </div>

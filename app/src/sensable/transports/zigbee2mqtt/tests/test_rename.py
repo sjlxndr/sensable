@@ -17,12 +17,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import audit_log
+from sensable.transports.zigbee2mqtt.catalog import ieee_of, zigbee_id
+from tests.conftest import REPO, HeaderVerifier, site_config
+from tests.kinds import PROBE
 
-from .conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
-from .kinds import PROBE
+from .conftest import bridge_devices, feed
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
@@ -88,7 +89,7 @@ class FakeZ2M:
         self.groups: list[dict[str, Any]] = []
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.mode = "z2m"  # z2m | silent | wrong_txn | wrong_topic | raise
-        self.ingest: Any = None
+        self.transports: Any = None
         self.cache: dict[str, dict[str, Any]] = {}
 
     async def report(self, ieee: str, payload: dict[str, Any], at: datetime) -> None:
@@ -96,7 +97,7 @@ class FakeZ2M:
         name = next(d["friendly_name"] for d in self.devices if d["ieee_address"] == ieee)
         cached = {k: v for k, v in payload.items() if k not in _UNCACHED}
         self.cache[ieee] = {**self.cache.get(ieee, {}), **cached}
-        await self.ingest.handle(f"zigbee2mqtt/{name}", _raw(payload), at)
+        await self.transports.handle(f"zigbee2mqtt/{name}", _raw(payload), at)
 
     async def publish(self, topic: str, payload: str, qos: int = 0, **_: Any) -> None:
         if self.mode == "raise":
@@ -131,7 +132,7 @@ class FakeZ2M:
         return {"from": old, "to": to, "homeassistant_rename": False, "ieee": dev["ieee_address"]}
 
     async def _answer(self, msg: dict[str, Any]) -> None:
-        handle = self.ingest.handle
+        handle = self.transports.handle
         txn = msg.get("transaction")
         if self.mode == "silent":
             return
@@ -185,10 +186,10 @@ def stack(
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", catalog())
         z2m = FakeZ2M(catalog())
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
-        z2m.ingest = ingest
-        ingest.client = z2m
-        ingest.rename_timeout = 0.3
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
+        z2m.transports = ingest
+        ingest.connection("zigbee2mqtt").client = z2m
+        ingest.running("zigbee2mqtt").rename_timeout = 0.3
         yield c, z2m
 
 
@@ -317,7 +318,7 @@ def test_response_must_match_topic_and_transaction(settings: Settings, mode: str
 
 def test_not_connected_is_unavailable_and_not_audited(settings: Settings) -> None:
     with stack(settings) as (c, _):
-        c.app.state.svc.ingest.client = None  # type: ignore[attr-defined]
+        c.app.state.svc.transports.connection("zigbee2mqtt").client = None  # type: ignore[attr-defined]
         assert rename(c, TH, "Bench").status_code == 503
         assert rename_audits(c) == []
 
@@ -562,13 +563,13 @@ def test_response_after_timeout_is_ignored(settings: Settings) -> None:
     # asyncio.timeout cancels the waiting future before bridge_request's finally drops it, so a
     # response handled in between finds a cancelled future.
     with stack(settings) as (c, _):
-        ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
+        ingest = c.app.state.svc.transports  # type: ignore[attr-defined]
 
         async def go() -> None:
             fut = asyncio.get_running_loop().create_future()
             fut.cancel()
-            ingest._pending[("device/rename", "late")] = fut
+            ingest.running("zigbee2mqtt")._pending[("device/rename", "late")] = fut
             await ingest.handle(RESPONSE, _raw({"data": {}, "status": "ok", "transaction": "late"}))
-            del ingest._pending[("device/rename", "late")]
+            del ingest.running("zigbee2mqtt")._pending[("device/rename", "late")]
 
         c.portal.call(go)  # type: ignore[union-attr]

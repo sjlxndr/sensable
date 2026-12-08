@@ -944,7 +944,8 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
         timeout=20000,
     )
     sent = page.evaluate(
-        "id => fetch(`/api/v1/devices/${encodeURIComponent(id)}/interview`, {method: 'POST', "
+        "id => fetch(`/api/v1/transports/zigbee2mqtt/devices/${encodeURIComponent(id)}/interview`, "
+        "{method: 'POST', "
         "headers: {Accept: 'application/json', 'X-Requested-With': 'sensable'}}).then(r => r.status)",
         plug["id"],
     )

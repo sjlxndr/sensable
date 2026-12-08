@@ -8,6 +8,7 @@ import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
 import type { Device, Property, Series, Site } from '../lib/types';
 import type { ProbeDesignation } from '../testing/probes';
+import { probeTransport, transportEntry } from '../testing/transports';
 import DevicePage from './Device.svelte';
 
 vi.mock('../designations/registry', async () => ({
@@ -79,6 +80,7 @@ function prop(property: string, unit: string, derived = false, label?: string): 
 function device(id: string): Device {
   return {
     id,
+    transport: 'probe',
     friendly_name: id,
     label: id,
     location: null,
@@ -148,6 +150,7 @@ beforeEach(() => {
   pending.length = 0;
   app.devices = { a: device('a'), b: device('b') };
   app.lastEvent = null;
+  app.transportModules = { probe: probeTransport };
 });
 
 afterEach(() => {
@@ -265,6 +268,7 @@ describe('device settings', () => {
     app.site = {
       device_settings_source: 'database',
       features: { control: false, pairing: false, push: false },
+      transports: [transportEntry()],
     } as unknown as Site;
     const { rerender } = render(DevicePage, { id: 'a' });
     const stale = () => screen.getByLabelText('Stale after') as HTMLInputElement;
@@ -290,76 +294,118 @@ describe('color scheme', () => {
   });
 });
 
-// docs/specs/z2m-maintenance.md, The controls: admins only, for a device Zigbee2MQTT lists,
-// whatever `features.pairing` says.
-describe('re-interview and reconfigure', () => {
-  const site = (pairing: boolean) =>
+// docs/specs/transports.md: the owning transport's slot and the core controls its flags allow.
+describe("the owning transport's part", () => {
+  const site = (pairing: boolean, transports = [transportEntry()]) =>
     ({
       device_settings_source: 'config',
       locations_source: 'config',
       features: { control: false, pairing, push: false },
+      transports,
     }) as unknown as Site;
-  const shown = () =>
-    screen.queryByRole('button', { name: 'Re-interview' }) !== null &&
-    screen.queryByRole('button', { name: 'Reconfigure' }) !== null;
+  const admin = () => screen.queryByRole('button', { name: 'Probe a' });
+  const button = (name: string) => screen.queryByRole('button', { name });
+  const info = () =>
+    screen.getByRole('region', { name: 'Device' }).textContent!.replace(/\s+/g, ' ');
 
-  test('sit after Rename and before Device settings', () => {
+  // docs/specs/z2m-maintenance.md, The controls: after Rename and before Device settings.
+  test("puts the transport's controls after Rename and before Device settings", () => {
     app.me = testMe(['admin'], { units: 'celsius' });
     app.site = { ...site(true), device_settings_source: 'database' } as unknown as Site;
     render(DevicePage, { id: 'a' });
     const follows = Node.DOCUMENT_POSITION_FOLLOWING;
-    const rename = screen.getByRole('button', { name: 'Rename' });
-    const reinterview = screen.getByRole('button', { name: 'Re-interview' });
-    expect(rename.compareDocumentPosition(reinterview) & follows).toBeTruthy();
+    expect(button('Rename')!.compareDocumentPosition(admin()!) & follows).toBeTruthy();
     expect(
-      reinterview.compareDocumentPosition(screen.getByLabelText('Stale after')) & follows,
+      admin()!.compareDocumentPosition(screen.getByLabelText('Stale after')) & follows,
     ).toBeTruthy();
+    expect(screen.getByText('Probe outcome')).toBeTruthy();
   });
 
-  test('start over on another device, though a request on the first is still running', async () => {
-    app.me = testMe(['admin'], { units: 'celsius' });
-    app.site = site(true);
-    const { rerender } = render(DevicePage, { id: 'a' });
-    await fireEvent.click(screen.getByRole('button', { name: 'Re-interview' }));
-    await settle();
-    expect(screen.getByRole('button', { name: 'Interviewing…' })).toBeTruthy();
-
-    await rerender({ id: 'b' });
-
-    expect(
-      (screen.getByRole('button', { name: 'Re-interview' }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-    expect(screen.queryByText(/Re-interviewing/)).toBeNull();
-  });
-
-  test.each([true, false])('are shown to an admin with pairing %s', (pairing) => {
+  test.each([true, false])("shows an admin the transport's controls with pairing %s", (pairing) => {
     app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site(pairing);
     render(DevicePage, { id: 'a' });
-    expect(shown()).toBe(true);
-    // After Rename.
-    const rename = screen.getByRole('button', { name: 'Rename' });
-    const reinterview = screen.getByRole('button', { name: 'Re-interview' });
-    expect(
-      rename.compareDocumentPosition(reinterview) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(admin()).toBeTruthy();
   });
 
-  test.each(['operator', 'viewer'])('are not shown to an %s', (role) => {
-    app.me = testMe([role], { units: 'celsius' });
-    app.site = site(true);
-    render(DevicePage, { id: 'a' });
-    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
-  });
+  test.each(['operator', 'viewer'])(
+    "shows an %s no transport's controls, rename or raw messages",
+    (role) => {
+      app.me = testMe([role], { units: 'celsius' });
+      app.site = site(true);
+      render(DevicePage, { id: 'a' });
+      expect(admin()).toBeNull();
+      expect(button('Rename')).toBeNull();
+      expect(button('Show raw messages')).toBeNull();
+      expect(button('Remove device')).toBeNull();
+    },
+  );
 
-  test('are not shown for a device Zigbee2MQTT no longer lists', () => {
+  test('names the transport for a device it no longer lists, and shows none of its controls', () => {
     app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site(true);
     app.devices = { a: { ...device('a'), in_catalog: false } };
     render(DevicePage, { id: 'a' });
-    expect(screen.queryByRole('button', { name: 'Re-interview' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reconfigure' })).toBeNull();
+    expect(screen.getByText("not in Probe's device list")).toBeTruthy();
+    expect(admin()).toBeNull();
+    expect(button('Rename')).toBeNull();
+    expect(button('Remove device')).toBeNull();
+  });
+
+  // criterion 12: no maintenance, raw-message view, rename or remove.
+  test('shows nothing of a transport that is not enabled, and says so', () => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site(true, []);
+    render(DevicePage, { id: 'a' });
+    expect(admin()).toBeNull();
+    expect(button('Rename')).toBeNull();
+    expect(button('Show raw messages')).toBeNull();
+    expect(button('Remove device')).toBeNull();
+    expect(screen.getByText('probe is not enabled')).toBeTruthy();
+    expect(info()).toContain('Transport probe, not enabled');
+  });
+
+  test.each([
+    ['maintenance', () => admin()],
+    ['rename', () => button('Rename')],
+    ['raw_messages', () => button('Show raw messages')],
+    ['remove', () => button('Remove device')],
+  ] as const)('shows what %s allows only while the transport has it', (flag, shown) => {
+    app.me = testMe(['admin'], { units: 'celsius' });
+    const all = transportEntry().capabilities;
+    app.site = site(true, [transportEntry({ capabilities: all.filter((c) => c !== flag) })]);
+    const { unmount } = render(DevicePage, { id: 'a' });
+    expect(shown()).toBeNull();
+    unmount();
+    app.site = site(true);
+    render(DevicePage, { id: 'a' });
+    expect(shown()).toBeTruthy();
+  });
+
+  // criterion 27.
+  test.each([
+    [true, 'Transport Probe Experimental'],
+    [false, 'Transport Probe Type'],
+  ])('labels an experimental (%s) transport', (experimental, text) => {
+    app.me = testMe(['viewer'], { units: 'celsius' });
+    app.site = site(false, [transportEntry({ experimental })]);
+    render(DevicePage, { id: 'a' });
+    expect(info()).toContain(text);
+  });
+
+  test('asks before a remove, naming the transport', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('confirm', (q: string) => {
+      asked.push(q);
+      return false;
+    });
+    app.me = testMe(['admin'], { units: 'celsius' });
+    app.site = site(true);
+    render(DevicePage, { id: 'a' });
+    await fireEvent.click(button('Remove device')!);
+    expect(asked).toEqual([
+      'Remove a from Probe? To use it again, you will have to pair it again.',
+    ]);
   });
 });
 
@@ -416,7 +462,7 @@ describe('the history range', () => {
   });
 });
 
-// docs/specs/alerts-per-device.md, Behavior 10: admins only, for a device Zigbee2MQTT lists, once
+// docs/specs/alerts-per-device.md, Behavior 10: admins only, for a device its transport lists, once
 // alerts are managed in Sensable; after the Settings section.
 describe('the Alerts section', () => {
   const site = (alerts: 'config' | 'database', settings: 'config' | 'database' = 'database') =>
@@ -425,6 +471,7 @@ describe('the Alerts section', () => {
       locations_source: 'config',
       alerts_source: alerts,
       features: { control: false, pairing: false, push: false },
+      transports: [transportEntry()],
     }) as unknown as Site;
   const heading = () => screen.queryByRole('heading', { name: 'Alerts', level: 3 });
 
@@ -459,7 +506,7 @@ describe('the Alerts section', () => {
     expect(heading()).toBeNull();
   });
 
-  test('is not shown for a device Zigbee2MQTT no longer lists', () => {
+  test('is not shown for a device its transport no longer lists', () => {
     app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site('database');
     app.devices = { a: { ...device('a'), in_catalog: false } };
@@ -527,6 +574,7 @@ test.each([
   app.site = {
     timezone: 'UTC',
     features: { control: true, pairing: false, push: false },
+    transports: [transportEntry()],
   } as unknown as Site;
   automation.list = ruled
     ? [

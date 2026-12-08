@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """`.github/kind-removal`'s mechanics (docs/specs/kind-add-ons.md, "Tests and checks" and
-criterion 11), in a scratch repository with fakes of the venv's python and of npm. The fakes
-record what they were run with and, at the pytest run, which kind and type folders the copy
-still holds."""
+criterion 11; docs/specs/transports.md, criterion 11), in a scratch repository with fakes of the
+venv's python and of npm. The fakes record what they were run with and, at the pytest run, which
+kind, type and transport folders the copy still holds."""
 
 import os
 import stat
@@ -17,6 +17,8 @@ KIND_DIRS = [
     "app/src/sensable/designations/types",
     "web/src/panels/kinds",
     "web/src/designations/types",
+    "app/src/sensable/transports",
+    "web/src/transports",
 ]
 FAKE_PYTHON = r"""#!/usr/bin/env bash
 echo "python $* | cwd=$PWD | PYTHONPATH=$PYTHONPATH" >> "$LOG"
@@ -25,7 +27,8 @@ if [[ "$1" == -c ]]; then
   exit 0
 fi
 for d in app/src/sensable/panels/kinds app/src/sensable/designations/types \
-  web/src/panels/kinds web/src/designations/types; do
+  web/src/panels/kinds web/src/designations/types app/src/sensable/transports \
+  web/src/transports; do
   (cd .. && find "$d" -mindepth 1 -maxdepth 1 | sort | sed 's/^/left /') >> "$LOG"
 done
 exit "${FAKE_PYTEST_STATUS:-0}"
@@ -51,8 +54,8 @@ def git_env(tmp_path: Path) -> dict[str, str]:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
-    """A repository holding the script, one kind and one type on each side, and the core
-    files beside them; a fake venv python and node_modules, untracked as in a checkout."""
+    """A repository holding the script, one kind, one type and one transport on each side, and
+    the core files beside them; a fake venv python and node_modules, untracked as in a checkout."""
     env = git_env(tmp_path)
     path = tmp_path / "repo"
     files = {
@@ -66,6 +69,11 @@ def repo(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
         "app/src/sensable/designations/types/beta/__init__.py": "TYPE = 1\n",
         "web/src/panels/kinds/alpha/index.ts": "export {};\n",
         "web/src/designations/types/beta/index.ts": "export {};\n",
+        "app/src/sensable/transports/__init__.py": "CONTRACT = 1\n",
+        "app/src/sensable/transports/gamma/__init__.py": "transport = 1\n",
+        "app/src/sensable/transports/gamma/tests/test_gamma.py": "",
+        "web/src/transports/gamma/index.ts": "export {};\n",
+        "web/src/transport-registry.ts": "export {};\n",
         "web/src/panels/registry.ts": "export {};\n",
         "web/package.json": "{}\n",
     }
@@ -99,7 +107,7 @@ def run(path: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
+def test_it_deletes_exactly_the_kind_type_and_transport_folders_then_runs_each_check(
     repo: tuple[Path, dict[str, str], Path],
 ) -> None:
     path, env, log = repo
@@ -110,6 +118,7 @@ def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
     assert left == [
         "left app/src/sensable/panels/kinds/__init__.py",
         "left app/src/sensable/designations/types/__init__.py",
+        "left app/src/sensable/transports/__init__.py",
     ]
     runs = [x for x in lines if not x.startswith("left ")]
     work = runs[0].split("PYTHONPATH=")[1].split(":")[0].removesuffix("/app/src")
@@ -135,6 +144,7 @@ def test_it_deletes_exactly_the_kind_and_type_folders_then_runs_each_check(
     assert all(f"cwd={work}/web" in x for x in runs[2:])
     assert "npm: no node_modules" not in lines
     assert (path / "app/src/sensable/panels/kinds/alpha/__init__.py").exists()
+    assert (path / "app/src/sensable/transports/gamma/__init__.py").exists()
     assert (path / "web/node_modules/pkg/index.js").read_text() == "module.exports = 1;\n"
 
 

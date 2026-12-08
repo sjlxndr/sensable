@@ -15,6 +15,7 @@ from sensable.config import Settings, site_config_schema
 
 from .conftest import HeaderVerifier, site_config
 from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
+from .transports import TRANSPORTS
 
 SETS = {
     "none": ([], []),
@@ -31,7 +32,13 @@ def openapi(kinds: list[Any], types: list[Any]) -> dict[str, Any]:
     )
     cfg = site_config(kinds=kinds, types=types)
     app = create_app(
-        settings, cfg, kinds=kinds, types=types, verifier=HeaderVerifier(), background=False
+        settings,
+        cfg,
+        kinds=kinds,
+        types=types,
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
     )
     return app.openapi()
 

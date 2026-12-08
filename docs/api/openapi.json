@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sensable API",
-    "description": "Zigbee2MQTT monitoring API. Errors are RFC 9457 Problem Details; timestamps RFC 3339 UTC; values SI/metric.",
+    "description": "Sensor monitoring API. Errors are RFC 9457 Problem Details; timestamps RFC 3339 UTC; values SI/metric.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -2175,7 +2175,7 @@
           "pairing"
         ],
         "summary": "Remove Device",
-        "description": "Remove a device from the Zigbee network. A forced remove only deletes it from Zigbee2MQTT's database: the device keeps the network key until it is factory reset. Requires `features.pairing` and the admin role.",
+        "description": "Remove a device at its transport. For Zigbee2MQTT, a forced remove only deletes it from Zigbee2MQTT's database: the device keeps the network key until it is factory reset. Requires `features.pairing` and the admin role.",
         "operationId": "remove_device_api_v1_devices__device_id__delete",
         "parameters": [
           {
@@ -2332,7 +2332,7 @@
           "devices"
         ],
         "summary": "Rename Device",
-        "description": "Rename the device in Zigbee2MQTT (ADR-0016). Answers once Zigbee2MQTT confirms; 409 when it refuses, 504 when it does not answer. Requires the admin role.",
+        "description": "Rename the device at its transport (ADR-0016). Answers once the transport confirms; 409 when it refuses or does not rename, 504 when it does not answer. Requires the admin role.",
         "operationId": "rename_device_api_v1_devices__device_id__name_put",
         "parameters": [
           {
@@ -3066,7 +3066,7 @@
           "devices"
         ],
         "summary": "List Hidden Devices",
-        "description": "Hidden devices in Zigbee2MQTT's device list. Requires the admin role.",
+        "description": "Hidden devices their transports list. Requires the admin role.",
         "operationId": "list_hidden_devices_api_v1_device_settings_hidden_get",
         "responses": {
           "200": {
@@ -4247,7 +4247,7 @@
           "devices"
         ],
         "summary": "Messages",
-        "description": "Raw Zigbee2MQTT payloads (admin only).",
+        "description": "The raw payloads the device reported (admin only). 409 when its transport is not enabled or keeps no raw messages.",
         "operationId": "messages_api_v1_devices__device_id__messages_get",
         "parameters": [
           {
@@ -4949,7 +4949,7 @@
           "devices"
         ],
         "summary": "List Commands",
-        "description": "Device commands Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
+        "description": "Device commands Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer listed by their transport.",
         "operationId": "list_commands_api_v1_commands_get",
         "responses": {
           "200": {
@@ -4962,363 +4962,6 @@
                   },
                   "type": "array",
                   "title": "Response List Commands Api V1 Commands Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/bridge/permit-join": {
-      "post": {
-        "tags": [
-          "pairing"
-        ],
-        "summary": "Open Permit Join",
-        "description": "Let new devices join, network-wide or through one router. Requires `features.pairing` and the admin role.",
-        "operationId": "open_permit_join_api_v1_bridge_permit_join_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermitJoinIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PermitJoinOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "pairing"
-        ],
-        "summary": "Close Permit Join",
-        "description": "Close permit join now. Requires `features.pairing` and the admin role.",
-        "operationId": "close_permit_join_api_v1_bridge_permit_join_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/devices/{device_id}/interview": {
-      "post": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Interview Device",
-        "description": "Ask Zigbee2MQTT to interview the device again, as when it joined. Answers at once with the request, pending; `GET /maintenance` and the `maintenance` event show how it ends. Refused with 409 while a re-interview or reconfigure of the device is pending. Requires the admin role.",
-        "operationId": "interview_device_api_v1_devices__device_id__interview_post",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MaintenanceRequestOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/devices/{device_id}/configure": {
-      "post": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "Configure Device",
-        "description": "Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as when it joined. Answers at once with the request, pending, like the interview. Requires the admin role.",
-        "operationId": "configure_device_api_v1_devices__device_id__configure_post",
-        "parameters": [
-          {
-            "name": "device_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Device Id"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MaintenanceRequestOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      }
-    },
-    "/api/v1/maintenance": {
-      "get": {
-        "tags": [
-          "devices"
-        ],
-        "summary": "List Maintenance",
-        "description": "Re-interviews and reconfigures Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the admin role.",
-        "operationId": "list_maintenance_api_v1_maintenance_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/MaintenanceRequestOut"
-                  },
-                  "type": "array",
-                  "title": "Response List Maintenance Api V1 Maintenance Get"
                 }
               }
             }
@@ -5997,11 +5640,368 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `transport` when a transport's connection or health changes (its `/site` `transports` entry), `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transports/zigbee2mqtt/permit-join": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Open Permit Join",
+        "description": "Let new devices join, network-wide or through one router. Requires `features.pairing` and the admin role.",
+        "operationId": "open_permit_join_api_v1_transports_zigbee2mqtt_permit_join_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermitJoinIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermitJoinOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Close Permit Join",
+        "description": "Close permit join now. Requires `features.pairing` and the admin role.",
+        "operationId": "close_permit_join_api_v1_transports_zigbee2mqtt_permit_join_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transports/zigbee2mqtt/devices/{device_id}/interview": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Interview Device",
+        "description": "Ask Zigbee2MQTT to interview the device again, as when it joined. Answers at once with the request, pending; `GET /transports/zigbee2mqtt/maintenance` and the `maintenance` event show how it ends. Refused with 409 while a re-interview or reconfigure of the device is pending. Requires the admin role.",
+        "operationId": "interview_device_api_v1_transports_zigbee2mqtt_devices__device_id__interview_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRequestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/transports/zigbee2mqtt/devices/{device_id}/configure": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Configure Device",
+        "description": "Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as when it joined. Answers at once with the request, pending, like the interview. Requires the admin role.",
+        "operationId": "configure_device_api_v1_transports_zigbee2mqtt_devices__device_id__configure_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRequestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/transports/zigbee2mqtt/maintenance": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "List Maintenance",
+        "description": "Re-interviews and reconfigures Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the admin role.",
+        "operationId": "list_maintenance_api_v1_transports_zigbee2mqtt_maintenance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceRequestOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Maintenance Api V1 Transports Zigbee2Mqtt Maintenance Get"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
@@ -7259,88 +7259,6 @@
         "type": "object",
         "title": "BrandingIn"
       },
-      "BridgeOut": {
-        "properties": {
-          "state": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "State"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version"
-          },
-          "coordinator": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Coordinator"
-          },
-          "channel": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Channel"
-          },
-          "permit_join": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permit Join"
-          },
-          "permit_join_end": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permit Join End",
-            "description": "When Zigbee2MQTT closes permit join; null while it is closed."
-          },
-          "mqtt_connected": {
-            "type": "boolean",
-            "title": "Mqtt Connected"
-          }
-        },
-        "type": "object",
-        "required": [
-          "state",
-          "mqtt_connected"
-        ],
-        "title": "BridgeOut"
-      },
       "ChartOut": {
         "properties": {
           "panel_id": {
@@ -7491,7 +7409,7 @@
           "property": {
             "type": "string",
             "title": "Property",
-            "description": "A writable property from the device's exposes."
+            "description": "A writable property from the device's property specs."
           },
           "value": {
             "title": "Value"
@@ -7599,10 +7517,6 @@
             "title": "Status",
             "description": "`pending` with the intent for an absolute value; `sent` for a `TOGGLE`, which is not tracked."
           },
-          "topic": {
-            "type": "string",
-            "title": "Topic"
-          },
           "payload": {
             "additionalProperties": true,
             "type": "object",
@@ -7622,7 +7536,6 @@
         "type": "object",
         "required": [
           "status",
-          "topic",
           "payload",
           "intent"
         ],
@@ -7771,7 +7684,7 @@
           "name": {
             "type": "string",
             "title": "Name",
-            "description": "Zigbee2MQTT friendly name."
+            "description": "The device's new friendly name at its transport."
           },
           "name_refs": {
             "items": {
@@ -7807,7 +7720,7 @@
           "id": {
             "type": "string",
             "title": "Id",
-            "description": "`zigbee:<IEEE address>`, or `zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
+            "description": "`<namespace>:<id>`: for Zigbee2MQTT `zigbee:<IEEE address>`, or `zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
           },
           "friendly_name": {
             "type": "string",
@@ -7889,6 +7802,11 @@
           "in_catalog": {
             "type": "boolean",
             "title": "In Catalog"
+          },
+          "transport": {
+            "type": "string",
+            "title": "Transport",
+            "description": "The kind of the transport that owns the device."
           },
           "availability": {
             "anyOf": [
@@ -7999,6 +7917,7 @@
           "power_source",
           "battery_powered",
           "in_catalog",
+          "transport",
           "availability",
           "last_seen",
           "properties",
@@ -10247,8 +10166,12 @@
             "title": "Stale After Default",
             "description": "`alerts.defaults.stale_after`; null when the site has no default, so only devices with their own stale-after raise stale alerts."
           },
-          "bridge": {
-            "$ref": "#/components/schemas/BridgeOut"
+          "transports": {
+            "items": {
+              "$ref": "#/components/schemas/TransportOut"
+            },
+            "type": "array",
+            "title": "Transports"
           },
           "version": {
             "type": "string",
@@ -10273,7 +10196,7 @@
           "users_source",
           "alerts_source",
           "stale_after_default",
-          "bridge",
+          "transports",
           "version",
           "branding"
         ],
@@ -10454,6 +10377,94 @@
           "after"
         ],
         "title": "Stale"
+      },
+      "TransportFact": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "TransportFact"
+      },
+      "TransportOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected",
+            "description": "Whether its MQTT connection is up."
+          },
+          "upstream": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "online",
+                  "offline"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream",
+            "description": "What the transport says of the network behind it; null when it says nothing."
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/TransportFact"
+            },
+            "type": "array",
+            "title": "Facts",
+            "description": "Labeled facts for the Settings page."
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "description": "Read only by the transport's own web code."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "experimental",
+          "capabilities",
+          "connected",
+          "upstream",
+          "facts",
+          "details"
+        ],
+        "title": "TransportOut",
+        "description": "An enabled transport (docs/specs/transports.md)."
       },
       "UnitsIn": {
         "properties": {
@@ -10900,7 +10911,7 @@
                 "type": "null"
               }
             ],
-            "description": "The name Sensable shows for the device: trimmed, 1 to 60 characters, no control characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
+            "description": "The name Sensable shows for the device: trimmed, 1 to 60 characters, no control characters. Null shows its friendly name; omit to leave it as is.",
             "title": "Label"
           }
         },

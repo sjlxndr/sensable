@@ -37,7 +37,7 @@ export function mergeRequest(
   return incoming;
 }
 
-/** A `GET /maintenance` read applied to what the page holds: only the listed requests remain. */
+/** A `GET /transports/zigbee2mqtt/maintenance` read applied to what the page holds: only the listed requests remain. */
 export function mergeRequests(
   held: Record<string, MaintenanceRequest>,
   read: MaintenanceRequest[],

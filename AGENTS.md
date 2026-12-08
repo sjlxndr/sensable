@@ -23,7 +23,8 @@ links to them rather than repeating them.
 | Path | What it is |
 |---|---|
 | `app/` | Backend: FastAPI package `sensable` in `app/src/sensable/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
-| `app/src/sensable/remote/` | Changing settings stored on devices: the transport interface and its Zigbee2MQTT implementation ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
+| `app/src/sensable/remote/` | Changing settings stored on devices through the device's transport ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
+| `app/src/sensable/transports/`, `web/src/transports/` | The transport contract (`transports/__init__.py`) and one folder per transport on each side, found by discovery and `import.meta.glob`; a transport's tests sit in its folder. `connections.py` runs each enabled transport's MQTT connection and `ingest.py` applies its events ([spec](docs/specs/transports.md)). Core code names no transport; core tests use the throwaway transports in `app/tests/transports/` |
 | `app/src/sensable/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
 | `web/` | Svelte 5 + Vite PWA, built into the app image |
 | `app/src/sensable/panels/kinds/`, `app/src/sensable/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
@@ -33,7 +34,7 @@ links to them rather than repeating them.
 | `sensable` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in Sensable (ADR-0025) |
 | `compose.proxy.yaml` | Overlay for `SENSABLE_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
-| `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `parallel` (`run_parallel`, which runs the suite's independent steps at once), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
+| `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `parallel` (`run_parallel`, which runs the suite's independent steps at once), `kind-removal` (the core's tests with every kind, type and transport folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
 | `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
@@ -99,7 +100,7 @@ working.
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest: logic in `src/lib/`, and components in a file that declares `// @vitest-environment jsdom`, rendered with `@testing-library/svelte` and uPlot stubbed (`src/routes/Device.test.ts`) |
 | Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken. It and `make e2e-proxy` wait, printing why, while another run of either by the same user, from any checkout, or the local suite's image build holds `$XDG_RUNTIME_DIR/sensable-e2e.lock`: they share their compose projects and image tags (issue #135) |
 | `compose.proxy.yaml`, `SENSABLE_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
-| Panel kinds or designation types, or core code they plug into | the above, plus `.github/kind-removal` | It runs the app's tests, vitest, svelte-check and the build in a copy with every kind folder deleted. Needs the checkout's own `.venv` and `web/node_modules` |
+| Panel kinds, designation types or transports, or core code they plug into | the above, plus `.github/kind-removal` | It runs the app's tests, vitest, svelte-check and the build in a copy with every kind, type and transport folder deleted. Needs the checkout's own `.venv` and `web/node_modules` |
 | `.github/` scripts, `tests/e2e/loopback-only`, `tests/e2e/run.sh`, `tests/e2e/proxy.sh` | `.venv/bin/pytest -q tests/ci` | `run_parallel`, `kind-removal` against a fake python and `npm`, `check-attested` against a fake `gh`, `loopback-only` and the e2e runners' image builds against a fake `docker`, `docs-only` and the suite's skip on scratch repositories |
 | `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |
 
@@ -111,11 +112,13 @@ working.
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
 `tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
-`tests/test_app_name.py`, `tests/test_remote_settings.py` and `tests/test_automations.py`, and
-every kind's and type's tests (the `src/sensable/panels/kinds` and `src/sensable/designations/types`
+`tests/test_app_name.py`, `tests/test_remote_settings.py`, `tests/test_automations.py` and
+`tests/test_transports.py`, and every kind's, type's and transport's tests (the
+`src/sensable/panels/kinds`, `src/sensable/designations/types` and `src/sensable/transports`
 directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
-A new core storage test file joins that list there and here; a kind's tests need no entry. To
+A new core storage test file joins that list there and here; a kind's or transport's tests need
+no entry. To
 run them on their own, from `app/`:
 
 ```bash
@@ -129,8 +132,8 @@ SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:5543
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
   tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-  tests/test_remote_settings.py tests/test_automations.py src/sensable/panels/kinds \
-  src/sensable/designations/types
+  tests/test_remote_settings.py tests/test_automations.py tests/test_transports.py \
+  src/sensable/panels/kinds src/sensable/designations/types src/sensable/transports
 docker rm -f sensable-ts
 ```
 

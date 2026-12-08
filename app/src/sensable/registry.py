@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""In-memory view of devices: Z2M catalog + config overrides + live state."""
+"""In-memory view of devices: what their transports describe, config overrides and live state."""
 
 from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from .catalog import (
-    DeviceInfo,
-    PropertySpec,
-    ieee_of,
-    infer_spec,
-    is_placeholder,
-    placeholder_id,
-    zigbee_id,
-)
 from .config import DeviceOverride, SiteConfig
 from .derived import with_derived
+from .properties import DeviceInfo, PropertySpec, infer_spec
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
@@ -29,9 +21,15 @@ NUMERIC = ("numeric",)
 
 
 class Device:
-    def __init__(self, id: str, friendly_name: str) -> None:
+    def __init__(
+        self, id: str, friendly_name: str, transport: str = "", provisional: bool = False
+    ) -> None:
         self.id = id
         self.friendly_name = friendly_name
+        self.transport = transport
+        """The transport that last sent an event for the device."""
+        self.provisional = provisional
+        """The ID stands for a device its transport has not listed yet."""
         self.info: DeviceInfo | None = None
         self.properties: dict[str, PropertySpec] = {}
         self.state: dict[str, Any] = {}
@@ -57,8 +55,8 @@ class Device:
 
     @property
     def removed(self) -> bool:
-        """Was in Zigbee2MQTT's device list but isn't any more (removed, or simulator leftovers)."""
-        return not self.in_catalog and not is_placeholder(self.id)
+        """Not listed by its transport, and not waiting to be (removed, or simulator leftovers)."""
+        return not self.in_catalog and not self.provisional
 
     @property
     def battery_powered(self) -> bool:
@@ -87,7 +85,6 @@ class Registry:
         self.settings = settings
         self.by_id: dict[str, Device] = {}
         self.by_name: dict[str, Device] = {}
-        self.bridge: dict[str, Any] = {"state": None, "info": None}
         self.lock = asyncio.Lock()
 
     def get(self, key: str) -> Device | None:
@@ -108,11 +105,24 @@ class Registry:
         for d in self.by_id.values():
             d.name_shared = counts[d.friendly_name] > 1
 
-    def load_rows(self, rows: list[dict[str, Any]]) -> None:
-        from .catalog import PropertySpec
+    def add(self, dev: Device) -> None:
+        self._index(dev)
+        self._mark_shared_names()
 
-        for r in rows:
-            dev = Device(r["id"], r["friendly_name"])
+    def load_rows(
+        self,
+        rows: list[dict[str, Any]],
+        provisional: Callable[[str, str], bool] = lambda device_id, transport: False,
+    ) -> None:
+        """``provisional(id, transport)``: whether the ID is one its transport has not listed."""
+        # Listed devices are indexed last, so a name they share with a removed one is theirs.
+        for r in sorted(rows, key=lambda r: bool(r.get("in_catalog"))):
+            dev = Device(
+                r["id"],
+                r["friendly_name"],
+                r["transport"],
+                provisional(r["id"], r["transport"]),
+            )
             stored = {
                 k: PropertySpec(
                     **{f: v for f, v in p.items() if f not in {"writable", "diagnostic"}}
@@ -122,7 +132,7 @@ class Registry:
             dev.properties = with_derived(stored)
             dev.info = (
                 DeviceInfo(
-                    ieee_address=ieee_of(r["id"]),
+                    id=r["id"],
                     friendly_name=r["friendly_name"],
                     type=r.get("type"),
                     model=r.get("model"),
@@ -142,54 +152,47 @@ class Registry:
             self._index(dev)
         self._mark_shared_names()
 
-    def apply_catalog(self, infos: list[DeviceInfo]) -> list[dict[str, Any]]:
-        """Update from bridge/devices; returns rows for storage."""
-        rows = []
-        seen = set()
-        for info in infos:
-            if info.type == "Coordinator":
-                continue
-            device_id = zigbee_id(info.ieee_address)
-            seen.add(device_id)
-            dev = self.by_id.get(device_id)
-            placeholder = self.by_id.pop(placeholder_id(info.friendly_name), None)
-            if dev is None:
-                dev = Device(device_id, info.friendly_name)
-                if placeholder:
-                    dev.state, dev.last_seen = placeholder.state, placeholder.last_seen
-            old_name = dev.friendly_name
-            if self.by_name.get(old_name) is dev:
-                del self.by_name[old_name]
-            dev.friendly_name = info.friendly_name
-            dev.info = info
-            dev.properties = with_derived(dict(info.properties))
-            dev.in_catalog = True
-            self._index(dev)
-            rows.append(
-                {
-                    "id": dev.id,
-                    "friendly_name": dev.friendly_name,
-                    "type": info.type,
-                    "model": info.model,
-                    "vendor": info.vendor,
-                    "description": info.description,
-                    "power_source": info.power_source,
-                    "properties": {k: _spec_row(v) for k, v in info.properties.items()},
-                }
-            )
-        for dev in self.by_id.values():
-            if dev.in_catalog and dev.id not in seen:
-                dev.in_catalog = False
-        self._mark_shared_names()
-        return rows
-
-    def resolve_topic_name(self, name: str) -> Device:
-        dev = self.by_name.get(name)
+    def apply_seen(
+        self, transport: str, info: DeviceInfo, replaces: str | None, listed: bool
+    ) -> dict[str, Any]:
+        """A device its transport described: the device, made or updated, taking over the
+        provisional device ``replaces`` names. Returns its row for storage."""
+        dev = self.by_id.get(info.id)
+        replaced = self.by_id.pop(replaces, None) if replaces else None
+        if replaced is not None and self.by_name.get(replaced.friendly_name) is replaced:
+            del self.by_name[replaced.friendly_name]
         if dev is None:
-            dev = Device(placeholder_id(name), name)
-            self._index(dev)
-            self._mark_shared_names()
-        return dev
+            dev = Device(info.id, info.friendly_name)
+            if replaced is not None:
+                dev.state, dev.last_seen = replaced.state, replaced.last_seen
+        old_name = dev.friendly_name
+        if self.by_name.get(old_name) is dev:
+            del self.by_name[old_name]
+        dev.friendly_name = info.friendly_name
+        dev.transport = transport
+        dev.provisional = not listed
+        dev.info = info
+        dev.properties = with_derived(dict(info.properties))
+        dev.in_catalog = listed
+        self.add(dev)
+        return {
+            "id": dev.id,
+            "transport": transport,
+            "friendly_name": dev.friendly_name,
+            "type": info.type,
+            "model": info.model,
+            "vendor": info.vendor,
+            "description": info.description,
+            "power_source": info.power_source,
+            "properties": {k: _spec_row(v) for k, v in info.properties.items()},
+            "in_catalog": listed,
+        }
+
+    def apply_list(self, transport: str, ids: Collection[str]) -> None:
+        """The transport's complete list: its own devices missing from it are unlisted."""
+        for dev in self.by_id.values():
+            if dev.transport == transport and dev.in_catalog and dev.id not in ids:
+                dev.in_catalog = False
 
     def visible(self) -> list[Device]:
         out = [d for d in self.by_id.values() if not self.settings.hidden(d) and not d.removed]

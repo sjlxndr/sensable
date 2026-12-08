@@ -5,7 +5,8 @@ import { render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
-import type { Device, Site } from '../lib/types';
+import { probeTransport, transportEntry } from '../testing/transports';
+import type { Device, Site, Transport } from '../lib/types';
 import DevicesPage from './Devices.svelte';
 
 vi.mock('../lib/api', async (actual) => ({
@@ -13,18 +14,19 @@ vi.mock('../lib/api', async (actual) => ({
   get: () => Promise.resolve([]),
 }));
 
-const site = (pairing: boolean) =>
+const site = (pairing: boolean, transports: Transport[] = [transportEntry()]) =>
   ({
     locations: [],
     locations_source: 'database',
     device_settings_source: 'database',
     features: { control: false, pairing, push: false },
-    bridge: { state: 'online', mqtt_connected: true, permit_join: false },
+    transports,
   }) as unknown as Site;
 
 function device(id: string, label: string): Device {
   return {
     id,
+    transport: 'probe',
     friendly_name: label,
     label,
     location: null,
@@ -53,26 +55,37 @@ beforeEach(() => {
   app.me = null;
   app.devices = {};
   app.devicesLoaded = true;
-  app.maintenance = {};
+  app.transportModules = { probe: probeTransport };
 });
 
 describe('the Devices page', () => {
-  test('shows an admin the device sections in order, Pair devices while pairing is on', () => {
+  test("shows an admin the device sections in order, the transport's section while pairing is on", () => {
     app.me = testMe(['admin']);
     render(DevicesPage);
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
       'Devices',
     ]);
     expect(sections()).toEqual([
-      'Pair devices',
+      'Probe section',
       'Set up devices',
       'All devices',
       'Device settings',
     ]);
   });
 
-  test('leaves Pair devices out while pairing is off', () => {
+  test("leaves the transport's section out while pairing is off", () => {
     app.site = site(false);
+    app.me = testMe(['admin']);
+    render(DevicesPage);
+    expect(sections()).toEqual(['Set up devices', 'All devices', 'Device settings']);
+  });
+
+  // docs/specs/transports.md, criterion 12.
+  test.each([
+    ['without pairing', [transportEntry({ capabilities: ['rename', 'maintenance'] })]],
+    ['while none is enabled', []],
+  ])('leaves out the section of a transport %s, pairing on', (_, transports) => {
+    app.site = site(true, transports);
     app.me = testMe(['admin']);
     render(DevicesPage);
     expect(sections()).toEqual(['Set up devices', 'All devices', 'Device settings']);
@@ -93,7 +106,7 @@ describe('the Devices page', () => {
   test('names each section by its heading', () => {
     app.me = testMe(['admin']);
     render(DevicesPage);
-    for (const name of ['Pair devices', 'Set up devices', 'All devices', 'Device settings'])
+    for (const name of ['Probe section', 'Set up devices', 'All devices', 'Device settings'])
       expect(screen.getByRole('region', { name })).toBeTruthy();
   });
 });

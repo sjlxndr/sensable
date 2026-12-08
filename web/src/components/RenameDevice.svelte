@@ -18,6 +18,8 @@
   let opener = $state<HTMLButtonElement>();
 
   const url = $derived(`/devices/${encodeURIComponent(device.id)}/name`);
+  // Shown only while the owning transport is enabled and has `rename`.
+  const title = $derived(app.transportOf(device)!.title);
   const detail = (e: unknown) => (e instanceof ApiError ? e.detail : String(e));
 
   async function show(): Promise<void> {
@@ -70,7 +72,7 @@
 
 {#if open}
   <form class="rename" onsubmit={submit} aria-labelledby="rename-heading">
-    <h3 id="rename-heading">Rename in Zigbee2MQTT</h3>
+    <h3 id="rename-heading">Rename in {title}</h3>
     <label for="rename-name">New name</label>
     <input
       id="rename-name"
@@ -83,8 +85,8 @@
       aria-invalid={invalid ? 'true' : undefined}
     />
     <p id="rename-help" class="small muted">
-      The name changes in Zigbee2MQTT and in its MQTT topics, so anything else subscribed to the old
-      name stops getting updates. History stays with the device.
+      The name changes in {title}, so anything else that uses the old name there stops getting
+      updates. History stays with the device.
     </p>
     {#if info?.name_refs.length}
       <div class="banner warn">

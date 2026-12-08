@@ -1,8 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { ApiError, send } from '../lib/api';
-  import { countdown, secondsLeft, type JoinEntry } from '../lib/pairing';
-  import { app } from '../lib/state.svelte';
+  import { ApiError, send } from '../../lib/api';
+  import { app } from '../../lib/state.svelte';
+  import type { Transport } from '../../lib/types';
+  import { countdown, secondsLeft, type JoinEntry } from './pairing';
+  import { zigbee2mqtt } from './store.svelte';
+
+  let { transport }: { transport: Transport } = $props();
 
   const DURATIONS = [
     { s: 60, label: '1 minute' },
@@ -24,12 +28,15 @@
   let message = $state<string | null>(null);
   let now = $state(Date.now());
 
-  const bridge = $derived(app.site?.bridge);
-  const left = $derived(bridge?.permit_join ? secondsLeft(bridge.permit_join_end, now) : 0);
-  const isOpen = $derived(!!bridge?.permit_join);
+  // What the transport's health reports of permit join; `end` is RFC 3339, null while closed.
+  const details = $derived(
+    transport.details as { permit_join: boolean | null; permit_join_end: string | null },
+  );
+  const isOpen = $derived(!!details.permit_join);
+  const left = $derived(isOpen ? secondsLeft(details.permit_join_end, now) : 0);
   const routers = $derived(
     app.deviceList
-      .filter((d) => d.type === 'Router' && d.in_catalog)
+      .filter((d) => d.transport === transport.kind && d.type === 'Router' && d.in_catalog)
       .sort((a, b) => a.label.localeCompare(b.label)),
   );
 
@@ -55,10 +62,15 @@
 
   const openJoin = () =>
     run(
-      () => send('POST', '/bridge/permit-join', { time: seconds, device: through || null }),
+      () =>
+        send('POST', '/transports/zigbee2mqtt/permit-join', {
+          time: seconds,
+          device: through || null,
+        }),
       'Joining is open. Put the device in pairing mode now.',
     );
-  const closeJoin = () => run(() => send('DELETE', '/bridge/permit-join'), 'Joining is closed.');
+  const closeJoin = () =>
+    run(() => send('DELETE', '/transports/zigbee2mqtt/permit-join'), 'Joining is closed.');
   const deviceLabel = (e: JoinEntry) =>
     app.deviceList.find((d) => d.id === e.device)?.label ?? e.name ?? e.device;
 </script>
@@ -68,7 +80,7 @@
   {#if isOpen}
     <p class="row">
       <span class="badge ok">Joining open</span>
-      {#if bridge?.permit_join_end}<span>{countdown(left)} left</span>{/if}
+      {#if details.permit_join_end}<span>{countdown(left)} left</span>{/if}
       <button disabled={busy} onclick={closeJoin}>Close now</button>
     </p>
   {:else}
@@ -97,10 +109,10 @@
   </p>
   {#if message}<p class="small" role="status">{message}</p>{/if}
 
-  {#if app.joins.length}
+  {#if zigbee2mqtt.joins.length}
     <h3>Joined since this page opened</h3>
     <ul class="joins">
-      {#each app.joins as e (e.device)}
+      {#each zigbee2mqtt.joins as e (e.device)}
         <li class="row spread">
           <span>
             {deviceLabel(e)}

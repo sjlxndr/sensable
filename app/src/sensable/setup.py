@@ -39,6 +39,7 @@ MQTT_USERS = ("zigbee2mqtt", "sensable", "healthcheck")
 # (docs/specs/env-passthrough.md).
 PASS_THROUGH: dict[str, str | None] = {
     "SENSABLE_LOG_LEVEL": None,
+    "SENSABLE_TRANSPORTS": None,
     "SENSABLE_METRICS_ENABLED": None,
     "SENSABLE_API_DOCS_ENABLED": None,
     "SENSABLE_COMMAND_RESEND_AFTER": None,
@@ -55,7 +56,7 @@ PASS_THROUGH: dict[str, str | None] = {
     "SENSABLE_AUTH_LAN_CIDRS": "lan-only",
     "SENSABLE_AUTH_LAN_EMAIL": "lan-only",
 }
-LIST_SETTINGS = {"SENSABLE_AUTH_ALGORITHMS", "SENSABLE_AUTH_LAN_CIDRS"}
+LIST_SETTINGS = {"SENSABLE_AUTH_ALGORITHMS", "SENSABLE_AUTH_LAN_CIDRS", "SENSABLE_TRANSPORTS"}
 _HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )

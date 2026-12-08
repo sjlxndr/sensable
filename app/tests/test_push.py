@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from sensable.push import format_value, generate_vapid_pem, vapid_public_key
 
-from .conftest import bridge_devices, feed
+from .transports import ID, available, devices
 
 
 def test_vapid_public_key_is_uncompressed_point() -> None:
@@ -24,7 +24,7 @@ def test_format_value_units() -> None:
 
 
 def test_notifier_fanout_and_rate_limit(client: TestClient, tmp_path: Any) -> None:
-    feed(client, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(client)
     svc = client.app.state.svc  # type: ignore[attr-defined]
     n = svc.notifier
     n.private_pem = generate_vapid_pem()
@@ -49,15 +49,8 @@ def test_notifier_fanout_and_rate_limit(client: TestClient, tmp_path: Any) -> No
     )
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
     for _ in range(4):
-        client.portal.call(
-            svc.ingest.handle,
-            "zigbee2mqtt/greenhouse_plug/availability",
-            b'{"state":"offline"}',
-            t0,
-        )
-        client.portal.call(
-            svc.ingest.handle, "zigbee2mqtt/greenhouse_plug/availability", b'{"state":"online"}', t0
-        )
+        available(client, ID["greenhouse_plug"], "offline", at=t0)
+        available(client, ID["greenhouse_plug"], "online", at=t0)
     assert len(sent) == 2  # capped per hour
     assert sent[0]["title"] == "Device offline"
-    assert sent[0]["tag"] == "offline|zigbee:0x282c020000000003"
+    assert sent[0]["tag"] == f"offline|{ID['greenhouse_plug']}"

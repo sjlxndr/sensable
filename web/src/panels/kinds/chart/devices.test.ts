@@ -22,6 +22,7 @@ const dev = (
   designation: Designation | null = null,
 ): Device => ({
   id,
+  transport: 'probe',
   friendly_name: id,
   label,
   location: null,

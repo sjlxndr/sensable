@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Intent } from '../lib/commands';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
+import { transportEntry } from '../testing/transports';
 import type { Device, Property, Site } from '../lib/types';
 import DevicePage from './Device.svelte';
 
@@ -50,6 +51,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 function plug(): Device {
   return {
     id: 'plug',
+    transport: 'probe',
     friendly_name: 'plug',
     label: 'Plug',
     location: null,
@@ -116,6 +118,7 @@ beforeEach(() => {
   app.site = {
     device_settings_source: 'database',
     features: { control: true, pairing: false, push: false },
+    transports: [transportEntry()],
   } as unknown as Site;
 });
 
@@ -251,5 +254,17 @@ describe('the confirmation', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Metering only mode: Off/ }));
     expect(asked).toEqual(['Turn Plug off?', 'Turn Metering only mode on for Plug?']);
     expect(server.posted).toBe(0);
+  });
+});
+
+// docs/specs/transports.md, Assumptions: command controls need the transport's commands capability.
+describe('the device transport', () => {
+  test.each([
+    ['lacks commands', [transportEntry({ capabilities: ['settings'] })]],
+    ['is not enabled', []],
+  ])('shows no controls when it %s', (_, transports) => {
+    app.site = { ...app.site!, transports } as Site;
+    render(DevicePage, { id: 'plug' });
+    expect(screen.queryByRole('region', { name: 'Control' })).toBeNull();
   });
 });

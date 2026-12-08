@@ -74,7 +74,7 @@ devices = Table(
     Column("last_state", JSONType),
     Column("in_catalog", Boolean, nullable=False, default=False),
     Column("created_at", UTCDateTime(), nullable=False),
-    # The transport that first reported the device (docs/specs/transports.md).
+    # The transport that last sent an event for the device (docs/specs/transports.md).
     Column("transport", String(32), nullable=False),
 )
 
@@ -219,7 +219,7 @@ device_settings = Table(
     Column("designation", NullableJSONType),
     # Null: the card's automatic choice; else property names in the card's order.
     Column("card_properties", NullableJSONType),
-    # Null: the Zigbee2MQTT friendly name is shown.
+    # Null: the name its transport reports is shown.
     Column("label", String(60)),
 )
 

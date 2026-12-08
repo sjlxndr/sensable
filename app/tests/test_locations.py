@@ -14,29 +14,40 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
 from sensable.storage.tables import audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import DEVICES, ID, TRANSPORTS, devices, listed, report, send
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+TH = "bench:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "bench:0xa4c1380000000002"  # outdoor_th
+PLUG = "bench:0x282c020000000003"  # greenhouse_plug
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
+
+
+def rename(c: TestClient, device_id: str, name: str) -> None:
+    entry = next(d for d in DEVICES if d["id"] == device_id)
+    send(c, "bench/seen", {**entry, "name": name})
 
 
 def svc(c: TestClient) -> Any:
@@ -83,9 +94,7 @@ def audits(c: TestClient, action: str) -> list[dict[str, Any]]:
 
 
 def temp(c: TestClient, v: float, at: datetime) -> None:
-    c.portal.call(  # type: ignore[union-attr]
-        svc(c).ingest.handle, "zigbee2mqtt/greenhouse_th", f'{{"temperature": {v}}}'.encode(), at
-    )
+    report(c, ID["greenhouse_th"], {"temperature": v}, at=at)
 
 
 def capture_alerts(c: TestClient) -> list[Any]:
@@ -132,11 +141,7 @@ def test_config_mode_is_the_default_and_behaves_as_today(settings: Settings) -> 
 
 def test_config_mode_follows_a_rename_as_today(settings: Settings) -> None:
     with stack(settings) as c:
-        renamed = [
-            {**d, "friendly_name": "bench"} if zigbee_id(d["ieee_address"]) == TH else d
-            for d in bridge_devices()
-        ]
-        feed(c, "zigbee2mqtt/bridge/devices", renamed)
+        rename(c, TH, "bench")
         # The devices.greenhouse_th entry no longer matches the renamed device.
         assert device_loc(c, TH) is None
 
@@ -172,7 +177,9 @@ def test_preview_then_switch_copies_config_into_the_database(settings: Settings)
         },
     )
     with stack(settings, cfg) as c:
-        feed(c, "zigbee2mqtt/ghost_th", {"temperature": 1})  # a placeholder, not in the catalog
+        report(
+            c, "bench:ghost_th", {"temperature": 1}, name="ghost_th"
+        )  # a placeholder, not in the catalog
         want = {"locations": 3, "devices": 2, "unresolved": ["ghost_th", "not_paired"]}
         r = c.get("/api/v1/locations/import")
         assert r.status_code == 200 and r.json() == want
@@ -389,11 +396,7 @@ def test_move_survives_a_rename(settings: Settings) -> None:
     with stack(settings) as c:
         switch(c)
         move(c, TH, "porch")
-        renamed = [
-            {**d, "friendly_name": "bench"} if zigbee_id(d["ieee_address"]) == TH else d
-            for d in bridge_devices()
-        ]
-        feed(c, "zigbee2mqtt/bridge/devices", renamed)
+        rename(c, TH, "bench")
         assert device_loc(c, TH) == "porch"
 
 
@@ -404,14 +407,10 @@ def test_move_refusals(settings: Settings) -> None:
         assert move(c, TH, "nowhere").status_code == 422
         assert move(c, "nope", "porch").status_code == 404
         assert move(c, OUTDOOR, "porch").status_code == 404  # hidden
-        feed(c, "zigbee2mqtt/ghost", {"temperature": 1})
+        report(c, "bench:ghost", {"temperature": 1}, name="ghost")
         ghost = svc(c).registry.get("ghost").id
         assert move(c, ghost, "porch").status_code == 409
-        feed(
-            c,
-            "zigbee2mqtt/bridge/devices",
-            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != PLUG],
-        )
+        listed(c, [TH, OUTDOOR])
         assert move(c, PLUG, "porch").status_code == 409
         assert audits(c, "device.location") == []
 

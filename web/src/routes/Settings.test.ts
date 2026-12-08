@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { app } from '../lib/state.svelte';
 import type { AlertRule, Me, Prefs, Site } from '../lib/types';
+import { transportEntry } from '../testing/transports';
 import SettingsPage from './Settings.svelte';
 
 vi.mock('../panels/registry', async () => ({
@@ -87,7 +88,7 @@ beforeEach(() => {
     timezone: 'UTC',
     device_settings_source: 'database',
     features: { control: false, pairing: true, push: false },
-    bridge: { state: 'online', mqtt_connected: true },
+    transports: [transportEntry()],
   } as unknown as Site;
   app.me = {
     email: 'a@example.com',
@@ -121,6 +122,67 @@ describe('Settings', () => {
     const about = screen.getByRole('heading', { name: 'About' }).closest('section')!;
     expect(within(about).getByText('Garden Sense')).toBeTruthy();
     expect(within(about).queryByText('Sensable')).toBeNull();
+  });
+});
+
+// docs/specs/transports.md, criteria 16, 27 and 36.
+describe('About lists the enabled transports', () => {
+  const about = () => screen.getByRole('heading', { name: 'About' }).closest('section')!;
+  const item = (title: string) =>
+    within(about())
+      .getByRole('heading', { name: new RegExp(`^${title}`) })
+      .closest('li')!;
+  const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+
+  test('each by title, with its connection, its network and its facts', () => {
+    app.site = {
+      ...app.site!,
+      transports: [
+        transportEntry({
+          title: 'Alpha',
+          upstream: 'online',
+          facts: [
+            { label: 'Version', value: '2.1.3' },
+            { label: 'Channel', value: 15 },
+          ],
+        }),
+        transportEntry({ kind: 'beta', title: 'Beta', connected: false }),
+      ],
+    } as Site;
+    render(SettingsPage);
+    const rows = (li: Element) => [...li.querySelectorAll('dt, dd')].map(text);
+    expect(rows(item('Alpha'))).toEqual([
+      'Connection',
+      'Connected',
+      'Status',
+      'Online',
+      'Version',
+      '2.1.3',
+      'Channel',
+      '15',
+    ]);
+    expect(rows(item('Beta'))).toEqual(['Connection', 'Disconnected']);
+  });
+
+  test('labels an experimental transport, and only that one', () => {
+    app.site = {
+      ...app.site!,
+      transports: [
+        transportEntry({ title: 'Alpha' }),
+        transportEntry({ kind: 'beta', title: 'Beta', experimental: true }),
+      ],
+    } as Site;
+    render(SettingsPage);
+    expect(within(item('Beta')).getByText('Experimental')).toBeTruthy();
+    expect(within(item('Alpha')).queryByText('Experimental')).toBeNull();
+  });
+
+  // criterion 12: no Zigbee2MQTT status while it is not enabled.
+  test('says when none is enabled', () => {
+    app.site = { ...app.site!, transports: [] } as Site;
+    render(SettingsPage);
+    expect(within(about()).getByText('No transport is enabled.')).toBeTruthy();
+    expect(within(about()).queryByRole('listitem')).toBeNull();
   });
 });
 

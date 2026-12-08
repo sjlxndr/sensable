@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .catalog import ACCESS_STATE, PropertySpec
+from .properties import REPORTED, PropertySpec
 
 DEW_POINT = "dew_point"
 ABSOLUTE_HUMIDITY = "absolute_humidity"
@@ -30,7 +30,7 @@ _SPECS = {
         name=DEW_POINT,
         label="Dew point",
         unit="°C",
-        access=ACCESS_STATE,
+        access=REPORTED,
         derived=True,
     ),
     ABSOLUTE_HUMIDITY: PropertySpec(
@@ -39,7 +39,7 @@ _SPECS = {
         name=ABSOLUTE_HUMIDITY,
         label="Absolute humidity",
         unit="g/m³",
-        access=ACCESS_STATE,
+        access=REPORTED,
         derived=True,
     ),
 }

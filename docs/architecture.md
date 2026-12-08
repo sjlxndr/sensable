@@ -60,8 +60,13 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 
 ## 3. Data flow
 
-1. **Ingest.** The app subscribes to `<base_topic>/#` (base topic configurable, default
-   `zigbee2mqtt`). Handled topics, exactly as Zigbee2MQTT publishes them:
+1. **Ingest.** Each transport named in `SENSABLE_TRANSPORTS` has its own MQTT connection
+   (`app/src/sensable/connections.py`). The transport turns each message into neutral events
+   (a device described, the device list, a report, an availability change, its health), which
+   `app/src/sensable/ingest.py` applies ([transports.md](specs/transports.md)). The Zigbee2MQTT
+   transport (`app/src/sensable/transports/zigbee2mqtt/`) subscribes to `<base_topic>/#` (base
+   topic configurable, default `zigbee2mqtt`). Handled topics, exactly as Zigbee2MQTT publishes
+   them:
    - `<base>/bridge/devices` (retained) → device catalog: IEEE address, model, vendor,
      power source, and the `exposes` definitions (property name, type, unit, value range, access).
    - `<base>/bridge/state`, `<base>/bridge/info` → coordinator health, channel, version, and
@@ -85,14 +90,15 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
    `POST /api/v1/devices/{id}/commands` → `<base>/<name>/set`. Requires the `operator` role.
    Settings stored on a device (Zigbee2MQTT's `config` exposes it both reports and writes) are
-   changed through `PUT /api/v1/devices/{id}/remote-settings/{key}` instead, behind a transport
-   interface in `app/src/sensable/remote/` that a second radio can implement; a change is stored
+   changed through `PUT /api/v1/devices/{id}/remote-settings/{key}` instead, written by the
+   device's transport; a change is stored
    and tracked until a report carries it, for up to a day
    ([ADR-0026](adr/0026-remote-settings-behind-a-transport-interface.md),
    [spec](specs/remote-settings.md)).
 7. **Pair.** With pairing on (`features.pairing`, or **Admin → Features** once the `features`
-   area is managed in Sensable, [spec](specs/features-switch.md)), admins open permit join and
-   remove devices through `<base>/bridge/request/permit_join` and
+   area is managed in Sensable, [spec](specs/features-switch.md)), admins open permit join
+   (`/api/v1/transports/zigbee2mqtt/permit-join`) and remove devices through
+   `<base>/bridge/request/permit_join` and
    `<base>/bridge/request/device/remove`
    ([ADR-0015](adr/0015-pairing-from-the-zbui-ui.md)). Join progress from `bridge/event` reaches
    every signed-in user over SSE as the `pairing` event, whatever the flag says.
@@ -200,8 +206,8 @@ frontend's `import.meta.glob` bundles each folder at build time. The core valida
 `settings` and a device's `designation` with the installed kind's models and names no kind
 itself. A stored panel whose kind is not installed is kept as it was and listed as not
 installed; a stored designation whose type is not installed is kept and reads as none.
-`.github/kind-removal` checks that the core passes its tests with every kind
-folder deleted.
+`.github/kind-removal` checks that the core passes its tests with every kind, type
+and transport folder deleted.
 
 ## 5. Storage
 
@@ -283,7 +289,7 @@ reads one numeric property, below or above a value, held for a time, and asks fo
 - **Wanted value:** none while paused; the output's fallback while any of its rules reads a
   quiet sensor (removed, offline or stale, as for alerts, until its next report); else the
   value the holding rules agree on, or the output's winner when they disagree; else none.
-- **Sending:** through `Ingest.publish_set` and `CommandTracker`, audited as `automation.set`
+- **Sending:** through `Transports.write` and `CommandTracker`, audited as `automation.set`
   first; one tracked command per wanted value until the device reports again.
 - **Hand switch:** `Ingest` asks the engine before the tracker and the merge whether a report
   changes the output to a value no Sensable command asked for; if so, the output pauses for its
