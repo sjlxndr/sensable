@@ -663,8 +663,8 @@ criteria pass.
     the `transport` live event carries one such entry and the `bridge` event is gone; `DeviceOut`
     has `transport`; `CommandOut` has no `topic`; `/readyz`'s `checks.mqtt` is true when every
     enabled transport is connected, and with none enabled; the banner names each disconnected or
-    offline transport by title; `sensable_mqtt_messages_total` carries a `transport` label and no `invalid` kind; and a
-    Zigbee2MQTT state message for a removed device does not list it again.
+    offline transport by title; `sensable_mqtt_messages_total` carries a `transport` label and no
+    `invalid` kind; and a Zigbee2MQTT state message for a removed device does not list it again.
 
 **Phase 2b**
 
