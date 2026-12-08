@@ -223,7 +223,8 @@ All notable changes to this project are documented here. The format follows
   start-up by one migration; the audit log's details and past alert texts keep the addresses
   they were written with. A device reference in `config/sensable.yaml` (a `devices` key, a panel's
   or a rule's `device`) resolves as an ID first, then as a friendly name; a friendly name two
-  devices share names neither, and each reference that names no device is logged at start-up.
+  devices share names neither, and each reference in a section the file still sets that names
+  no device is logged at start-up.
   To move an existing install over, once: in `config/sensable.yaml`, write each bare IEEE address
   that names a device whose friendly name is something else as `zigbee:<address>` (an address
   that is still the device's friendly name keeps working), then restart; the start-up log lists

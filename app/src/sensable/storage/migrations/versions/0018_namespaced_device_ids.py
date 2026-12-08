@@ -40,7 +40,7 @@ COLUMNS = (
     ("remote_settings", "device_id"),
 )
 # Audit actions whose whole target is a device ID.
-DEVICE_TARGET = ("device.%", "remote_setting.set", "automation.%")
+DEVICE_TARGET = ("device.%", "remote_setting.set", "automation.%", "bridge.permit_join")
 # Audit actions whose target is "<rule_id>|<device_id>", and "<device_id>|<rule_id>".
 RULE_FIRST = ("alert.ack", "alert.unack")
 DEVICE_FIRST = ("alert_override.set", "alert_override.delete")

@@ -12,7 +12,7 @@ import re
 import subprocess
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -402,7 +402,7 @@ def test_manage_device_settings(browser: Browser) -> None:
         "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
     )
     plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
-    card = page.locator(f'a[href="/devices/{plug["id"]}"]')
+    card = page.locator(f'a[href="/devices/{quote(plug["id"], safe="")}"]')
 
     # The plug's designation, copied by the switch, renamed on its device page; a refused name
     # is announced.
@@ -923,11 +923,12 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     expect(status).to_have_count(1)
 
     sim("offline", "greenhouse_plug")
+    address = plug["id"].removeprefix("zigbee:")  # as Zigbee2MQTT names it
     try:
         reinterview.click()
         failed = (
             "Re-interview of Greenhouse outlet failed: Zigbee2MQTT: Interview of "
-            f"'greenhouse_plug' ({plug['id']}) failed:"
+            f"'greenhouse_plug' ({address}) failed:"
         )
         expect(status).to_contain_text(failed, timeout=20000)
         expect(page.get_by_role("alert")).to_have_count(0)
@@ -939,7 +940,7 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
         has=page.get_by_role("button", name="Set up Greenhouse outlet")
     )
     expect(row).to_contain_text(
-        f"Re-interview failed: Zigbee2MQTT: Interview of 'greenhouse_plug' ({plug['id']}) failed:",
+        f"Re-interview failed: Zigbee2MQTT: Interview of 'greenhouse_plug' ({address}) failed:",
         timeout=20000,
     )
     sent = page.evaluate(

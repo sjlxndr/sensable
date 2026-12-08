@@ -5,7 +5,7 @@ import type { Device } from './types';
 
 const device = (over: Partial<Device>): Device =>
   ({
-    id: '0x00158d0000000001',
+    id: 'zigbee:0x00158d0000000001',
     friendly_name: 'greenhouse_th',
     label: 'Greenhouse sensor',
     location: { id: 'greenhouse', name: 'Greenhouse', parent: null },

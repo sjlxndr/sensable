@@ -376,7 +376,7 @@ def test_longest_and_deepest_names_are_accepted(settings: Settings) -> None:
         assert rename(c, TH, "bench/2a").status_code == 200
 
 
-@pytest.mark.parametrize("name", ["outdoor_th", OUTDOOR, TH])
+@pytest.mark.parametrize("name", ["outdoor_th", OUTDOOR, ieee_of(OUTDOOR), TH, ieee_of(TH)])
 def test_names_other_catalog_devices_hold_conflict(settings: Settings, name: str) -> None:
     with stack(settings) as (c, z2m):
         r = rename(c, TH, name)

@@ -394,11 +394,13 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
     `automation_outputs` and `automation_rules`, and `automation_rules.sensor_id`;
   * `alert_state.key`, `<rule_id>|<device_id>`;
   * `audit_log.target` where it names a device: the whole target of the `device.*`,
-    `remote_setting.set` and `automation.*` actions, the device half of `alert.ack` and
+    `remote_setting.set` and `automation.*` actions and of `bridge.permit_join` (the router it
+    was opened through, when there was one), the device half of `alert.ack` and
     `alert.unack` (`<rule_id>|<device_id>`) and of `alert_override.set` and
     `alert_override.delete` (`<device_id>|<rule_id>`);
   * inside stored JSON: the chart kind's `panels.settings` (`lines[].device` and `shade[]`) and
-    an alert rule's `spec.match.device`.
+    a stored alert rule's `device` (`alert_rules.spec`; the file's rules hold it as
+    `match.device`).
 
   A column value is always prefixed. A target half or JSON reference is prefixed only when it is
   a Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16), since a
@@ -719,5 +721,7 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   compresses it again, leaving compression as it found it.
 * `Registry.get` refuses a friendly name two devices share for every caller, the API's included;
   topic messages keep going to the device last listed under the name.
+* A friendly name counts as shared when any two devices Sensable keeps have it, a removed one
+  included, so a name reused for a replacement device resolves only by ID.
 * The startup log of unresolved config references covers only sections the file still sets.
 * The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.

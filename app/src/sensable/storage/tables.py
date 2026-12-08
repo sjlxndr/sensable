@@ -74,7 +74,7 @@ devices = Table(
     Column("last_state", JSONType),
     Column("in_catalog", Boolean, nullable=False, default=False),
     Column("created_at", UTCDateTime(), nullable=False),
-    # The transport that last reported the device (docs/specs/transports.md).
+    # The transport that first reported the device (docs/specs/transports.md).
     Column("transport", String(32), nullable=False),
 )
 

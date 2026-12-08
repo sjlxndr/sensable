@@ -43,8 +43,8 @@ class Device:
         """Another device has the same friendly name, so the name refers to neither."""
 
     def config_key(self, keys: Collection[str]) -> str | None:
-        """The key among ``keys`` that names this device: its ID, else its friendly name
-        (docs/specs/transports.md, Phase 1)."""
+        """The key among ``keys`` that names this device: its ID, else its friendly name unless
+        another device shares it; None when neither is a key (docs/specs/transports.md, Phase 1)."""
         if self.id in keys:
             return self.id
         if not self.name_shared and self.friendly_name in keys:
