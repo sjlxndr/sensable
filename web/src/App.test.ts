@@ -24,6 +24,7 @@ import App from './App.svelte';
 import { router } from './lib/router.svelte';
 import { app } from './lib/state.svelte';
 import type { Alert, AlertAck, Site } from './lib/types';
+import { transportEntry } from './testing/transports';
 
 const NOW = Date.parse('2026-12-06T15:00:00Z');
 
@@ -56,7 +57,7 @@ beforeEach(() => {
   app.site = {
     name: 'Test Site',
     locations: [],
-    bridge: { state: 'online', mqtt_connected: true },
+    transports: [transportEntry()],
     branding: { description: 'x', theme_color: '#0f1416' },
   } as unknown as Site;
   app.me = null;
@@ -128,5 +129,51 @@ describe('the navigation', () => {
     expect(brand.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(nav.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('banner').contains(nav)).toBe(true);
+  });
+});
+
+// docs/specs/transports.md, criterion 36: one banner per disconnected or offline transport.
+describe('the transport banners', () => {
+  const banners = () =>
+    [...document.querySelectorAll('div.banner[role="status"]')].map((b) =>
+      b.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+
+  test('none while every transport is connected and its network online', () => {
+    app.site!.transports = [
+      transportEntry({ upstream: 'online' }),
+      transportEntry({ kind: 'other', title: 'Other' }),
+    ];
+    render(App);
+    expect(banners()).toEqual([]);
+  });
+
+  test('names each disconnected transport, and each offline one that is connected', () => {
+    app.site!.transports = [
+      transportEntry({ kind: 'a', title: 'Alpha', connected: false, upstream: 'offline' }),
+      transportEntry({ kind: 'b', title: 'Beta', upstream: 'offline' }),
+      transportEntry({ kind: 'c', title: 'Gamma', connected: false }),
+      transportEntry({ kind: 'd', title: 'Delta', upstream: 'online' }),
+    ];
+    render(App);
+    expect(banners()).toEqual([
+      'Alpha is disconnected. Showing the last known values.',
+      'Beta is offline. Readings will resume when it reconnects.',
+      'Gamma is disconnected. Showing the last known values.',
+    ]);
+  });
+
+  test('none with no transport enabled', () => {
+    app.site!.transports = [];
+    render(App);
+    expect(banners()).toEqual([]);
+  });
+
+  test('follow a transport event replacing the entry', () => {
+    render(App);
+    expect(banners()).toEqual([]);
+    app.site!.transports[0] = transportEntry({ connected: false });
+    flushSync();
+    expect(banners()).toEqual(['Probe is disconnected. Showing the last known values.']);
   });
 });

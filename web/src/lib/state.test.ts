@@ -1,48 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { defineTransport } from './transport';
+import type { Transport } from './types';
+import { FakeEventSource } from '../testing/eventSource';
 
-// Stands in for the browser's EventSource: records every stream the app creates and whether it
-// was closed. A closed stream fires nothing further, as in the browser.
-class FakeEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  static all: FakeEventSource[] = [];
-  readyState = FakeEventSource.CONNECTING;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(readonly url: string) {
-    FakeEventSource.all.push(this);
-  }
-  listeners: Record<string, (ev: { data: string }) => void> = {};
-  addEventListener(type: string, fn: (ev: { data: string }) => void): void {
-    this.listeners[type] = fn;
-  }
-  /** The server sent an event on this stream. */
-  emit(type: string, data: unknown): void {
-    this.listeners[type]?.({ data: JSON.stringify(data) });
-  }
-  close(): void {
-    this.readyState = FakeEventSource.CLOSED;
-  }
-  /** The server refused the stream: the browser gives up on it and reports CLOSED. */
-  fail(): void {
-    if (this.readyState === FakeEventSource.CLOSED) return;
-    this.readyState = FakeEventSource.CLOSED;
-    this.onerror?.();
-  }
-}
 const open = () => FakeEventSource.all.filter((s) => s.readyState !== FakeEventSource.CLOSED);
 
 const responses: Record<string, unknown> = {
-  '/site': {},
+  '/site': { transports: [] },
   '/me': { roles: ['viewer'], prefs: {} },
   '/alerts': [],
   '/devices?limit=500': { items: [], next_cursor: null },
   '/panels': [],
   '/commands': [],
-  '/maintenance': [],
 };
+
+// A throwaway transport's web code: it counts its loads and records the events it hears.
+const probe = { loads: 0, heard: [] as unknown[] };
+const transports = {
+  probe: defineTransport({
+    kind: 'probe',
+    load: async () => void probe.loads++,
+    events: { 'probe-event': (data) => void probe.heard.push(data) },
+  }),
+};
+const entry = (over: Partial<Transport> = {}): Transport => ({
+  kind: 'probe',
+  title: 'Probe',
+  experimental: false,
+  capabilities: [],
+  connected: true,
+  upstream: null,
+  facts: [],
+  details: {},
+  ...over,
+});
 // Per-path overrides, so a test can hold a request in flight or make it fail.
 let pending: Record<string, () => Promise<unknown>> = {};
 const api = vi.hoisted(() => {
@@ -82,7 +74,7 @@ const becomeVisible = () => doc.dispatchEvent(new Event('visibilitychange'));
 
 async function started() {
   const { app } = await import('./state.svelte');
-  app.start();
+  app.start(transports);
   await vi.advanceTimersByTimeAsync(0);
   return app;
 }
@@ -101,6 +93,8 @@ beforeEach(() => {
   });
   FakeEventSource.all = [];
   pending = {};
+  probe.loads = 0;
+  probe.heard = [];
   api.listeners.clear();
   api.calls.length = 0;
 });
@@ -170,7 +164,7 @@ describe('the live stream', () => {
     const site = deferred();
     pending['/site'] = () => site.promise.then(() => ({}));
     const { app } = await import('./state.svelte');
-    app.start();
+    app.start(transports);
     becomeVisible();
     await vi.advanceTimersByTimeAsync(0);
     site.resolve();
@@ -199,38 +193,72 @@ describe('the live stream', () => {
   });
 });
 
-describe('bridge and pairing events', () => {
-  test('a bridge event updates the bridge without dropping what it leaves out', async () => {
-    responses['/site'] = { bridge: { state: 'online', mqtt_connected: true, permit_join: false } };
-    const app = await started();
-    FakeEventSource.all[0]!.emit('bridge', {
-      state: 'online',
-      permit_join: true,
-      permit_join_end: '2026-11-28T12:02:00+00:00',
-    });
-    expect(app.site!.bridge).toMatchObject({
-      mqtt_connected: true,
-      permit_join: true,
-      permit_join_end: '2026-11-28T12:02:00+00:00',
-    });
-    responses['/site'] = {};
+// docs/specs/transports.md, criterion 36.
+describe('transports', () => {
+  const other = entry({ kind: 'other', title: 'Other', details: { kept: true } });
+
+  afterEach(() => {
+    responses['/site'] = { transports: [] };
   });
 
-  test('a bridge change before the stream first opens is read when it opens (#168)', async () => {
-    responses['/site'] = { bridge: { state: 'online', permit_join: false } };
+  test('a transport event replaces the entry of its kind whole, and leaves the others', async () => {
+    responses['/site'] = { transports: [entry({ details: { open: true, end: 'x' } }), other] };
     const app = await started();
-    // Joining opened after the first load, while no stream was listening for its event.
-    responses['/site'] = { bridge: { state: 'online', permit_join: true } };
+    const changed = entry({ connected: false, upstream: 'offline', details: { open: false } });
+    FakeEventSource.all[0]!.emit('transport', changed);
+    expect(app.site!.transports).toEqual([changed, other]);
+  });
+
+  test('a transport change before the stream first opens is read when it opens (#168)', async () => {
+    responses['/site'] = { transports: [entry()] };
+    const app = await started();
+    // The transport changed after the first load, while no stream was listening for its event.
+    responses['/site'] = { transports: [entry({ connected: false })] };
     FakeEventSource.all[0]!.onopen!();
     await vi.advanceTimersByTimeAsync(0);
-    expect(app.site!.bridge).toMatchObject({ permit_join: true });
-    responses['/site'] = {};
+    expect(app.site!.transports[0]!.connected).toBe(false);
   });
 
-  test('pairing events build the join list', async () => {
+  test('an enabled transport loads on load, when the stream first opens, and on each reconnect', async () => {
+    responses['/site'] = { transports: [entry()] };
+    await started();
+    expect(probe.loads).toBe(1);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe.loads).toBe(2);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe.loads).toBe(3);
+  });
+
+  test('an enabled transport hears its own events', async () => {
+    responses['/site'] = { transports: [entry()] };
+    await started();
+    FakeEventSource.all[0]!.emit('probe-event', { n: 1 });
+    expect(probe.heard).toEqual([{ n: 1 }]);
+  });
+
+  test('a transport that is not enabled neither loads nor hears its events', async () => {
+    responses['/site'] = { transports: [other] };
+    await started();
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    FakeEventSource.all[0]!.emit('probe-event', { n: 1 });
+    expect(probe.loads).toBe(0);
+    expect(probe.heard).toEqual([]);
+  });
+
+  test("finds a device's transport, and a capability only on an enabled transport", async () => {
+    responses['/site'] = { transports: [entry({ capabilities: ['rename'] })] };
     const app = await started();
-    FakeEventSource.all[0]!.emit('pairing', { type: 'device_joined', device: 'zigbee:0x1' });
-    expect(app.joins).toEqual([{ device: 'zigbee:0x1', status: 'joined' }]);
+    const device = (transport: string) => ({ transport }) as Parameters<typeof app.can>[0];
+    expect(app.transportOf(device('probe'))?.title).toBe('Probe');
+    expect(app.transportModuleOf(device('probe'))).toBe(transports.probe);
+    expect(app.can(device('probe'), 'rename')).toBe(true);
+    expect(app.can(device('probe'), 'remove')).toBe(false);
+    expect(app.transportOf(device('other'))).toBeUndefined();
+    expect(app.transportModuleOf(device('other'))).toBeUndefined();
+    expect(app.can(device('other'), 'rename')).toBe(false);
   });
 });
 
@@ -437,117 +465,6 @@ describe('tracked commands', () => {
       responses['/commands'] = [];
     }
     expect(app.commands.c1?.status).toBe('applied');
-  });
-});
-
-// docs/specs/maintenance-tracking.md, Behavior 14.
-describe('maintenance requests', () => {
-  const request = (over: Record<string, unknown> = {}) => ({
-    id: 'm1',
-    device: 'plug',
-    action: 'interview',
-    status: 'pending',
-    created: '2026-12-03T10:00:00Z',
-    deadline: '2026-12-03T10:10:00Z',
-    ended: null,
-    error: null,
-    ...over,
-  });
-  /** The event's copy: the `maintenance` event carries no `error` field. */
-  const event = (r: Record<string, unknown>) => {
-    const copy = { ...r };
-    delete copy.error;
-    return copy;
-  };
-  const reads = () => api.calls.filter((c) => c === '/maintenance').length;
-  const asAdmin = () => (responses['/me'] = { roles: ['admin'], prefs: {} });
-
-  afterEach(() => {
-    responses['/me'] = { roles: ['viewer'], prefs: {} };
-    responses['/maintenance'] = [];
-  });
-
-  test('an admin reads them on load, when the stream first opens, and on each reconnect', async () => {
-    asAdmin();
-    await started();
-    expect(reads()).toBe(1);
-    FakeEventSource.all[0]!.onopen?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reads()).toBe(2);
-    FakeEventSource.all[0]!.onopen?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reads()).toBe(3);
-  });
-
-  test.each([['viewer'], ['operator']])('a %s never reads them', async (role) => {
-    responses['/me'] = { roles: [role], prefs: {} };
-    const app = await started();
-    FakeEventSource.all[0]!.onopen?.();
-    await vi.advanceTimersByTimeAsync(0);
-    FakeEventSource.all[0]!.onopen?.();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reads()).toBe(0);
-    // Nor holds what the stream brings.
-    FakeEventSource.all[0]!.emit('maintenance', event(request()));
-    expect(app.maintenance).toEqual({});
-  });
-
-  test('applies events by id, an ended copy winning over a later pending one', async () => {
-    asAdmin();
-    const app = await started();
-    const es = FakeEventSource.all[0]!;
-    const pending = event(request());
-    es.emit('maintenance', pending);
-    expect(app.maintenance.m1?.status).toBe('pending');
-    es.emit('maintenance', {
-      ...pending,
-      status: 'ok',
-      deadline: null,
-      ended: '2026-12-03T10:00:02Z',
-    });
-    es.emit('maintenance', pending);
-    expect(app.maintenance.m1?.status).toBe('ok');
-  });
-
-  test('an error event reads them again, and the text the read carries is kept', async () => {
-    asAdmin();
-    const app = await started();
-    const failed = request({ status: 'error', deadline: null, ended: '2026-12-03T10:00:02Z' });
-    responses['/maintenance'] = [{ ...failed, error: 'Interview failed' }];
-    const before = reads();
-    const copy = event(failed);
-    FakeEventSource.all[0]!.emit('maintenance', copy);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reads()).toBe(before + 1);
-    expect(app.maintenance.m1?.error).toBe('Interview failed');
-    // An event without the text, arriving after the read, keeps it.
-    FakeEventSource.all[0]!.emit('maintenance', copy);
-    expect(app.maintenance.m1?.error).toBe('Interview failed');
-  });
-
-  test('an ok event does not read them again', async () => {
-    asAdmin();
-    await started();
-    const before = reads();
-    const copy = event(
-      request({
-        status: 'ok',
-        deadline: null,
-        ended: '2026-12-03T10:00:02Z',
-      }),
-    );
-    FakeEventSource.all[0]!.emit('maintenance', copy);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(reads()).toBe(before);
-  });
-
-  test('a read keeps only the requests it lists', async () => {
-    asAdmin();
-    const app = await started();
-    FakeEventSource.all[0]!.emit('maintenance', request());
-    expect(app.maintenance.m1).toBeTruthy();
-    await app.loadMaintenance();
-    expect(app.maintenance).toEqual({});
   });
 });
 

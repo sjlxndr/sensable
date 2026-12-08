@@ -29,6 +29,7 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
 
 const plug = (designation: PoweredAppliance | null): Device => ({
   id: '0xplug',
+  transport: 'probe',
   friendly_name: 'greenhouse_plug',
   label: 'Heater outlet',
   location: null,

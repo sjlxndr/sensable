@@ -36,6 +36,7 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
 
 const plug = (designation: ProbeDesignation | null): Device => ({
   id: '0xplug',
+  transport: 'probe',
   friendly_name: 'greenhouse_plug',
   label: 'Heater outlet',
   location: null,
@@ -398,8 +399,8 @@ describe('label', () => {
     render(DeviceSettings, { device: labelled(null) });
     expect(field('Label').value).toBe('');
     expect(field('Label').placeholder).toBe('greenhouse_plug');
-    expect(screen.getByText(/Blank shows its Zigbee2MQTT name/).textContent).toBe(
-      'Blank shows its Zigbee2MQTT name, greenhouse_plug.',
+    expect(screen.getByText(/Blank shows its friendly name/).textContent).toBe(
+      'Blank shows its friendly name, greenhouse_plug.',
     );
   });
 

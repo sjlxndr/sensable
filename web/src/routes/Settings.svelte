@@ -36,6 +36,7 @@
     );
   });
   const locations = $derived(app.site?.locations ?? []);
+  const transports = $derived(app.site?.transports ?? []);
   const childrenOf = (parent: string | null): Location[] =>
     locations.filter((l) => l.parent === parent);
 
@@ -297,13 +298,34 @@
     <dl class="kv">
       <dt>{app.appName}</dt>
       <dd>{app.site?.version}</dd>
-      <dt>Zigbee2MQTT</dt>
-      <dd>{app.site?.bridge.version ?? '—'} ({app.site?.bridge.state ?? 'unknown'})</dd>
-      <dt>Coordinator</dt>
-      <dd>{app.site?.bridge.coordinator ?? '—'}</dd>
-      <dt>Channel</dt>
-      <dd>{app.site?.bridge.channel ?? '—'}</dd>
     </dl>
+    <h3>Transports</h3>
+    {#if transports.length}
+      <ul class="transports">
+        {#each transports as t (t.kind)}
+          <li>
+            <h4>
+              {t.title}
+              {#if t.experimental}<span class="badge warn">Experimental</span>{/if}
+            </h4>
+            <dl class="kv">
+              <dt>Connection</dt>
+              <dd>{t.connected ? 'Connected' : 'Disconnected'}</dd>
+              {#if t.upstream}
+                <dt>Status</dt>
+                <dd>{t.upstream === 'online' ? 'Online' : 'Offline'}</dd>
+              {/if}
+              {#each t.facts as f (f.label)}
+                <dt>{f.label}</dt>
+                <dd>{String(f.value)}</dd>
+              {/each}
+            </dl>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="small muted">No transport is enabled.</p>
+    {/if}
     <p class="small">
       <a href="/api/v1/openapi.json" target="_blank" rel="noopener">API description (OpenAPI)</a>
     </p>
@@ -355,5 +377,14 @@
     padding: 0;
     display: grid;
     gap: 8px;
+  }
+  .transports {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .transports h4 {
+    margin: 0 0 4px;
   }
 </style>

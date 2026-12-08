@@ -16,6 +16,7 @@ const prop = (property: string, type: Property['type'], unit?: string): Property
 
 const dev = (id: string, label: string, properties: Property[], in_catalog = true): Device => ({
   id,
+  transport: 'probe',
   friendly_name: id,
   label,
   location: null,

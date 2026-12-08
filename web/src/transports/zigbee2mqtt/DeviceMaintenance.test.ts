@@ -5,11 +5,11 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ApiError } from '../lib/api';
-import type { MaintenanceRequest } from '../lib/maintenance';
-import { app } from '../lib/state.svelte';
-import type { Device } from '../lib/types';
+import { ApiError } from '../../lib/api';
+import type { Device } from '../../lib/types';
 import DeviceMaintenance from './DeviceMaintenance.svelte';
+import type { MaintenanceRequest } from './maintenance';
+import { zigbee2mqtt } from './store.svelte';
 
 // Each request waits until the test answers it.
 const pending = vi.hoisted(
@@ -21,8 +21,8 @@ const pending = vi.hoisted(
       reject: (e: Error) => void;
     }[],
 );
-vi.mock('../lib/api', async (actual) => ({
-  ...(await actual<typeof import('../lib/api')>()),
+vi.mock('../../lib/api', async (actual) => ({
+  ...(await actual<typeof import('../../lib/api')>()),
   send: (method: string, path: string) =>
     new Promise((resolve, reject) => pending.push({ method, path, resolve, reject })),
 }));
@@ -61,12 +61,12 @@ const request = (over: Partial<MaintenanceRequest> = {}): MaintenanceRequest => 
 const ended = (status: 'ok' | 'error' | 'unknown', over: Partial<MaintenanceRequest> = {}) =>
   request({ status, deadline: null, ended: '2026-12-03T10:00:02Z', ...over });
 const hold = (...rs: MaintenanceRequest[]) => {
-  app.maintenance = Object.fromEntries(rs.map((r) => [r.id, r]));
+  zigbee2mqtt.maintenance = Object.fromEntries(rs.map((r) => [r.id, r]));
 };
 
 beforeEach(() => {
   pending.length = 0;
-  app.maintenance = {};
+  zigbee2mqtt.maintenance = {};
 });
 
 describe('the maintenance controls', () => {
@@ -101,7 +101,7 @@ describe('the maintenance controls', () => {
       await settle();
 
       expect(pending.map((r) => [r.method, r.path])).toEqual([
-        ['POST', `/devices/${encodeURIComponent(IEEE)}/${action}`],
+        ['POST', `/transports/zigbee2mqtt/devices/${encodeURIComponent(IEEE)}/${action}`],
       ]);
       expect(pressed.textContent?.trim()).toBe(busy);
       expect(button(busy).disabled).toBe(true);
@@ -114,7 +114,7 @@ describe('the maintenance controls', () => {
       await settle();
 
       // The answer is held, pending, and the buttons are free again.
-      expect(app.maintenance.m1?.status).toBe('pending');
+      expect(zigbee2mqtt.maintenance.m1?.status).toBe('pending');
       expect(status().textContent).toBe('');
       expect(button(name).disabled).toBe(false);
       expect(button(other).disabled).toBe(false);

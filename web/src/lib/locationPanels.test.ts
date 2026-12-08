@@ -17,6 +17,7 @@ const panel = (id: string, location_id: string | null, extra: Partial<Panel> = {
 
 const dev = (id: string, label: string, location: Location | null): Device => ({
   id,
+  transport: 'probe',
   friendly_name: id,
   label,
   location,

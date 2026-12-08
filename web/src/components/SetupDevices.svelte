@@ -1,11 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { GRACE_MS, latestRequest, rowLine } from '../lib/maintenance';
   import { setupReasons } from '../lib/setup';
   import { app } from '../lib/state.svelte';
   import DeviceLocation from './DeviceLocation.svelte';
-  import DeviceMaintenance from './DeviceMaintenance.svelte';
   import DeviceSettings from './DeviceSettings.svelte';
   import RenameDevice from './RenameDevice.svelte';
 
@@ -17,47 +15,20 @@
 
   const locationsManaged = $derived(app.site?.locations_source === 'database');
   const settingsManaged = $derived(app.site?.device_settings_source === 'database');
-  // The open device keeps its row after it is set up, until its panel closes; a device with a
-  // re-interview or reconfigure held keeps it while the request is held.
+  // The open device keeps its row after it is set up, until its panel closes; so does a device
+  // its owning transport holds.
   const rows = $derived(
     app.deviceList
       .map((d) => ({
         d,
         reasons: setupReasons(d, locationsManaged),
-        request: latestRequest(app.maintenance, d.id),
+        module: app.transportModuleOf(d),
       }))
       .filter(
-        ({ d, reasons, request }) =>
-          reasons.length || (d.in_catalog && (d.id === openId || request)),
+        ({ d, reasons, module }) =>
+          reasons.length || (d.in_catalog && (d.id === openId || !!module?.holds?.(d.id))),
       ),
   );
-
-  // A pending request becomes "No word from Sensable" once `now` is past its deadline and the grace.
-  let now = $state(Date.now());
-  // Not reactive: the effect below writes it, and must not re-run because it did.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const heldPending = new Set<string>();
-  $effect(() => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    for (const r of Object.values(app.maintenance)) {
-      if (r.status === 'pending') {
-        heldPending.add(r.id);
-        const due = Date.parse(r.deadline!) + GRACE_MS - Date.now();
-        if (due <= 0) now = Date.now();
-        else
-          timers.push(
-            setTimeout(async () => {
-              await app.loadMaintenance();
-              now = Date.now();
-            }, due),
-          );
-      } else if (heldPending.delete(r.id)) {
-        const d = app.devices[r.device];
-        if (d) void announce(`${d.label}: ${rowLine(r, Date.now(), app.appName)}`);
-      }
-    }
-    return () => timers.forEach(clearTimeout);
-  });
 
   // A rename can move a row; a browser blurs a control whose row moves, so it is focused again.
   let focused: Element | null = null;
@@ -71,7 +42,7 @@
       focused.focus();
   });
 
-  // A device that leaves the device list, or that Zigbee2MQTT stops listing, closes its panel.
+  // A device that leaves the device list, or that its transport stops listing, closes its panel.
   $effect(() => {
     if (openId && !app.devices[openId]?.in_catalog) {
       openId = null;
@@ -117,7 +88,9 @@
   {#if app.devicesLoaded}
     {#if rows.length}
       <ul class="devices">
-        {#each rows as { d, reasons, request } (d.id)}
+        {#each rows as { d, reasons, module } (d.id)}
+          {@const Status = module?.SetupStatus}
+          {@const Admin = app.can(d, 'maintenance') ? module?.DeviceAdmin : undefined}
           <li>
             <div class="row spread">
               <span>
@@ -126,9 +99,7 @@
                     {[d.vendor, d.model].filter(Boolean).join(' ')}
                   </span>{/if}
                 {#if reasons.length}<br /><span class="small">{reasons.join(', ')}</span>{/if}
-                {#if request}<br /><span class="small">
-                    {rowLine(request, now, app.appName)}
-                  </span>{/if}
+                {#if Status}<Status device={d} {announce} />{/if}
               </span>
               <button bind:this={openers[d.id]} onclick={() => open(d.id)}>
                 Set up {d.label}
@@ -140,8 +111,8 @@
                   Set up {d.label}
                 </h3>
                 {#if locationsManaged}<DeviceLocation device={d} />{/if}
-                <RenameDevice device={d} />
-                <DeviceMaintenance device={d} outcome={false} />
+                {#if app.can(d, 'rename')}<RenameDevice device={d} />{/if}
+                {#if Admin}<Admin device={d} outcome={false} />{/if}
                 {#if settingsManaged}<DeviceSettings device={d} onhidden={hidden} />{/if}
                 <p class="row">
                   <a href="/devices/{encodeURIComponent(d.id)}">Open {d.label}'s page</a>

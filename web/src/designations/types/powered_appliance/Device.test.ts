@@ -49,6 +49,7 @@ function prop(property: string, unit: string, derived = false, label?: string): 
 function device(id: string): Device {
   return {
     id,
+    transport: 'probe',
     friendly_name: id,
     label: id,
     location: null,
