@@ -8,8 +8,10 @@ Superseded since it was taken, and settled in the spec:
 
 * Phase 2 ships as three pull requests: 2a (the contract, the move, the tests' move, #208 to
   #210), 2b (property overrides) and 2c (setup, Compose, CLI, env renames, #150). The commit order
-  in section 7 is 2a's up to its step 8, with step 9 being 2b and step 10 being 2c; 2a also sets
-  `SENSABLE_TRANSPORTS=zigbee2mqtt` in `.env.example` and the e2e runners.
+  in section 7 is 2a's up to its step 8, with step 9 being 2b and step 10 being 2c, except that
+  `SENSABLE_TRANSPORTS`'s pass-through and `SENSABLE_TRANSPORTS=zigbee2mqtt` in `.env.example` and
+  the e2e runners' `.env` move into 2a. Step 11 (web) is 2a's but for the override form, which is
+  2b's; step 12 (docs and CHANGELOG) is split, each pull request carrying its own cutover step.
 * The conflict between criteria 10 and 11 is settled as option (a).
 * Criteria numbers here are the old ones: the spec's Phase 2a, 2b and 2c lists are current.
 * `SENSABLE_TRANSPORTS` is comma-separated in `.env` and a JSON array in `data/app.env`.
