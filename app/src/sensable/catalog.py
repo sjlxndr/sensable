@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import builtins
 import hashlib
+import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -137,12 +139,22 @@ def flatten_exposes(exposes: list[dict[str, Any]], group: str | None = None) -> 
     return out
 
 
+log = logging.getLogger(__name__)
+
+# Zigbee2MQTT's own address form, and the friendly name's column size in storage.
+_IEEE = re.compile(r"0x[0-9a-f]{16}")
+
+
 def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
     devices: list[DeviceInfo] = []
     for d in payload:
         ieee = d.get("ieee_address")
         name = d.get("friendly_name")
-        if not ieee or not name:
+        if not isinstance(ieee, str) or not _IEEE.fullmatch(ieee):
+            log.warning("bridge/devices entry refused: bad ieee_address %r", ieee)
+            continue
+        if not isinstance(name, str) or not 1 <= len(name) <= 255:
+            log.warning("bridge/devices entry %s refused: bad friendly_name", ieee)
             continue
         definition = d.get("definition") or {}
         specs = flatten_exposes(definition.get("exposes") or [])
