@@ -181,15 +181,15 @@ patterns: Zigbee2MQTT `0x` and 16 lower-case hexadecimal digits, or `unknown-` a
 under [The generic JSON schema](#the-generic-json-schema); ChirpStack and TTN a DevEUI, 16
 lower-case hexadecimal digits.
 
-A topic Sensable publishes is built only from stored identifiers, each checked before it was
-stored: the ID, Zigbee2MQTT's friendly name (from its own device list) and TTN's device ID
-(checked by TTN's ID rule, below). The core refuses to publish to a topic with an empty segment
-or one holding `+` or `#`.
+A topic Sensable publishes is built only from stored identifiers: the ID (checked as above),
+Zigbee2MQTT's friendly name (from Zigbee2MQTT's own device list) and TTN's device ID (checked by
+TTN's ID rule, below). Before any publish, the core refuses a topic with an empty segment or one
+holding `+` or `#`.
 
-Any event for an ID the core does not know (`DeviceSeen` or a report) creates the device first,
-so that the first report is enough for it to appear, unless the transport already owns its cap
-of devices (`SENSABLE_<KIND>_MAX_DEVICES`, default 500): then the event is dropped, counted and
-logged.
+Any event for an ID the core does not know (`DeviceSeen`, a report or an availability change)
+creates the device first, as an availability message does today, so that the first report is enough
+for it to appear, unless the transport already owns its cap of devices
+(`SENSABLE_<KIND>_MAX_DEVICES`, default 500): then the event is dropped, counted and logged.
 
 A device belongs to the transport that last sent an event for it, stored in a new
 `devices.transport` column, which keeps its history when a LoRaWAN device moves from one network
@@ -208,23 +208,27 @@ the events in order. A transport whose broker is down shows as disconnected on t
 the others carry on. A `mqtts://` connection verifies the broker's certificate against the
 system's trust store, with no option to skip it.
 
-`SENSABLE_TRANSPORTS` in `.env` is the list of enabled transports, passed to the app by setup
-(`render_app` in `app/src/zbui/setup.py` writes `data/app.env`;
-[env-passthrough.md](env-passthrough.md)). A name in it that is not an installed transport
-fails `check`, setup and startup, naming it. Setup also passes each enabled transport's own
-settings keys, the fields of its `settings_model`, which amends env-passthrough.md's allow-list.
+`SENSABLE_TRANSPORTS` in `.env` is the list of enabled transports (none when unset), passed to the
+app by setup (`render_app` in `app/src/zbui/setup.py` writes `data/app.env`;
+[env-passthrough.md](env-passthrough.md)). A name in it that is not an installed transport fails
+`check`, setup and startup, naming it. Setup also passes each enabled transport's own settings keys,
+the fields of its `settings_model`, which amends env-passthrough.md's allow-list.
 
 `COMPOSE_PROFILES` stays the list of containers to run, and is separate: the dev stack and the
 e2e runs enable `zigbee2mqtt` with the simulator standing in for Zigbee2MQTT, so the transport
 is on while its container is off. The Zigbee2MQTT container keeps its `zigbee` profile, and
-Mosquitto keeps running in every stack, unprofiled, as now.
+Mosquitto keeps running in every stack, unprofiled, as now. The other direction is refused:
+`check` and setup fail when `zigbee` is in `COMPOSE_PROFILES` but `zigbee2mqtt` is not in
+`SENSABLE_TRANSPORTS`, since setup would write no configuration for the container.
 
 Credentials are files under `secrets/transports/`, mounted read-only into the app as one
 directory (`/run/secrets/transports/`), so a transport that is off needs no secret file and
 Compose's static `secrets:` list does not grow per transport. They are never logged. The two
 transports on the bundled broker, `zigbee2mqtt` and `generic`, both connect as Mosquitto user
-`sensable` with the password setup writes to `secrets/transports/mosquitto.txt`; ChirpStack's is
-`chirpstack.txt` and TTN's API key `ttn.txt`.
+`sensable` with the password setup writes to `secrets/transports/mosquitto.txt`, which is also
+the file setup hashes for that user's Mosquitto entry; ChirpStack's is `chirpstack.txt` and TTN's
+API key `ttn.txt`. Passwords the app does not use, such as the generic gateway's
+`secrets/mqtt_generic.txt`, stay outside `secrets/transports/`.
 
 ### Property specs
 
@@ -305,9 +309,11 @@ config and checks no coordinator.
 A device whose owning transport is not enabled keeps its history, readings, labels, location and
 alerts (it goes stale like any quiet device). Commands, settings, rename and remove answer 409,
 "<title> is not enabled"; the remote-settings sweep ends its pending requests `cancelled`, as it
-does now for a device no transport handles. A transport that is enabled but lacks a flag answers
-409, "<title> does not support <action>". Remove keeps today's gates, `features.pairing` and the
-admin role, as well.
+does now for a device no transport handles (within its 60 s sweep). A transport that is enabled
+but lacks a flag answers 409, "<title> does not support <action>". These 409s replace the 404
+"device not found" that `RemoteSettings.request` answers today for a device no transport handles.
+Remove keeps today's gates and their order: `features.pairing` (403), then the admin role, then
+the 409s.
 
 ### The generic JSON schema
 
@@ -512,77 +518,81 @@ Each phase is its own pull request, and is done when its criteria pass.
 3. `./sensable up` on a fresh checkout brings the stack up; the local suite, `make e2e` and
    `make e2e-proxy` pass.
 4. The CHANGELOG entry holds the cutover steps.
+5. With `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB` set to `zbui`, setup's database URL
+   and the rendered Compose config (`POSTGRES_USER`, `POSTGRES_DB`, the `pg_isready` user) all
+   use `zbui`.
 
 **Phase 1**
 
-5. A migration test on SQLite and TimescaleDB, with compressed chunks present on TimescaleDB,
+6. A migration test on SQLite and TimescaleDB, with compressed chunks present on TimescaleDB,
    starts from the previous revision with rows in every table and JSON field the phase's list
    names, upgrades, and finds each one prefixed `zigbee:`, the alert keys and placeholders
    included, `devices.transport` set, and `audit_log.detail` and `alert_events.body` unchanged.
-6. After the upgrade, a device's readings, alerts, settings, panels, rules and remote settings
+7. After the upgrade, a device's readings, alerts, settings, panels, rules and remote settings
    are found under its new ID through the API.
-7. A config reference resolves by namespaced ID, then by friendly name; a bare IEEE address
+8. A config reference resolves by namespaced ID, then by friendly name; a bare IEEE address
    that is a device's friendly name resolves; a name two devices share resolves to neither; each
    unresolved or ambiguous reference is logged at startup. The CHANGELOG entry holds the phase's
    cutover step.
-8. A device page, chart and rule form work for a device whose ID contains a colon (vitest and
+9. A device page, chart and rule form work for a device whose ID contains a colon (vitest and
    e2e), and a push notification's URL for such a device is encoded.
 
 **Phase 2**
 
-9. The whole existing suite passes, changed only for moved imports, IDs, the moved routes and
+10. The whole existing suite passes, changed only for moved imports, IDs, the moved routes and
    `transports` in place of `bridge`.
-10. A throwaway transport in the core's tests drives `DeviceSeen`, `DeviceList`, `Report`,
+11. A throwaway transport in the core's tests drives `DeviceSeen`, `DeviceList`, `Report`,
     `Availability` and `WriteFailed` through the core, and the core's tests pass with every
     transport folder deleted.
-11. With `zigbee2mqtt` not in `SENSABLE_TRANSPORTS`, setup writes no Zigbee2MQTT config, the UI
+12. With `zigbee2mqtt` not in `SENSABLE_TRANSPORTS`, setup writes no Zigbee2MQTT config, the UI
     shows no pairing, maintenance, Zigbee2MQTT status or raw-message view, `./sensable pair`
     refuses, and an existing Zigbee device keeps its readings while its commands, settings, rename
     and remove answer 409 naming the transport as not enabled and its pending settings end
     `cancelled`. The CHANGELOG entry holds the phase's cutover steps.
-12. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check` and startup
-    naming it.
-13. An admin sets and clears a property override; the device's spec shows the override's fields
+13. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check` and startup
+    naming it; the `zigbee` profile without the `zigbee2mqtt` transport fails `check` naming the
+    mismatch.
+14. An admin sets and clears a property override; the device's spec shows the override's fields
     and their layer, later reports are read with them, a non-admin gets 403, an invalid field gets
     422, and each change is audited.
-14. A command to a property an override made settable is refused while device control is off,
+15. A command to a property an override made settable is refused while device control is off,
     and refused for a viewer.
-15. With the throwaway transport's broker down, it shows disconnected on the Settings page and in
+16. With the throwaway transport's broker down, it shows disconnected on the Settings page and in
     the `transport` live event, and another transport's reports still arrive.
-16. An event whose ID or replaced ID is outside the transport's namespaces, or fails its
+17. An event whose ID or replaced ID is outside the transport's namespaces, or fails its
     `id_pattern`, or replaces another transport's device, is dropped and counted; past the device
-    cap a new ID is dropped and counted, by `DeviceSeen` and by a report alike; a message over
-    64 KiB is dropped and counted; a write whose topic would hold `+`, `#` or an empty segment is
-    refused and nothing is published.
-17. A test reads the log output of a connection, a failed connection and a parse failure and
+    cap a new ID is dropped and counted, by `DeviceSeen`, a report and an availability change alike;
+    a message over 64 KiB is dropped and counted; a write whose topic would hold `+`, `#` or an
+    empty segment is refused and nothing is published.
+18. A test reads the log output of a connection, a failed connection and a parse failure and
     finds no password or key in it; a `mqtts://` connection to a broker whose certificate does
     not verify fails.
 
 **Phase 3**
 
-18. A generic device appears on its first `state` message, with inferred specs; with a retained
+19. A generic device appears on its first `state` message, with inferred specs; with a retained
     `meta`, with its described specs; an invalid `meta` leaves the last good one.
-19. A command and a settings change to a generic device publish on `<base>/<id>/set` and are
+20. A command and a settings change to a generic device publish on `<base>/<id>/set` and are
     confirmed by a later `state`; with `delayed_writes: true` in its meta, they follow
     [Writes to delayed-write devices](#writes-to-delayed-write-devices).
-20. An ID outside the pattern is ignored and counted; a `state` payload that is not a JSON
+21. An ID outside the pattern is ignored and counted; a `state` payload that is not a JSON
     object yields nothing and is counted; within an object, a value that is not a JSON scalar is
     dropped and the other values are read.
-21. Mosquitto's ACL refuses the `generic` user a publish to `<base>/x/set`, and Sensable's user a
+22. Mosquitto's ACL refuses the `generic` user a publish to `<base>/x/set`, and Sensable's user a
     publish to `<base>/x/state` or `<base>/x/meta` (e2e).
-22. The simulator's generic devices show on the dashboard in the dev stack.
+23. The simulator's generic devices show on the dashboard in the dev stack.
 
 **Phase 4 and phase 5** (each)
 
-23. The documented uplink, status (ChirpStack), join and failed-downlink (TTN) fixtures produce
+24. The documented uplink, status (ChirpStack), join and failed-downlink (TTN) fixtures produce
     the events above.
-24. A command to a device is stored, sent once to the documented downlink topic and body,
+25. A command to a device is stored, sent once to the documented downlink topic and body,
     shown pending, confirmed by a later uplink carrying the value, and ended `not_confirmed` past
     the limit; no report resends it.
-25. A rule cannot name the device's property as its output (422).
-26. The transport is labeled experimental on the Settings page and the device page.
-27. The simulator mode drives a device through the dev stack end to end.
-28. Refusals: a DevEUI that is not 16 hexadecimal digits (ChirpStack and TTN), a Protobuf
+26. A rule cannot name the device's property as its output (422).
+27. The transport is labeled experimental on the Settings page and the device page.
+28. The simulator mode drives a device through the dev stack end to end.
+29. Refusals: a DevEUI that is not 16 hexadecimal digits (ChirpStack and TTN), a Protobuf
     payload (ChirpStack), an uplink without `dev_eui` or with a `device_id` outside the ID rule
     (TTN) are each dropped and counted, and nothing is published for them.
 
@@ -620,27 +630,27 @@ cloud service (TTN) run by a third party.
 
 * **Device and gateway payloads** are controlled by whoever holds the radio or the gateway's
   credentials. They may be malformed, oversized, or claim any ID inside their transport's namespace.
-  A message over 64 KiB is dropped before parsing (criterion 16); a payload of the wrong shape is
+  A message over 64 KiB is dropped before parsing (criterion 17); a payload of the wrong shape is
   dropped whole, and within one every field is parsed to the expected type or dropped alone
-  (criterion 20); a payload that does not parse is counted and ignored (criteria 20, 28).
+  (criterion 21); a payload that does not parse is counted and ignored (criteria 21, 29).
 * **Values reach publish topics**: an ID outside the transport's namespaces or `id_pattern` is
   refused, topics are built only from checked identifiers, and a topic holding `+`, `#` or an
-  empty segment is never published (criteria 16, 28).
+  empty segment is never published (criteria 17, 29).
 * **Device creation**: a gateway can invent IDs; each transport's device cap bounds how many
-  devices it can create (criterion 16).
+  devices it can create (criterion 17).
 * **Meta messages** set specs that change how values are read and which properties are settable.
-  Only the `generic` user may publish them, and Sensable's user may not (criterion 21); an
+  Only the `generic` user may publish them, and Sensable's user may not (criterion 22); an
   override always wins over them.
-* **Namespaces**: a transport cannot claim a namespace it does not declare (criterion 16).
+* **Namespaces**: a transport cannot claim a namespace it does not declare (criterion 17).
   Transports that declare the same namespace (ChirpStack and TTN, `lora`) can each report a
   device in it, which then belongs to whichever reported last.
 * **Credentials**: each transport's password or API key is read from a file under
-  `secrets/transports/`, never from `.env` or the site config, and never logged (criterion 17).
+  `secrets/transports/`, never from `.env` or the site config, and never logged (criterion 18).
   A TTN API key should be scoped to the application's traffic; the setup notes say so.
 * **Writes** remain behind device control and the operator role, and overrides behind the admin
-  role. Marking a property settable does not bypass device control (criterion 14).
+  role. Marking a property settable does not bypass device control (criterion 15).
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
-  skip verification (criterion 17).
+  skip verification (criterion 18).
 
 The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and secret scanning
 (gitleaks), so nothing is filed for CI.

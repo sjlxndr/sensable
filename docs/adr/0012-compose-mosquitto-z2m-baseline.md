@@ -5,6 +5,9 @@ date: 2026-11-26
 
 # Runtime baseline: Docker Compose, Mosquitto with per-client ACLs, Zigbee2MQTT
 
+Amended by [ADR-0029](0029-radios-as-transport-plug-ins.md): the app needs Zigbee2MQTT only when
+its transport is enabled.
+
 ## Context and Problem Statement
 
 Decisions made in the original handoff, recorded here.

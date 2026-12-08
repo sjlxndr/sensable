@@ -5,6 +5,9 @@ date: 2026-12-03
 
 # zbui tracks what it asked a device for, until it is done
 
+Amended by [ADR-0029](0029-radios-as-transport-plug-ins.md): a command to a device that takes
+writes late is stored and tracked like a settings change, and sent once.
+
 Amended by [ADR-0026](0026-remote-settings-behind-a-transport-interface.md) for settings
 stored on a device: a change to one is stored, outlives a restart, and is tracked for up to a
 day, where a command intent is held in memory.
