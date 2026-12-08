@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,10 +18,6 @@ from .transports import TRANSPORTS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 REPO = Path(__file__).resolve().parents[2]
-
-
-def bridge_devices() -> list[dict[str, Any]]:
-    return json.loads((FIXTURES / "bridge_devices.json").read_text())
 
 
 def site_config(
@@ -217,8 +212,3 @@ def client(settings: Settings) -> Iterator[TestClient]:
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
-
-
-def feed(client: TestClient, topic: str, payload: Any) -> None:
-    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    client.portal.call(client.app.state.svc.transports.handle, topic, raw)  # type: ignore[union-attr,attr-defined]

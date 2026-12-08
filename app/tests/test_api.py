@@ -4,7 +4,9 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from sensable.api.app import create_app
 from sensable.config import Settings
+from sensable.transports import installed
 
 from .conftest import REPO, HeaderVerifier, site_config
 from .test_commands import catalog, describe
@@ -179,9 +181,14 @@ def test_api_docs_in_dev(settings: Settings) -> None:
         assert "cdn.jsdelivr.net" not in other and "'unsafe-inline'" not in other
 
 
-def test_openapi_in_sync(client: TestClient) -> None:
-    """docs/api/openapi.json must match what the app serves. Regenerate with `make openapi`."""
-    spec = client.get("/api/v1/openapi.json").json()
+def test_openapi_in_sync(settings: Settings) -> None:
+    """docs/api/openapi.json must match what the app serves with every installed transport
+    enabled, as `make openapi` builds it. Regenerate with `make openapi`."""
+    every = settings.model_copy(update={"transports": [t.kind for t in installed()]})
+    app = create_app(every, site_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://sensable.test") as client:
+        client.headers.update({"X-Test-User": "admin@example.com"})
+        spec = client.get("/api/v1/openapi.json").json()
     assert spec["openapi"].startswith("3.1")
     committed = json.loads((REPO / "docs" / "api" / "openapi.json").read_text())
     spec["info"]["version"] = committed["info"]["version"] = "x"

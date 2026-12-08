@@ -45,7 +45,6 @@ from sensable.transports import (
     WriteFailed,
 )
 
-
 INFO = ("type", "model", "vendor", "description", "power_source")
 
 

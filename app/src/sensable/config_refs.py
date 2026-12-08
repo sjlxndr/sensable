@@ -55,6 +55,6 @@ def log_unresolved(refs: list[str]) -> None:
     if refs:
         log.warning(
             "device references in config/sensable.yaml that resolve to no device, or to a name "
-            "two devices share; write each as its device ID (zigbee:<IEEE address>): %s",
+            "two devices share; write each as its device ID, as its device page shows it: %s",
             ", ".join(refs),
         )

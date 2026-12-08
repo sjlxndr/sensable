@@ -393,7 +393,7 @@ class DeviceSettingsAdmin:
     def _check(self, dev: Device) -> Entry:
         self._need_database()
         if not dev.in_catalog:
-            raise DeviceSettingsError(409, "device is not in Zigbee2MQTT's device list")
+            raise DeviceSettingsError(409, "device is not in its transport's device list")
         return self.settings.of(dev)
 
     @staticmethod

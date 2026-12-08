@@ -291,7 +291,7 @@ class Locations:
             if loc_id is not None and self.layout.find(loc_id) is None:
                 raise LocationError(422, f"unknown location {loc_id!r}")
             if not dev.in_catalog:
-                raise LocationError(409, "device is not in Zigbee2MQTT's device list")
+                raise LocationError(409, "device is not in its transport's device list")
             assign = self.layout.assignments
             if loc_id is None:
                 assign.pop(dev.id, None)

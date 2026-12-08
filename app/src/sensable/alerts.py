@@ -597,7 +597,7 @@ class AlertEngine:
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
         """Whether the built-in rule `offline`, `battery-low` or `stale` is on for the device.
-        Not whether the device has a battery: a device Zigbee2MQTT does not list learns that
+        Not whether the device has a battery: a device its transport does not list learns that
         only from its own messages, which a restart forgets."""
         own = self._own(dev)
         if own.off:

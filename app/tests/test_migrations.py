@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sensable.config import Settings
 from sensable.storage.migrate import alembic_config
 from sensable.storage.tables import JSONType, UTCDateTime
+from sensable.transports import installed as installed_transports
 
 TH = "0xa4c1380000000001"  # greenhouse_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
@@ -1179,6 +1180,10 @@ def test_migration_0018_downgrade_restores_every_device_id(settings: Settings) -
 
 
 @pytest.mark.empty_schema
+@pytest.mark.skipif(
+    "zigbee2mqtt" not in {t.kind for t in installed_transports()},
+    reason="the migrated devices belong to the zigbee2mqtt transport, which is not installed",
+)
 def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) -> None:
     """docs/specs/transports.md, criterion 7: readings, alerts, settings, panels, rules and
     remote settings."""
