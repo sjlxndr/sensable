@@ -1,6 +1,6 @@
 # Spec: Sensable, with radios as transport plug-ins
 
-Status: proposed.
+Status: proposed; phase 0 implemented (PR #206).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
