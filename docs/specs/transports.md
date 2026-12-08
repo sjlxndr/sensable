@@ -900,5 +900,6 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * The device page names the device's transport by title, labeled experimental when flagged, or by
   kind with "not enabled" when it is not, since the web has no title for a transport that is not
   enabled. Zigbee2MQTT's pairing card offers only its own routers to join through.
-* Core answers and log lines name no transport: a device not listed is "not in its transport's
-  device list".
+* Core answers and log lines name no transport: the location, device-settings and alert-settings
+  routes answer 409 "device is not in its transport's device list" for a device not listed, while
+  the transport's own answers above keep naming Zigbee2MQTT.
