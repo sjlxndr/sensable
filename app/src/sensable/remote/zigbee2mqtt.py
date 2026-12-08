@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from ..catalog import ACCESS_SET, ACCESS_STATE, PropertySpec
+from ..properties import REPORTED, SETTABLE, PropertySpec
 from . import TOLERANCE, Setting, SettingType
 
 if TYPE_CHECKING:
@@ -18,7 +18,7 @@ TYPES: dict[str, SettingType] = {"numeric": "number", "binary": "boolean", "enum
 def _setting_type(spec: PropertySpec) -> SettingType | None:
     if spec.category != "config" or spec.derived:
         return None
-    if not (spec.access & ACCESS_STATE and spec.access & ACCESS_SET):
+    if not (spec.access & REPORTED and spec.access & SETTABLE):
         return None
     if spec.type == "binary" and (spec.value_on is None or spec.value_off is None):
         return None

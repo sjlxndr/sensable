@@ -5,8 +5,8 @@ import math
 
 import pytest
 
-from sensable.catalog import ACCESS_STATE, PropertySpec
 from sensable.derived import ABSOLUTE_HUMIDITY, DEW_POINT, compute, with_derived
+from sensable.properties import REPORTED, PropertySpec
 
 TEMP = PropertySpec(property="temperature", type="numeric", name="temperature", unit="°C")
 HUM = PropertySpec(property="humidity", type="numeric", name="humidity", unit="%")
@@ -88,7 +88,7 @@ def test_derived_properties_follow_humidity() -> None:
         "numeric",
         "°C",
         "Dew point",
-        ACCESS_STATE,
+        REPORTED,
         None,
         True,
     )
@@ -96,7 +96,7 @@ def test_derived_properties_follow_humidity() -> None:
         "numeric",
         "g/m³",
         "Absolute humidity",
-        ACCESS_STATE,
+        REPORTED,
         None,
         True,
     )

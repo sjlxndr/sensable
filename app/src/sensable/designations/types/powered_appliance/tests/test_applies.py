@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sensable.catalog import PropertySpec
 from sensable.config import Settings
+from sensable.properties import PropertySpec
 from sensable.registry import Device
 from tests.conftest import HeaderVerifier, bridge_devices, feed, site_config
 

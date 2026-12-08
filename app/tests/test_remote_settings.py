@@ -201,7 +201,7 @@ def test_validation_takes_a_step_grid_from_the_min(stack: Stack) -> None:
 
 
 def test_confirms_a_number_without_a_step_within_a_millionth_of_it() -> None:
-    from sensable.catalog import PropertySpec
+    from sensable.properties import PropertySpec
     from sensable.registry import Device
     from sensable.remote.zigbee2mqtt import Zigbee2MQTT
 

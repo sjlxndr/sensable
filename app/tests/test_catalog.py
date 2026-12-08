@@ -65,7 +65,7 @@ def test_an_entry_with_a_malformed_address_or_name_is_refused_and_logged(
     good = entry("0xa4c1380000000005", "good")
     with caplog.at_level(logging.WARNING, logger="sensable.catalog"):
         devs = parse_bridge_devices([entry(ieee, name), good])
-    assert [d.ieee_address for d in devs] == ["0xa4c1380000000005"]
+    assert [d.id for d in devs] == ["zigbee:0xa4c1380000000005"]
     assert "bridge/devices" in caplog.text
 
 

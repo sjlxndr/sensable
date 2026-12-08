@@ -10,17 +10,10 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from .catalog import (
-    DeviceInfo,
-    PropertySpec,
-    ieee_of,
-    infer_spec,
-    is_placeholder,
-    placeholder_id,
-    zigbee_id,
-)
+from .catalog import is_placeholder, placeholder_id
 from .config import DeviceOverride, SiteConfig
 from .derived import with_derived
+from .properties import DeviceInfo, PropertySpec, infer_spec
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
@@ -109,7 +102,7 @@ class Registry:
             d.name_shared = counts[d.friendly_name] > 1
 
     def load_rows(self, rows: list[dict[str, Any]]) -> None:
-        from .catalog import PropertySpec
+        from .properties import PropertySpec
 
         # Listed devices are indexed last, so a name they share with a removed one is theirs.
         for r in sorted(rows, key=lambda r: bool(r.get("in_catalog"))):
@@ -123,7 +116,7 @@ class Registry:
             dev.properties = with_derived(stored)
             dev.info = (
                 DeviceInfo(
-                    ieee_address=ieee_of(r["id"]),
+                    id=r["id"],
                     friendly_name=r["friendly_name"],
                     type=r.get("type"),
                     model=r.get("model"),
@@ -150,7 +143,7 @@ class Registry:
         for info in infos:
             if info.type == "Coordinator":
                 continue
-            device_id = zigbee_id(info.ieee_address)
+            device_id = info.id
             seen.add(device_id)
             dev = self.by_id.get(device_id)
             placeholder = self.by_id.pop(placeholder_id(info.friendly_name), None)

@@ -9,92 +9,12 @@ no code changes.
 
 from __future__ import annotations
 
-import builtins
 import hashlib
 import logging
 import re
-from dataclasses import dataclass, field
 from typing import Any
 
-# Exposes "access" bitmask: 1 = published in state, 2 = settable via /set, 4 = gettable via /get.
-ACCESS_STATE = 1
-ACCESS_SET = 2
-ACCESS_GET = 4
-
-# Properties that describe the link/device rather than the environment.
-DIAGNOSTIC = {"linkquality", "battery", "battery_low", "update", "update_available"}
-
-
-@dataclass(slots=True)
-class PropertySpec:
-    property: str
-    type: str  # numeric | binary | enum | text | list | composite | unknown
-    name: str
-    label: str | None = None
-    unit: str | None = None
-    access: int = ACCESS_STATE
-    value_min: float | None = None
-    value_max: float | None = None
-    value_step: float | None = None
-    value_on: Any = None
-    value_off: Any = None
-    values: list[Any] | None = None
-    description: str | None = None
-    category: str | None = None  # Z2M "config" / "diagnostic" or None
-    group: str | None = None  # parent composite/specific type, e.g. "switch"
-    derived: bool = False  # computed by Sensable, not reported (sensable.derived); never stored
-
-    @builtins.property
-    def writable(self) -> bool:
-        return bool(self.access & ACCESS_SET)
-
-    @builtins.property
-    def diagnostic(self) -> bool:
-        # Battery voltage (mV) is diagnostic; mains voltage (V) on a plug is a measurement.
-        return (
-            self.category == "diagnostic"
-            or self.property in DIAGNOSTIC
-            or (self.property == "voltage" and self.unit == "mV")
-        )
-
-    def to_value(self, raw: Any) -> float | None:
-        """Convert a payload value into a float for time-series storage, if meaningful."""
-        if self.type == "binary":
-            if raw == self.value_on:
-                return 1.0
-            if raw == self.value_off:
-                return 0.0
-            return None
-        if isinstance(raw, bool):
-            return 1.0 if raw else 0.0
-        if isinstance(raw, int | float):
-            return float(raw)
-        return None
-
-    def as_dict(self) -> dict[str, Any]:
-        d = {k: getattr(self, k) for k in self.__slots__}
-        d["writable"] = self.writable
-        d["diagnostic"] = self.diagnostic
-        return {k: v for k, v in d.items() if v is not None}
-
-
-@dataclass(slots=True)
-class DeviceInfo:
-    ieee_address: str
-    friendly_name: str
-    type: str | None = None  # Coordinator | Router | EndDevice
-    model: str | None = None
-    vendor: str | None = None
-    description: str | None = None
-    power_source: str | None = None
-    supported: bool = True
-    interview_completed: bool = True
-    disabled: bool = False
-    properties: dict[str, PropertySpec] = field(default_factory=dict)
-
-    @builtins.property
-    def battery_powered(self) -> bool:
-        return (self.power_source or "").lower() == "battery" or "battery" in self.properties
+from .properties import REPORTED, DeviceInfo, PropertySpec
 
 
 def _num(v: Any) -> float | None:
@@ -124,7 +44,7 @@ def flatten_exposes(exposes: list[dict[str, Any]], group: str | None = None) -> 
                 name=e.get("name", prop),
                 label=e.get("label"),
                 unit=e.get("unit"),
-                access=int(e.get("access", ACCESS_STATE)),
+                access=int(e.get("access", REPORTED)),
                 value_min=_num(e.get("value_min")),
                 value_max=_num(e.get("value_max")),
                 value_step=_num(e.get("value_step")),
@@ -172,7 +92,7 @@ def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
             )
         devices.append(
             DeviceInfo(
-                ieee_address=ieee,
+                id=zigbee_id(ieee),
                 friendly_name=name,
                 type=d.get("type"),
                 model=definition.get("model") or d.get("model_id"),
@@ -211,12 +131,3 @@ def placeholder_id(friendly_name: str) -> str:
 
 def is_placeholder(device_id: str) -> bool:
     return device_id.startswith(ZIGBEE + "unknown-")
-
-
-def infer_spec(prop: str, value: Any) -> PropertySpec | None:
-    """For payload keys not described by exposes: store plain numbers, show everything else raw."""
-    if isinstance(value, bool):
-        return PropertySpec(property=prop, type="binary", name=prop, value_on=True, value_off=False)
-    if isinstance(value, int | float):
-        return PropertySpec(property=prop, type="numeric", name=prop)
-    return None
