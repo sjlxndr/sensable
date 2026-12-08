@@ -14,7 +14,7 @@ from sensable.push import generate_vapid_pem
 from .test_alert_settings import H, _events, _level, _rule, _stack, _svc, _switch, _temp
 
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
-GH = "zigbee:0xa4c1380000000001"
+GH = "bench:0xa4c1380000000001"
 
 
 @pytest.fixture

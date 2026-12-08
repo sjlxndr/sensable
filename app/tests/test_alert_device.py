@@ -12,9 +12,7 @@ from httpx import Response
 from sqlalchemy.exc import IntegrityError
 
 from sensable.config import Settings
-from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
-from .conftest import bridge_devices, feed
 from .test_alert_ack import _beside
 from .test_alert_levels import _pushes
 from .test_alert_settings import (
@@ -22,7 +20,6 @@ from .test_alert_settings import (
     OUTDOOR,
     T0,
     H,
-    T,
     _add,
     _audits,
     _events,
@@ -33,8 +30,9 @@ from .test_alert_settings import (
     _switch,
     _temp,
 )
+from .transports import DEVICES, ID, available, listed, message, send
 
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug, mains powered
+PLUG = "bench:0x282c020000000003"  # greenhouse_plug, mains powered
 HEAT = "greenhouse-heat"
 COLD = "greenhouse-too-cold"
 ADMIN = "admin@example.com"
@@ -108,7 +106,7 @@ def _site(c: TestClient, **fields: Any) -> None:
 
 
 def _available(c: TestClient, name: str, state: str) -> None:
-    feed(c, f"{T}/{name}/availability", {"state": state})
+    available(c, ID[name], state)
 
 
 def _active(c: TestClient) -> list[tuple[str, str, str]]:
@@ -211,8 +209,8 @@ def test_offline_off_for_one_device_and_on_for_another(c: TestClient) -> None:
 def test_battery_low_fires_at_the_devices_percent(c: TestClient) -> None:
     events = _events(c)
     _ok(c, "battery-low", {"on": True, "percent": 50}, OUTDOOR)
-    c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
-    c.portal.call(_svc(c).transports.handle, f"{T}/greenhouse_th", b'{"battery": 40}', T0)
+    c.portal.call(_svc(c).transports.handle, *message(ID["outdoor_th"], {"battery": 40}), T0)
+    c.portal.call(_svc(c).transports.handle, *message(ID["greenhouse_th"], {"battery": 40}), T0)
     assert _seen(events) == [(OUTDOOR, "battery-low", "fired", "info")]
     assert events[0].as_dict()["below"] == 50
 
@@ -233,7 +231,7 @@ def test_a_new_severity_moves_the_level_and_peak_so_the_alert_resolves_at_it(
 
 def test_a_new_percent_re_evaluates_battery_low_from_its_last_value(c: TestClient) -> None:
     events = _events(c)
-    c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+    c.portal.call(_svc(c).transports.handle, *message(ID["outdoor_th"], {"battery": 15}), T0)
     assert _seen(events) == [(OUTDOOR, "battery-low", "fired", "info")]
     _ok(c, "battery-low", {"on": True, "percent": 5}, OUTDOOR)
     assert _seen(events)[-1] == (OUTDOOR, "battery-low", "resolved", "info")
@@ -321,8 +319,7 @@ def test_a_removed_device_raises_nothing(c: TestClient) -> None:
     events = _events(c)
     _site(c, offline=OFFLINE_OFF)
     _available(c, "greenhouse_plug", "offline")
-    devices = [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != PLUG]
-    feed(c, f"{T}/bridge/devices", devices)
+    listed(c, [i for i in ID.values() if i != PLUG])
     _site(c, offline=OFFLINE_ON)
     assert events == []
 
@@ -554,11 +551,8 @@ def test_settings_are_kept_by_device_id_whatever_name_the_path_gives(c: TestClie
     _ok(c, HEAT, {"on": False}, "greenhouse_th")
     assert _off(c, True, "greenhouse_th").status_code == 200
     assert set(c.portal.call(_svc(c).storage.load_device_alerts)) == {GH}
-    renamed = [
-        {**d, "friendly_name": "gh_sensor"} if zigbee_id(d.get("ieee_address")) == GH else d
-        for d in bridge_devices()
-    ]
-    feed(c, f"{T}/bridge/devices", renamed)
+    send(c, "bench/seen", {**next(d for d in DEVICES if d["id"] == GH), "name": "gh_sensor"})
+    listed(c, list(ID.values()))
     out = _get(c, "gh_sensor")
     assert out["off"] is True
     assert next(x for x in out["rules"] if x["id"] == HEAT)["override"]["on"] is False
@@ -640,7 +634,7 @@ def test_unknown_hidden_and_unlisted_devices(c: TestClient) -> None:
     for method, path, body in ROUTES:
         unknown = path.replace(GH, "0xdeadbeef00000000")
         assert _call(c, method, unknown, body).status_code == 404
-    _temp(c, 20, T0, "mystery")  # a device Zigbee2MQTT does not list
+    _temp(c, 20, T0, "mystery")  # a device its transport does not list
     mystery = next(d for d in _svc(c).registry.by_id.values() if d.friendly_name == "mystery")
     for method, path, body in ROUTES:
         r = _call(c, method, path.replace(GH, mystery.id), body)

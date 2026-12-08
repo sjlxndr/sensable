@@ -14,13 +14,12 @@ from sqlalchemy import select
 from sensable.config import Settings
 from sensable.storage.tables import alert_state
 
-from .conftest import feed, site_config
+from .conftest import site_config
 from .test_alert_levels import _pushes
 from .test_alert_settings import (
     GH,
     T0,
     H,
-    T,
     _add,
     _audits,
     _body,
@@ -31,6 +30,7 @@ from .test_alert_settings import (
     _switch,
     _temp,
 )
+from .transports import ID, available, message
 
 RULE = "greenhouse-heat"
 KEY = f"{RULE}|{GH}"
@@ -162,7 +162,7 @@ def test_a_built_in_alert_can_be_acknowledged_and_keeps_it_through_a_severity_ch
     c: TestClient,
 ) -> None:
     events = _events(c)
-    feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+    available(c, ID["greenhouse_plug"], "offline")
     plug = _listed(c, "offline")["device_id"]
     assert _ack(c, None, rule="offline", dev=plug).status_code == 200
     r = c.patch(
@@ -477,7 +477,7 @@ def test_a_save_queued_before_its_alert_is_removed_writes_no_row(c: TestClient) 
     _add(c)
     _temp(c, 31, T0)
     _temp(c, 20, T0 + timedelta(minutes=1))  # resolved: ok, and kept in memory
-    feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
+    available(c, ID["greenhouse_plug"], "offline")
     svc = _svc(c)
     engine = svc.alerts
     st = engine.states[KEY]
@@ -506,15 +506,13 @@ def test_an_alert_that_changes_while_it_is_acknowledged_ends_unacknowledged(
     _add(c)
     _temp(c, 31, T0)
     svc = _svc(c)
-    payload = f'{{"temperature": {reading}}}'.encode()
+    msg = message(ID["greenhouse_th"], {"temperature": reading})
 
     async def go() -> Any:
         entered, release = _gate(c)
         ack = asyncio.create_task(svc.alerts.acknowledge(RULE, GH, OP, None))
         await entered.wait()
-        change = asyncio.create_task(
-            svc.transports.handle(f"{T}/greenhouse_th", payload, T0 + timedelta(minutes=1))
-        )
+        change = asyncio.create_task(svc.transports.handle(*msg, T0 + timedelta(minutes=1)))
         await asyncio.sleep(0.05)
         release.set()
         got, _ = await asyncio.gather(ack, change)
