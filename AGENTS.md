@@ -23,7 +23,8 @@ links to them rather than repeating them.
 | Path | What it is |
 |---|---|
 | `app/` | Backend: FastAPI package `sensable` in `app/src/sensable/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
-| `app/src/sensable/remote/` | Changing settings stored on devices: the transport interface and its Zigbee2MQTT implementation ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
+| `app/src/sensable/remote/` | Changing settings stored on devices through the device's transport ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
+| `app/src/sensable/transports/`, `web/src/transports/` | The transport contract (`transports/__init__.py`) and one folder per transport on each side, found by discovery and `import.meta.glob`; a transport's tests sit in its folder. `connections.py` runs each enabled transport's MQTT connection and `ingest.py` applies its events ([spec](docs/specs/transports.md)). Core code names no transport; core tests use the throwaway transports in `app/tests/transports/` |
 | `app/src/sensable/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
 | `web/` | Svelte 5 + Vite PWA, built into the app image |
 | `app/src/sensable/panels/kinds/`, `app/src/sensable/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
