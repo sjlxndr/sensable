@@ -208,7 +208,7 @@ DNS for `z2m.<domain>`, then apply the change as the README's
 [Configuration](../README.md#configuration) section says. With `SENSABLE_TLS=local` or `acme`, the
 certificate covers the name without further steps. With `tunnel`, add `z2m.<domain>` as a public
 hostname as well. Behind your own proxy (`proxy`), the proxy needs the name and its certificate:
-[exposure option C](exposure.md#option-c-behind-a-reverse-proxy-you-already-run-zbui_tlsproxy).
+[exposure option C](exposure.md#option-c-behind-a-reverse-proxy-you-already-run-sensable_tlsproxy).
 The page is then at `https://z2m.<domain>`, for users with the `admin` role, and still asks for
 the token after sign-in.
 

@@ -173,6 +173,16 @@ def test_app_acl_allows_only_commands_and_five_bridge_requests(tmp_path: Path) -
 
 
 @pytest.mark.example_config
+def test_simulator_acl_covers_its_traffic_and_control_topic(tmp_path: Path) -> None:
+    """The simulator publishes under the base topic and listens on ``sensable-sim/control``
+    (``CONTROL_TOPIC`` in simulator/src/sensable_sim/__main__.py)."""
+    root = _repo(tmp_path, ENV)
+    run(root)
+    sim = _acl_users((root / "data/mosquitto/config/acl").read_text())["simulator"]
+    assert sim == ["topic readwrite zigbee2mqtt/#", "topic readwrite sensable-sim/#"]
+
+
+@pytest.mark.example_config
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     run(root)

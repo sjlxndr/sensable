@@ -95,7 +95,7 @@ up_healthy() {
 }
 sim_pub() {
   dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u simulator \
-    -P "$(cat secrets/mqtt_simulator.txt)" -t sensable_sim/e2e -m 1 2>&1
+    -P "$(cat secrets/mqtt_simulator.txt)" -t sensable-sim/e2e -m 1 2>&1
 }
 
 dc run --rm checker z2m 404 || fail "z2m route served before it was turned on"

@@ -219,14 +219,17 @@ All notable changes to this project are documented here. The format follows
   [spec](docs/specs/transports.md), phase 0). The CLI is `./sensable`, the Python package
   `sensable`, the image `sensable`, the environment prefix `SENSABLE_` (the simulator's
   `SENSABLE_SIM_`), the site config `config/sensable.yaml`, the SQLite file `/data/sensable.db`,
-  the MQTT user `sensable` and the UI's default name "Sensable". The TimescaleDB role and
-  database are settings, `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB`, `sensable` unless
-  set. Nothing reads the old names. To move an existing install over, once:
+  the MQTT user `sensable`, the metrics `sensable_*` and the UI's default name "Sensable". The
+  default domain is `sensable.localhost`. The TimescaleDB role and database are settings,
+  `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB`, `sensable` unless set. Nothing reads the
+  old names. To move an existing install over, once:
   1. Stop the stack (`./zbui down`), and take a backup (`./zbui backup`).
   2. Pull the release; rename `config/zbui.yaml` to `config/sensable.yaml`; with SQLite, rename
      `data/app/zbui.db` to `data/app/sensable.db`, and its `-wal` and `-shm` files with it if a
      clean stop left any; rename each `ZBUI_` key in `.env` to `SENSABLE_`, and each `ZBSIM_` key
-     to `SENSABLE_SIM_`.
+     to `SENSABLE_SIM_`. Once the release is pulled, git no longer ignores `config/zbui.yaml`, so
+     rename it straight away. With no `ZBUI_DOMAIN` in `.env`, set
+     `SENSABLE_DOMAIN=zbui.localhost` to keep the old domain (and the local CA that covers it).
   3. With `SENSABLE_TLS=proxy`: the stack's alias on the shared network becomes
      `sensable-pomerium`, so point the host's reverse proxy at it; and with no
      `SENSABLE_PROXY_NETWORK` set, the network's default name becomes `sensable-proxy`, which is
@@ -238,6 +241,10 @@ All notable changes to this project are documented here. The format follows
   5. Rename the GitHub repo to `sjlxndr/sensable` and update the primary checkout's remote
      (`git remote set-url origin https://github.com/sjlxndr/sensable.git`).
   6. `./sensable up`: setup writes the new MQTT secret, the Mosquitto files and `data/app.env`.
+  7. Delete `secrets/mqtt_zbui.txt`, which nothing reads now; point any metrics scraper's queries
+     at the `sensable_*` names; and reload open tabs and the installed app, since a page still
+     running the old code is refused on every change. A backup taken before the rename holds the
+     old names: after restoring one, repeat step 2.
 - **A powered appliance needs a device that supplies power**
   ([spec](docs/specs/designation-applies.md)). The Designation form appears only on a device that
   Zigbee2MQTT exposes a switch for, such as a plug or relay, and the server refuses a powered

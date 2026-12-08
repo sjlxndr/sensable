@@ -380,7 +380,7 @@ def render_mosquitto(p: Plan, sec: Path) -> None:
         "",
     ]
     if p.simulator:
-        acl += ["user simulator", f"topic readwrite {b}/#", "topic readwrite sensable_sim/#", ""]
+        acl += ["user simulator", f"topic readwrite {b}/#", "topic readwrite sensable-sim/#", ""]
     _write(out / "acl", "\n".join(acl), 0o600)
     _write(
         p.root / "data" / "mosquitto.env",

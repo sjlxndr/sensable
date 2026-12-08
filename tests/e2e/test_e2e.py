@@ -1158,10 +1158,10 @@ def test_manage_alerts_last(browser: Browser) -> None:
 
 
 def test_manage_users_last(browser: Browser) -> None:
-    """users-in-sensable.md criterion 9: an admin switches users into Sensable and adds a viewer after
-    confirming; the viewer signs in through Pomerium once the renderer has rewritten its config,
-    sees the dashboard but not the Admin page; once removed, they are refused. The switch is
-    one-way, so this runs last."""
+    """docs/specs/users-in-zbui.md criterion 9: an admin switches users into Sensable and adds a
+    viewer after confirming; the viewer signs in through Pomerium once the renderer has rewritten
+    its config, sees the dashboard but not the Admin page; once removed, they are refused. The
+    switch is one-way, so this runs last."""
     new = "newviewer@example.com"
     admin = login(browser, "you@example.com")
     expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
