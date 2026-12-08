@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
 from sensable.storage.tables import audit_log
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -84,7 +84,10 @@ def audits(c: TestClient, action: str) -> list[dict[str, Any]]:
 
 def temp(c: TestClient, v: float, at: datetime) -> None:
     c.portal.call(  # type: ignore[union-attr]
-        svc(c).ingest.handle, "zigbee2mqtt/greenhouse_th", f'{{"temperature": {v}}}'.encode(), at
+        svc(c).transports.handle,
+        "zigbee2mqtt/greenhouse_th",
+        f'{{"temperature": {v}}}'.encode(),
+        at,
     )
 
 

@@ -15,9 +15,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.repo import utcnow
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_pairing import audits
@@ -99,7 +99,7 @@ class Rig:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.ingest.client = self.mqtt
+        self.svc.transports.connection("zigbee2mqtt").client = self.mqtt
         self.svc.commands.resend_after = 3600.0  # no resends unless a test asks for them
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
@@ -113,12 +113,12 @@ class Rig:
 
     def report(self, dev: str, payload: dict[str, Any], at: datetime | None = None) -> None:
         raw = json.dumps(payload).encode()
-        self.c.portal.call(self.svc.ingest.handle, f"{T}/{NAMES[dev]}", raw, at or utcnow())
+        self.c.portal.call(self.svc.transports.handle, f"{T}/{NAMES[dev]}", raw, at or utcnow())
 
     def avail(self, dev: str, state: str, at: datetime | None = None) -> None:
         raw = json.dumps({"state": state}).encode()
         topic = f"{T}/{NAMES[dev]}/availability"
-        self.c.portal.call(self.svc.ingest.handle, topic, raw, at or utcnow())
+        self.c.portal.call(self.svc.transports.handle, topic, raw, at or utcnow())
 
     def tick(self, at: datetime) -> None:
         self.c.portal.call(self.svc.automations.tick, at)
@@ -353,7 +353,8 @@ def test_a_report_and_a_tick_at_once_send_once(rig: Rig) -> None:
     async def both() -> None:
         raw = json.dumps({"temperature": 10.0}).encode()
         await asyncio.gather(
-            svc.ingest.handle(f"{T}/greenhouse_th", raw, utcnow()), svc.automations.tick(utcnow())
+            svc.transports.handle(f"{T}/greenhouse_th", raw, utcnow()),
+            svc.automations.tick(utcnow()),
         )
         await svc.automations.tick(utcnow())
 
@@ -441,7 +442,7 @@ def test_a_hand_switch_during_a_publish_leaves_the_command_replaced(rig: Rig) ->
     rig.mqtt.gate = gate
     raw = json.dumps({"temperature": 20.0}).encode()
     pending = rig.c.portal.start_task_soon(
-        rig.svc.ingest.handle, f"{T}/greenhouse_th", raw, utcnow()
+        rig.svc.transports.handle, f"{T}/greenhouse_th", raw, utcnow()
     )
     rig.c.portal.call(asyncio.sleep, 0.05)  # the send now waits on its publish
     rig.report(PLUG, {"state": "OFF"})  # by hand, while the OFF is on the wire
@@ -959,7 +960,9 @@ def gate_sends(rig: Rig) -> asyncio.Event:
 
 def held_report(rig: Rig, dev: str, payload: dict[str, Any]) -> Any:
     raw = json.dumps(payload).encode()
-    task = rig.c.portal.start_task_soon(rig.svc.ingest.handle, f"{T}/{NAMES[dev]}", raw, utcnow())
+    task = rig.c.portal.start_task_soon(
+        rig.svc.transports.handle, f"{T}/{NAMES[dev]}", raw, utcnow()
+    )
     rig.c.portal.call(asyncio.sleep, 0.05)  # the send now waits after its audit
     return task
 

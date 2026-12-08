@@ -27,6 +27,7 @@ from ..bus import Bus
 from ..commands import CommandTracker
 from ..config import Role, Settings, SiteConfig, load_site_config
 from ..config_refs import log_unresolved, unresolved
+from ..connections import Transports
 from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
@@ -34,17 +35,16 @@ from ..features import Features
 from ..ingest import Ingest
 from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
-from ..maintenance import MaintenanceTracker
-from ..pairing import PairingCloser
 from ..panels import Panels
 from ..panels import kind as panel_kinds
 from ..panels.kind import PanelContext, PanelKind
 from ..push import Notifier
 from ..registry import Registry
 from ..remote import RemoteSettings
-from ..remote.zigbee2mqtt import Zigbee2MQTT
 from ..site_settings import SiteSettings
 from ..storage.repo import Storage
+from ..transports import Transport
+from ..transports import installed as installed_transports
 from ..users import Users
 from . import problems
 from .deps import require
@@ -89,6 +89,7 @@ class Services:
     alerts: AlertEngine
     notifier: Notifier
     ingest: Ingest
+    transports: Transports
     verifier: IdentityVerifier
     layout: Layout
     locations: Locations
@@ -98,7 +99,6 @@ class Services:
     panel_context: PanelContext
     commands: CommandTracker
     remote: RemoteSettings
-    maintenance: MaintenanceTracker
     features: Features
     alert_admin: AlertConfigAdmin
     site_settings: SiteSettings
@@ -116,12 +116,13 @@ async def build_services(
     cfg: SiteConfig,
     kinds: list[PanelKind],
     types: list[DesignationType],
+    transports: Transports,
     verifier: IdentityVerifier | None = None,
 ) -> Services:
     storage = await Storage.open(settings.database_url)
     device_settings = DeviceSettings(cfg)
     registry = Registry(cfg, device_settings)
-    registry.load_rows(await storage.list_devices())
+    registry.load_rows(await storage.list_devices(), transports.provisional)
     bus = Bus()
     layout = Layout(cfg)
     alert_conf = AlertConfig(cfg)
@@ -166,12 +167,13 @@ async def build_services(
     await features.start()
     alerts.listeners.append(notifier.on_alert)
     await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
-    ingest = Ingest(settings, registry, storage, alerts, bus)
+    ingest = Ingest(settings, registry, storage, alerts, bus, transports)
+    transports.build(registry, bus, storage, features, ingest.apply)
     remote = RemoteSettings(
         storage,
         registry,
         bus,
-        [Zigbee2MQTT(ingest.publish_set)],
+        transports,
         settings.remote_resend_after,
         settings.remote_max_sends,
         settings.remote_limit,
@@ -180,8 +182,9 @@ async def build_services(
     await remote.start(features.control)
     ingest.remote = remote
     features.listeners.append(remote.on_features)
-    features.listeners.append(PairingCloser(ingest, registry, storage, features).on_features)
-    automations = Automations(registry, device_settings, storage, bus, alerts, features, ingest)
+    automations = Automations(
+        registry, device_settings, storage, bus, alerts, features, transports, ingest.commands
+    )
     await automations.load()
     ingest.automations = automations
     await automations.tick()  # not yet connected: works out each output's status, sends nothing
@@ -194,6 +197,7 @@ async def build_services(
         alerts,
         notifier,
         ingest,
+        transports,
         verifier or build_verifier(settings),
         layout,
         locations,
@@ -203,7 +207,6 @@ async def build_services(
         ctx,
         ingest.commands,
         remote,
-        MaintenanceTracker(bus),
         features,
         alert_admin,
         site_settings,
@@ -261,24 +264,31 @@ def create_app(
     *,
     kinds: list[PanelKind] | None = None,
     types: list[DesignationType] | None = None,
+    transports: list[Transport] | None = None,
     verifier: IdentityVerifier | None = None,
     background: bool = True,
 ) -> FastAPI:
-    """``kinds`` and ``types`` are the installed panel kinds and designation types, discovery's
-    when None; ``cfg`` may hold panels and designations of those alone."""
+    """``kinds``, ``types`` and ``transports`` are the installed panel kinds, designation types
+    and transports, discovery's when None; ``cfg`` may hold panels and designations of those
+    alone, and ``settings.transports`` may name those transports alone."""
     settings = settings or Settings()
     kinds = panel_kinds.installed() if kinds is None else kinds
     types = designation_kinds.installed() if types is None else types
+    installed = installed_transports() if transports is None else transports
+    enabled = Transports(installed, settings.transports)
     cfg = cfg or load_site_config(settings.config_file, kinds, types)
     _refuse_uninstalled(cfg, kinds, types)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        s = await build_services(settings, cfg, kinds, types, verifier)
+        # A fresh set of connections per run, so a test can start the same app twice.
+        s = await build_services(
+            settings, cfg, kinds, types, Transports(installed, settings.transports), verifier
+        )
         app.state.svc = s
         if background:
             s.tasks = [
-                asyncio.create_task(s.ingest.run(), name="ingest"),
+                *s.transports.tasks(),
                 asyncio.create_task(s.alerts.run(), name="alerts"),
                 asyncio.create_task(_maintenance(s), name="maintenance"),
                 asyncio.create_task(s.remote.run(), name="remote-settings"),
@@ -293,7 +303,7 @@ def create_app(
         finally:
             s.commands.close()
             s.remote.close()
-            s.maintenance.close()
+            s.transports.close()
             for t in s.tasks:
                 t.cancel()
             await asyncio.gather(*s.tasks, return_exceptions=True)
@@ -306,7 +316,7 @@ def create_app(
         openapi_url=OPENAPI_URL,
         docs_url=None,
         redoc_url=None,
-        description="Zigbee2MQTT monitoring API. Errors are RFC 9457 Problem Details; "
+        description="Sensor monitoring API. Errors are RFC 9457 Problem Details; "
         "timestamps RFC 3339 UTC; values SI/metric.",
         license_info={"name": "Apache-2.0", "identifier": "Apache-2.0"},
     )
@@ -317,6 +327,14 @@ def create_app(
     )
     problems.install(app)
     app.include_router(router)
+    for kind in enabled.enabled:
+        plugin = enabled.installed[kind]
+        if plugin.router is not None:
+            app.include_router(
+                plugin.router,
+                prefix=f"/api/v1/transports/{kind}",
+                responses=PROBLEM_RESPONSES,
+            )
     for k in kinds:
         if k.router is not None:
             app.include_router(
@@ -343,7 +361,7 @@ def create_app(
     @app.get("/readyz", include_in_schema=False)
     async def readyz(request: Request) -> JSONResponse:
         s: Services = request.app.state.svc
-        checks = {"database": await s.storage.ping(), "mqtt": s.ingest.connected}
+        checks = {"database": await s.storage.ping(), "mqtt": s.transports.connected}
         ok = all(checks.values())
         return JSONResponse(
             {"status": "ok" if ok else "unavailable", "checks": checks},

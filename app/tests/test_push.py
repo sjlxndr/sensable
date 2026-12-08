@@ -50,13 +50,16 @@ def test_notifier_fanout_and_rate_limit(client: TestClient, tmp_path: Any) -> No
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
     for _ in range(4):
         client.portal.call(
-            svc.ingest.handle,
+            svc.transports.handle,
             "zigbee2mqtt/greenhouse_plug/availability",
             b'{"state":"offline"}',
             t0,
         )
         client.portal.call(
-            svc.ingest.handle, "zigbee2mqtt/greenhouse_plug/availability", b'{"state":"online"}', t0
+            svc.transports.handle,
+            "zigbee2mqtt/greenhouse_plug/availability",
+            b'{"state":"online"}',
+            t0,
         )
     assert len(sent) == 2  # capped per hour
     assert sent[0]["title"] == "Device offline"

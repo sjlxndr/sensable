@@ -31,7 +31,8 @@ format:
 
 openapi:
 	cd app && ../$(PY) -c "import json; from sensable.api.app import create_app; from sensable.config import Settings, SiteConfig; \
-	app = create_app(Settings(database_url='sqlite+aiosqlite://', static_dir=None), SiteConfig(), background=False); \
+	from sensable.transports import installed; \
+	app = create_app(Settings(database_url='sqlite+aiosqlite://', static_dir=None, transports=[t.kind for t in installed()]), SiteConfig(), background=False); \
 	open('../docs/api/openapi.json','w').write(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + '\n')"
 
 schema:

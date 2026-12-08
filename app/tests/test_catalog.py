@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from sensable.catalog import parse_bridge_devices
+from sensable.transports.zigbee2mqtt.catalog import parse_bridge_devices
 
 from .conftest import bridge_devices
 
@@ -63,7 +63,7 @@ def test_an_entry_with_a_malformed_address_or_name_is_refused_and_logged(
 ) -> None:
     """Issue #209: the rest of the list is still read."""
     good = entry("0xa4c1380000000005", "good")
-    with caplog.at_level(logging.WARNING, logger="sensable.catalog"):
+    with caplog.at_level(logging.WARNING, logger="sensable.transports.zigbee2mqtt.catalog"):
         devs = parse_bridge_devices([entry(ieee, name), good])
     assert [d.id for d in devs] == ["zigbee:0xa4c1380000000005"]
     assert "bridge/devices" in caplog.text

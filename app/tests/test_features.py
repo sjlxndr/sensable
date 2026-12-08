@@ -24,7 +24,7 @@ H = {"X-Requested-With": "sensable"}
 F = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
 COMMAND = "/api/v1/devices/greenhouse_plug/commands"
-PERMIT = "/api/v1/bridge/permit-join"
+PERMIT = "/api/v1/transports/zigbee2mqtt/permit-join"
 ADMIN = "admin@example.com"
 
 
@@ -174,10 +174,10 @@ def test_patch_takes_effect_without_a_restart(settings: Settings) -> None:
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         sent: list[tuple[str, dict[str, Any]]] = []
 
-        async def fake_publish(name: str, payload: dict[str, Any]) -> None:
-            sent.append((name, payload))
+        async def fake_write(dev: Any, key: str, value: Any) -> None:
+            sent.append((dev.friendly_name, {key: value}))
 
-        c.app.state.svc.ingest.publish_set = fake_publish  # type: ignore[attr-defined]
+        c.app.state.svc.transports.running("zigbee2mqtt").write = fake_write  # type: ignore[attr-defined]
         assert switch(c).status_code == 200
         cmd = {"property": "state", "value": "OFF"}
         assert c.post(COMMAND, json=cmd, headers=H).status_code == 403

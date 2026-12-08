@@ -203,7 +203,7 @@ def _critical(settings: Settings, sticky: bool, kind: str) -> list[dict[str, Any
 
         def temp(v: float, at: datetime) -> None:
             c.portal.call(  # type: ignore[union-attr]
-                svc(c).ingest.handle,
+                svc(c).transports.handle,
                 "zigbee2mqtt/greenhouse_th",
                 f'{{"temperature": {v}}}'.encode(),
                 at,
@@ -255,7 +255,7 @@ def test_a_warning_is_never_sticky(client: TestClient, sticky: bool) -> None:
     body = {"push": {"sticky_critical": sticky}}
     assert client.patch("/api/v1/me/preferences", json=body, headers=H).status_code == 200
     client.portal.call(  # type: ignore[union-attr]
-        svc(client).ingest.handle,
+        svc(client).transports.handle,
         "zigbee2mqtt/greenhouse_plug/availability",
         b'{"state":"offline"}',
         T0,

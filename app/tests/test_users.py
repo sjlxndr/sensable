@@ -348,7 +348,7 @@ def test_push_follows_the_list(settings: Settings) -> None:
         remove(c, VIEWER)
         t0 = datetime(2026, 1, 1, tzinfo=UTC)
         c.portal.call(
-            svc.ingest.handle,
+            svc.transports.handle,
             "zigbee2mqtt/greenhouse_plug/availability",
             b'{"state":"offline"}',
             t0,

@@ -25,6 +25,7 @@ from typing import Any
 from pydantic_settings import SettingsConfigDict
 
 from sensable.properties import DeviceInfo, PropertySpec
+from sensable.registry import Device
 from sensable.remote import confirms_by_spec
 from sensable.transports import (
     Availability,
@@ -42,7 +43,6 @@ from sensable.transports import (
     TransportSettings,
     WriteFailed,
 )
-from sensable.registry import Device
 
 
 class BenchSettings(TransportSettings):
@@ -84,7 +84,8 @@ class Bench:
             raise ParseError("not a JSON object")
         if rest == "seen":
             specs = {
-                k: PropertySpec(property=k, name=k, **v) for k, v in (data.get("specs") or {}).items()
+                k: PropertySpec(property=k, name=k, **v)
+                for k, v in (data.get("specs") or {}).items()
             }
             info = DeviceInfo(
                 id=data["id"], friendly_name=data["name"], model=data.get("model"), properties=specs
@@ -95,7 +96,10 @@ class Bench:
         if rest == "state":
             return [
                 Report(
-                    data["id"], data["values"], republish=bool(data.get("republish")), name=data.get("name")
+                    data["id"],
+                    data["values"],
+                    republish=bool(data.get("republish")),
+                    name=data.get("name"),
                 )
             ]
         if rest == "availability":
@@ -123,18 +127,20 @@ class Bench:
             "details": {},
         }
 
-    def provisional(self, device_id: str) -> bool:
-        return device_id.split(":", 1)[1].startswith("tmp-")
-
-    async def rename(self, device: Device, name: str, actor: str) -> None:
+    async def rename(self, device: Device, name: str, actor: str) -> str:
         if self.refuse is not None:
             raise TransportError(self.refuse, "refused")
         self.renamed.append((device.id, name))
+        return name
 
     async def remove(self, device: Device, force: bool, actor: str) -> None:
         if self.refuse is not None:
             raise TransportError(self.refuse, "refused")
         self.removed.append((device.id, force))
+
+
+def provisional(device_id: str) -> bool:
+    return device_id.split(":", 1)[1].startswith("tmp-")
 
 
 transport = Transport(
@@ -145,4 +151,5 @@ transport = Transport(
     capabilities=frozenset(Capability),
     settings_model=BenchSettings,
     build=Bench,
+    provisional=provisional,
 )

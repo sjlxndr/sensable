@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy.exc import IntegrityError
 
-from sensable.catalog import zigbee_id
 from sensable.config import Settings
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import bridge_devices, feed
 from .test_alert_ack import _beside
@@ -211,8 +211,8 @@ def test_offline_off_for_one_device_and_on_for_another(c: TestClient) -> None:
 def test_battery_low_fires_at_the_devices_percent(c: TestClient) -> None:
     events = _events(c)
     _ok(c, "battery-low", {"on": True, "percent": 50}, OUTDOOR)
-    c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
-    c.portal.call(_svc(c).ingest.handle, f"{T}/greenhouse_th", b'{"battery": 40}', T0)
+    c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
+    c.portal.call(_svc(c).transports.handle, f"{T}/greenhouse_th", b'{"battery": 40}', T0)
     assert _seen(events) == [(OUTDOOR, "battery-low", "fired", "info")]
     assert events[0].as_dict()["below"] == 50
 
@@ -233,7 +233,7 @@ def test_a_new_severity_moves_the_level_and_peak_so_the_alert_resolves_at_it(
 
 def test_a_new_percent_re_evaluates_battery_low_from_its_last_value(c: TestClient) -> None:
     events = _events(c)
-    c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+    c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
     assert _seen(events) == [(OUTDOOR, "battery-low", "fired", "info")]
     _ok(c, "battery-low", {"on": True, "percent": 5}, OUTDOOR)
     assert _seen(events)[-1] == (OUTDOOR, "battery-low", "resolved", "info")

@@ -19,9 +19,9 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig, load_site_config
 from sensable.storage.tables import audit_log
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 from tests.conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
 
 from .. import KIND as CHART
@@ -223,7 +223,7 @@ def capture_bus(c: TestClient) -> list[str]:
 
 def handle(c: TestClient, name: str, payload: dict[str, Any], at: datetime) -> None:
     raw = json.dumps(payload).encode()
-    c.portal.call(svc(c).ingest.handle, f"zigbee2mqtt/{name}", raw, at)  # type: ignore[union-attr]
+    c.portal.call(svc(c).transports.handle, f"zigbee2mqtt/{name}", raw, at)  # type: ignore[union-attr]
 
 
 def iso(ts: datetime) -> str:

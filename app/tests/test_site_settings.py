@@ -197,7 +197,7 @@ def _pushes(settings: Settings, defaults: dict[str, Any], own: dict[str, Any]) -
 
         def temp(v: float, at: datetime) -> None:
             c.portal.call(  # type: ignore[union-attr]
-                svc(c).ingest.handle,
+                svc(c).transports.handle,
                 "zigbee2mqtt/greenhouse_th",
                 f'{{"temperature": {v}}}'.encode(),
                 at,

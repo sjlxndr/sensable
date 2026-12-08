@@ -191,6 +191,7 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
         public_url="https://sensable.test",
         metrics_enabled=True,
         users_dir=tmp_path / "users",
+        transports=["zigbee2mqtt"],
     )
 
 
@@ -204,4 +205,4 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
 def feed(client: TestClient, topic: str, payload: Any) -> None:
     raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    client.portal.call(client.app.state.svc.ingest.handle, topic, raw)  # type: ignore[union-attr,attr-defined]
+    client.portal.call(client.app.state.svc.transports.handle, topic, raw)  # type: ignore[union-attr,attr-defined]

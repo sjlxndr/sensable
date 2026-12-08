@@ -1,79 +1,44 @@
 # SPDX-License-Identifier: Apache-2.0
-"""MQTT ingest: Zigbee2MQTT topics → registry, storage, alerts and live bus.
+"""Ingest: a transport's events applied to the registry, storage, alerts, rules and live bus.
 
-Topic conventions (unchanged from Zigbee2MQTT):
-  <base>/bridge/devices         retained device catalog
-  <base>/bridge/state           {"state": "online"|"offline"}
-  <base>/bridge/info            version, coordinator, network, permit join
-  <base>/bridge/event           device joined / interviewed / left
-  <base>/bridge/response/<req>  answers to our bridge requests, matched by transaction
-  <base>/<friendly_name>        device state (JSON object)
-  <base>/<friendly_name>/availability  {"state": "online"|"offline"}
-Friendly names may contain "/", so parsing works from the end of the topic.
+Each connection hands over the events of one message at a time (docs/specs/transports.md). An
+event naming an ID outside the transport's own, replacing another transport's device, or making a
+device past the transport's cap, is refused: dropped, counted and logged.
 """
 
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
-import uuid
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-import aiomqtt
-from prometheus_client import Counter
-
-from .catalog import parse_bridge_devices, zigbee_id
 from .commands import CommandTracker
+from .connections import MQTT_MESSAGES, drop
 from .derived import derive
-from .storage.repo import utcnow
+from .registry import Device
+from .transports import (
+    Availability,
+    Capability,
+    DeviceList,
+    DeviceSeen,
+    Event,
+    Health,
+    Report,
+    WriteFailed,
+)
 
 if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .automations import Automations
     from .bus import Bus
     from .config import Settings
+    from .connections import Connection, Transports
     from .registry import Registry
     from .remote import RemoteSettings
     from .storage.repo import Storage
 
 log = logging.getLogger(__name__)
-
-MQTT_MESSAGES = Counter("sensable_mqtt_messages_total", "MQTT messages received", ["kind"])
-
-# Seconds to wait for Zigbee2MQTT to answer a bridge request. A remove waits on the device's
-# leave response, which Zigbee2MQTT itself gives up on after about 10 s.
-REQUEST_TIMEOUT = 30.0
-# A rename is a settings write and a few publishes, with no radio traffic (ADR-0016).
-RENAME_TIMEOUT = 10.0
-_PAIRING_EVENTS = ("device_joined", "device_interview", "device_leave")
-
-_IGNORED_SUFFIXES = ("/set", "/get")
-_IGNORED_BRIDGE = (
-    "request/",
-    "logging",
-    "extensions",
-    "groups",
-    "definitions",
-    "converters",
-    "health",
-)
-
-
-def is_republish(stored: dict[str, Any], payload: dict[str, Any]) -> bool:
-    """Zigbee2MQTT resending state Sensable already has, not news from the device.
-
-    True when the payload carries a string `last_seen` and every key in it is already stored
-    with the same JSON value (docs/specs/republished-state.md).
-    """
-    if not isinstance(payload.get("last_seen"), str):
-        return False
-    return all(k in stored and _json(stored[k]) == _json(v) for k, v in payload.items())
-
-
-def _json(v: Any) -> str:
-    return json.dumps(v, sort_keys=True)
 
 
 class Ingest:
@@ -84,22 +49,17 @@ class Ingest:
         storage: Storage,
         alerts: AlertEngine,
         bus: Bus,
+        transports: Transports,
     ) -> None:
-        self.settings = settings
-        self.base = settings.mqtt_base_topic.rstrip("/")
         self.registry = registry
         self.storage = storage
         self.alerts = alerts
         self.bus = bus
-        self.connected = False
-        self.client: aiomqtt.Client | None = None
-        self.request_timeout = REQUEST_TIMEOUT
-        self.rename_timeout = RENAME_TIMEOUT
-        self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
+        self.transports = transports
         self.commands = CommandTracker(
             registry,
             bus,
-            lambda name, payload: self.publish_set(name, payload),
+            transports.write,
             settings.command_resend_after,
             settings.command_max_sends,
         )
@@ -108,116 +68,137 @@ class Ingest:
         # Set once services are built: rules see every report (docs/specs/automations.md).
         self.automations: Automations | None = None
 
+    # ------------------------------------------------------------------ refusals
+    def _refusal(self, conn: Connection, ev: Event) -> tuple[str, str] | None:
+        """(device ID, reason) when the event is refused, else None."""
+        if isinstance(ev, DeviceList | Health):
+            return None
+        device_id = ev.info.id if isinstance(ev, DeviceSeen) else ev.id
+        reason = conn.plugin.refusal(device_id)
+        if reason is not None:
+            return device_id, reason
+        replaced = None
+        if isinstance(ev, DeviceSeen) and ev.replaces is not None:
+            reason = conn.plugin.refusal(ev.replaces)
+            if reason is not None:
+                return ev.replaces, reason
+            replaced = self.registry.by_id.get(ev.replaces)
+            if replaced is not None and replaced.transport != conn.kind:
+                return ev.replaces, "foreign"
+        if (
+            device_id not in self.registry.by_id
+            and replaced is None
+            and not isinstance(ev, WriteFailed)
+        ):
+            own = sum(1 for d in self.registry.by_id.values() if d.transport == conn.kind)
+            if own >= conn.settings.max_devices:
+                return device_id, "cap"
+        return None
+
     # ------------------------------------------------------------------ dispatch
-    async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
-        now = now or utcnow()
-        if not topic.startswith(self.base + "/"):
-            return
-        rest = topic[len(self.base) + 1 :]
-        if rest.startswith("bridge/"):
-            await self._bridge(rest[len("bridge/") :], raw)
-            return
-        if rest.endswith(_IGNORED_SUFFIXES) or "/set/" in rest:
-            return
-        try:
-            payload = json.loads(raw) if raw else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            MQTT_MESSAGES.labels("invalid").inc()
-            log.warning("non-JSON payload ignored", extra={"topic": topic})
-            return
-        if rest.endswith("/availability"):
-            await self._availability(rest[: -len("/availability")], payload, now)
-        elif isinstance(payload, dict):
-            await self._state(rest, payload, now)
-        else:
-            MQTT_MESSAGES.labels("ignored").inc()
+    async def apply(self, conn: Connection, events: Sequence[Event], now: datetime) -> None:
+        seen: list[DeviceSeen] = []
+        described = 0
+        listed = False
+        for ev in events:
+            refused = self._refusal(conn, ev)
+            if refused is not None:
+                device_id, reason = refused
+                drop(conn.kind, reason)
+                log.warning(
+                    "%s: event for %s refused (%s)",
+                    conn.kind,
+                    device_id,
+                    reason,
+                    extra={"transport": conn.kind, "device": device_id, "reason": reason},
+                )
+                continue
+            if isinstance(ev, DeviceSeen):
+                seen.append(ev)
+                continue
+            if seen:
+                await self._seen(conn, seen)
+                described += len(seen)
+                listed, seen = True, []
+            if isinstance(ev, DeviceList):
+                async with self.registry.lock:
+                    self.registry.apply_list(conn.kind, ev.ids)
+                    await self.storage.apply_list(conn.kind, ev.ids)
+                listed = True
+            elif isinstance(ev, Report):
+                await self._report(conn, ev, now)
+            elif isinstance(ev, Availability):
+                await self._availability(conn, ev, now)
+            elif isinstance(ev, Health):
+                self.bus.publish("transport", self.transports.entry(conn.kind))
+            elif isinstance(ev, WriteFailed) and self.remote is not None:
+                await self.remote.fail(ev.request)
+        if seen:
+            await self._seen(conn, seen)
+            described += len(seen)
+            listed = True
+        if listed:
+            self.bus.publish("catalog", {"count": described})
 
-    async def _bridge(self, sub: str, raw: bytes) -> None:
-        if sub.startswith(_IGNORED_BRIDGE):
-            return
-        try:
-            payload = json.loads(raw) if raw else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            # Very old Z2M published bridge/state as plain "online"/"offline".
-            payload = {"state": raw.decode(errors="replace")}
-        if sub.startswith("response/"):
-            self._response(sub[len("response/") :], payload)
-        elif sub == "event":
-            self._event(payload)
-        elif sub == "devices" and isinstance(payload, list):
-            MQTT_MESSAGES.labels("catalog").inc()
-            async with self.registry.lock:
-                rows = self.registry.apply_catalog(parse_bridge_devices(payload))
-                await self.storage.sync_catalog(rows)
-            log.info("device catalog updated", extra={"devices": len(rows)})
-            self.bus.publish("catalog", {"count": len(rows)})
-        elif sub == "state":
-            self.registry.bridge["state"] = (payload or {}).get("state")
-            self._publish_bridge()
-        elif sub == "info" and isinstance(payload, dict):
-            self.registry.bridge["info"] = {
-                "version": payload.get("version"),
-                "coordinator": (payload.get("coordinator") or {}).get("type"),
-                "channel": (payload.get("network") or {}).get("channel"),
-                "permit_join": payload.get("permit_join"),
-                "permit_join_end": _epoch_ms(payload.get("permit_join_end")),
-            }
-            self._publish_bridge()
+    def _ensure(self, conn: Connection, device_id: str, name: str | None) -> Device:
+        """The device, made first when the core does not know it, now owned by ``conn``'s
+        transport and, for a transport without a complete list, listed."""
+        dev = self.registry.by_id.get(device_id)
+        if dev is None:
+            dev = Device(
+                device_id,
+                name or device_id.split(":", 1)[1],
+                conn.kind,
+                conn.plugin.provisional(device_id),
+            )
+            self.registry.add(dev)
+        dev.transport = conn.kind
+        if Capability.complete_list not in conn.plugin.capabilities and not dev.provisional:
+            dev.in_catalog = True
+        return dev
 
-    def _publish_bridge(self) -> None:
-        b = self.registry.bridge
-        self.bus.publish("bridge", {"state": b["state"], **(b["info"] or {})})
+    def _lists(self, conn: Connection, dev: Device) -> bool:
+        return Capability.complete_list not in conn.plugin.capabilities and not dev.provisional
 
-    def _response(self, path: str, payload: Any) -> None:
-        txn = payload.get("transaction") if isinstance(payload, dict) else None
-        fut = self._pending.get((path, txn)) if isinstance(txn, str) else None
-        if fut is not None and not fut.done():
-            fut.set_result(payload)
+    async def _seen(self, conn: Connection, seen: list[DeviceSeen]) -> None:
+        MQTT_MESSAGES.labels(conn.kind, "catalog").inc()
+        async with self.registry.lock:
+            rows = [
+                (
+                    self.registry.apply_seen(
+                        conn.kind, ev.info, ev.replaces, not conn.plugin.provisional(ev.info.id)
+                    ),
+                    ev.replaces,
+                )
+                for ev in seen
+            ]
+            await self.storage.apply_seen(rows)
+        log.info("device list updated", extra={"transport": conn.kind, "devices": len(rows)})
 
-    def _event(self, payload: Any) -> None:
-        """Relay join progress to the UI. Every field is device-supplied; only strings pass."""
-        if not isinstance(payload, dict) or payload.get("type") not in _PAIRING_EVENTS:
-            return
-        data = payload.get("data")
-        if not isinstance(data, dict):
-            return
-        out: dict[str, Any] = {"type": payload["type"]}
-        if isinstance(data.get("ieee_address"), str):
-            out["device"] = zigbee_id(data["ieee_address"])
-        for key in ("friendly_name", "status"):
-            if isinstance(data.get(key), str):
-                out[key] = data[key]
-        if isinstance(data.get("supported"), bool):
-            out["supported"] = data["supported"]
-        definition = data.get("definition")
-        if isinstance(definition, dict):
-            for key in ("model", "vendor", "description"):
-                if isinstance(definition.get(key), str):
-                    out[key] = definition[key]
-        if "device" in out:
-            self.bus.publish("pairing", out)
-
-    async def _availability(self, name: str, payload: Any, now: datetime) -> None:
-        MQTT_MESSAGES.labels("availability").inc()
-        state = payload.get("state") if isinstance(payload, dict) else payload
-        if state not in ("online", "offline"):
+    async def _availability(self, conn: Connection, ev: Availability, now: datetime) -> None:
+        MQTT_MESSAGES.labels(conn.kind, "availability").inc()
+        if ev.state not in ("online", "offline"):
             return
         async with self.registry.lock:
-            dev = self.registry.resolve_topic_name(name)
+            dev = self._ensure(conn, ev.id, ev.name)
             was = dev.availability
-            dev.availability, dev.availability_at = state, now
-        await self.storage.set_availability(dev.id, state, now)
-        self.bus.publish("availability", {"device": dev.id, "state": state, "ts": now.isoformat()})
-        await self.alerts.on_availability(dev, state, now)
+            dev.availability, dev.availability_at = ev.state, now
+        await self.storage.set_availability(
+            dev.id, ev.state, now, transport=conn.kind, listed=self._lists(conn, dev)
+        )
+        self.bus.publish(
+            "availability", {"device": dev.id, "state": ev.state, "ts": now.isoformat()}
+        )
+        await self.alerts.on_availability(dev, ev.state, now)
         if self.automations is not None:
-            await self.automations.on_availability(dev, state, now)
-        if self.remote is not None and state == "online" and was != "online":
+            await self.automations.on_availability(dev, ev.state, now)
+        if self.remote is not None and ev.state == "online" and was != "online":
             await self.remote.on_online(dev)
 
-    async def _state(self, name: str, payload: dict[str, Any], now: datetime) -> None:
+    async def _report(self, conn: Connection, ev: Report, now: datetime) -> None:
+        payload, republish = ev.payload, ev.republish
         async with self.registry.lock:
-            dev = self.registry.resolve_topic_name(name)
-            republish = is_republish(dev.state, payload)
+            dev = self._ensure(conn, ev.id, ev.name)
             if self.automations is not None:
                 # Before the tracker and the merge: a hand switch is judged against both.
                 self.automations.before_report(dev, payload, republish, now)
@@ -225,7 +206,7 @@ class Ingest:
             # already has is a republish (docs/specs/command-tracking.md).
             self.commands.observe(dev, payload)
             if not republish:
-                MQTT_MESSAGES.labels("state").inc()
+                MQTT_MESSAGES.labels(conn.kind, "state").inc()
                 derived = derive(dev.properties, payload)
                 # A payload key naming a derived property is not the device's to set.
                 reported = {k: v for k, v in payload.items() if k not in derived}
@@ -238,122 +219,26 @@ class Ingest:
                     if v is not None:
                         values.append((key, v))
                 values += [(k, v) for k, v in derived.items() if v is not None]
-                state = {**reported, **derived}
+                state: dict[str, Any] = {**reported, **derived}
                 dev.state = {**dev.state, **state}
                 dev.last_seen = now
         if self.remote is not None:
             # A republish too, for the same reason as commands.observe; it only confirms.
             await self.remote.on_state(dev, payload, republish)
         if republish:
-            MQTT_MESSAGES.labels("republished").inc()
+            MQTT_MESSAGES.labels(conn.kind, "republished").inc()
             return
-        await self.storage.record_state(dev.id, dev.friendly_name, now, payload, values, dev.state)
+        await self.storage.record_state(
+            dev.id,
+            dev.friendly_name,
+            now,
+            payload,
+            values,
+            dev.state,
+            transport=conn.kind,
+            listed=self._lists(conn, dev),
+        )
         self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": state})
         await self.alerts.on_values(dev, dict(values), now)
         if self.automations is not None:
             await self.automations.after_report(dev, dict(values), now)
-
-    # ------------------------------------------------------------------ MQTT loop
-    async def run(self) -> None:
-        password = self.settings.read_secret(self.settings.mqtt_password_file)
-        backoff = 1.0
-        while True:
-            try:
-                async with aiomqtt.Client(
-                    hostname=self.settings.mqtt_host,
-                    port=self.settings.mqtt_port,
-                    username=self.settings.mqtt_username,
-                    password=password,
-                    identifier=f"sensable-{self.settings.mqtt_username}",
-                    keepalive=30,
-                ) as client:
-                    self.client = client
-                    await client.subscribe(f"{self.base}/#", qos=1)
-                    self.connected = True
-                    backoff = 1.0
-                    log.info("mqtt connected", extra={"host": self.settings.mqtt_host})
-                    async for msg in client.messages:
-                        try:
-                            await self.handle(str(msg.topic), bytes(msg.payload or b""))
-                        except Exception:
-                            log.exception(
-                                "failed to handle message", extra={"topic": str(msg.topic)}
-                            )
-            except aiomqtt.MqttError as exc:
-                self.connected = False
-                self.client = None
-                log.warning(
-                    "mqtt disconnected; retrying", extra={"error": str(exc), "retry_in": backoff}
-                )
-                await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 60)
-
-    async def publish_set(self, friendly_name: str, payload: dict[str, Any]) -> None:
-        """Publish ``<base>/<friendly_name>/set``.
-
-        Raises ``RuntimeError`` when MQTT is down or the publish fails.
-        """
-        if self.client is None:
-            raise RuntimeError("MQTT not connected")
-        try:
-            await self.client.publish(
-                f"{self.base}/{friendly_name}/set", json.dumps(payload), qos=1
-            )
-        except aiomqtt.MqttError as exc:
-            raise RuntimeError(f"MQTT publish failed: {exc}") from exc
-
-    async def bridge_send(
-        self, path: str, payload: dict[str, Any]
-    ) -> asyncio.Future[dict[str, Any]]:
-        """Publish ``<base>/bridge/request/<path>`` and return the future of its response.
-
-        The response is the message on ``<base>/bridge/response/<path>`` carrying this request's
-        ``transaction``, matched from before the publish, so one arriving during the publish
-        resolves the future. Raises ``RuntimeError`` when MQTT is down or the publish fails. The
-        future never resolves without a response: the caller bounds the wait, and cancels the
-        future to stop waiting, which forgets the request.
-        """
-        if self.client is None:
-            raise RuntimeError("MQTT not connected")
-        txn = uuid.uuid4().hex
-        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
-        self._pending[(path, txn)] = fut
-        fut.add_done_callback(self._forget)
-        try:
-            try:
-                await self.client.publish(
-                    f"{self.base}/bridge/request/{path}",
-                    json.dumps({**payload, "transaction": txn}),
-                    qos=1,
-                )
-            except aiomqtt.MqttError as exc:
-                raise RuntimeError(f"MQTT publish failed: {exc}") from exc
-        except BaseException:
-            fut.cancel()
-            self._forget(fut)
-            raise
-        return fut
-
-    async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """``bridge_send``, then wait for the response.
-
-        It waits until cancelled, so callers bound it with ``asyncio.timeout``
-        (``request_timeout``, ``rename_timeout``).
-        """
-        fut = await self.bridge_send(path, payload)
-        try:
-            return await fut
-        finally:
-            fut.cancel()
-            self._forget(fut)
-
-    def _forget(self, fut: asyncio.Future[dict[str, Any]]) -> None:
-        for key in [k for k, v in self._pending.items() if v is fut]:
-            del self._pending[key]
-
-
-def _epoch_ms(v: Any) -> str | None:
-    """Zigbee2MQTT's ``permit_join_end`` (epoch milliseconds) as an RFC 3339 string."""
-    if isinstance(v, bool) or not isinstance(v, int | float):
-        return None
-    return datetime.fromtimestamp(v / 1000, UTC).isoformat()

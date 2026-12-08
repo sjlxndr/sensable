@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_events, audit_log, device_settings, kv
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE, PROBE_TYPE
@@ -137,7 +137,7 @@ def alert_state(c: TestClient, rule: str, dev: str) -> str | None:
 
 
 def handle(c: TestClient, topic: str, payload: str, at: datetime) -> None:
-    c.portal.call(svc(c).ingest.handle, topic, payload.encode(), at)  # type: ignore[union-attr]
+    c.portal.call(svc(c).transports.handle, topic, payload.encode(), at)  # type: ignore[union-attr]
 
 
 # ---------------------------------------------------------------- source and shown settings

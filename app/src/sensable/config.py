@@ -446,11 +446,9 @@ class Settings(BaseSettings):
 
     public_url: str = "https://sensable.localhost"
 
-    mqtt_host: str = "mosquitto"
-    mqtt_port: int = 1883
-    mqtt_username: str = "sensable"
-    mqtt_password_file: Path | None = None
-    mqtt_base_topic: str = "zigbee2mqtt"
+    # The enabled transports, each a folder of sensable.transports (docs/specs/transports.md);
+    # each reads its own settings from the environment.
+    transports: list[str] = []
 
     # A device command is sent again this many seconds after a send no state has matched, up
     # to this many sends in all (docs/specs/command-tracking.md).

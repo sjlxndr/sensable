@@ -41,9 +41,9 @@ def wait_for(check: Callable[[], bool], timeout: float = 8.0) -> None:
 
 
 @contextmanager
-def broker(username: str = "sensable", tls: ssl.SSLContext | None = None) -> Iterator[
-    tuple[Broker, BlockingPortal]
-]:
+def broker(
+    username: str = "sensable", tls: ssl.SSLContext | None = None
+) -> Iterator[tuple[Broker, BlockingPortal]]:
     with start_blocking_portal() as portal:
         b = portal.call(lambda: Broker(username, PASSWORD, tls))
         portal.call(b.start)
@@ -57,9 +57,14 @@ def broker(username: str = "sensable", tls: ssl.SSLContext | None = None) -> Ite
 def running(settings: Settings, *enabled: str) -> Iterator[TestClient]:
     s = settings.model_copy(update={"transports": list(enabled)})
     app = create_app(
-        s, site_config(), verifier=HeaderVerifier(), background=True, transports=[BENCH, BENCH_OTHER]
+        s,
+        site_config(),
+        verifier=HeaderVerifier(),
+        background=True,
+        transports=[BENCH, BENCH_OTHER],
     )
     with TestClient(app, base_url="https://sensable.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 
 

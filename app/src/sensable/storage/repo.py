@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,7 +15,6 @@ from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
-from ..catalog import ZIGBEE2MQTT, placeholder_id
 from . import migrate
 from .tables import (
     alert_events,
@@ -146,41 +145,41 @@ class Storage:
         if existing:
             await conn.execute(update(devices).where(devices.c.id == row["id"]).values(**row))
         else:
-            await conn.execute(
-                insert(devices).values(created_at=utcnow(), transport=ZIGBEE2MQTT, **row)
-            )
+            await conn.execute(insert(devices).values(created_at=utcnow(), **row))
 
-    async def sync_catalog(self, catalog: Sequence[dict[str, Any]]) -> None:
-        """Apply the device list from ``bridge/devices``.
+    async def apply_seen(self, seen: Sequence[tuple[dict[str, Any], str | None]]) -> None:
+        """Store described devices, each row with the provisional device it replaces, if any.
 
-        Placeholder rows (``zigbee:unknown-<hash>``) created before the catalog arrived are
-        merged into the listed device so no history is lost.
+        A replaced device's raw messages, readings and alert events move to the new one, so no
+        history is lost; its hourly rows and alert state are rebuilt rather than merged.
         """
         async with self.engine.begin() as conn:
-            ids = [d["id"] for d in catalog]
-            for d in catalog:
-                await self.upsert_device(conn, {**d, "in_catalog": True})
-                placeholder = placeholder_id(d["friendly_name"])
-                if (
-                    await conn.execute(select(devices.c.id).where(devices.c.id == placeholder))
-                ).first():
-                    for tbl in (messages, readings, alert_events):
-                        await conn.execute(
-                            update(tbl)
-                            .where(tbl.c.device_id == placeholder)
-                            .values(device_id=d["id"])
-                        )
-                    # Hourly rows and alert state are cheap to rebuild; drop rather than merge.
+            for row, replaces in seen:
+                await self.upsert_device(conn, row)
+                if replaces is None:
+                    continue
+                for tbl in (messages, readings, alert_events):
                     await conn.execute(
-                        delete(readings_hourly).where(readings_hourly.c.device_id == placeholder)
+                        update(tbl).where(tbl.c.device_id == replaces).values(device_id=row["id"])
                     )
-                    await conn.execute(
-                        delete(alert_state).where(alert_state.c.device_id == placeholder)
-                    )
-                    await conn.execute(delete(devices).where(devices.c.id == placeholder))
+                await conn.execute(
+                    delete(readings_hourly).where(readings_hourly.c.device_id == replaces)
+                )
+                await conn.execute(delete(alert_state).where(alert_state.c.device_id == replaces))
+                await conn.execute(delete(devices).where(devices.c.id == replaces))
+
+    async def apply_list(self, transport: str, ids: Collection[str]) -> None:
+        """A transport's complete list: its own devices missing from it are unlisted."""
+        async with self.engine.begin() as conn:
             await conn.execute(
                 update(devices)
-                .where(and_(devices.c.id.not_in(ids), devices.c.in_catalog.is_(True)))
+                .where(
+                    and_(
+                        devices.c.transport == transport,
+                        devices.c.id.not_in(list(ids)),
+                        devices.c.in_catalog.is_(True),
+                    )
+                )
                 .values(in_catalog=False)
             )
 
@@ -192,23 +191,28 @@ class Storage:
         payload: dict[str, Any],
         values: Iterable[tuple[str, float]],
         merged_state: dict[str, Any],
+        *,
+        transport: str,
+        listed: bool = False,
     ) -> None:
+        """``listed`` lists the device; False leaves a stored device as it is."""
         async with self.engine.begin() as conn:
+            listing = {"in_catalog": True} if listed else {}
             res = await conn.execute(
                 update(devices)
                 .where(devices.c.id == device_id)
-                .values(last_seen=ts, last_state=merged_state)
+                .values(last_seen=ts, last_state=merged_state, transport=transport, **listing)
             )
             if res.rowcount == 0:
                 await conn.execute(
                     insert(devices).values(
                         id=device_id,
-                        transport=ZIGBEE2MQTT,
+                        transport=transport,
                         friendly_name=friendly_name,
                         properties={},
                         last_seen=ts,
                         last_state=merged_state,
-                        in_catalog=False,
+                        in_catalog=listed,
                         created_at=utcnow(),
                     )
                 )
@@ -219,12 +223,16 @@ class Storage:
             if rows:
                 await conn.execute(insert(readings), rows)
 
-    async def set_availability(self, device_id: str, state: str, ts: datetime) -> None:
+    async def set_availability(
+        self, device_id: str, state: str, ts: datetime, *, transport: str, listed: bool = False
+    ) -> None:
+        """A stored device's availability; ``listed`` lists it."""
         async with self.engine.begin() as conn:
+            listing = {"in_catalog": True} if listed else {}
             await conn.execute(
                 update(devices)
                 .where(devices.c.id == device_id)
-                .values(availability=state, availability_at=ts)
+                .values(availability=state, availability_at=ts, transport=transport, **listing)
             )
 
     async def last_message(self, device_id: str) -> dict[str, Any] | None:

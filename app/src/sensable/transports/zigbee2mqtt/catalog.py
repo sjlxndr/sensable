@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any
 
-from .properties import REPORTED, DeviceInfo, PropertySpec
+from ...properties import REPORTED, DeviceInfo, PropertySpec
 
 
 def _num(v: Any) -> float | None:
@@ -110,8 +110,6 @@ def parse_bridge_devices(payload: list[dict[str, Any]]) -> list[DeviceInfo]:
 
 ZIGBEE = "zigbee:"
 """The namespace of every device Zigbee2MQTT reports (docs/specs/transports.md)."""
-ZIGBEE2MQTT = "zigbee2mqtt"
-"""The transport that owns every device, until other transports exist."""
 
 
 def zigbee_id(ieee: str) -> str:

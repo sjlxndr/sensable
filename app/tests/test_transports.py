@@ -50,6 +50,7 @@ def started(
         transports=[BENCH, BENCH_OTHER],
     )
     with TestClient(app, base_url="https://sensable.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 
 
@@ -293,7 +294,9 @@ def test_a_write_to_a_topic_with_a_wildcard_or_empty_segment_is_refused(
 ) -> None:
     seen(c, "bench:a1", name, specs={"state": SWITCH})
     sent = mqtt(c)
-    r = c.post("/api/v1/devices/bench:a1/commands", json={"property": "state", "value": "ON"}, headers=OP)
+    r = c.post(
+        "/api/v1/devices/bench:a1/commands", json={"property": "state", "value": "ON"}, headers=OP
+    )
     assert r.status_code == 503, r.text
     assert sent.sent == []
 
@@ -414,7 +417,9 @@ def test_with_no_transport_enabled_the_app_warns_at_startup(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
     s = settings.model_copy(update={"transports": []})
-    app = create_app(s, site_config(), verifier=HeaderVerifier(), background=False, transports=[BENCH])
+    app = create_app(
+        s, site_config(), verifier=HeaderVerifier(), background=False, transports=[BENCH]
+    )
     with caplog.at_level(logging.WARNING), TestClient(app, base_url="https://sensable.test"):
         pass
     assert "no transport is enabled" in caplog.text
@@ -464,7 +469,9 @@ def test_the_site_lists_each_enabled_transport(settings: Settings) -> None:
 def test_a_command_answers_no_topic(c: TestClient) -> None:
     seen(c, "bench:a1", "porch", specs={"state": SWITCH})
     sent = mqtt(c)
-    r = c.post("/api/v1/devices/bench:a1/commands", json={"property": "state", "value": "ON"}, headers=OP)
+    r = c.post(
+        "/api/v1/devices/bench:a1/commands", json={"property": "state", "value": "ON"}, headers=OP
+    )
     assert r.status_code == 202, r.text
     assert "topic" not in r.json() and r.json()["payload"] == {"state": "ON"}
     assert sent.sent == [("bench/porch/set", {"state": "ON"})]
@@ -477,7 +484,9 @@ def test_readyz_needs_every_enabled_transport_connected(settings: Settings) -> N
         svc(c).transports.connection("bench").connected = True
         assert c.get("/readyz").json()["checks"]["mqtt"] is True
     s = settings.model_copy(update={"transports": []})
-    app = create_app(s, site_config(), verifier=HeaderVerifier(), background=False, transports=[BENCH])
+    app = create_app(
+        s, site_config(), verifier=HeaderVerifier(), background=False, transports=[BENCH]
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         assert c.get("/readyz").json()["checks"]["mqtt"] is True
 
@@ -493,6 +502,9 @@ def test_messages_are_counted_by_transport_with_no_invalid_kind(c: TestClient) -
     report(c, "bench:a1", {"temperature": 1.0})
     assert count("state") == before + 1
     send(c, "bench/state", b"not json")
-    assert REGISTRY.get_sample_value(
-        "sensable_mqtt_messages_total", {"transport": "bench", "kind": "invalid"}
-    ) is None
+    assert (
+        REGISTRY.get_sample_value(
+            "sensable_mqtt_messages_total", {"transport": "bench", "kind": "invalid"}
+        )
+        is None
+    )

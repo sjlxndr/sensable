@@ -77,7 +77,7 @@ class CommandTracker:
         self,
         registry: Registry,
         bus: Bus,
-        send: Callable[[str, dict[str, Any]], Awaitable[None]],
+        send: Callable[[Device, str, Any], Awaitable[None]],
         resend_after: float,
         max_sends: int,
     ) -> None:
@@ -184,7 +184,7 @@ class CommandTracker:
                 self._end(it, "not_confirmed")
                 return
             try:
-                await self.send(dev.friendly_name, {it.property: it.value})
+                await self.send(dev, it.property, it.value)
             except RuntimeError as exc:
                 log.warning("resend of %s to %s failed: %s", it.property, it.device, exc)
                 self._end(it, "not_confirmed")

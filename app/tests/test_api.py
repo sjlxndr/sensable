@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -111,10 +112,10 @@ def test_control_enabled(settings: Settings) -> None:
         feed(c, "zigbee2mqtt/bridge/devices", catalog())
         sent = []
 
-        async def fake_publish(name: str, payload: dict) -> None:  # type: ignore[type-arg]
-            sent.append((name, payload))
+        async def fake_write(dev: Any, key: str, value: Any) -> None:
+            sent.append((dev.friendly_name, {key: value}))
 
-        c.app.state.svc.ingest.publish_set = fake_publish  # type: ignore[attr-defined]
+        c.app.state.svc.transports.running("zigbee2mqtt").write = fake_write  # type: ignore[attr-defined]
         url = "/api/v1/devices/greenhouse_plug/commands"
         viewer = {**H, "X-Test-User": "viewer@example.com"}
         op = {**H, "X-Test-User": "op@example.com"}

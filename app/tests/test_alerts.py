@@ -8,9 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import BUILTIN_RULE_IDS, Settings, SiteConfig
 from sensable.push import Notifier
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -33,7 +33,7 @@ def _setup(client: TestClient) -> tuple[Any, list[Any]]:
 
 def _temp(client: TestClient, svc: Any, v: float, at: datetime) -> None:
     client.portal.call(
-        svc.ingest.handle,
+        svc.transports.handle,
         f"{T}/greenhouse_th",
         f'{{"temperature": {v}, "battery": 90}}'.encode(),
         at,
@@ -80,12 +80,15 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
     feed(client, f"{T}/greenhouse_plug/availability", {"state": "online"})
     assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired"), ("offline", "resolved")]
     events.clear()
-    client.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+    client.portal.call(svc.transports.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
     assert [(e.rule.id, e.kind) for e in events] == [("battery-low", "fired")]
     client.portal.call(svc.alerts.tick, T0 + timedelta(hours=3))
     assert ("stale", "fired") in [(e.rule.id, e.kind) for e in events]
     client.portal.call(
-        svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(hours=3, minutes=1)
+        svc.transports.handle,
+        f"{T}/outdoor_th",
+        b'{"battery": 22}',
+        T0 + timedelta(hours=3, minutes=1),
     )
     kinds = [(e.rule.id, e.kind) for e in events]
     assert ("stale", "resolved") in kinds
@@ -117,7 +120,7 @@ def _stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
 
 def _handle(c: TestClient, topic: str, payload: bytes, at: datetime) -> None:
     svc = c.app.state.svc  # type: ignore[attr-defined]
-    c.portal.call(svc.ingest.handle, f"{T}/{topic}", payload, at)
+    c.portal.call(svc.transports.handle, f"{T}/{topic}", payload, at)
 
 
 def _stored(c: TestClient, dev: str) -> list[tuple[str, str]]:
@@ -129,7 +132,7 @@ def _stored(c: TestClient, dev: str) -> list[tuple[str, str]]:
 def test_a_hidden_battery_device_raises_no_battery_low(settings: Settings) -> None:
     with _stack(settings, _devices(outdoor_th={"hidden": True})) as c:
         svc, events = _setup(c)
-        c.portal.call(svc.ingest.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
+        c.portal.call(svc.transports.handle, f"{T}/outdoor_th", b'{"battery": 15}', T0)
         assert events == []
         assert svc.alerts.active() == []
 

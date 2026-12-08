@@ -8,7 +8,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -20,17 +20,17 @@ from .. import __version__
 from ..alert_config import AlertConfigError, Override, Rule, RuleSpec
 from ..auth import Principal
 from ..automations import Output, can_be_output
-from ..catalog import ieee_of
 from ..config import Panel, Role, fmt_duration, parse_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..features import FeaturesError
 from ..layout import LocationError
-from ..naming import clean_name, name_refs, name_taken
+from ..naming import name_refs
 from ..push import merged_prefs, patched_prefs
 from ..registry import Device
 from ..remote import RemoteError
 from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
+from ..transports import Capability, TransportError
 from ..users import UsersError
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
@@ -46,7 +46,6 @@ from .schemas import (
     AlertUnackIn,
     AutomationIn,
     AutomationOut,
-    BridgeOut,
     CommandIn,
     CommandIntent,
     CommandOut,
@@ -67,7 +66,6 @@ from .schemas import (
     LocationOrderIn,
     LocationOut,
     LocationPatchIn,
-    MaintenanceRequestOut,
     MeOut,
     MessageOut,
     Page,
@@ -75,8 +73,6 @@ from .schemas import (
     PanelOrderIn,
     PanelOut,
     PanelPutIn,
-    PermitJoinIn,
-    PermitJoinOut,
     PointOut,
     PrefsIn,
     PropertyOut,
@@ -93,6 +89,7 @@ from .schemas import (
     SiteSettingsIn,
     SiteSettingsOut,
     SiteValues,
+    TransportOut,
     UnitsRetentionValues,
     UserIn,
     UserOut,
@@ -139,6 +136,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         power_source=info.power_source if info else None,
         battery_powered=d.battery_powered,
         in_catalog=d.in_catalog,
+        transport=d.transport,
         availability=d.availability if d.availability in ("online", "offline") else None,
         last_seen=d.last_seen,
         properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
@@ -245,8 +243,6 @@ def get_device(s: Any, device_id: str, *, hidden: bool = False) -> Device:
 # ---------------------------------------------------------------- site
 @router.get("/site", response_model=SiteOut, tags=["site"])
 async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
-    b = s.registry.bridge
-    info = b.get("info") or {}
     return SiteOut(
         app_name=s.site_settings.app_name,
         name=s.site_name,
@@ -264,7 +260,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         users_source=s.users.source,
         alerts_source=s.alerts.conf.source,
         stale_after_default=fmt_duration(d) if (d := s.alerts.conf.stale_after_default) else None,
-        bridge=BridgeOut(state=b.get("state"), mqtt_connected=s.ingest.connected, **info),
+        transports=[TransportOut(**t) for t in s.transports.entries()],
         version=__version__,
         branding=s.site_settings.branding,
     )
@@ -755,49 +751,20 @@ async def get_device_name(
     "/devices/{device_id}/name",
     response_model=RenameOut,
     tags=["devices"],
-    description="Rename the device in Zigbee2MQTT (ADR-0016). Answers once Zigbee2MQTT confirms; "
-    "409 when it refuses, 504 when it does not answer. Requires the admin role.",
+    description="Rename the device at its transport (ADR-0016). Answers once the transport "
+    "confirms; 409 when it refuses or does not rename, 504 when it does not answer. Requires the "
+    "admin role.",
 )
 async def rename_device(
     device_id: str, body: RenameIn, p: Admin, s: Annotated[Any, Depends(svc)]
 ) -> RenameOut:
     d = get_device(s, device_id)
-    if not d.in_catalog:
-        raise ApiError(409, "device is not in Zigbee2MQTT's device list")
-    try:
-        name = clean_name(body.name)
-    except ValueError as exc:
-        raise ApiError(422, str(exc)) from exc
-    if name == d.friendly_name:
-        raise ApiError(422, "name is the device's current name")
-    if name_taken(s.registry, d, name):
-        raise ApiError(409, f"another device already uses {name!r}")
+    conn = require_transport(s, d, Capability.rename)
     old = d.friendly_name
-
-    async def audit(result: str) -> None:
-        await s.storage.audit(
-            p.email, "device.rename", d.id, {"from": old, "to": name, "result": result}
-        )
-
     try:
-        async with asyncio.timeout(s.ingest.rename_timeout):
-            resp = await s.ingest.bridge_request(
-                "device/rename", {"from": ieee_of(d.id), "to": name}
-            )
-    except RuntimeError as exc:
-        raise ApiError(503, str(exc)) from exc
-    except TimeoutError as exc:
-        await audit("timeout")
-        raise ApiError(
-            504,
-            f"Zigbee2MQTT did not answer within {s.ingest.rename_timeout:g} s; the rename may "
-            "still have been applied. After an upgrade, run `./sensable build` then `./sensable up` "
-            "so the broker allows the request.",
-        ) from exc
-    if resp.get("status") != "ok":
-        await audit("error")
-        raise ApiError(409, f"Zigbee2MQTT refused the rename: {resp.get('error')}")
-    await audit("ok")
+        name = await conn.running.rename(d, body.name, p.email)
+    except TransportError as exc:
+        raise ApiError(exc.status, exc.detail) from exc
     return RenameOut(from_=old, to=name)
 
 
@@ -973,7 +940,7 @@ async def import_device_settings(
     "/device-settings/hidden",
     response_model=list[HiddenDeviceOut],
     tags=["devices"],
-    description="Hidden devices in Zigbee2MQTT's device list. Requires the admin role.",
+    description="Hidden devices their transports list. Requires the admin role.",
 )
 async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list[HiddenDeviceOut]:
     devs = [d for d in s.registry.by_id.values() if d.in_catalog and s.device_settings.hidden(d)]
@@ -1260,7 +1227,8 @@ async def order_home_panels(
     "/devices/{device_id}/messages",
     response_model=Page[MessageOut],
     tags=["devices"],
-    description="Raw Zigbee2MQTT payloads (admin only).",
+    description="The raw payloads the device reported (admin only). 409 when its transport is "
+    "not enabled or keeps no raw messages.",
 )
 async def messages(
     device_id: str,
@@ -1270,6 +1238,7 @@ async def messages(
     cursor: str | None = None,
 ) -> Page[MessageOut]:
     d = get_device(s, device_id)
+    require_transport(s, d, Capability.raw_messages)
     c = dec_cursor(cursor)
     before = datetime.fromisoformat(c["before"]) if "before" in c else None
     rows = await s.storage.list_messages(d.id, limit, before)
@@ -1315,6 +1284,7 @@ async def command(
     if not s.features.control:
         raise ApiError(403, "device control is disabled (features.control)")
     d = get_device(s, device_id)
+    require_transport(s, d, Capability.commands)
     if s.remote.is_setting(d, body.property):
         raise ApiError(
             422,
@@ -1326,11 +1296,10 @@ async def command(
     if output is not None and body.value == "TOGGLE":
         raise ApiError(422, f"rules control {body.property!r}: send on or off, not TOGGLE")
     payload = {body.property: body.value}
-    topic = f"{s.ingest.base}/{d.friendly_name}/set"
     # Audited before the publish, so a command that cannot be audited is not sent.
     await s.storage.audit(p.email, "device.command", d.id, payload)
     try:
-        await s.ingest.publish_set(d.friendly_name, payload)
+        await s.transports.write(d, body.property, body.value)
     except RuntimeError as exc:
         raise ApiError(503, str(exc)) from exc
     # No await between the publish and this, so no state message is handled in between.
@@ -1345,8 +1314,8 @@ async def command(
         # A command from the app ends a pause and starts none (docs/specs/automations.md).
         await s.automations.resume(output, p.email)
     if intent is None:
-        return CommandOut(status="sent", topic=topic, payload=payload, intent=None)
-    return CommandOut(status="pending", topic=topic, payload=payload, intent=intent)
+        return CommandOut(status="sent", payload=payload, intent=None)
+    return CommandOut(status="pending", payload=payload, intent=intent)
 
 
 # ---------------------------------------------------------------- automations
@@ -1496,7 +1465,7 @@ async def put_remote_setting(
     response_model=list[CommandIntent],
     tags=["devices"],
     description="Device commands Sensable is tracking, pending and recently ended, newest first. "
-    "Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
+    "Leaves out devices that are hidden or no longer listed by their transport.",
 )
 async def list_commands(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[CommandIntent]:
     shown = {d.id for d in s.registry.visible()}
@@ -1509,77 +1478,21 @@ def require_pairing(s: Any) -> None:
         raise ApiError(403, "pairing is disabled (features.pairing)")
 
 
-async def bridge_call(
-    s: Any,
-    p: Principal,
-    action: str,
-    target: str | None,
-    request: str,
-    payload: dict[str, Any],
-    detail: dict[str, Any],
-) -> None:
-    """Send a bridge request and audit its outcome; raise ApiError unless it succeeded.
-
-    Waits ``request_timeout`` seconds for the answer.
-    """
+def require_transport(s: Any, d: Device, capability: Capability) -> Any:
+    """The device's transport connection, or 409: not enabled, or without ``capability``."""
     try:
-        async with asyncio.timeout(s.ingest.request_timeout):
-            resp = await s.ingest.bridge_request(request, payload)
-    except RuntimeError as exc:
-        raise ApiError(503, str(exc)) from exc
-    except TimeoutError as exc:
-        await s.storage.audit(p.email, action, target, {**detail, "result": "timeout"})
-        raise ApiError(504, "Zigbee2MQTT did not answer in time") from exc
-    ok = resp.get("status") == "ok"
-    await s.storage.audit(p.email, action, target, {**detail, "result": "ok" if ok else "error"})
-    if not ok:
-        raise ApiError(502, f"Zigbee2MQTT: {resp.get('error') or 'request failed'}")
-
-
-@router.post(
-    "/bridge/permit-join",
-    response_model=PermitJoinOut,
-    tags=["pairing"],
-    description="Let new devices join, network-wide or through one router. Requires "
-    "`features.pairing` and the admin role.",
-)
-async def open_permit_join(
-    body: PermitJoinIn, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> PermitJoinOut:
-    require_pairing(s)
-    payload: dict[str, Any] = {"time": body.time}
-    router_id = None
-    if body.device is not None:
-        d = s.registry.get(body.device)
-        if d is None or not d.in_catalog or d.info is None or d.info.type != "Router":
-            raise ApiError(422, f"{body.device!r} is not a router in the device list")
-        payload["device"] = d.friendly_name
-        router_id = d.id
-    await bridge_call(
-        s, p, "bridge.permit_join", router_id, "permit_join", payload, {"time": body.time}
-    )
-    return PermitJoinOut(time=body.time, device=router_id)
-
-
-@router.delete(
-    "/bridge/permit-join",
-    status_code=204,
-    tags=["pairing"],
-    description="Close permit join now. Requires `features.pairing` and the admin role.",
-)
-async def close_permit_join(p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
-    require_pairing(s)
-    await bridge_call(s, p, "bridge.permit_join", None, "permit_join", {"time": 0}, {"time": 0})
-    return Response(status_code=204)
+        return s.transports.require(d, capability)
+    except TransportError as exc:
+        raise ApiError(exc.status, exc.detail) from exc
 
 
 @router.delete(
     "/devices/{device_id}",
     status_code=204,
     tags=["pairing"],
-    description="Remove a device from the Zigbee network. A forced remove only deletes it "
-    "from Zigbee2MQTT's database: the device keeps the network key until it is factory reset. "
-    "Requires `features.pairing` and the admin role.",
+    description="Remove a device at its transport. For Zigbee2MQTT, a forced remove only "
+    "deletes it from Zigbee2MQTT's database: the device keeps the network key until it is factory "
+    "reset. Requires `features.pairing` and the admin role.",
 )
 async def remove_device(
     device_id: str,
@@ -1589,94 +1502,14 @@ async def remove_device(
 ) -> Response:
     require_pairing(s)
     d = get_device(s, device_id)
+    conn = require_transport(s, d, Capability.remove)
     if not d.in_catalog:
         raise ApiError(404, "device not found")
-    await bridge_call(
-        s,
-        p,
-        "device.remove",
-        d.id,
-        "device/remove",
-        {"id": ieee_of(d.id), "force": force},
-        {"force": force},
-    )
-    return Response(status_code=204)
-
-
-async def maintain(
-    s: Any, p: Principal, device_id: str, what: Literal["interview", "configure"]
-) -> MaintenanceRequestOut:
-    """Send `device/<what>` for the device and track it until Zigbee2MQTT answers."""
-    d = get_device(s, device_id)
-    if not d.in_catalog:
-        raise ApiError(409, "the device is not in Zigbee2MQTT's device list")
-    tracker = s.maintenance
-    if not tracker.reserve(d.id):
-        raise ApiError(
-            409,
-            "Zigbee2MQTT is still working on a re-interview or reconfigure of this device: wait "
-            "for it to finish.",
-        )
     try:
-        await s.storage.audit(p.email, f"device.{what}", d.id, {})
-        try:
-            answer = await s.ingest.bridge_send(f"device/{what}", {"id": ieee_of(d.id)})
-        except RuntimeError as exc:
-            raise ApiError(503, str(exc)) from exc
-        req = tracker.record(d.id, what, answer)
-    finally:
-        tracker.release(d.id)
-    return MaintenanceRequestOut.model_validate(req.out())
-
-
-@router.post(
-    "/devices/{device_id}/interview",
-    status_code=202,
-    response_model=MaintenanceRequestOut,
-    tags=["devices"],
-    description="Ask Zigbee2MQTT to interview the device again, as when it joined. Answers at "
-    "once with the request, pending; `GET /maintenance` and the `maintenance` event show how it "
-    "ends. Refused with 409 while a re-interview or reconfigure of the device is pending. "
-    "Requires the admin role.",
-)
-async def interview_device(
-    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> MaintenanceRequestOut:
-    return await maintain(s, p, device_id, "interview")
-
-
-@router.post(
-    "/devices/{device_id}/configure",
-    status_code=202,
-    response_model=MaintenanceRequestOut,
-    tags=["devices"],
-    description="Ask Zigbee2MQTT to configure the device again: its reporting and bindings, as "
-    "when it joined. Answers at once with the request, pending, like the interview. Requires "
-    "the admin role.",
-)
-async def configure_device(
-    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
-) -> MaintenanceRequestOut:
-    return await maintain(s, p, device_id, "configure")
-
-
-@router.get(
-    "/maintenance",
-    response_model=list[MaintenanceRequestOut],
-    tags=["devices"],
-    description="Re-interviews and reconfigures Sensable is tracking, pending and recently ended, "
-    "newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the "
-    "admin role.",
-)
-async def list_maintenance(
-    _: Admin, s: Annotated[Any, Depends(svc)]
-) -> list[MaintenanceRequestOut]:
-    shown = {d.id for d in s.registry.visible()}
-    return [
-        MaintenanceRequestOut.model_validate(r.out())
-        for r in s.maintenance.list()
-        if r.device in shown
-    ]
+        await conn.running.remove(d, force, p.email)
+    except TransportError as exc:
+        raise ApiError(exc.status, exc.detail) from exc
+    return Response(status_code=204)
 
 
 # ---------------------------------------------------------------- alerts
@@ -1847,9 +1680,10 @@ async def test_sub(
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an "
     "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, "
-    "`bridge`, `pairing`, `command` when a tracked device command changes (the `/commands` "
+    "`transport` when a transport's connection or health changes (its `/site` `transports` "
+    "entry), `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `remote-setting` when a request to change a setting on a device changes (the "
-    "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/maintenance` item "
+    "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item "
     "without `error`), `automation` when an output's status or pause changes or its rules are saved or "
     "deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert "
     "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "

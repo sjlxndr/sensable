@@ -10,7 +10,7 @@ from pydantic_settings import SettingsConfigDict
 
 from sensable.transports import Capability, Transport, TransportSettings
 
-from ..bench import Bench
+from ..bench import Bench, provisional
 
 
 class BenchOtherSettings(TransportSettings):
@@ -27,4 +27,5 @@ transport = Transport(
     capabilities=frozenset({Capability.commands, Capability.settings}),
     settings_model=BenchOtherSettings,
     build=Bench,
+    provisional=provisional,
 )

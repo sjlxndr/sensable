@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 
 from sensable.alerts import AlertEvent, Rule
 from sensable.api.app import create_app
-from sensable.catalog import placeholder_id
 from sensable.config import Settings
 from sensable.push import render
-from sensable.registry import Device, Registry
+from sensable.registry import Device
+from sensable.transports.zigbee2mqtt.catalog import placeholder_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .kinds import PROBE
@@ -65,13 +65,14 @@ def test_a_name_a_removed_and_a_listed_device_share_reaches_the_listed_one_after
 ) -> None:
     """Issue #210: rows come back from storage in no set order."""
     svc = client.app.state.svc  # type: ignore[attr-defined]
+    z = "zigbee2mqtt"
     rows = [
-        {"id": f"zigbee:{PLUG}", "friendly_name": "shed", "in_catalog": True},
-        {"id": f"zigbee:{TH}", "friendly_name": "shed", "in_catalog": False},
+        {"id": f"zigbee:{PLUG}", "friendly_name": "shed", "in_catalog": True, "transport": z},
+        {"id": f"zigbee:{TH}", "friendly_name": "shed", "in_catalog": False, "transport": z},
     ]
-    reg = Registry(svc.registry.cfg, svc.registry.settings)
-    reg.load_rows(rows if listed_first else rows[::-1])
-    assert reg.resolve_topic_name("shed").id == f"zigbee:{PLUG}"
+    svc.registry.load_rows(rows if listed_first else rows[::-1])
+    assert svc.registry.by_name["shed"].id == f"zigbee:{PLUG}"
+    assert svc.transports.running(z).topic_id("shed") == f"zigbee:{PLUG}"
 
 
 # ---------------------------------------------------------------- resolution (criterion 8)

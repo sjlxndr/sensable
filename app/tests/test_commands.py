@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_pairing import audits
@@ -60,7 +60,7 @@ class Stack:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.ingest.client = self.mqtt
+        self.svc.transports.connection("zigbee2mqtt").client = self.mqtt
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
 
@@ -198,7 +198,7 @@ def test_resend_to_a_gone_device_ends_it(stack: Stack) -> None:
 
 def test_resend_with_mqtt_down_ends_it(stack: Stack) -> None:
     a = stack.send("OFF").json()["intent"]
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("zigbee2mqtt").client = None
     wait(lambda: stack.one(a["id"])["status"] == "not_confirmed")
     assert len(stack.mqtt.sets()) == 1
 

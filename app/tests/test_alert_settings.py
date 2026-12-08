@@ -15,9 +15,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_state, audit_log
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -68,7 +68,7 @@ def _events(c: TestClient) -> list[Any]:
 
 
 def _temp(c: TestClient, v: float, at: datetime, dev: str = "greenhouse_th") -> None:
-    c.portal.call(_svc(c).ingest.handle, f"{T}/{dev}", f'{{"temperature": {v}}}'.encode(), at)
+    c.portal.call(_svc(c).transports.handle, f"{T}/{dev}", f'{{"temperature": {v}}}'.encode(), at)
 
 
 def _switch(c: TestClient) -> dict[str, Any]:
@@ -315,7 +315,7 @@ def test_the_built_ins_follow_their_settings(settings: Settings) -> None:
             "repeat": "1d",
         }
         c.patch("/api/v1/alerts/settings", json={"battery_low": battery}, headers=H)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
+        c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 40}', T0)
         assert (events[-1].rule.id, events[-1].kind, events[-1].severity) == (
             "battery-low",
             "fired",
@@ -327,7 +327,7 @@ def test_blanking_the_default_stale_after_ends_stale_alerts(settings: Settings) 
     with _stack(settings) as c:
         _switch(c)
         events = _events(c)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
+        c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=3))
         assert ("stale", "fired") in [(e.rule.id, e.kind) for e in events]
         stale = {"on": True, "severity": "warning", "after": None}
@@ -346,7 +346,7 @@ def test_with_stale_off_panels_and_the_site_keep_the_default(settings: Settings)
         svc = _svc(c)
         assert svc.panels.ctx.stale(svc.registry.by_id[OUTDOOR]) == timedelta(hours=2)
         events = _events(c)
-        c.portal.call(_svc(c).ingest.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
+        c.portal.call(_svc(c).transports.handle, f"{T}/outdoor_th", b'{"battery": 90}', T0)
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=3))
         assert events == []
 
@@ -778,7 +778,7 @@ def test_a_restart_keeps_the_alerts_of_a_rule_edited_after_the_switch(settings: 
         rule = c.get("/api/v1/alerts/settings").json()["rules"][0]
         body = _body(rule, property="humidity", direction="above", hold="0s", levels=humid)
         assert c.put(f"/api/v1/alert-rules/{rule['id']}", json=body, headers=H).status_code == 200
-        c.portal.call(_svc(c).ingest.handle, f"{T}/greenhouse_th", b'{"humidity": 90}', T0)
+        c.portal.call(_svc(c).transports.handle, f"{T}/greenhouse_th", b'{"humidity": 90}', T0)
         assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
     with _stack(settings) as c:
         assert [a["rule_id"] for a in c.get("/api/v1/alerts").json()] == [rule["id"]]
@@ -867,7 +867,7 @@ def test_battery_low_follows_its_hysteresis_and_repeat(settings: Settings) -> No
         )
         assert r.status_code == 200, r.text
         events = _events(c)
-        handle = _svc(c).ingest.handle
+        handle = _svc(c).transports.handle
         c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 19}', T0)
         c.portal.call(handle, f"{T}/outdoor_th", b'{"battery": 22}', T0 + timedelta(minutes=1))
         c.portal.call(_svc(c).alerts.tick, T0 + timedelta(hours=2, minutes=1))

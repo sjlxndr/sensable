@@ -64,12 +64,12 @@ def make_client(settings: Settings, **cfg: Any) -> TestClient:
 
 def feed_at(c: TestClient, name: str, payload: dict[str, Any], ts: datetime) -> None:
     raw = json.dumps(payload).encode()
-    c.portal.call(c.app.state.svc.ingest.handle, f"zigbee2mqtt/{name}", raw, ts)  # type: ignore[union-attr,attr-defined]
+    c.portal.call(c.app.state.svc.transports.handle, f"zigbee2mqtt/{name}", raw, ts)  # type: ignore[union-attr,attr-defined]
 
 
 def load_bridge(c: TestClient) -> None:
     raw = json.dumps(bridge_devices()).encode()
-    c.portal.call(c.app.state.svc.ingest.handle, "zigbee2mqtt/bridge/devices", raw)  # type: ignore[union-attr,attr-defined]
+    c.portal.call(c.app.state.svc.transports.handle, "zigbee2mqtt/bridge/devices", raw)  # type: ignore[union-attr,attr-defined]
 
 
 def watts(c: TestClient, readings: list[tuple[float, float]], base: datetime = T0) -> None:

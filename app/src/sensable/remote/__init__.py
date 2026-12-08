@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Settings on remote devices, changed through a transport (ADR-0026).
+"""Settings on remote devices, changed through the device's transport (ADR-0026).
 
 Spec: docs/specs/remote-settings.md. A change is a stored request, tracked until a report from
 the device carries the value, resent when the device next reports, and ended after a limit.
+Which properties are settings is the core's decision, from the device's property specs
+(docs/specs/transports.md, The transport contract); the transport only writes and confirms.
 """
 
 from __future__ import annotations
@@ -14,12 +16,15 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal
 
+from ..properties import REPORTED, SETTABLE, PropertySpec
 from ..storage.repo import utcnow
+from ..transports import Capability, Running, TransportError
 
 if TYPE_CHECKING:
     from ..bus import Bus
+    from ..connections import Transports
     from ..registry import Device, Registry
     from ..storage.repo import Storage
 
@@ -62,18 +67,79 @@ class Setting:
         }
 
 
-class Transport(Protocol):
-    """What a radio provides for device control to change its devices' settings."""
+TYPES: dict[str, SettingType] = {"numeric": "number", "binary": "boolean", "enum": "choice"}
 
-    def handles(self, device: Device) -> bool: ...
 
-    def settings(self, device: Device) -> list[Setting]: ...
+def setting_type(spec: PropertySpec) -> SettingType | None:
+    """The setting a property is: reported and settable config that is numeric, binary with both
+    values, or enum (ADR-0026). None when it is not a setting."""
+    if spec.category != "config" or spec.derived:
+        return None
+    if not (spec.access & REPORTED and spec.access & SETTABLE):
+        return None
+    if spec.type == "binary" and (spec.value_on is None or spec.value_off is None):
+        return None
+    return TYPES.get(spec.type)
 
-    async def write(self, device: Device, key: str, value: Any) -> None:
-        """Send ``value``; raises ``RuntimeError`` when it cannot be sent now."""
-        ...
 
-    def confirms(self, device: Device, key: str, value: Any, report: dict[str, Any]) -> bool: ...
+def _value(spec: PropertySpec, kind: SettingType, raw: Any) -> Any:
+    if kind == "boolean":
+        if raw == spec.value_on:
+            return True
+        if raw == spec.value_off:
+            return False
+        return None
+    return raw
+
+
+def settings_of(device: Device) -> list[Setting]:
+    out = []
+    for spec in device.properties.values():
+        kind = setting_type(spec)
+        if kind is None:
+            continue
+        out.append(
+            Setting(
+                key=spec.property,
+                label=spec.label or spec.name,
+                type=kind,
+                min=spec.value_min if kind == "number" else None,
+                max=spec.value_max if kind == "number" else None,
+                step=spec.value_step if kind == "number" else None,
+                unit=spec.unit if kind == "number" else None,
+                choices=list(spec.values or []) if kind == "choice" else None,
+                description=spec.description,
+                value=_value(spec, kind, device.state.get(spec.property)),
+            )
+        )
+    return out
+
+
+def raw_value(device: Device, key: str, value: Any) -> Any:
+    """A setting's value as the device takes it: a boolean becomes the binary's on or off."""
+    spec = device.properties[key]
+    if spec.type == "binary":
+        return spec.value_on if value else spec.value_off
+    return value
+
+
+def confirms_by_spec(device: Device, key: str, value: Any, report: dict[str, Any]) -> bool:
+    """Whether ``report`` carries the setting's ``value`` (ADR-0026's rule)."""
+    if key not in report:
+        return False
+    spec = device.properties.get(key)
+    if spec is None:
+        return False
+    got = report[key]
+    if spec.type == "binary":
+        return bool(got == (spec.value_on if value else spec.value_off))
+    if spec.type == "numeric":
+        if isinstance(got, bool) or not isinstance(got, int | float):
+            return False
+        if spec.value_step:
+            return abs(got - value) < spec.value_step / 2
+        return abs(got - value) <= TOLERANCE * max(1.0, abs(value))
+    return bool(got == value)
 
 
 class InvalidValue(ValueError):
@@ -175,7 +241,7 @@ class RemoteSettings:
         storage: Storage,
         registry: Registry,
         bus: Bus,
-        transports: list[Transport],
+        transports: Transports,
         resend_after: float,
         max_sends: int,
         limit: float,
@@ -196,12 +262,16 @@ class RemoteSettings:
         self._tasks: set[asyncio.Task[None]] = set()
 
     # ------------------------------------------------------------------ reads
-    def transport(self, dev: Device) -> Transport | None:
-        return next((t for t in self.transports if t.handles(dev)), None)
+    def transport(self, dev: Device) -> Running | None:
+        """The transport that writes the device's settings: its own, while enabled, with the
+        settings capability, and listing the device."""
+        conn = self.transports.owner(dev)
+        if conn is None or Capability.settings not in conn.plugin.capabilities:
+            return None
+        return conn.running if dev.in_catalog else None
 
     def settings(self, dev: Device) -> list[Setting]:
-        t = self.transport(dev)
-        return t.settings(dev) if t else []
+        return settings_of(dev) if self.transport(dev) else []
 
     def get(self, device: str, key: str) -> Request | None:
         return self._latest.get((device, key))
@@ -242,10 +312,14 @@ class RemoteSettings:
     # ------------------------------------------------------------------ changes
     async def request(self, dev: Device, key: str, value: Any, actor: str) -> Request:
         """Store, audit and send a change. ``RemoteError`` for a refusal or a failed send."""
+        try:
+            self.transports.require(dev, Capability.settings)
+        except TransportError as exc:
+            raise RemoteError(exc.status, exc.detail) from exc
         t = self.transport(dev)
         if t is None:
             raise RemoteError(404, "device not found")
-        setting = next((s for s in t.settings(dev) if s.key == key), None)
+        setting = next((s for s in settings_of(dev) if s.key == key), None)
         if setting is None:
             raise RemoteError(404, f"{key!r} is not a setting of this device")
         try:
@@ -281,7 +355,7 @@ class RemoteSettings:
                 # Replaced or cancelled while it was being stored: not sent.
                 return req
             try:
-                await t.write(dev, key, value)
+                await t.write(dev, key, raw_value(dev, key, value))
             except RuntimeError as exc:
                 if req.status == "pending":
                     self._end(req, "failed")
@@ -326,6 +400,13 @@ class RemoteSettings:
                 self._end(req, "cancelled")
                 await self._save(req)
 
+    async def fail(self, request: str) -> None:
+        """The transport failed request ``request``: it ends failed, if still pending."""
+        req = next((r for r in self._latest.values() if r.id == request), None)
+        if req is not None and req.status == "pending":
+            self._end(req, "failed")
+            await self._save(req)
+
     async def cancel_all(self) -> None:
         """Device control turned off: every pending request ends cancelled."""
         for req in [r for r in self._latest.values() if r.status == "pending"]:
@@ -348,7 +429,7 @@ class RemoteSettings:
             return False
         return self.clock() - req.last_sent >= timedelta(seconds=self.resend_after)
 
-    def _resend_later(self, t: Transport, dev: Device, due: list[Request]) -> None:
+    def _resend_later(self, t: Running, dev: Device, due: list[Request]) -> None:
         """Resend in the background, so a slow publish does not hold up ingest."""
         if not due:
             return
@@ -356,24 +437,24 @@ class RemoteSettings:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _resend_all(self, t: Transport, dev: Device, due: list[Request]) -> None:
+    async def _resend_all(self, t: Running, dev: Device, due: list[Request]) -> None:
         for req in due:
             try:
                 await self._resend(t, dev, req)
             except Exception:
                 log.exception("resend of %s to %s failed", req.key, req.device)
 
-    async def _resend(self, t: Transport, dev: Device, req: Request) -> None:
+    async def _resend(self, t: Running, dev: Device, req: Request) -> None:
         if req.lock.locked() or req.status != "pending":
             return
-        if not any(s.key == req.key for s in t.settings(dev)):
+        if not any(s.key == req.key for s in settings_of(dev)):
             # The device no longer lists it, after a re-interview or a firmware change.
             self._end(req, "cancelled")
             await self._save(req)
             return
         async with req.lock:
             try:
-                await t.write(dev, req.key, req.value)
+                await t.write(dev, req.key, raw_value(dev, req.key, req.value))
             except RuntimeError as exc:
                 log.warning("resend of %s to %s failed: %s", req.key, req.device, exc)
                 return

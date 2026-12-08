@@ -20,9 +20,9 @@ if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
     from .commands import CommandTracker
+    from .connections import Transports
     from .device_settings import DeviceSettings
     from .features import Features
-    from .ingest import Ingest
     from .registry import Device, Registry
     from .storage.repo import Storage
 
@@ -134,7 +134,8 @@ class Automations:
         bus: Bus,
         alerts: AlertEngine,
         features: Features,
-        ingest: Ingest,
+        transports: Transports,
+        commands: CommandTracker,
     ) -> None:
         self.registry = registry
         self.settings = settings
@@ -142,8 +143,8 @@ class Automations:
         self.bus = bus
         self.alerts = alerts
         self.features = features
-        self.ingest = ingest
-        self.commands: CommandTracker = ingest.commands
+        self.transports = transports
+        self.commands = commands
         self.outputs: dict[tuple[str, str], Output] = {}
         self._awaiting: set[str] = set()  # quiet until their next real report
         self._seen: set[str] = set()  # devices that have reported since startup
@@ -357,7 +358,8 @@ class Automations:
         wanted = raw_value(dev, out.property, status.value)
         if dev.state.get(out.property) == wanted:
             return
-        if self.ingest.client is None:
+        conn = self.transports.owner(dev)
+        if conn is None or conn.client is None:
             return  # not connected: the first tick after connecting acts
         if self.commands.pending(dev.id, out.property) is not None or out.tried == wanted:
             return
@@ -368,7 +370,7 @@ class Automations:
         if out.paused_until is not None or out.deleted:
             return
         try:
-            await self.ingest.publish_set(dev.friendly_name, {out.property: wanted})
+            await conn.running.write(dev, out.property, wanted)
         except RuntimeError as exc:
             log.warning("automation send to %s failed: %s", dev.id, exc)
             return

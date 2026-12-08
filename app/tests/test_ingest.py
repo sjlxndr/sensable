@@ -76,13 +76,13 @@ def test_hourly_rollup(client: TestClient) -> None:
     base = datetime(2026, 1, 1, 10, tzinfo=UTC)
     for i, v in enumerate([10.0, 12.0, 14.0]):
         client.portal.call(
-            svc.ingest.handle,
+            svc.transports.handle,
             f"{T}/outdoor_th",
             f'{{"temperature": {v}}}'.encode(),
             base + timedelta(minutes=10 * i),
         )
     client.portal.call(
-        svc.ingest.handle,
+        svc.transports.handle,
         f"{T}/outdoor_th",
         b'{"temperature": 20}',
         base + timedelta(hours=1, minutes=5),
@@ -133,7 +133,7 @@ REPUBLISH = {k: v for k, v in REPORT.items() if k != "action"}
 def _handle(client: TestClient, payload: dict[str, Any], at: datetime) -> None:
     svc = client.app.state.svc  # type: ignore[attr-defined]
     raw = json.dumps(payload).encode()
-    client.portal.call(svc.ingest.handle, f"{T}/greenhouse_th", raw, at)  # type: ignore[union-attr]
+    client.portal.call(svc.transports.handle, f"{T}/greenhouse_th", raw, at)  # type: ignore[union-attr]
 
 
 def _messages(client: TestClient) -> list[dict[str, Any]]:
@@ -142,7 +142,12 @@ def _messages(client: TestClient) -> list[dict[str, Any]]:
 
 
 def _count(kind: str) -> float:
-    return REGISTRY.get_sample_value("sensable_mqtt_messages_total", {"kind": kind}) or 0.0
+    return (
+        REGISTRY.get_sample_value(
+            "sensable_mqtt_messages_total", {"transport": "zigbee2mqtt", "kind": kind}
+        )
+        or 0.0
+    )
 
 
 def _stale_fired(client: TestClient) -> list[Any]:

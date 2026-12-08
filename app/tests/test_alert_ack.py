@@ -513,7 +513,7 @@ def test_an_alert_that_changes_while_it_is_acknowledged_ends_unacknowledged(
         ack = asyncio.create_task(svc.alerts.acknowledge(RULE, GH, OP, None))
         await entered.wait()
         change = asyncio.create_task(
-            svc.ingest.handle(f"{T}/greenhouse_th", payload, T0 + timedelta(minutes=1))
+            svc.transports.handle(f"{T}/greenhouse_th", payload, T0 + timedelta(minutes=1))
         )
         await asyncio.sleep(0.05)
         release.set()

@@ -15,8 +15,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
-from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
+from sensable.transports.zigbee2mqtt.catalog import zigbee_id
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_commands import FakeClient
@@ -67,7 +67,7 @@ class Stack:
         self.c = c
         self.svc: Any = c.app.state.svc  # type: ignore[attr-defined]
         self.mqtt = FakeClient()
-        self.svc.ingest.client = self.mqtt
+        self.svc.transports.connection("zigbee2mqtt").client = self.mqtt
         self.events: list[dict[str, Any]] = []
         publish = self.svc.bus.publish
 
@@ -203,18 +203,14 @@ def test_validation_takes_a_step_grid_from_the_min(stack: Stack) -> None:
 def test_confirms_a_number_without_a_step_within_a_millionth_of_it() -> None:
     from sensable.properties import PropertySpec
     from sensable.registry import Device
-    from sensable.remote.zigbee2mqtt import Zigbee2MQTT
-
-    async def publish(name: str, payload: dict[str, Any]) -> None:
-        return None
+    from sensable.remote import confirms_by_spec
 
     dev = Device("d", "d")
     dev.properties["x"] = PropertySpec("x", "numeric", "x", access=7, category="config")
-    z = Zigbee2MQTT(publish)
-    assert z.confirms(dev, "x", 1000.0, {"x": 1000.0009})
-    assert not z.confirms(dev, "x", 1000.0, {"x": 1000.0011})
-    assert z.confirms(dev, "x", 0.0, {"x": 0.0000009})
-    assert not z.confirms(dev, "x", 0.0, {"x": 0.0000011})
+    assert confirms_by_spec(dev, "x", 1000.0, {"x": 1000.0009})
+    assert not confirms_by_spec(dev, "x", 1000.0, {"x": 1000.0011})
+    assert confirms_by_spec(dev, "x", 0.0, {"x": 0.0000009})
+    assert not confirms_by_spec(dev, "x", 0.0, {"x": 0.0000011})
 
 
 def test_confirms_within_less_than_half_a_step(stack: Stack) -> None:
@@ -259,7 +255,7 @@ def test_a_boolean_is_sent_as_the_expose_values(stack: Stack) -> None:
 
 
 def test_a_failed_send_ends_it_failed_with_503(stack: Stack) -> None:
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("zigbee2mqtt").client = None
     r = stack.put("temperature_units", "fahrenheit")
     assert r.status_code == 503
     assert stack.request("temperature_units")["status"] == "failed"
@@ -387,9 +383,9 @@ def test_a_report_before_the_first_send_does_not_send(stack: Stack) -> None:
         sent.append(1)
         if len(sent) == 1:
             stack.later(120)
-            await stack.svc.ingest.handle(f"{T}/greenhouse_th", b'{"temperature": 25.0}')
+            await stack.svc.transports.handle(f"{T}/greenhouse_th", b'{"temperature": 25.0}')
 
-    transport = stack.remote.transports[0]
+    transport = stack.svc.transports.running("zigbee2mqtt")
     original = transport.write
     transport.write = write
     stack.put("temperature_units", "fahrenheit")
@@ -411,11 +407,11 @@ def test_a_resend_that_raises_stays_pending_and_uncounted(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     stack.later(60)
     stack.mqtt.fail = RuntimeError("boom")
-    stack.svc.ingest.client = None
+    stack.svc.transports.connection("zigbee2mqtt").client = None
     stack.state({"temperature": 21.0})
     req = stack.request("temperature_units")
     assert (req["status"], req["sends"]) == ("pending", 1)
-    stack.svc.ingest.client = stack.mqtt
+    stack.svc.transports.connection("zigbee2mqtt").client = stack.mqtt
     stack.mqtt.fail = None
     stack.state({"temperature": 21.5})
     assert stack.request("temperature_units")["sends"] == 2
@@ -553,7 +549,7 @@ def test_a_report_during_the_store_cannot_overwrite_the_new_request(stack: Stack
             # The old request's value arrives while the new request is being stored. Bounded,
             # since a write for the old request would wait on the row this store holds.
             await asyncio.wait_for(
-                stack.svc.ingest.handle(
+                stack.svc.transports.handle(
                     f"{T}/greenhouse_th", b'{"temperature_units": "fahrenheit"}'
                 ),
                 2,
@@ -573,7 +569,7 @@ def test_a_resend_does_not_hold_up_ingest(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     stack.later(60)
     release = asyncio.Event()
-    transport = stack.remote.transports[0]
+    transport = stack.svc.transports.running("zigbee2mqtt")
 
     async def hang(dev: Any, key: str, value: Any) -> None:
         await release.wait()
