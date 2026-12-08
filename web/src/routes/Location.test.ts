@@ -81,7 +81,7 @@ describe('panels on a location', () => {
     );
   });
 
-  test('shows no panel editor, even to an admin managing device settings in zbui', () => {
+  test('shows no panel editor, even to an admin managing device settings in Sensable', () => {
     app.site = { ...app.site!, device_settings_source: 'database' };
     app.me = testMe(['admin']);
     app.panels = [panel('p1', 'Probe one')];
@@ -90,7 +90,7 @@ describe('panels on a location', () => {
     expect(screen.queryByRole('button', { name: 'Add panel' })).toBeNull();
   });
 
-  test('links an admin managing device settings in zbui to its panels on Administration', () => {
+  test('links an admin managing device settings in Sensable to its panels on Administration', () => {
     app.site = { ...app.site!, device_settings_source: 'database' };
     app.me = testMe(['admin']);
     render(LocationPage, { id: 'greenhouse' });

@@ -106,7 +106,7 @@ function device(): Device {
 }
 
 function site(control: boolean): Site {
-  return { features: { control }, app_name: 'zbui' } as unknown as Site;
+  return { features: { control }, app_name: 'Sensable' } as unknown as Site;
 }
 
 beforeEach(() => {

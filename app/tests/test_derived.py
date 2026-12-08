@@ -5,8 +5,8 @@ import math
 
 import pytest
 
-from zbui.catalog import ACCESS_STATE, PropertySpec
-from zbui.derived import ABSOLUTE_HUMIDITY, DEW_POINT, compute, with_derived
+from sensable.catalog import ACCESS_STATE, PropertySpec
+from sensable.derived import ABSOLUTE_HUMIDITY, DEW_POINT, compute, with_derived
 
 TEMP = PropertySpec(property="temperature", type="numeric", name="temperature", unit="°C")
 HUM = PropertySpec(property="humidity", type="numeric", name="humidity", unit="%")

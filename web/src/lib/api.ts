@@ -31,7 +31,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   headers.set('Accept', 'application/json');
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
   // CSRF: the server requires this header on state-changing requests.
-  if (init.method && init.method !== 'GET') headers.set('X-Requested-With', 'zbui');
+  if (init.method && init.method !== 'GET') headers.set('X-Requested-With', 'sensable');
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {

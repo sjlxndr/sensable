@@ -38,7 +38,7 @@ function body(over: Partial<FeaturesBody> = {}): FeaturesBody {
 }
 
 function site(source: 'config' | 'database'): Site {
-  return { features_source: source, timezone: 'UTC', app_name: 'zbui' } as unknown as Site;
+  return { features_source: source, timezone: 'UTC', app_name: 'Sensable' } as unknown as Site;
 }
 
 beforeEach(() => {
@@ -67,7 +67,7 @@ test('before the switch it offers the switch, listing what it copies', async () 
   api.gets['/features/import'] = { control: false, pairing: true, metrics: true };
   render(Features);
   expect(screen.queryByRole('checkbox')).toBeNull();
-  await fireEvent.click(screen.getByRole('button', { name: 'Manage features in zbui' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage features in Sensable' }));
   await settle();
   const d = dialog('This copies these values');
   expect(d.open).toBe(true);
@@ -79,7 +79,7 @@ test('before the switch it offers the switch, listing what it copies', async () 
   await settle();
   expect(api.sent).toEqual([{ method: 'POST', path: '/features/import', body: undefined }]);
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toContain('managed in zbui now');
+  expect(screen.getByRole('status').textContent).toContain('managed in Sensable now');
 });
 
 test('after the switch, a checkbox per setting with its last change', async () => {
@@ -149,7 +149,7 @@ test('turning a feature off, or metrics on, saves without asking', async () => {
 test('a failed save says so and shows the stored value again', async () => {
   app.site = site('database');
   api.gets['/features'] = body();
-  api.fail = new ApiError(409, 'features come from config/zbui.yaml');
+  api.fail = new ApiError(409, 'features come from config/sensable.yaml');
   render(Features);
   await settle();
   const pairing = screen.getByRole('checkbox', { name: 'Pairing' }) as HTMLInputElement;
@@ -157,7 +157,7 @@ test('a failed save says so and shows the stored value again', async () => {
   await settle();
   expect(pairing.checked).toBe(true);
   expect(screen.getByRole('alert').textContent).toBe(
-    'Not saved: features come from config/zbui.yaml',
+    'Not saved: features come from config/sensable.yaml',
   );
   expect(screen.getByRole('status').textContent).toBe('');
 });
@@ -191,6 +191,6 @@ test("the switch's button, dialog and announcement use the app's own name (app-n
   await fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
   await settle();
   expect(screen.getByRole('status').textContent).toContain('managed in Garden Sense now');
-  // The file's name, config/zbui.yaml, stays as it is.
-  expect(document.body.textContent).not.toMatch(/(?<![/.\w])zbui(?![.\w])/);
+  // The file's name, config/sensable.yaml, stays as it is.
+  expect(document.body.textContent).not.toMatch(/(?<![/.\w])Sensable(?![.\w])/);
 });

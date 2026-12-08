@@ -13,14 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from zbui.api.app import create_app
-from zbui.config import Settings
-from zbui.storage.tables import audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings
+from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
 T = "zigbee2mqtt"
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 PERMIT = "/api/v1/bridge/permit-join"
 FEATURES = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
@@ -126,7 +126,7 @@ def paired(settings: Settings) -> Iterator[tuple[TestClient, FakeZ2M]]:
         verifier=HeaderVerifier(),
         background=False,
     )
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com", **H})
         feed(c, f"{T}/bridge/devices", bridge_devices())
         ingest = c.app.state.svc.ingest  # type: ignore[attr-defined]
@@ -274,7 +274,7 @@ def test_failed_remove_then_force(paired: tuple[TestClient, FakeZ2M]) -> None:
 
 def test_zigbee2mqtt_error_is_reported(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
-    fake.names.pop(PLUG)  # zbui still lists it; Zigbee2MQTT no longer knows it
+    fake.names.pop(PLUG)  # Sensable still lists it; Zigbee2MQTT no longer knows it
     r = c.post(PERMIT, json={"time": 60, "device": "greenhouse_plug"})
     assert r.status_code == 502 and "does not exist" in r.json()["detail"]
 
@@ -422,7 +422,7 @@ def test_join_events_are_relayed(client: TestClient) -> None:
 
 
 def managed(c: TestClient) -> None:
-    """Features switched into zbui, so PATCH can change them; pairing starts on."""
+    """Features switched into Sensable, so PATCH can change them; pairing starts on."""
     assert c.post(IMPORT).status_code == 200
 
 
@@ -444,7 +444,7 @@ def pairing_on(c: TestClient) -> bool:
 
 
 def closed(result: str) -> list[tuple[str, str | None, dict[str, Any]]]:
-    return [("zbui", None, {"time": 0, "reason": "pairing turned off", "result": result})]
+    return [("sensable", None, {"time": 0, "reason": "pairing turned off", "result": result})]
 
 
 @pytest.mark.parametrize("state", ["online", None])
@@ -517,14 +517,14 @@ def test_a_failed_close_does_not_fail_the_switch(
     result = {"error": "error", "timeout": "timeout"}.get(failure, "unreachable")
     assert closes(c) == closed(result)
     assert ingest._pending == {}
-    warned = [r for r in caplog.records if r.name == "zbui.pairing"]
+    warned = [r for r in caplog.records if r.name == "sensable.pairing"]
     assert [(r.levelname, r.result) for r in warned] == [("WARNING", result)]
 
 
 def test_pairing_back_on_before_the_close_sends_nothing(
     paired: tuple[TestClient, FakeZ2M],
 ) -> None:
-    from zbui.pairing import PairingCloser
+    from sensable.pairing import PairingCloser
 
     c, fake = paired
     managed(c)

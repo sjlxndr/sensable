@@ -14,15 +14,15 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_commands import FakeClient
 from .test_pairing import audits
 
 T = "zigbee2mqtt"
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 SENSOR = "0xa4c1380000000001"
 PLUG = "0x282c020000000003"
 OP = {**H, "X-Test-User": "op@example.com"}
@@ -124,7 +124,7 @@ def start(settings: Settings, cfg: SiteConfig | None = None) -> TestClient:
         verifier=HeaderVerifier(),
         background=False,
     )
-    return TestClient(app, base_url="https://zbui.test")
+    return TestClient(app, base_url="https://sensable.test")
 
 
 @pytest.fixture
@@ -200,9 +200,9 @@ def test_validation_takes_a_step_grid_from_the_min(stack: Stack) -> None:
 
 
 def test_confirms_a_number_without_a_step_within_a_millionth_of_it() -> None:
-    from zbui.catalog import PropertySpec
-    from zbui.registry import Device
-    from zbui.remote.zigbee2mqtt import Zigbee2MQTT
+    from sensable.catalog import PropertySpec
+    from sensable.registry import Device
+    from sensable.remote.zigbee2mqtt import Zigbee2MQTT
 
     async def publish(name: str, payload: dict[str, Any]) -> None:
         return None

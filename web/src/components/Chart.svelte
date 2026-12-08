@@ -29,7 +29,7 @@
     actions?: Snippet;
   } = $props();
 
-  // The readings route's maximum (`le=20000` on `readings` in app/src/zbui/api/routes.py). Its
+  // The readings route's maximum (`le=20000` on `readings` in app/src/sensable/api/routes.py). Its
   // default of 5,000 falls short of a year's 8,760 hourly points.
   const LIMIT = 20000;
 

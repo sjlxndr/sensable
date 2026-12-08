@@ -108,7 +108,7 @@ class H(BaseHTTPRequestHandler):
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode()).items()}
         if form.get("grant_type") == "refresh_token":
             email = TOKENS.get(form.get("refresh_token", ""))
-            info = {"email": email, "nonce": None, "client_id": "zbui"} if email else None
+            info = {"email": email, "nonce": None, "client_id": "sensable"} if email else None
         else:
             info = CODES.pop(form.get("code", ""), None)
             if info and info.get("challenge"):

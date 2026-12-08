@@ -142,7 +142,7 @@
   <h2 id="locations-heading">Locations</h2>
   {#if !managed}
     <p class="small muted">
-      Locations come from config/zbui.yaml. Manage them here instead to add, rename, reorder and
+      Locations come from config/sensable.yaml. Manage them here instead to add, rename, reorder and
       delete them, and to set each device's location from its page.
     </p>
   {/if}
@@ -249,7 +249,7 @@
     <h3 id="switch-heading">Manage locations in {app.appName}</h3>
     {#if preview}
       <p>
-        This copies {preview.locations} locations and {preview.devices} device locations from config/zbui.yaml
+        This copies {preview.locations} locations and {preview.devices} device locations from config/sensable.yaml
         into {app.appName}'s database. From then on {app.appName} sets them, and editing the file no longer
         changes them.
       </p>

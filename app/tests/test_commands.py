@@ -13,14 +13,14 @@ import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import Settings
+from sensable.api.app import create_app
+from sensable.config import Settings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 from .test_pairing import audits
 
 T = "zigbee2mqtt"
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 PLUG = "0x282c020000000003"
 OP = {**H, "X-Test-User": "op@example.com"}
 VIEWER = {"X-Test-User": "viewer@example.com"}
@@ -106,7 +106,7 @@ def stack(settings: Settings) -> Iterator[Stack]:
         verifier=HeaderVerifier(),
         background=False,
     )
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         feed(c, f"{T}/bridge/devices", catalog())
         s = Stack(c)
         s.state({"state": "ON", "led_brightness": 50})
@@ -147,7 +147,7 @@ def test_held_state_and_earlier_messages_do_not_apply(stack: Stack) -> None:
 def test_a_republish_with_the_value_applies_the_intent(stack: Stack) -> None:
     stack.state({"state": "ON", "last_seen": "2026-12-03T10:00:00Z"})
     a = stack.send("ON").json()["intent"]
-    # Every value is one zbui holds, with a string last_seen: Ingest skips it as a republish.
+    # Every value is one Sensable holds, with a string last_seen: Ingest skips it as a republish.
     stack.state({"state": "ON", "last_seen": "2026-12-03T10:00:00Z"})
     assert stack.one(a["id"])["status"] == "applied"
 
@@ -324,7 +324,7 @@ def test_refused_commands_leave_no_intent(stack: Stack) -> None:
 
 def test_control_off_records_nothing(settings: Settings) -> None:
     app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         feed(c, f"{T}/bridge/devices", catalog())
         s = Stack(c)
         assert s.send("OFF").status_code == 403
@@ -387,8 +387,8 @@ def test_one_audit_entry_however_many_sends(stack: Stack) -> None:
 
 # ---------------------------------------------------------------- criterion 14
 def test_environment_sets_the_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ZBUI_COMMAND_RESEND_AFTER", "7.5")
-    monkeypatch.setenv("ZBUI_COMMAND_MAX_SENDS", "5")
+    monkeypatch.setenv("SENSABLE_COMMAND_RESEND_AFTER", "7.5")
+    monkeypatch.setenv("SENSABLE_COMMAND_MAX_SENDS", "5")
     s = Settings()
     assert (s.command_resend_after, s.command_max_sends) == (7.5, 5)
     d = Settings.model_fields
@@ -398,6 +398,6 @@ def test_environment_sets_the_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_tracker_takes_its_numbers_from_settings(settings: Settings) -> None:
     custom = settings.model_copy(update={"command_resend_after": 7.5, "command_max_sends": 5})
     app = create_app(custom, site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         t = c.app.state.svc.commands  # type: ignore[attr-defined]
         assert (t.resend_after, t.max_sends) == (7.5, 5)

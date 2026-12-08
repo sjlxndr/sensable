@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from zbui.config import (
+from sensable.config import (
     Settings,
     SiteConfig,
     load_site_config,
@@ -17,7 +17,7 @@ from .conftest import REPO, site_config
 
 
 def test_example_config_is_valid() -> None:
-    cfg = load_site_config(REPO / "config" / "zbui.example.yaml")
+    cfg = load_site_config(REPO / "config" / "sensable.example.yaml")
     assert cfg.auth.users, "example should show at least one user"
 
 
@@ -57,12 +57,12 @@ def test_unknown_keys_rejected() -> None:
 
 
 def test_json_schema_in_sync() -> None:
-    """config/zbui.schema.json must match the model. Regenerate with `make schema`."""
+    """config/sensable.schema.json must match the model. Regenerate with `make schema`."""
     import json
 
-    committed = json.loads((REPO / "config" / "zbui.schema.json").read_text())
-    from zbui.designations.kind import installed as installed_types
-    from zbui.panels.kind import installed as installed_kinds
+    committed = json.loads((REPO / "config" / "sensable.schema.json").read_text())
+    from sensable.designations.kind import installed as installed_types
+    from sensable.panels.kind import installed as installed_kinds
 
     schema = site_config_schema(installed_kinds(), installed_types())
     assert schema == committed, "run `make schema`"
@@ -77,27 +77,27 @@ def test_timezone_must_be_iana() -> None:
 @pytest.mark.parametrize(
     ("var", "value"),
     [
-        ("ZBUI_LOG_LEVEL", "verbose"),
-        ("ZBUI_AUTH_LAN_CIDRS", '["8.8.8.0/24"]'),
-        ("ZBUI_AUTH_LAN_CIDRS", '["0.0.0.0/0"]'),
-        ("ZBUI_AUTH_LAN_CIDRS", '["10.0.0.0/33"]'),
-        ("ZBUI_AUTH_LAN_CIDRS", "[]"),
-        ("ZBUI_AUTH_ALGORITHMS", '["HS256"]'),
-        ("ZBUI_AUTH_ALGORITHMS", '["none"]'),
-        ("ZBUI_AUTH_ALGORITHMS", "[]"),
+        ("SENSABLE_LOG_LEVEL", "verbose"),
+        ("SENSABLE_AUTH_LAN_CIDRS", '["8.8.8.0/24"]'),
+        ("SENSABLE_AUTH_LAN_CIDRS", '["0.0.0.0/0"]'),
+        ("SENSABLE_AUTH_LAN_CIDRS", '["10.0.0.0/33"]'),
+        ("SENSABLE_AUTH_LAN_CIDRS", "[]"),
+        ("SENSABLE_AUTH_ALGORITHMS", '["HS256"]'),
+        ("SENSABLE_AUTH_ALGORITHMS", '["none"]'),
+        ("SENSABLE_AUTH_ALGORITHMS", "[]"),
     ],
 )
 def test_the_app_refuses_a_bad_setting_at_start(
     monkeypatch: pytest.MonkeyPatch, var: str, value: str
 ) -> None:
     monkeypatch.setenv(var, value)
-    with pytest.raises(ValidationError, match=var.removeprefix("ZBUI_").lower()):
+    with pytest.raises(ValidationError, match=var.removeprefix("SENSABLE_").lower()):
         Settings()
 
 
 def test_the_settings_defaults_pass_their_own_checks(monkeypatch: pytest.MonkeyPatch) -> None:
     for k in list(os.environ):
-        if k.startswith("ZBUI_"):
+        if k.startswith("SENSABLE_"):
             monkeypatch.delenv(k)
     # Defaults are not validated unless passed in, so pass them in.
     fields = Settings.model_fields

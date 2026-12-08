@@ -127,7 +127,7 @@ describe('the Set up devices section', () => {
 });
 
 describe("a device's panel", () => {
-  test('holds every control while both are managed in zbui, and takes focus', async () => {
+  test('holds every control while both are managed in Sensable, and takes focus', async () => {
     render(SetupDevices);
     await fireEvent.click(screen.getByRole('button', { name: `Set up ${NEW}` }));
     const p = panel(NEW)!;
@@ -286,7 +286,7 @@ describe('re-interviews and reconfigures in the section', () => {
   const row = (label: string) =>
     screen.getByRole('button', { name: `Set up ${label}` }).closest('li') as HTMLElement;
   const announced = () => within(section()).getAllByRole('status').at(-1)!.textContent;
-  const NO_WORD = 'No word from zbui on this request; reload the page to check.';
+  const NO_WORD = 'No word from Sensable on this request; reload the page to check.';
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
   test('lists a set-up device that has a request, and says every device is set up only when no row shows', async () => {
@@ -352,7 +352,7 @@ describe('re-interviews and reconfigures in the section', () => {
     expect(announced()).toBe('');
   });
 
-  test('reads once more 5 s after the deadline, then shows no word from zbui', async () => {
+  test('reads once more 5 s after the deadline, then shows no word from Sensable', async () => {
     const r = request({ deadline: new Date(Date.now() - 5_000 + 150).toISOString() });
     hold(r);
     reads.maintenance = [r];
@@ -364,7 +364,7 @@ describe('re-interviews and reconfigures in the section', () => {
     expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();
   });
 
-  test('shows no word from zbui at once for a copy 5 s past its deadline, on load or later', async () => {
+  test('shows no word from Sensable at once for a copy 5 s past its deadline, on load or later', async () => {
     hold(request({ deadline: new Date(Date.now() - 6_000).toISOString() }));
     const { unmount } = render(SetupDevices);
     expect(within(row('Greenhouse sensor')).getByText(NO_WORD)).toBeTruthy();

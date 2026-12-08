@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, select, table, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zbui.config import Settings
-from zbui.storage.migrate import alembic_config
+from sensable.config import Settings
+from sensable.storage.migrate import alembic_config
 
 from .conftest import feed, test_database_url
 

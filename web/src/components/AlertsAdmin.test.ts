@@ -123,7 +123,7 @@ test('before the switch it offers the switch, listing what it copies and changes
   api.gets['/alerts/import'] = preview;
   render(AlertsAdmin);
   expect(screen.queryByRole('checkbox')).toBeNull();
-  await fireEvent.click(screen.getByRole('button', { name: 'Manage alerts in zbui' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage alerts in Sensable' }));
   await settle();
   const d = dialog('This copies these settings and rules');
   expect(d.open).toBe(true);
@@ -139,7 +139,7 @@ test('before the switch it offers the switch, listing what it copies and changes
   await settle();
   expect(api.sent).toEqual([{ method: 'POST', path: '/alerts/import', body: undefined }]);
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toContain('managed in zbui now');
+  expect(screen.getByRole('status').textContent).toContain('managed in Sensable now');
 });
 
 test('after the switch, the built-ins, the settings and the rules show as controls', async () => {
@@ -155,7 +155,7 @@ test('after the switch, the built-ins, the settings and the rules show as contro
   expect(text(rules)).toContain(
     'Greenhouse sensor, while in Greenhouse: temperature above (info 25, critical 35)',
   );
-  expect(screen.queryByText(/config\/zbui\.yaml/)).toBeNull();
+  expect(screen.queryByText(/config\/sensable\.yaml/)).toBeNull();
 });
 
 test('saving the settings sends them and shows them once the server confirms', async () => {

@@ -9,7 +9,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
 ignore = ["S101", "E501"]
 
 [lint.isort]
-known-first-party = ["zbui", "zbsim"]
+known-first-party = ["sensable", "sensable_sim"]
 
 [lint.per-file-ignores]
 # Test harness: runs docker compose and binds a mock server inside its container.

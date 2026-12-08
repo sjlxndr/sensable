@@ -16,15 +16,15 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
 
-from zbui.api.app import create_app
-from zbui.auth import JwtHeaderVerifier
-from zbui.config import Settings
+from sensable.api.app import create_app
+from sensable.auth import JwtHeaderVerifier
+from sensable.config import Settings
 
 from .conftest import site_config
 
 KEY = ec.generate_private_key(ec.SECP256R1())
 OTHER = ec.generate_private_key(ec.SECP256R1())
-HOST = "zbui.test"
+HOST = "sensable.test"
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +124,7 @@ def test_lan_only_rejects_public_clients() -> None:
 
     from starlette.requests import Request
 
-    from zbui.auth import AuthError, LanOnlyVerifier
+    from sensable.auth import AuthError, LanOnlyVerifier
 
     v = LanOnlyVerifier(["192.168.0.0/16"], "me@lan.invalid")
 

@@ -11,10 +11,10 @@ import type { Alert, Clock, Device, Me, Page, Panel, PrefsPatch, Site } from './
 class AppState {
   site = $state<Site | null>(null);
 
-  /** The app's own name: the site's answer, or zbui before it has loaded
+  /** The app's own name: the site's answer, or Sensable before it has loaded
    * (docs/specs/app-name.md, Behavior 4). */
   get appName(): string {
-    return this.site?.app_name ?? 'zbui';
+    return this.site?.app_name ?? 'Sensable';
   }
   me = $state<Me | null>(null);
   devices = $state<Record<string, Device>>({});

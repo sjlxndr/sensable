@@ -553,10 +553,10 @@ describe('maintenance requests', () => {
 
 // docs/specs/app-name.md, Behavior 4.
 describe("the app's own name", () => {
-  test('is zbui before the site has loaded, then the site answer', async () => {
+  test('is Sensable before the site has loaded, then the site answer', async () => {
     const { app } = await import('./state.svelte');
     app.site = null;
-    expect(app.appName).toBe('zbui');
+    expect(app.appName).toBe('Sensable');
     app.site = { app_name: 'Garden Sense' } as unknown as typeof app.site;
     expect(app.appName).toBe('Garden Sense');
     app.site = null;

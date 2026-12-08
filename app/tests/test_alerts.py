@@ -7,9 +7,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import BUILTIN_RULE_IDS, Settings, SiteConfig
-from zbui.push import Notifier
+from sensable.api.app import create_app
+from sensable.config import BUILTIN_RULE_IDS, Settings, SiteConfig
+from sensable.push import Notifier
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -92,7 +92,7 @@ def test_offline_and_stale_and_battery(client: TestClient) -> None:
 
 
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 
 
 def _devices(**over: dict[str, Any]) -> SiteConfig:
@@ -109,7 +109,7 @@ def _devices(**over: dict[str, Any]) -> SiteConfig:
 @contextmanager
 def _stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c
 
@@ -274,7 +274,7 @@ def test_state_survives_restart(client: TestClient) -> None:
     _temp(client, svc, 2.0, T0)
     client.portal.call(svc.alerts.tick, T0 + timedelta(minutes=10))
     assert len(events) == 1
-    from zbui.alerts import AlertEngine
+    from sensable.alerts import AlertEngine
 
     fresh = AlertEngine(
         svc.cfg,
@@ -316,7 +316,7 @@ def _anywhere(placed: bool) -> SiteConfig:
     )
 
 
-def _locations_in_zbui(c: TestClient) -> None:
+def _locations_in_sensable(c: TestClient) -> None:
     assert c.post("/api/v1/locations/import", headers=H).status_code == 200
 
 
@@ -325,10 +325,10 @@ def _place(c: TestClient, dev: str, loc: str | None) -> None:
     assert r.status_code == 200, r.text
 
 
-def test_with_locations_in_zbui_an_unplaced_device_raises_nothing(settings: Settings) -> None:
+def test_with_locations_in_sensable_an_unplaced_device_raises_nothing(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
-        _locations_in_zbui(c)
+        _locations_in_sensable(c)
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
         _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
         _handle(c, "outdoor_th", b'{"temperature": 2, "battery": 15}', T0)
@@ -341,7 +341,7 @@ def test_with_locations_in_zbui_an_unplaced_device_raises_nothing(settings: Sett
 def test_taking_a_location_away_ends_the_devices_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=True)) as c:
         svc, events = _setup(c)
-        _locations_in_zbui(c)
+        _locations_in_sensable(c)
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
         _handle(c, "greenhouse_th", b'{"temperature": 35}', T0)
         _handle(c, "outdoor_th", b'{"temperature": 2}', T0)  # pending: held for 10m
@@ -357,14 +357,14 @@ def test_taking_a_location_away_ends_the_devices_alerts(settings: Settings) -> N
         assert svc.alerts.active() == []
 
 
-def test_moving_locations_into_zbui_ends_the_alerts_of_devices_it_leaves_unplaced(
+def test_moving_locations_into_sensable_ends_the_alerts_of_devices_it_leaves_unplaced(
     settings: Settings,
 ) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
-        _locations_in_zbui(c)
+        _locations_in_sensable(c)
         assert [(e.rule.id, e.kind) for e in events] == [("offline", "fired")]
         assert svc.alerts.active() == []
 
@@ -372,7 +372,7 @@ def test_moving_locations_into_zbui_ends_the_alerts_of_devices_it_leaves_unplace
 def test_a_device_zigbee2mqtt_does_not_list_still_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         svc, events = _setup(c)
-        _locations_in_zbui(c)
+        _locations_in_sensable(c)
         feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != PLUG])
         assert not svc.registry.by_id[PLUG].in_catalog
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
@@ -382,7 +382,7 @@ def test_a_device_zigbee2mqtt_does_not_list_still_alerts(settings: Settings) -> 
 def test_placing_a_device_starts_its_alerts(settings: Settings) -> None:
     with _stack(settings, _anywhere(placed=False)) as c:
         _, events = _setup(c)
-        _locations_in_zbui(c)
+        _locations_in_sensable(c)
         feed(c, f"{T}/greenhouse_plug/availability", {"state": "offline"})
         assert events == []
         _place(c, PLUG, "greenhouse")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The renderer of Pomerium's config from setup's base and zbui's list of users
+"""The renderer of Pomerium's config from setup's base and Sensable's list of users
 (docs/specs/users-in-zbui.md, Behaviors 11 to 13)."""
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ from typing import Any
 import pytest
 import yaml
 
-from zbui import pomerium
+from sensable import pomerium
 
 ADMIN = "admin@example.com"
 FILE_VIEWER = "family@example.com"
 BASE: dict[str, Any] = {
     "verifier": "pomerium",
-    "domain": "zbui.test",
-    "auth_domain": "auth.zbui.test",
+    "domain": "sensable.test",
+    "auth_domain": "auth.sensable.test",
     "idp_provider": "oidc",
     "idp_client_id": "client",
     "idp_url": "https://idp.test",
@@ -32,7 +32,7 @@ BASE: dict[str, Any] = {
     "tls": "local",
     "acme_email": None,
     "z2m_route": True,
-    "z2m_domain": "z2m.zbui.test",
+    "z2m_domain": "z2m.sensable.test",
     "users": [
         {"email": ADMIN, "role": "admin"},
         {"email": FILE_VIEWER, "role": "viewer"},
@@ -64,7 +64,7 @@ def allowed(c: dict[str, Any]) -> list[str]:
 
 
 def admins(c: dict[str, Any]) -> list[str]:
-    z2m = next(r for r in c["routes"] if r["from"] == "https://z2m.zbui.test")
+    z2m = next(r for r in c["routes"] if r["from"] == "https://z2m.sensable.test")
     return [x["email"]["is"] for x in z2m["policy"][0]["allow"]["or"]]
 
 
@@ -86,7 +86,7 @@ def test_with_a_list_the_files_admins_and_the_listed_users(dirs: tuple[Path, Pat
     assert allowed(c) == [ADMIN, "new@example.com"]  # the file's viewer is the database's now
     assert admins(c) == [ADMIN]
     # every protected route carries the same allow policy
-    protected = [r for r in c["routes"] if "policy" in r and r["from"] == "https://zbui.test"]
+    protected = [r for r in c["routes"] if "policy" in r and r["from"] == "https://sensable.test"]
     assert len(protected) == 2 and all(r["policy"] == protected[0]["policy"] for r in protected)
 
 
@@ -107,7 +107,7 @@ def test_a_list_that_is_not_a_list_of_users_changes_nothing(
     base, users, out = dirs
     (out / "config.yaml").write_text("kept\n")
     listed(users, body)
-    with caplog.at_level(logging.ERROR, logger="zbui.pomerium"):
+    with caplog.at_level(logging.ERROR, logger="sensable.pomerium"):
         assert pomerium.render_once(base, users, out) is False
     assert (out / "config.yaml").read_text() == "kept\n"
     assert caplog.messages
@@ -145,7 +145,7 @@ def test_a_bad_entry_is_left_out(
     base, users, out = dirs
     good = {"email": "new@example.com", "role": "viewer"}
     listed(users, {"users": [entry, good]})
-    with caplog.at_level(logging.WARNING, logger="zbui.pomerium"):
+    with caplog.at_level(logging.WARNING, logger="sensable.pomerium"):
         assert pomerium.render_once(base, users, out) is True
     c = conf(out)
     assert allowed(c) == [ADMIN, "new@example.com"]
@@ -240,7 +240,7 @@ def test_sigterm_stops_the_command_with_0(dirs: tuple[Path, Path, Path]) -> None
     base, users, out = dirs
     args = ["render-pomerium", "--base", str(base), "--users", str(users), "--out", str(out)]
     proc = subprocess.Popen(  # noqa: S603 - this interpreter, fixed arguments
-        [sys.executable, "-m", "zbui", *args],
+        [sys.executable, "-m", "sensable", *args],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )

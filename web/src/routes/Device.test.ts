@@ -372,7 +372,7 @@ describe('history request', () => {
     await fireEvent.click(within(ranges).getByRole('button', { name: '1 year' }));
 
     const r = pending.filter((q) => q.path.includes('/properties/temperature/readings')).at(-1)!;
-    const q = new URL(r.path, 'http://zbui.test').searchParams;
+    const q = new URL(r.path, 'http://sensable.test').searchParams;
     const hours = (Date.parse(q.get('to')!) - Date.parse(q.get('from')!)) / 3600_000;
     expect(hours).toBe(24 * 365);
     expect(Number(q.get('limit'))).toBeGreaterThan(hours);
@@ -416,7 +416,7 @@ describe('the history range', () => {
 });
 
 // docs/specs/alerts-per-device.md, Behavior 10: admins only, for a device Zigbee2MQTT lists, once
-// alerts are managed in zbui; after the Settings section.
+// alerts are managed in Sensable; after the Settings section.
 describe('the Alerts section', () => {
   const site = (alerts: 'config' | 'database', settings: 'config' | 'database' = 'database') =>
     ({
@@ -451,7 +451,7 @@ describe('the Alerts section', () => {
     expect(heading()).toBeNull();
   });
 
-  test('is not shown before alerts are managed in zbui', () => {
+  test('is not shown before alerts are managed in Sensable', () => {
     app.me = testMe(['admin'], { units: 'celsius' });
     app.site = site('config');
     render(DevicePage, { id: 'a' });
@@ -467,7 +467,7 @@ describe('the Alerts section', () => {
   });
 });
 
-// docs/specs/remote-settings.md, Behavior 8: a setting zbui can change leaves Current values for
+// docs/specs/remote-settings.md, Behavior 8: a setting Sensable can change leaves Current values for
 // a section of its own; a config property it cannot change stays.
 test('listed settings move out of Current values', async () => {
   const d = device('a');

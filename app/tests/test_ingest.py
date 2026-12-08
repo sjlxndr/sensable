@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
-from zbui.api.app import create_app
-from zbui.config import Settings
+from sensable.api.app import create_app
+from sensable.config import Settings
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -142,7 +142,7 @@ def _messages(client: TestClient) -> list[dict[str, Any]]:
 
 
 def _count(kind: str) -> float:
-    return REGISTRY.get_sample_value("zbui_mqtt_messages_total", {"kind": kind}) or 0.0
+    return REGISTRY.get_sample_value("sensable_mqtt_messages_total", {"kind": kind}) or 0.0
 
 
 def _stale_fired(client: TestClient) -> list[Any]:
@@ -232,7 +232,7 @@ def test_republish_after_restart(settings: Settings) -> None:
     def app() -> TestClient:
         return TestClient(
             create_app(settings, site_config(), verifier=HeaderVerifier(), background=False),
-            base_url="https://zbui.test",
+            base_url="https://sensable.test",
         )
 
     with app() as c:
@@ -340,14 +340,14 @@ def test_derived_specs_survive_restart_and_are_not_stored(settings: Settings) ->
     def app() -> Any:
         return create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
 
-    with TestClient(app(), base_url="https://zbui.test") as c:
+    with TestClient(app(), base_url="https://sensable.test") as c:
         feed(c, f"{T}/bridge/devices", bridge_devices())
         rows = c.portal.call(c.app.state.svc.storage.list_devices)  # type: ignore[attr-defined]
     for r in rows:
         for p in (r.get("properties") or {}).values():
             assert "derived" not in p, (r["id"], p)
         assert "dew_point" not in (r.get("properties") or {})
-    with TestClient(app(), base_url="https://zbui.test") as c:
+    with TestClient(app(), base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         by = {p["property"]: p for p in c.get(f"/api/v1/devices/{GH_TH}").json()["properties"]}
         assert by["dew_point"]["derived"] and by["absolute_humidity"]["derived"]
@@ -428,7 +428,7 @@ def test_alert_rule_on_dew_point(settings: Settings) -> None:
     }
     cfg = site_config(alerts={"rules": [rule]})
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         feed(c, f"{T}/bridge/devices", bridge_devices())
         svc = c.app.state.svc  # type: ignore[attr-defined]
         feed(c, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50})  # dew point 9.26

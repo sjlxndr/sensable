@@ -12,13 +12,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.push import generate_vapid_pem
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.push import generate_vapid_pem
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
-H = {"X-Requested-With": "zbui", "Origin": "https://zbui.test"}
+H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 DEFAULTS = {
@@ -38,7 +38,7 @@ DEFAULTS = {
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
     app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         yield c

@@ -11,10 +11,11 @@
 4. Copy the client ID and secret into `.env`:
 
    ```bash
-   ZBUI_IDP_PROVIDER=google
-   ZBUI_IDP_CLIENT_ID=1234-abc.apps.googleusercontent.com
-   ZBUI_IDP_CLIENT_SECRET=GOCSPX-...
+   SENSABLE_IDP_PROVIDER=google
+   SENSABLE_IDP_CLIENT_ID=1234-abc.apps.googleusercontent.com
+   SENSABLE_IDP_CLIENT_SECRET=GOCSPX-...
    ```
 
 Google requires a real public domain for redirect URIs. For local testing on `*.localhost`, use
-the test-only mock IdP (`tests/e2e/run.sh`), or test against your real domain with `ZBUI_TLS=acme`.
+the test-only mock IdP (`tests/e2e/run.sh`), or test against your real domain with
+`SENSABLE_TLS=acme`.

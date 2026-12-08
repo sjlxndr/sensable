@@ -13,14 +13,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Column, MetaData, Table, select
 from sqlalchemy.exc import DBAPIError
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage import repo
-from zbui.storage.tables import audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage import repo
+from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 F = "/api/v1/features"
 IMPORT = "/api/v1/features/import"
 COMMAND = "/api/v1/devices/greenhouse_plug/commands"
@@ -30,7 +30,7 @@ ADMIN = "admin@example.com"
 
 def start(settings: Settings, cfg: SiteConfig | None = None) -> TestClient:
     app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
-    c = TestClient(app, base_url="https://zbui.test")
+    c = TestClient(app, base_url="https://sensable.test")
     c.headers.update({"X-Test-User": ADMIN})
     return c
 
@@ -119,7 +119,9 @@ def test_after_the_switch_the_file_and_env_are_ignored(
         r = c.post(COMMAND, json={"property": "state", "value": "OFF"}, headers=H)
         assert r.status_code == 403
     warned = [r.getMessage() for r in caplog.records if "features" in r.getMessage()]
-    assert any("config/zbui.yaml" in m and "ZBUI_METRICS_ENABLED" in m for m in warned), warned
+    assert any("config/sensable.yaml" in m and "SENSABLE_METRICS_ENABLED" in m for m in warned), (
+        warned
+    )
 
 
 def test_no_warning_when_neither_file_sets_them(
@@ -128,7 +130,7 @@ def test_no_warning_when_neither_file_sets_them(
     with start(settings) as c:
         assert switch(c).status_code == 200
     unset = Settings(
-        database_url=settings.database_url, static_dir=None, public_url="https://zbui.test"
+        database_url=settings.database_url, static_dir=None, public_url="https://sensable.test"
     )
     with caplog.at_level(logging.WARNING), start(unset, site_config()):
         pass

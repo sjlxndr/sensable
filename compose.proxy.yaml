@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-# Overlay for ZBUI_TLS=proxy: your existing reverse proxy terminates TLS and reaches Pomerium at
-# http://zbui-pomerium:80 over a shared Docker network. Enable it in .env with
+# Overlay for SENSABLE_TLS=proxy: your existing reverse proxy terminates TLS and reaches Pomerium at
+# http://sensable-pomerium:80 over a shared Docker network. Enable it in .env with
 #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
-# and create the network once: docker network create zbui-proxy. See docs/exposure.md.
+# and create the network once: docker network create sensable-proxy. See docs/exposure.md.
 services:
   pomerium:
     ports: !reset []  # Pomerium speaks plain HTTP here; it must not be on any host port
     networks:
       proxy:
-        aliases: [zbui-pomerium]
+        aliases: [sensable-pomerium]
 
 networks:
   proxy:
     external: true
-    name: ${ZBUI_PROXY_NETWORK:-zbui-proxy}
+    name: ${SENSABLE_PROXY_NETWORK:-sensable-proxy}

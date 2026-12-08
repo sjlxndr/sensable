@@ -9,9 +9,9 @@ from typing import Any
 import aiomqtt
 import pytest
 
-import zbsim.__main__ as cli
-from zbsim.__main__ import Simulator
-from zbsim.sim import Environment, bridge_devices, parse_devices, step
+import sensable_sim.__main__ as cli
+from sensable_sim.__main__ import Simulator
+from sensable_sim.sim import Environment, bridge_devices, parse_devices, step
 
 
 def test_devices_and_catalog() -> None:
@@ -432,7 +432,7 @@ def test_published_json_writes_a_non_finite_number_as_null() -> None:
 
 
 def test_an_infinite_override_from_the_control_topic_publishes_null() -> None:
-    """The control topic takes any JSON, so a raw publish can bypass `zbsim ctl`'s check."""
+    """The control topic takes any JSON, so a raw publish can bypass `sensable_sim ctl`'s check."""
 
     async def go() -> list[tuple[str, str]]:
         sim, c = _sim(), RawClient()

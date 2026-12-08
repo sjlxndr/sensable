@@ -8,10 +8,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from zbui.config import _Strict
-from zbui.designations.kind import DesignationType
-from zbui.panels.kind import PanelContext
-from zbui.registry import Device
+from sensable.config import _Strict
+from sensable.designations.kind import DesignationType
+from sensable.panels.kind import PanelContext
+from sensable.registry import Device
 
 
 class ProbeType(_Strict):

@@ -30,7 +30,7 @@ export default defineConfig({
   test: { setupFiles: ['src/testing/setup.ts'] },
   build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0 }, // no data: URIs
   server: {
-    // `npm run dev` against a backend on :8000 started with ZBUI_AUTH_VERIFIER=lan-only
+    // `npm run dev` against a backend on :8000 started with SENSABLE_AUTH_VERIFIER=lan-only
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },
 });

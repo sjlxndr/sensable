@@ -180,7 +180,7 @@ describe('the deadline read', () => {
     await settle();
     expect(server.reads).toBe(1);
     expect(status().textContent).toBe(
-      'No word from zbui on this command; reload the page to check.',
+      'No word from Sensable on this command; reload the page to check.',
     );
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.reads).toBe(1);
@@ -194,7 +194,7 @@ describe('the deadline read', () => {
     await vi.advanceTimersByTimeAsync(20_000);
     await app.loadCommands();
     await settle();
-    expect(status().textContent).toMatch(/^No word from zbui/);
+    expect(status().textContent).toMatch(/^No word from Sensable/);
     expect(server.reads).toBe(2);
   });
 

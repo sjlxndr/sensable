@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "zbui API",
+    "title": "Sensable API",
     "description": "Zigbee2MQTT monitoring API. Errors are RFC 9457 Problem Details; timestamps RFC 3339 UTC; values SI/metric.",
     "license": {
       "name": "Apache-2.0",
@@ -221,7 +221,7 @@
           "alerts"
         ],
         "summary": "Preview Alerts Import",
-        "description": "What `POST /alerts/import` would copy from config/zbui.yaml, what it would change and what it would leave out; writes nothing. Requires the admin role.",
+        "description": "What `POST /alerts/import` would copy from config/sensable.yaml, what it would change and what it would leave out; writes nothing. Requires the admin role.",
         "operationId": "preview_alerts_import_api_v1_alerts_import_get",
         "responses": {
           "200": {
@@ -285,7 +285,7 @@
           "alerts"
         ],
         "summary": "Import Alerts",
-        "description": "Copy the alerts section of config/zbui.yaml into the database, which sets rules and alert settings from then on. One-way. Requires the admin role.",
+        "description": "Copy the alerts section of config/sensable.yaml into the database, which sets rules and alert settings from then on. One-way. Requires the admin role.",
         "operationId": "import_alerts_api_v1_alerts_import_post",
         "responses": {
           "200": {
@@ -999,7 +999,7 @@
           "site"
         ],
         "summary": "Import Site",
-        "description": "Copy the site's name and time zone from config/zbui.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "description": "Copy the site's name and time zone from config/sensable.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
         "operationId": "import_site_api_v1_site_import_post",
         "responses": {
           "200": {
@@ -1129,7 +1129,7 @@
           "site"
         ],
         "summary": "Import Units Retention",
-        "description": "Copy the temperature unit and retention from config/zbui.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "description": "Copy the temperature unit and retention from config/sensable.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
         "operationId": "import_units_retention_api_v1_site_units_retention_import_post",
         "responses": {
           "200": {
@@ -1295,7 +1295,7 @@
           "site"
         ],
         "summary": "Get Features",
-        "description": "Device control, pairing and metrics: the values in force, where they come from, and who last changed each in zbui. Requires the admin role.",
+        "description": "Device control, pairing and metrics: the values in force, where they come from, and who last changed each in Sensable. Requires the admin role.",
         "operationId": "get_features_api_v1_features_get",
         "responses": {
           "200": {
@@ -1499,7 +1499,7 @@
           "site"
         ],
         "summary": "Import Features",
-        "description": "Copy control and pairing from config/zbui.yaml, and metrics from `ZBUI_METRICS_ENABLED`, into the database, which sets them from then on. One-way. Requires the admin role.",
+        "description": "Copy control and pairing from config/sensable.yaml, and metrics from `SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. One-way. Requires the admin role.",
         "operationId": "import_features_api_v1_features_import_post",
         "responses": {
           "200": {
@@ -1565,7 +1565,7 @@
           "site"
         ],
         "summary": "Get Users",
-        "description": "Who may sign in: the file's admins, then the viewers and operators, with who added and last changed each in zbui. Requires the admin role.",
+        "description": "Who may sign in: the file's admins, then the viewers and operators, with who added and last changed each in Sensable. Requires the admin role.",
         "operationId": "get_users_api_v1_users_get",
         "responses": {
           "200": {
@@ -1703,7 +1703,7 @@
           "site"
         ],
         "summary": "Change User",
-        "description": "Change the role of the user `email` (the address, percent-encoded). 409 for an admin, 404 for an address not added in zbui. Requires the admin role.",
+        "description": "Change the role of the user `email` (the address, percent-encoded). 409 for an admin, 404 for an address not added in Sensable. Requires the admin role.",
         "operationId": "change_user_api_v1_users_patch",
         "parameters": [
           {
@@ -1788,7 +1788,7 @@
           "site"
         ],
         "summary": "Remove User",
-        "description": "Stop the user `email` (the address, percent-encoded) from signing in: their next request is refused. 409 for an admin, 404 for an address not added in zbui. Requires the admin role.",
+        "description": "Stop the user `email` (the address, percent-encoded) from signing in: their next request is refused. 409 for an admin, 404 for an address not added in Sensable. Requires the admin role.",
         "operationId": "remove_user_api_v1_users_delete",
         "parameters": [
           {
@@ -1922,7 +1922,7 @@
           "site"
         ],
         "summary": "Import Users",
-        "description": "Copy config/zbui.yaml's users without admin into the database, which sets viewers and operators from then on; admins stay in the file. One-way. 503 when saved but the sign-in proxy's list could not be written. Requires the admin role.",
+        "description": "Copy config/sensable.yaml's users without admin into the database, which sets viewers and operators from then on; admins stay in the file. One-way. 503 when saved but the sign-in proxy's list could not be written. Requires the admin role.",
         "operationId": "import_users_api_v1_users_import_post",
         "responses": {
           "200": {
@@ -2549,7 +2549,7 @@
           "locations"
         ],
         "summary": "Create Location",
-        "description": "Add a location at the end of the order; its id derives from the name. Requires the admin role and locations managed in zbui.",
+        "description": "Add a location at the end of the order; its id derives from the name. Requires the admin role and locations managed in Sensable.",
         "operationId": "create_location_api_v1_locations_post",
         "requestBody": {
           "content": {
@@ -2625,7 +2625,7 @@
           "locations"
         ],
         "summary": "Update Location",
-        "description": "Rename or re-parent a location; an omitted field is left as is. Requires the admin role and locations managed in zbui.",
+        "description": "Rename or re-parent a location; an omitted field is left as is. Requires the admin role and locations managed in Sensable.",
         "operationId": "update_location_api_v1_locations__location_id__patch",
         "parameters": [
           {
@@ -2710,7 +2710,7 @@
           "locations"
         ],
         "summary": "Delete Location",
-        "description": "Delete a location and unassign its devices; 409 while it has child locations or a config alert rule matches it. Requires the admin role and locations managed in zbui.",
+        "description": "Delete a location and unassign its devices; 409 while it has child locations or a config alert rule matches it. Requires the admin role and locations managed in Sensable.",
         "operationId": "delete_location_api_v1_locations__location_id__delete",
         "parameters": [
           {
@@ -2780,7 +2780,7 @@
           "locations"
         ],
         "summary": "Order Locations",
-        "description": "Set the order of every location. Requires the admin role and locations managed in zbui.",
+        "description": "Set the order of every location. Requires the admin role and locations managed in Sensable.",
         "operationId": "order_locations_api_v1_locations_order_put",
         "requestBody": {
           "content": {
@@ -2849,7 +2849,7 @@
           "devices"
         ],
         "summary": "Set Device Location",
-        "description": "Set or clear the device's location. Requires the admin role and locations managed in zbui.",
+        "description": "Set or clear the device's location. Requires the admin role and locations managed in Sensable.",
         "operationId": "set_device_location_api_v1_devices__device_id__location_put",
         "parameters": [
           {
@@ -3136,7 +3136,7 @@
           "devices"
         ],
         "summary": "Update Device Settings",
-        "description": "Hide or unhide the device, set or clear its stale-after, set or remove its designation, choose the readings its card shows, or set or clear its label; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in zbui.",
+        "description": "Hide or unhide the device, set or clear its stale-after, set or remove its designation, choose the readings its card shows, or set or clear its label; an omitted field is left as is. Works on a hidden device. Requires the admin role and device settings managed in Sensable.",
         "operationId": "update_device_settings_api_v1_devices__device_id__settings_patch",
         "parameters": [
           {
@@ -3223,7 +3223,7 @@
           "alerts"
         ],
         "summary": "Get Device Alerts",
-        "description": "The device's own alert settings: whether its alerts are off, and each built-in and rule that applies to it, or that it overrides, with the site's values and the device's override. Requires the admin role and alerts managed in zbui.",
+        "description": "The device's own alert settings: whether its alerts are off, and each built-in and rule that applies to it, or that it overrides, with the site's values and the device's override. Requires the admin role and alerts managed in Sensable.",
         "operationId": "get_device_alerts_api_v1_devices__device_id__alerts_get",
         "parameters": [
           {
@@ -3298,7 +3298,7 @@
           "alerts"
         ],
         "summary": "Patch Device Alerts",
-        "description": "Turn every alert off or on for the device, which stays visible. Applies at once. Requires the admin role and alerts managed in zbui.",
+        "description": "Turn every alert off or on for the device, which stays visible. Applies at once. Requires the admin role and alerts managed in Sensable.",
         "operationId": "patch_device_alerts_api_v1_devices__device_id__alerts_patch",
         "parameters": [
           {
@@ -3385,7 +3385,7 @@
           "alerts"
         ],
         "summary": "Put Device Alert",
-        "description": "Set the device's own setting of a built-in alert (`on`, `severity`, and `percent` for `battery-low`) or of a rule that matches it (`on`, `levels`); a null field uses the site's. Applies at once. Requires the admin role and alerts managed in zbui.",
+        "description": "Set the device's own setting of a built-in alert (`on`, `severity`, and `percent` for `battery-low`) or of a rule that matches it (`on`, `levels`); a null field uses the site's. Applies at once. Requires the admin role and alerts managed in Sensable.",
         "operationId": "put_device_alert_api_v1_devices__device_id__alerts__rule_id__put",
         "parameters": [
           {
@@ -3479,7 +3479,7 @@
           "alerts"
         ],
         "summary": "Delete Device Alert",
-        "description": "Remove the device's own setting of the rule, so it uses the site's. Requires the admin role and alerts managed in zbui.",
+        "description": "Remove the device's own setting of the rule, so it uses the site's. Requires the admin role and alerts managed in Sensable.",
         "operationId": "delete_device_alert_api_v1_devices__device_id__alerts__rule_id__delete",
         "parameters": [
           {
@@ -3793,7 +3793,7 @@
           "panels"
         ],
         "summary": "Create Panel",
-        "description": "Add a panel at the end of its location, or of the home page for a null `location_id`; its id derives from the title and is unique across the site. Requires the admin role and device settings managed in zbui.",
+        "description": "Add a panel at the end of its location, or of the home page for a null `location_id`; its id derives from the title and is unique across the site. Requires the admin role and device settings managed in Sensable.",
         "operationId": "create_panel_api_v1_panels_post",
         "requestBody": {
           "required": true,
@@ -3943,7 +3943,7 @@
           "panels"
         ],
         "summary": "Update Panel",
-        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location, or of the home page for null; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in zbui. 409 for a panel whose kind is not installed.",
+        "description": "Replace a panel's location, title and settings, keeping its id and kind; a new `location_id` moves it to the end of that location, or of the home page for null; an entry equal to one the panel holds is kept even while it is unavailable. Requires the admin role and device settings managed in Sensable. 409 for a panel whose kind is not installed.",
         "operationId": "update_panel_api_v1_panels__panel_id__put",
         "parameters": [
           {
@@ -4028,7 +4028,7 @@
           "panels"
         ],
         "summary": "Delete Panel",
-        "description": "Remove a panel. Requires the admin role and device settings managed in zbui.",
+        "description": "Remove a panel. Requires the admin role and device settings managed in Sensable.",
         "operationId": "delete_panel_api_v1_panels__panel_id__delete",
         "parameters": [
           {
@@ -4098,7 +4098,7 @@
           "panels"
         ],
         "summary": "Order Panels",
-        "description": "Set the order of every panel of the location. Panels with no location are ordered with `PUT /panel-order`. Requires the admin role and device settings managed in zbui.",
+        "description": "Set the order of every panel of the location. Panels with no location are ordered with `PUT /panel-order`. Requires the admin role and device settings managed in Sensable.",
         "operationId": "order_panels_api_v1_locations__location_id__panel_order_put",
         "parameters": [
           {
@@ -4178,7 +4178,7 @@
           "panels"
         ],
         "summary": "Order Home Panels",
-        "description": "Set the order of every panel with no location, the top of the home page. Requires the admin role and device settings managed in zbui.",
+        "description": "Set the order of every panel with no location, the top of the home page. Requires the admin role and device settings managed in Sensable.",
         "operationId": "order_home_panels_api_v1_panel_order_put",
         "requestBody": {
           "content": {
@@ -4520,7 +4520,7 @@
           "automations"
         ],
         "summary": "Put Automation",
-        "description": "Create or replace an output's settings and rules; a pause it has is kept. The property must be a writable on/off property that is not a setting on the device; each rule's sensor must be a device zbui has, not removed, and its property numeric. Requires the admin role.",
+        "description": "Create or replace an output's settings and rules; a pause it has is kept. The property must be a writable on/off property that is not a setting on the device; each rule's sensor must be a device Sensable has, not removed, and its property numeric. Requires the admin role.",
         "operationId": "put_automation_api_v1_devices__device_id__automation__prop__put",
         "parameters": [
           {
@@ -4772,7 +4772,7 @@
           "devices"
         ],
         "summary": "List Remote Settings",
-        "description": "The settings stored on the device that zbui can change, each with the device's last reported value and its latest request. Empty when no transport writes the device's settings.",
+        "description": "The settings stored on the device that Sensable can change, each with the device's last reported value and its latest request. Empty when no transport writes the device's settings.",
         "operationId": "list_remote_settings_api_v1_devices__device_id__remote_settings_get",
         "parameters": [
           {
@@ -4949,7 +4949,7 @@
           "devices"
         ],
         "summary": "List Commands",
-        "description": "Device commands zbui is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
+        "description": "Device commands Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT.",
         "operationId": "list_commands_api_v1_commands_get",
         "responses": {
           "200": {
@@ -5306,7 +5306,7 @@
           "devices"
         ],
         "summary": "List Maintenance",
-        "description": "Re-interviews and reconfigures zbui is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the admin role.",
+        "description": "Re-interviews and reconfigures Sensable is tracking, pending and recently ended, newest first. Leaves out devices that are hidden or no longer in Zigbee2MQTT. Requires the admin role.",
         "operationId": "list_maintenance_api_v1_maintenance_get",
         "responses": {
           "200": {
@@ -6536,7 +6536,7 @@
           "device_found": {
             "type": "boolean",
             "title": "Device Found",
-            "description": "False when the rule names a device zbui does not know; it matches nothing."
+            "description": "False when the rule names a device Sensable does not know; it matches nothing."
           }
         },
         "additionalProperties": false,
@@ -6771,7 +6771,7 @@
             },
             "type": "array",
             "title": "Unresolved",
-            "description": "Rules whose device zbui does not know."
+            "description": "Rules whose device Sensable does not know."
           },
           "adjusted": {
             "items": {
@@ -7586,7 +7586,7 @@
           "ended"
         ],
         "title": "CommandIntent",
-        "description": "What zbui asked one property of one device to become (docs/specs/command-tracking.md)."
+        "description": "What Sensable asked one property of one device to become (docs/specs/command-tracking.md)."
       },
       "CommandOut": {
         "properties": {
@@ -7791,7 +7791,7 @@
               }
             ],
             "title": "Id Label",
-            "description": "The label zbui shows for the device after a rename: its stored label once device settings are managed in zbui, else `devices.<IEEE address>.label`."
+            "description": "The label Sensable shows for the device after a rename: its stored label once device settings are managed in Sensable, else `devices.<IEEE address>.label`."
           }
         },
         "type": "object",
@@ -7983,7 +7983,7 @@
               }
             ],
             "title": "Stored Label",
-            "description": "The label set in zbui; null when there is none, and before device settings are managed in zbui (docs/specs/device-labels.md). `label` is the name shown."
+            "description": "The label set in Sensable; null when there is none, and before device settings are managed in Sensable (docs/specs/device-labels.md). `label` is the name shown."
           }
         },
         "type": "object",
@@ -8044,7 +8044,7 @@
             },
             "type": "array",
             "title": "Invalid",
-            "description": "Config paths zbui would refuse, each with the reason. The switch answers 422 with this body, writing nothing, while any are listed."
+            "description": "Config paths Sensable would refuse, each with the reason. The switch answers 422 with this body, writing nothing, while any are listed."
           }
         },
         "type": "object",
@@ -8346,7 +8346,7 @@
             },
             "type": "object",
             "title": "Changed",
-            "description": "Per key, the latest change in zbui; null before the switch."
+            "description": "Per key, the latest change in Sensable; null before the switch."
           }
         },
         "type": "object",
@@ -8652,7 +8652,7 @@
               }
             ],
             "title": "Deadline",
-            "description": "When zbui stops waiting for the answer, while pending; otherwise null."
+            "description": "When Sensable stops waiting for the answer, while pending; otherwise null."
           },
           "ended": {
             "anyOf": [
@@ -8691,7 +8691,7 @@
           "error"
         ],
         "title": "MaintenanceRequestOut",
-        "description": "A re-interview or reconfigure zbui sent (docs/specs/maintenance-tracking.md)."
+        "description": "A re-interview or reconfigure Sensable sent (docs/specs/maintenance-tracking.md)."
       },
       "MeOut": {
         "properties": {
@@ -9374,7 +9374,7 @@
           "derived": {
             "type": "boolean",
             "title": "Derived",
-            "description": "Computed by zbui from other properties (docs/specs/derived-humidity.md).",
+            "description": "Computed by Sensable from other properties (docs/specs/derived-humidity.md).",
             "default": false
           }
         },
@@ -10152,7 +10152,7 @@
           "app_name": {
             "type": "string",
             "title": "App Name",
-            "description": "The app's own name, from `app_name` in config/zbui.yaml, or zbui (docs/specs/app-name.md)."
+            "description": "The app's own name, from `app_name` in config/sensable.yaml, or Sensable (docs/specs/app-name.md)."
           },
           "name": {
             "type": "string",
@@ -10190,7 +10190,7 @@
               "database"
             ],
             "title": "Locations Source",
-            "description": "`config` while config/zbui.yaml sets locations; `database` once an admin has moved them into zbui (ADR-0017)."
+            "description": "`config` while config/sensable.yaml sets locations; `database` once an admin has moved them into Sensable (ADR-0017)."
           },
           "device_settings_source": {
             "type": "string",
@@ -10199,7 +10199,7 @@
               "database"
             ],
             "title": "Device Settings Source",
-            "description": "`config` while config/zbui.yaml sets hidden, stale_after and panels; `database` once an admin has moved them into zbui (docs/specs/device-settings.md)."
+            "description": "`config` while config/sensable.yaml sets hidden, stale_after and panels; `database` once an admin has moved them into Sensable (docs/specs/device-settings.md)."
           },
           "features_source": {
             "type": "string",
@@ -10208,7 +10208,7 @@
               "database"
             ],
             "title": "Features Source",
-            "description": "`config` while config/zbui.yaml and .env set control, pairing and metrics; `database` once an admin has moved them into zbui (docs/specs/features-switch.md)."
+            "description": "`config` while config/sensable.yaml and .env set control, pairing and metrics; `database` once an admin has moved them into Sensable (docs/specs/features-switch.md)."
           },
           "users_source": {
             "anyOf": [
@@ -10224,7 +10224,7 @@
               }
             ],
             "title": "Users Source",
-            "description": "`config` while config/zbui.yaml lists every user; `database` once an admin has moved viewers and operators into zbui; null under the LAN-only verifier, which checks no list (docs/specs/users-in-zbui.md)."
+            "description": "`config` while config/sensable.yaml lists every user; `database` once an admin has moved viewers and operators into Sensable; null under the LAN-only verifier, which checks no list (docs/specs/users-in-zbui.md)."
           },
           "alerts_source": {
             "type": "string",
@@ -10233,7 +10233,7 @@
               "database"
             ],
             "title": "Alerts Source",
-            "description": "`config` while config/zbui.yaml sets alert rules and settings; `database` once an admin has moved them into zbui (docs/specs/alerts-switch.md)."
+            "description": "`config` while config/sensable.yaml sets alert rules and settings; `database` once an admin has moved them into Sensable (docs/specs/alerts-switch.md)."
           },
           "stale_after_default": {
             "anyOf": [
@@ -10292,7 +10292,7 @@
           "site": {
             "$ref": "#/components/schemas/SiteIn",
             "title": "Site",
-            "description": "409 until `POST /site/import` has moved them into zbui."
+            "description": "409 until `POST /site/import` has moved them into Sensable."
           },
           "units": {
             "$ref": "#/components/schemas/UnitsIn",
@@ -10330,7 +10330,7 @@
               "database"
             ],
             "title": "Site Source",
-            "description": "`config` while config/zbui.yaml sets the name and time zone; `database` once an admin has moved them into zbui (`POST /site/import`)."
+            "description": "`config` while config/sensable.yaml sets the name and time zone; `database` once an admin has moved them into Sensable (`POST /site/import`)."
           },
           "units": {
             "$ref": "#/components/schemas/UnitsValues",
@@ -10347,7 +10347,7 @@
               "database"
             ],
             "title": "Units Retention Source",
-            "description": "`config` while config/zbui.yaml sets the unit and retention; `database` once an admin has moved them into zbui (`POST /site/units-retention/import`)."
+            "description": "`config` while config/sensable.yaml sets the unit and retention; `database` once an admin has moved them into Sensable (`POST /site/units-retention/import`)."
           }
         },
         "type": "object",
@@ -10606,7 +10606,7 @@
               }
             ],
             "title": "Added By",
-            "description": "Who added the user in zbui; null for the file's."
+            "description": "Who added the user in Sensable; null for the file's."
           },
           "added_at": {
             "anyOf": [
@@ -10900,7 +10900,7 @@
                 "type": "null"
               }
             ],
-            "description": "The name zbui shows for the device: trimmed, 1 to 60 characters, no control characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
+            "description": "The name Sensable shows for the device: trimmed, 1 to 60 characters, no control characters. Null shows its Zigbee2MQTT friendly name; omit to leave it as is.",
             "title": "Label"
           }
         },
@@ -10986,7 +10986,7 @@
       "ChartLineOut": {
         "properties": {
           "device": {
-            "description": "IEEE address; as written in config/zbui.yaml when it names no known device.",
+            "description": "IEEE address; as written in config/sensable.yaml when it names no known device.",
             "title": "Device",
             "type": "string"
           },
@@ -11036,7 +11036,7 @@
       "ChartShadeOut": {
         "properties": {
           "device": {
-            "description": "IEEE address; as written in config/zbui.yaml when it names no known device.",
+            "description": "IEEE address; as written in config/sensable.yaml when it names no known device.",
             "title": "Device",
             "type": "string"
           },

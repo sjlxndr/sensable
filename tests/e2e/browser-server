@@ -6,5 +6,5 @@ set -eu
 db="$HOME/.pki/nssdb"
 mkdir -p "$db"
 certutil -d "sql:$db" -N --empty-password
-certutil -d "sql:$db" -A -t "C,," -n zbui-e2e -i /certs/ca.crt
+certutil -d "sql:$db" -A -t "C,," -n sensable-e2e -i /certs/ca.crt
 exec playwright run-server --host 0.0.0.0 --port 3000 --unsafe

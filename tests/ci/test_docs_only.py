@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN_URL = "https://github.com/sjlxndr/zbui.git"
+MAIN_URL = "https://github.com/sjlxndr/sensable.git"
 # A python3 that fails with this status: the suite's first use of it is creating the venv,
 # the first step after the skip.
 PAST_THE_SKIP = 3
@@ -321,7 +321,7 @@ def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path
     assert "could not fetch main" in r.stderr
     assert "gh's active account" in r.stderr
     assert not gitleaks_ran(log)
-    assert not (tmp_path / "runtime" / "zbui-local-suite.lock").exists()
+    assert not (tmp_path / "runtime" / "sensable-local-suite.lock").exists()
 
 
 class _Unauthorized(http.server.BaseHTTPRequestHandler):
@@ -344,7 +344,7 @@ def test_suite_fetch_never_prompts_for_credentials(suite, tmp_path: Path):
     askpass.chmod(0o755)
     try:
         r, _ = run(
-            main_url=f"http://127.0.0.1:{server.server_address[1]}/zbui.git",
+            main_url=f"http://127.0.0.1:{server.server_address[1]}/sensable.git",
             extra_env={"GIT_ASKPASS": str(askpass), "SSH_ASKPASS": str(askpass)},
         )
     finally:

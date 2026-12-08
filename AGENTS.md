@@ -22,17 +22,17 @@ links to them rather than repeating them.
 
 | Path | What it is |
 |---|---|
-| `app/` | Backend: FastAPI package `zbui` in `app/src/zbui/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
-| `app/src/zbui/remote/` | Changing settings stored on devices: the transport interface and its Zigbee2MQTT implementation ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
-| `app/src/zbui/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
+| `app/` | Backend: FastAPI package `sensable` in `app/src/sensable/` (ingest, catalog, alerts, push, auth, storage, REST API), tests in `app/tests/`, `app/Dockerfile` (also builds `web/`) |
+| `app/src/sensable/remote/` | Changing settings stored on devices: the transport interface and its Zigbee2MQTT implementation ([ADR-0026](docs/adr/0026-remote-settings-behind-a-transport-interface.md)) |
+| `app/src/sensable/storage/migrations/` | Alembic migrations; `0002_timescale` applies TimescaleDB features only when the extension exists |
 | `web/` | Svelte 5 + Vite PWA, built into the app image |
-| `app/src/zbui/panels/kinds/`, `app/src/zbui/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
-| `simulator/` | Dev-only MQTT publisher with fault injection (`./zbui sim ...`) |
-| `deploy/mosquitto/` | Static broker config; `./zbui setup` generates the password and ACL files under `data/` |
-| `config/` | `zbui.example.yaml` and its JSON Schema `zbui.schema.json`. `config/zbui.yaml` is site config and is never committed |
-| `zbui` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
-| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in zbui (ADR-0025) |
-| `compose.proxy.yaml` | Overlay for `ZBUI_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
+| `app/src/sensable/panels/kinds/`, `app/src/sensable/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
+| `simulator/` | Dev-only MQTT publisher with fault injection (`./sensable sim ...`) |
+| `deploy/mosquitto/` | Static broker config; `./sensable setup` generates the password and ACL files under `data/` |
+| `config/` | `sensable.example.yaml` and its JSON Schema `sensable.schema.json`. `config/sensable.yaml` is site config and is never committed |
+| `sensable` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
+| `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in Sensable (ADR-0025) |
+| `compose.proxy.yaml` | Overlay for `SENSABLE_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
 | `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `parallel` (`run_parallel`, which runs the suite's independent steps at once), `kind-removal` (the core's tests with every kind folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
 | `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
@@ -58,9 +58,9 @@ ln -sfn <primary>/web/node_modules web/node_modules
 ln -sfn <primary>/.venv .venv
 ```
 
-A linked `.venv` imports `zbui` and `zbsim` from the primary checkout's source, because both
-are editable installs. A change to Python needs the worktree's own `.venv`, or pytest and
-`zbui serve` run the primary checkout's code. Remove the links (`rm web/node_modules .venv`)
+A linked `.venv` imports `sensable` and `sensable_sim` from the primary checkout's source, because
+both are editable installs. A change to Python needs the worktree's own `.venv`, or pytest and
+`sensable serve` run the primary checkout's code. Remove the links (`rm web/node_modules .venv`)
 before installing anything in the worktree: `npm ci`, `pip install` and `make dev-setup` write
 through a link, and `npm ci` empties the primary checkout's `node_modules`.
 
@@ -86,7 +86,7 @@ every push to `main`, fails a merge unless its head carries a `local-suite` succ
 the login in the `ATTESTED_BY` repository variable and has the merge's tree. The workflow
 and `check-attested` are copies of claude-config's local-CI template (spec: claude-config's
 `docs/local-ci.md`; [ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
-A session attests its own PR ahead of the owner's merge with `merge-queue -R sjlxndr/zbui
+A session attests its own PR ahead of the owner's merge with `merge-queue -R sjlxndr/sensable
 --attest-only <PR>` after its last push. The table lists the narrower checks to run while
 working.
 
@@ -95,10 +95,10 @@ working.
 | Python in `app/` or `simulator/` | `make lint` and `make test` | ruff, ruff format, mypy, pytest |
 | Storage, ingest or alerts | the above, plus the TimescaleDB run below | The local suite runs it |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
-| Config model (`SiteConfig`) | `make schema`, commit `config/zbui.schema.json` | `test_json_schema_in_sync` fails otherwise |
+| Config model (`SiteConfig`) | `make schema`, commit `config/sensable.schema.json` | `test_json_schema_in_sync` fails otherwise |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest: logic in `src/lib/`, and components in a file that declares `// @vitest-environment jsdom`, rendered with `@testing-library/svelte` and uPlot stubbed (`src/routes/Device.test.ts`) |
-| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken. It and `make e2e-proxy` wait, printing why, while another run of either by the same user, from any checkout, or the local suite's image build holds `$XDG_RUNTIME_DIR/zbui-e2e.lock`: they share their compose projects and image tags (issue #135) |
-| `compose.proxy.yaml`, `ZBUI_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
+| Compose, Dockerfiles, auth, proxy wiring | `make e2e` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken. It and `make e2e-proxy` wait, printing why, while another run of either by the same user, from any checkout, or the local suite's image build holds `$XDG_RUNTIME_DIR/sensable-e2e.lock`: they share their compose projects and image tags (issue #135) |
+| `compose.proxy.yaml`, `SENSABLE_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
 | Panel kinds or designation types, or core code they plug into | the above, plus `.github/kind-removal` | It runs the app's tests, vitest, svelte-check and the build in a copy with every kind folder deleted. Needs the checkout's own `.venv` and `web/node_modules` |
 | `.github/` scripts, `tests/e2e/loopback-only`, `tests/e2e/run.sh`, `tests/e2e/proxy.sh` | `.venv/bin/pytest -q tests/ci` | `run_parallel`, `kind-removal` against a fake python and `npm`, `check-attested` against a fake `gh`, `loopback-only` and the e2e runners' image builds against a fake `docker`, `docs-only` and the suite's skip on scratch repositories |
 | `.github/workflows/` | merge, and read the `Attested` run on `main` | The only real test of a workflow change |
@@ -112,16 +112,16 @@ working.
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
 `tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
 `tests/test_app_name.py`, `tests/test_remote_settings.py` and `tests/test_automations.py`, and
-every kind's and type's tests (the `src/zbui/panels/kinds` and `src/zbui/designations/types`
+every kind's and type's tests (the `src/sensable/panels/kinds` and `src/sensable/designations/types`
 directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's tests need no entry. To
 run them on their own, from `app/`:
 
 ```bash
-docker run -d --rm --name zbui-ts -e POSTGRES_USER=zbui -e POSTGRES_PASSWORD=zbui \
-  -e POSTGRES_DB=zbui -p 55432:5432 timescale/timescaledb:2.32.1-pg17
-ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
+docker run -d --rm --name sensable-ts -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
+  -e POSTGRES_DB=sensable -p 55432:5432 timescale/timescaledb:2.32.1-pg17
+SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:55432/sensable \
   ../.venv/bin/pytest -q -n auto --maxprocesses=16 tests/test_ingest.py tests/test_alerts.py \
   tests/test_locations.py \
   tests/test_device_settings.py tests/test_derived_backfill.py tests/test_panels.py \
@@ -129,16 +129,16 @@ ZBUI_TEST_DATABASE_URL=postgresql+asyncpg://zbui:zbui@localhost:55432/zbui \
   tests/test_alert_settings.py tests/test_alert_levels.py tests/test_alert_ack.py \
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
   tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
-  tests/test_remote_settings.py tests/test_automations.py src/zbui/panels/kinds \
-  src/zbui/designations/types
-docker rm -f zbui-ts
+  tests/test_remote_settings.py tests/test_automations.py src/sensable/panels/kinds \
+  src/sensable/designations/types
+docker rm -f sensable-ts
 ```
 
-With `ZBUI_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` empties
+With `SENSABLE_TEST_DATABASE_URL` set, the `settings` fixture in `app/tests/conftest.py` empties
 every table before each test, and drops the `public` schema before a test marked
 `empty_schema`, so never point it at a database you care about. Under pytest-xdist each worker
 uses a database of its own on that server, named after the URL's with the worker appended
-(`zbui_gw0`), which `test_database_url()` in that file creates when it is missing.
+(`sensable_gw0`), which `test_database_url()` in that file creates when it is missing.
 
 ## Traps
 
@@ -168,7 +168,7 @@ uses a database of its own on that server, named after the URL's with the worker
 - Every source file starts with `SPDX-License-Identifier: Apache-2.0`.
 - Conventional Commits for commit and PR titles. Branches are prefixed `feature/`, `fix/`,
   `docs/` or `chore/`.
-- Never commit `.env`, `config/zbui.yaml`, `secrets/` or `data/`. No secrets, personal hostnames
+- Never commit `.env`, `config/sensable.yaml`, `secrets/` or `data/`. No secrets, personal hostnames
   or email addresses in code, config or tests (an item on the PR template's checklist; gitleaks
   runs in pre-commit and the local suite).
 - Significant design choices get an ADR in `docs/adr/` (MADR format).
@@ -184,7 +184,7 @@ uses a database of its own on that server, named after the URL's with the worker
   branch by merging each PR's branch, so GitHub marks them merged when the bundle lands.
 - A bundle carries Dependabot's commits, so `merge-queue`'s author gate refuses to run the
   local suite on it, and stops rather than merging it untested. The owner merges it with
-  `merge-queue -R sjlxndr/zbui --admit 'dependabot[bot]' <PR>`: typing that line is the
+  `merge-queue -R sjlxndr/sensable --admit 'dependabot[bot]' <PR>`: typing that line is the
   owner's word for running the bundle's new upstream packages with their credentials. A
   session ends on that line, does not attest the bundle ahead, and never runs `merge-queue`
   with `--admit` ([ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).

@@ -12,9 +12,9 @@ import sqlalchemy as sa
 from alembic import command
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zbui.config import Settings
-from zbui.storage.migrate import alembic_config
-from zbui.storage.tables import JSONType, UTCDateTime
+from sensable.config import Settings
+from sensable.storage.migrate import alembic_config
+from sensable.storage.tables import JSONType, UTCDateTime
 
 TH = "0xa4c1380000000001"  # greenhouse_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
@@ -198,7 +198,7 @@ def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
 
     from fastapi.testclient import TestClient
 
-    from zbui.api.app import create_app
+    from sensable.api.app import create_app
 
     from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -256,12 +256,13 @@ def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
     rule = cfg.alerts.rules[0].model_copy(update={"severity": "critical"})
     cfg.alerts.rules[0] = rule
     app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         assert [a["severity"] for a in c.get("/api/v1/alerts").json()] == ["critical"]
         assert (
-            c.post("/api/v1/alerts/import", headers={"X-Requested-With": "zbui"}).status_code == 200
+            c.post("/api/v1/alerts/import", headers={"X-Requested-With": "sensable"}).status_code
+            == 200
         )
 
         async def stored() -> list[Any]:
@@ -283,7 +284,7 @@ def test_migration_0011_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
 
     from fastapi.testclient import TestClient
 
-    from zbui.api.app import create_app
+    from sensable.api.app import create_app
 
     from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -332,7 +333,7 @@ def test_migration_0011_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
 
     asyncio.run(go())
     app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         got = [(a["state"], a["acknowledged"]) for a in c.get("/api/v1/alerts").json()]

@@ -32,7 +32,7 @@
       ),
   );
 
-  // A pending request becomes "No word from zbui" once `now` is past its deadline and the grace.
+  // A pending request becomes "No word from Sensable" once `now` is past its deadline and the grace.
   let now = $state(Date.now());
   // Not reactive: the effect below writes it, and must not re-run because it did.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity

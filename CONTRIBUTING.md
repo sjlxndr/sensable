@@ -17,26 +17,26 @@ Thanks for helping! The short version:
 make dev-setup        # Python venv + npm install + pre-commit hooks
 make test             # backend, simulator and frontend checks
 make lint             # ruff, mypy, svelte-check, eslint, prettier
-make openapi schema   # regenerate docs/api/openapi.json and config/zbui.schema.json
+make openapi schema   # regenerate docs/api/openapi.json and config/sensable.schema.json
 make e2e              # full stack in Docker with the test-only mock IdP + Playwright
 ```
 
 Frontend against a local backend without the proxy:
 
 ```bash
-ZBUI_AUTH_VERIFIER=lan-only ZBUI_CONFIG_FILE=config/zbui.yaml ZBUI_DATABASE_URL=sqlite+aiosqlite:///./dev.db \
-  ZBUI_STATIC_DIR= ZBUI_API_DOCS_ENABLED=true .venv/bin/zbui serve --host 127.0.0.1 &
+SENSABLE_AUTH_VERIFIER=lan-only SENSABLE_CONFIG_FILE=config/sensable.yaml SENSABLE_DATABASE_URL=sqlite+aiosqlite:///./dev.db \
+  SENSABLE_STATIC_DIR= SENSABLE_API_DOCS_ENABLED=true .venv/bin/sensable serve --host 127.0.0.1 &
 cd web && npm run dev
 ```
 
-`ZBUI_API_DOCS_ENABLED=true` serves Swagger UI at `http://127.0.0.1:8000/api/v1/docs`. It is for
+`SENSABLE_API_DOCS_ENABLED=true` serves Swagger UI at `http://127.0.0.1:8000/api/v1/docs`. It is for
 development only: the page loads its script and stylesheet from cdn.jsdelivr.net, so that one
 route gets a CSP allowing them and an inline script. Swagger's "Try it out" does not send the
-`X-Requested-With: zbui` header, so writes through it fail the CSRF check.
+`X-Requested-With: sensable` header, so writes through it fail the CSRF check.
 
 ## Adding support for a device type
 
-Usually nothing is needed: zbui reads each device's `exposes` from Zigbee2MQTT. If a device
+Usually nothing is needed: Sensable reads each device's `exposes` from Zigbee2MQTT. If a device
 renders poorly, open an issue with the "Device support" template and attach its
 `bridge/devices` entry and a sample payload (the admin-only "Show raw messages" button on the
 device page).

@@ -49,7 +49,7 @@ beforeEach(() => {
     features: { control: true },
     timezone: 'UTC',
     units: { temperature: 'celsius' },
-    app_name: 'zbui',
+    app_name: 'Sensable',
   } as unknown as Site;
   app.devices = { lower: LOWER };
 });

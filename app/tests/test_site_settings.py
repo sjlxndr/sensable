@@ -16,14 +16,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.push import generate_vapid_pem
-from zbui.storage.tables import audit_log, kv
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.push import generate_vapid_pem
+from sensable.storage.tables import audit_log, kv
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
-H = {"X-Requested-With": "zbui", "Origin": "https://zbui.test"}
+H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
 ADMIN = "admin@example.com"
 VIEWER = "viewer@example.com"
@@ -47,7 +47,7 @@ SITE = {
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
     app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
         yield c
@@ -350,7 +350,7 @@ def test_the_manifest_answers_the_site_name_and_the_values_in_force(c: TestClien
 
 
 def test_the_manifest_is_served_over_a_built_one(settings: Settings, tmp_path: Path) -> None:
-    (tmp_path / "index.html").write_text("<!doctype html><title>zbui</title>")
+    (tmp_path / "index.html").write_text("<!doctype html><title>sensable</title>")
     (tmp_path / "manifest.webmanifest").write_text(json.dumps({"name": "stale"}))
     with stack(settings.model_copy(update={"static_dir": tmp_path})) as c:
         name = c.get("/api/v1/site").json()["name"]

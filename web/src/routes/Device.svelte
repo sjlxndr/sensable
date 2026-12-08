@@ -54,7 +54,7 @@
       (p) => p.access & 1 && (p.diagnostic || p.category === 'diagnostic'),
     ),
   );
-  // Settings zbui can change have a section of their own; the rest stay in Current values.
+  // Settings Sensable can change have a section of their own; the rest stay in Current values.
   let listed = $state<string[]>([]);
   // The properties that have rules, as the Automation rules section last read them.
   let ruled = $state<string[]>([]);

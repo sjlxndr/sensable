@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import select
 
-from zbui.config import Settings
-from zbui.storage.tables import alert_state
+from sensable.config import Settings
+from sensable.storage.tables import alert_state
 
 from .conftest import feed, site_config
 from .test_alert_levels import _pushes
@@ -41,7 +41,7 @@ ADMIN = "admin@example.com"
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
     box = [T0]
-    monkeypatch.setattr("zbui.alerts.utcnow", lambda: box[0])
+    monkeypatch.setattr("sensable.alerts.utcnow", lambda: box[0])
     return box
 
 
@@ -151,7 +151,7 @@ def test_by_is_shown_only_when_more_than_one_user_can_see_alerts(
         assert _ack(c, "1h", ADMIN).status_code == 200
         assert _acked(c) == {"at": T0, "until": T0 + timedelta(hours=1), "by": None}
         assert _audits(c, "alert.ack")[0]["actor"] == ADMIN
-        # a second user added in zbui counts (docs/specs/users-in-zbui.md)
+        # a second user added in Sensable counts (docs/specs/users-in-zbui.md)
         assert c.post("/api/v1/users/import", headers=H).status_code == 200
         r = c.post("/api/v1/users", json={"email": OP, "role": "viewer"}, headers=H)
         assert r.status_code == 201, r.text

@@ -93,7 +93,7 @@ test('before the switch it offers the switch, listing what it copies', async () 
   };
   render(Users);
   expect(screen.queryByRole('combobox')).toBeNull();
-  await fireEvent.click(screen.getByRole('button', { name: 'Manage users in zbui' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage users in Sensable' }));
   await settle();
   const d = dialog('family@example.com');
   expect(d.open).toBe(true);
@@ -274,7 +274,7 @@ test('a switch saved without the sign-in proxy list still shows as switched', as
   app.site = site('config');
   api.gets['/users/import'] = { users: [], admins: 1 };
   render(Users);
-  await fireEvent.click(screen.getByRole('button', { name: 'Manage users in zbui' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Manage users in Sensable' }));
   await settle();
   api.fail = new ApiError(503, 'saved, but /data/users/users.json could not be written: denied');
   await fireEvent.click(confirmIn(dialog('This copies')));

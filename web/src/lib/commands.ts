@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Device commands zbui tracks until applied (docs/specs/command-tracking.md).
+// Device commands Sensable tracks until applied (docs/specs/command-tracking.md).
 import type { Property } from './types';
 
 export interface Intent {

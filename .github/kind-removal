@@ -9,8 +9,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 kind_dirs=(
-  app/src/zbui/panels/kinds
-  app/src/zbui/designations/types
+  app/src/sensable/panels/kinds
+  app/src/sensable/designations/types
   web/src/panels/kinds
   web/src/designations/types
 )
@@ -32,9 +32,9 @@ done
 
 export PYTHONPATH="$work/app/src:$work/app"
 py="$root/.venv/bin/python"
-found="$(cd "$work/app" && "$py" -c 'import zbui; print(zbui.__file__)')"
-if [[ "$found" != "$work/app/src/zbui/__init__.py" ]]; then
-  echo "kind-removal: zbui imports from $found, not the copy; nothing was tested" >&2
+found="$(cd "$work/app" && "$py" -c 'import sensable; print(sensable.__file__)')"
+if [[ "$found" != "$work/app/src/sensable/__init__.py" ]]; then
+  echo "kind-removal: sensable imports from $found, not the copy; nothing was tested" >&2
   exit 1
 fi
 

@@ -14,9 +14,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from zbui.api.app import create_app
-from zbui.config import Settings, SiteConfig
-from zbui.storage.tables import alert_state, audit_log
+from sensable.api.app import create_app
+from sensable.config import Settings, SiteConfig
+from sensable.storage.tables import alert_state, audit_log
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
@@ -24,7 +24,7 @@ T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 GH = "0xa4c1380000000001"  # greenhouse_th
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-H = {"X-Requested-With": "zbui"}
+H = {"X-Requested-With": "sensable"}
 COLD = {
     "name": "Greenhouse too cold",
     "match": {"location": "greenhouse"},
@@ -45,7 +45,7 @@ def _stack(
     settings: Settings, cfg: SiteConfig | None = None, *, devices: bool = True
 ) -> Iterator[TestClient]:
     app = create_app(settings, cfg or _cfg(), verifier=HeaderVerifier(), background=False)
-    with TestClient(app, base_url="https://zbui.test") as c:
+    with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         if devices:
             feed(c, f"{T}/bridge/devices", bridge_devices())
@@ -181,7 +181,7 @@ def test_the_import_preview_copies_the_file_as_behavior_2_says(settings: Setting
     assert [d["rule"] for d in got["dropped"]] == ["endless"]
 
 
-def test_a_rule_whose_location_is_not_in_zbui_is_dropped(settings: Settings) -> None:
+def test_a_rule_whose_location_is_not_in_sensable_is_dropped(settings: Settings) -> None:
     with _stack(settings) as c:
         assert c.post("/api/v1/locations/import", headers=H).status_code == 200
     shed = {"name": "Shed cold", "match": {"location": "shed"}, "property": "t", "below": 0}
@@ -270,7 +270,7 @@ def test_after_the_switch_the_file_changes_nothing(
     caplog.set_level(logging.WARNING)
     with _stack(settings, changed) as c:
         svc = _svc(c)
-        assert any("alerts section of config/zbui.yaml" in m for m in caplog.messages)
+        assert any("alerts section of config/sensable.yaml" in m for m in caplog.messages)
         rules = c.get("/api/v1/alerts/settings").json()["rules"]
         assert rules[0]["levels"]["warning"]["value"] == 4
         assert svc.alerts.conf.cap == 7
@@ -397,7 +397,7 @@ def test_a_rule_with_no_level_on_ends_its_alerts(settings: Settings) -> None:
 
 
 def test_deleting_a_rule_resolves_its_alerts_and_forgets_them(settings: Settings) -> None:
-    from zbui.alerts import ALERTS_FIRING
+    from sensable.alerts import ALERTS_FIRING
 
     with _stack(settings) as c:
         _switch(c)

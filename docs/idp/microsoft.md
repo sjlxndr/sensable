@@ -9,8 +9,8 @@
 4. Set:
 
    ```bash
-   ZBUI_IDP_PROVIDER=azure
-   ZBUI_IDP_CLIENT_ID=<Application (client) ID>
-   ZBUI_IDP_CLIENT_SECRET=<secret value>
-   ZBUI_IDP_PROVIDER_URL=https://login.microsoftonline.com/<tenant-id or "consumers">/v2.0
+   SENSABLE_IDP_PROVIDER=azure
+   SENSABLE_IDP_CLIENT_ID=<Application (client) ID>
+   SENSABLE_IDP_CLIENT_SECRET=<secret value>
+   SENSABLE_IDP_PROVIDER_URL=https://login.microsoftonline.com/<tenant-id or "consumers">/v2.0
    ```

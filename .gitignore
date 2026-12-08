@@ -1,7 +1,7 @@
 # Secrets and site config (never commit)
 .env
 secrets/
-config/zbui.yaml
+config/sensable.yaml
 
 # Runtime state: Zigbee network key + device DB, broker data, app DB, certs
 data/
