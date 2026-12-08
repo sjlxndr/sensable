@@ -18,6 +18,7 @@ from sensable.push import render
 from sensable.registry import Device
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .kinds import PROBE
 
 T = "zigbee2mqtt"
 TH = "0xa4c1380000000001"  # greenhouse_th
@@ -114,6 +115,22 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
         feed(c, f"{T}/bridge/devices", [*bridge_devices(), listed("0x00000000000000a1", "pump")])
         feed(c, f"{T}/bridge/devices", [*bridge_devices(), listed("0x00000000000000a2", "pump")])
     cfg = site_config(
+        kinds=[PROBE],
+        panels=[
+            {
+                "kind": "probe",
+                "id": "temps",
+                "location": "greenhouse",
+                "title": "Temperatures",
+                "settings": {
+                    "lines": [
+                        {"device": f"zigbee:{TH}", "property": "temperature"},
+                        {"device": "nosuch", "property": "temperature"},
+                    ],
+                    "shade": ["pump"],
+                },
+            }
+        ],
         devices={
             "greenhouse_th": {"location": "greenhouse"},  # by name
             f"zigbee:{OUTDOOR}": {"location": "porch"},  # by namespaced ID
@@ -133,13 +150,16 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
     )
     caplog.set_level(logging.WARNING, logger="sensable")
     caplog.clear()  # the first start found no devices stored yet
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False, kinds=[PROBE])
     with TestClient(app, base_url="https://sensable.test"):
         pass
     [msg] = [r.getMessage() for r in caplog.records if "resolve" in r.getMessage()]
     assert f"devices.{PLUG}" in msg
     assert "devices.pump" in msg and "ambiguous" in msg
     assert "alerts.rules.shed-too-cold.match.device" in msg
+    assert "panels.temps.settings.lines.1.device" in msg
+    assert "panels.temps.settings.shade.0 (ambiguous)" in msg
+    assert "panels.temps.settings.lines.0.device" not in msg
     assert "greenhouse_th" not in msg and OUTDOOR not in msg
 
 

@@ -228,7 +228,9 @@ All notable changes to this project are documented here. The format follows
   To move an existing install over, once: in `config/sensable.yaml`, write each bare IEEE address
   that names a device whose friendly name is something else as `zigbee:<address>` (an address
   that is still the device's friendly name keeps working), then restart; the start-up log lists
-  any missed.
+  any missed. The migration rewrites every stored reading in one transaction, so the first start
+  takes longer on a large install, and on TimescaleDB it needs free disk for the decompressed
+  chunks while it runs.
 - **zbui is now Sensable** ([ADR-0028](docs/adr/0028-rename-to-sensable.md),
   [spec](docs/specs/transports.md), phase 0). The CLI is `./sensable`, the Python package
   `sensable`, the image `sensable`, the environment prefix `SENSABLE_` (the simulator's

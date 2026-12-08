@@ -1,6 +1,6 @@
 # Spec: Sensable, with radios as transport plug-ins
 
-Status: proposed; phase 0 implemented (PR #206).
+Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
@@ -391,7 +391,8 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
   * `devices.id`;
   * the `device_id` column of `messages`, `readings`, `readings_hourly`, `alert_state`,
     `alert_events`, `device_alerts`, `device_locations`, `device_settings`, `remote_settings`,
-    `automation_outputs` and `automation_rules`, and `automation_rules.sensor_id`;
+    `automation_outputs` and `automation_rules`;
+  * `automation_rules.sensor_id`;
   * `alert_state.key`, `<rule_id>|<device_id>`;
   * `audit_log.target` where it names a device: the whole target of the `device.*`,
     `remote_setting.set` and `automation.*` actions and of `bridge.permit_join` (the router it
@@ -402,9 +403,10 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
     a stored alert rule's `device` (`alert_rules.spec`; the file's rules hold it as
     `match.device`).
 
-  A column value is always prefixed. A target half or JSON reference is prefixed only when it is
-  a Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16), since a
-  panel copied from `config/sensable.yaml` may keep a friendly name that named no device.
+  A target half, a JSON reference or a rule's `sensor_id` is prefixed only when it is a
+  Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16), since a panel
+  copied from `config/sensable.yaml` may keep a friendly name that named no device, and the API
+  stored a rule's sensor as written (#208). Every other value in the list is always prefixed.
   Device settings, designations, `device_alerts.overrides` (keyed by rule), users' preferences
   and `kv` hold no device ID. The migration names the chart kind, as the migrations already name
   historical kinds.
@@ -722,6 +724,10 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * `Registry.get` refuses a friendly name two devices share for every caller, the API's included;
   topic messages keep going to the device last listed under the name.
 * A friendly name counts as shared when any two devices Sensable keeps have it, a removed one
-  included, so a name reused for a replacement device resolves only by ID.
+  included, so a name reused for a replacement device resolves only by ID: config entries, alert
+  rules and panel references that use the name then apply to neither device, and the start-up
+  log names them.
+* Phase 1 trusts Zigbee2MQTT's `bridge/devices` as Sensable already did; refusing an
+  `ieee_address` of the wrong shape is #209.
 * The startup log of unresolved config references covers only sections the file still sets.
 * The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.

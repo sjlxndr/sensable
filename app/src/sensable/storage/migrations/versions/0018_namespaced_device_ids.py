@@ -105,13 +105,17 @@ def _rewrite(sql: Any, value: Any, ref: Any) -> None:
     old = [r._mapping for r in conn.execute(sa.select(outs))]
     if old:
         conn.execute(sa.insert(outs), [{**r, "device_id": value(r["device_id"])} for r in old])
-        rules = sa.table("automation_rules", sa.column("device_id"), sa.column("sensor_id"))
-        conn.execute(
-            sa.update(rules).values(
-                device_id=sql(rules.c.device_id), sensor_id=sql(rules.c.sensor_id)
-            )
+        rules = sa.table(
+            "automation_rules", sa.column("id"), sa.column("device_id"), sa.column("sensor_id")
         )
+        conn.execute(sa.update(rules).values(device_id=sql(rules.c.device_id)))
         conn.execute(sa.delete(outs).where(outs.c.device_id.in_({r["device_id"] for r in old})))
+        # The API kept a sensor named by friendly name as written, so it is a reference.
+        for rule_id, sensor in conn.execute(sa.select(rules.c.id, rules.c.sensor_id)).all():
+            if ref(sensor) != sensor:
+                conn.execute(
+                    sa.update(rules).where(rules.c.id == rule_id).values(sensor_id=ref(sensor))
+                )
 
     audit = sa.table("audit_log", sa.column("id"), sa.column("action"), sa.column("target"))
     picked = sa.or_(

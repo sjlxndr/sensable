@@ -292,7 +292,7 @@
       <dl class="kv">
         <dt>Friendly name</dt>
         <dd>{device.friendly_name}</dd>
-        <dt>IEEE address</dt>
+        <dt>Device ID</dt>
         <dd>{device.id}</dd>
         <dt>Type</dt>
         <dd>{device.type ?? '—'}</dd>

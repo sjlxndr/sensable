@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -670,6 +671,15 @@ def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
             "value_off": "OFF",
             "group": "switch",
         },
+        "child_lock": {
+            "property": "child_lock",
+            "type": "binary",
+            "name": "child_lock",
+            "access": 7,
+            "value_on": "LOCK",
+            "value_off": "UNLOCK",
+            "category": "config",
+        },
     }
     rule = RuleSpec.model_validate(
         {
@@ -908,8 +918,11 @@ def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
                     ("remote_setting.set", TH, {"key": "temperature_units"}),
                     ("automation.update", PLUG, {"rules": [{"sensor": TH}]}),
                     ("alert.ack", f"too-cold|{TH}", None),
+                    ("alert.unack", f"too-cold|{TH}", None),
                     ("bridge.permit_join", PLUG, {"time": 60}),
                     ("alert_override.set", f"{TH}|too-cold", None),
+                    ("alert_override.delete", f"{PLUG}|too-cold", None),
+                    ("device.remove", None, None),
                     ("location.update", "greenhouse", None),
                     ("panel.update", "temps", None),
                     ("device.location", PH, None),
@@ -940,7 +953,15 @@ def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
             ],
         ),
         "automation_outputs": (
-            _t("automation_outputs", "device_id", "property", "winner", "fallback", "pause_for"),
+            _t(
+                "automation_outputs",
+                "device_id",
+                "property",
+                "winner",
+                "fallback",
+                "pause_for",
+                sa.column("paused_until", UTCDateTime()),
+            ),
             [
                 {
                     "device_id": PLUG,
@@ -948,7 +969,16 @@ def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
                     "winner": "off",
                     "fallback": "on",
                     "pause_for": 3600,
-                }
+                    "paused_until": None,
+                },
+                {
+                    "device_id": PLUG,
+                    "property": "child_lock",
+                    "winner": "on",
+                    "fallback": "off",
+                    "pause_for": 600,
+                    "paused_until": now,
+                },
             ],
         ),
         "automation_rules": (
@@ -975,7 +1005,19 @@ def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
                     "value": 12.8,
                     "hold": 0,
                     "set": "on",
-                }
+                },
+                {
+                    # The API stored a sensor named by friendly name as written.
+                    "device_id": PLUG,
+                    "property": "child_lock",
+                    "position": 0,
+                    "sensor_id": "greenhouse_th",
+                    "sensor_property": "temperature",
+                    "op": "above",
+                    "value": 30.0,
+                    "hold": 0,
+                    "set": "on",
+                },
             ],
         ),
     }
@@ -1033,9 +1075,16 @@ def test_migration_0018_prefixes_every_stored_device_id(settings: Settings) -> N
             assert await col("readings") == [z(PLUG), z(TH), z(TH)]
             assert await col("device_alerts") == [z(PLUG)]
             assert await col("device_locations") == sorted([z(PLUG), z(TH)])
-            assert await col("automation_outputs") == [z(PLUG)]
-            assert await col("automation_rules") == [z(PLUG)]
-            assert await col("automation_rules", "sensor_id") == [z(TH)]
+            assert await col("automation_outputs") == [z(PLUG), z(PLUG)]
+            paused = await conn.scalar(
+                sa.select(sa.column("paused_until", UTCDateTime()))
+                .select_from(sa.table("automation_outputs"))
+                .where(sa.column("property") == "child_lock")
+            )
+            assert paused == datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+            assert await col("automation_rules") == [z(PLUG), z(PLUG)]
+            # A friendly name stays a name, as in the JSON references.
+            assert await col("automation_rules", "sensor_id") == ["greenhouse_th", z(TH)]
             assert await col("alert_state", "key") == [f"too-cold|{z(TH)}"]
             rows = await conn.execute(sa.text("SELECT action, target, detail FROM audit_log"))
             audit = {a: (t, d if isinstance(d, dict | None) else json.loads(d)) for a, t, d in rows}
@@ -1044,8 +1093,11 @@ def test_migration_0018_prefixes_every_stored_device_id(settings: Settings) -> N
                 "remote_setting.set": z(TH),
                 "automation.update": z(PLUG),
                 "alert.ack": f"too-cold|{z(TH)}",
+                "alert.unack": f"too-cold|{z(TH)}",
                 "bridge.permit_join": z(PLUG),
                 "alert_override.set": f"{z(TH)}|too-cold",
+                "alert_override.delete": f"{z(PLUG)}|too-cold",
+                "device.remove": None,
                 "location.update": "greenhouse",
                 "panel.update": "temps",
                 "device.location": z(PH),
@@ -1076,6 +1128,33 @@ def test_migration_0018_prefixes_every_stored_device_id(settings: Settings) -> N
                     )
                 )
                 assert still == 2
+        await eng.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0018_downgrade_restores_every_device_id(settings: Settings) -> None:
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await _seed_0017(conn)
+            await conn.run_sync(migrate, command.upgrade, "0018")
+            await conn.run_sync(migrate, command.downgrade, "0017")
+
+            def canon(row: Any) -> str:
+                # Untyped columns read a boolean back as an integer on SQLite.
+                flat = {k: int(v) if isinstance(v, bool) else v for k, v in dict(row).items()}
+                return json.dumps(flat, sort_keys=True, default=str)
+
+            for name, (table, rows) in _old_rows().items():
+                got = [r._mapping for r in await conn.execute(sa.select(table))]
+                assert sorted(map(canon, got)) == sorted(map(canon, rows)), name
+
+            def columns(sync: Any) -> list[str]:
+                return [c["name"] for c in sa.inspect(sync).get_columns("devices")]
+
+            assert "transport" not in await conn.run_sync(columns)
         await eng.dispose()
 
     asyncio.run(go())
@@ -1124,5 +1203,5 @@ def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) 
         assert rs["temperature_units"]["device"] == z(TH)
         plug = f"/api/v1/devices/{quote(z(PLUG), safe='')}"
         outs = c.get(f"{plug}/automation").json()
-        assert [r["sensor"] for o in outs for r in o["rules"]] == [z(TH)]
+        assert sorted(r["sensor"] for o in outs for r in o["rules"]) == ["greenhouse_th", z(TH)]
         assert c.get(f"{plug}/alerts").json()["off"] is True
