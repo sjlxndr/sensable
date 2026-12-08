@@ -66,9 +66,9 @@ def test_truncation_empties_every_table_and_keeps_the_revision() -> None:
     def write(conn: Connection) -> None:
         conn.execute(
             insert(devices).values(
-                id="zigbee:0xa000000000000001",
+                id="bench:0xa000000000000001",
                 friendly_name="greenhouse_th",
-                transport="zigbee2mqtt",
+                transport="bench",
                 properties=[],
                 in_catalog=True,
                 created_at=old,
@@ -78,7 +78,7 @@ def test_truncation_empties_every_table_and_keeps_the_revision() -> None:
             insert(readings),
             [
                 {
-                    "device_id": "zigbee:0xa000000000000001",
+                    "device_id": "bench:0xa000000000000001",
                     "property": "temperature",
                     "ts": ts,
                     "value": 1.0,
@@ -87,7 +87,7 @@ def test_truncation_empties_every_table_and_keeps_the_revision() -> None:
             ],
         )
         conn.execute(
-            insert(messages).values(device_id="zigbee:0xa000000000000001", ts=old, payload={})
+            insert(messages).values(device_id="bench:0xa000000000000001", ts=old, payload={})
         )
         if conn.scalar(text("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'")):
             conn.execute(

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import copy
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -8,16 +9,15 @@ from fastapi.testclient import TestClient
 from sensable.api.app import create_app
 from sensable.config import Settings
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
-
-T = "zigbee2mqtt"
+from .conftest import HeaderVerifier, site_config
+from .transports import DEVICES, ID, TRANSPORTS, available, devices, listed, report, seen
 
 
 def test_state_and_availability(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
-    feed(
+    devices(client)
+    report(
         client,
-        f"{T}/greenhouse_plug",
+        ID["greenhouse_plug"],
         {
             "state": "ON",
             "power": 12.3,
@@ -26,7 +26,7 @@ def test_state_and_availability(client: TestClient) -> None:
             "linkquality": 180,
         },
     )
-    feed(client, f"{T}/greenhouse_plug/availability", {"state": "online"})
+    available(client, ID["greenhouse_plug"], "online")
     d = client.get("/api/v1/devices/greenhouse_plug").json()
     assert d["availability"] == "online"
     assert d["state"]["state"] == "ON"
@@ -38,26 +38,16 @@ def test_state_and_availability(client: TestClient) -> None:
 
 
 def test_hourly_rollup(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     svc = client.app.state.svc  # type: ignore[attr-defined]
     base = datetime(2026, 1, 1, 10, tzinfo=UTC)
     for i, v in enumerate([10.0, 12.0, 14.0]):
-        client.portal.call(
-            svc.transports.handle,
-            f"{T}/outdoor_th",
-            f'{{"temperature": {v}}}'.encode(),
-            base + timedelta(minutes=10 * i),
-        )
-    client.portal.call(
-        svc.transports.handle,
-        f"{T}/outdoor_th",
-        b'{"temperature": 20}',
-        base + timedelta(hours=1, minutes=5),
-    )
+        report(client, ID["outdoor_th"], {"temperature": v}, at=base + timedelta(minutes=10 * i))
+    report(client, ID["outdoor_th"], {"temperature": 20}, at=base + timedelta(hours=1, minutes=5))
     client.portal.call(svc.storage.rollup, base + timedelta(hours=1, minutes=30))
     pts = client.portal.call(
         svc.storage.readings_hourly,
-        "zigbee:0xa4c1380000000002",
+        ID["outdoor_th"],
         "temperature",
         base,
         base + timedelta(hours=2),
@@ -69,17 +59,16 @@ def test_hourly_rollup(client: TestClient) -> None:
 
 
 def test_device_removed_from_catalog_is_hidden(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     assert len(client.get("/api/v1/devices").json()["items"]) == 3
-    remaining = [d for d in bridge_devices() if d["friendly_name"] != "outdoor_th"]
-    feed(client, f"{T}/bridge/devices", remaining)
+    listed(client, [d["id"] for d in DEVICES if d["name"] != "outdoor_th"])
     names = {d["friendly_name"] for d in client.get("/api/v1/devices").json()["items"]}
     assert names == {"greenhouse_th", "greenhouse_plug"}
 
 
 # ---------------------------------------------------------------- derived humidity
 # docs/specs/derived-humidity.md
-GH_TH = "zigbee:0xa4c1380000000001"
+GH_TH = ID["greenhouse_th"]
 
 
 def _events(client: TestClient) -> list[dict[str, Any]]:
@@ -101,19 +90,21 @@ def _values(client: TestClient, prop: str) -> list[float]:
     return [p["value"] for p in s["items"]]
 
 
-def _catalog_with(name: str, extra: list[dict[str, Any]], unit: str | None = None) -> Any:
-    devs = bridge_devices()
-    for d in devs:
-        if d["friendly_name"] == name:
-            exposes = d["definition"]["exposes"]
-            exposes.extend(extra)
-            if unit:
-                next(e for e in exposes if e["property"] == "temperature")["unit"] = unit
-    return devs
+def _catalog_with(
+    client: TestClient, name: str, extra: dict[str, dict[str, Any]], unit: str | None = None
+) -> None:
+    """List the test site's devices, with ``extra`` specs and ``unit`` on the one named."""
+    devices(client, [d["name"] for d in DEVICES if d["name"] != name])
+    entry = copy.deepcopy(next(d for d in DEVICES if d["name"] == name))
+    entry["specs"].update(extra)
+    if unit:
+        entry["specs"]["temperature"]["unit"] = unit
+    seen(client, entry["id"], entry["name"], specs=entry["specs"], model=entry["model"])
+    listed(client, [d["id"] for d in DEVICES])
 
 
 def test_derived_properties_in_api(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     props = client.get(f"/api/v1/devices/{GH_TH}").json()["properties"]
     keys = [p["property"] for p in props]
     i = keys.index("humidity")
@@ -129,51 +120,45 @@ def test_derived_properties_in_api(client: TestClient) -> None:
 
 
 def test_reported_dew_point_is_not_derived(client: TestClient) -> None:
-    own = {
-        "type": "numeric",
-        "name": "dew_point",
-        "property": "dew_point",
-        "access": 1,
-        "unit": "°C",
-    }
-    feed(client, f"{T}/bridge/devices", _catalog_with("greenhouse_th", [own]))
+    own = {"dew_point": {"type": "numeric", "access": 1, "unit": "°C"}}
+    _catalog_with(client, "greenhouse_th", own)
     by = {p["property"]: p for p in client.get(f"/api/v1/devices/{GH_TH}").json()["properties"]}
     assert not by["dew_point"]["derived"] and by["absolute_humidity"]["derived"]
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50, "dew_point": 11.5})
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50, "dew_point": 11.5})
     assert _values(client, "dew_point") == [11.5]
     assert _values(client, "absolute_humidity") == [8.62]
 
 
 def test_reported_absolute_humidity_is_not_derived(client: TestClient) -> None:
-    own = {
-        "type": "numeric",
-        "name": "absolute_humidity",
-        "property": "absolute_humidity",
-        "access": 1,
-        "unit": "g/m³",
-    }
-    feed(client, f"{T}/bridge/devices", _catalog_with("greenhouse_th", [own]))
+    own = {"absolute_humidity": {"type": "numeric", "access": 1, "unit": "g/m³"}}
+    _catalog_with(client, "greenhouse_th", own)
     by = {p["property"]: p for p in client.get(f"/api/v1/devices/{GH_TH}").json()["properties"]}
     assert not by["absolute_humidity"]["derived"] and by["dew_point"]["derived"]
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50, "absolute_humidity": 9})
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50, "absolute_humidity": 9})
     assert _values(client, "absolute_humidity") == [9.0]
     assert _values(client, "dew_point") == [9.26]
 
 
 def test_fahrenheit_temperature_is_not_derived(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", _catalog_with("greenhouse_th", [], unit="°F"))
+    _catalog_with(client, "greenhouse_th", {}, unit="°F")
     keys = [p["property"] for p in client.get(f"/api/v1/devices/{GH_TH}").json()["properties"]]
     assert "dew_point" not in keys and "absolute_humidity" not in keys
-    feed(client, f"{T}/greenhouse_th", {"temperature": 68, "humidity": 50})
+    report(client, ID["greenhouse_th"], {"temperature": 68, "humidity": 50})
     assert _values(client, "dew_point") == []
 
 
 def test_derived_specs_survive_restart_and_are_not_stored(settings: Settings) -> None:
     def app() -> Any:
-        return create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+        return create_app(
+            settings,
+            site_config(),
+            verifier=HeaderVerifier(),
+            background=False,
+            transports=TRANSPORTS,
+        )
 
     with TestClient(app(), base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", bridge_devices())
+        devices(c)
         rows = c.portal.call(c.app.state.svc.storage.list_devices)  # type: ignore[attr-defined]
     for r in rows:
         for p in (r.get("properties") or {}).values():
@@ -187,9 +172,9 @@ def test_derived_specs_survive_restart_and_are_not_stored(settings: Settings) ->
 
 
 def test_message_stores_derived_readings(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     seen = _events(client)
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50, "battery": 90})
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50, "battery": 90})
     assert _values(client, "dew_point") == [9.26]
     assert _values(client, "absolute_humidity") == [8.62]
     ts = {
@@ -220,10 +205,10 @@ def test_message_stores_derived_readings(client: TestClient) -> None:
     ],
 )
 def test_refused_message_nulls_derived_state(client: TestClient, payload: dict[str, Any]) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50})
+    devices(client)
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50})
     seen = _events(client)
-    feed(client, f"{T}/greenhouse_th", {**payload, "battery": 80})
+    report(client, ID["greenhouse_th"], {**payload, "battery": 80})
     assert _values(client, "dew_point") == [9.26]
     assert _values(client, "absolute_humidity") == [8.62]
     assert _values(client, "battery") == [80.0]
@@ -234,9 +219,9 @@ def test_refused_message_nulls_derived_state(client: TestClient, payload: dict[s
 
 
 def test_payload_cannot_set_derived_property(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     seen = _events(client)
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50, "dew_point": 99})
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50, "dew_point": 99})
     assert _values(client, "dew_point") == [9.26]
     assert client.get(f"/api/v1/devices/{GH_TH}").json()["state"]["dew_point"] == 9.26
     assert seen[-1]["state"]["dew_point"] == 9.26
@@ -245,8 +230,8 @@ def test_payload_cannot_set_derived_property(client: TestClient) -> None:
 
 
 def test_raw_message_has_no_derived_keys(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
-    feed(client, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50})
+    devices(client)
+    report(client, ID["greenhouse_th"], {"temperature": 20, "humidity": 50})
     (msg,) = client.get(f"/api/v1/devices/{GH_TH}/messages").json()["items"]
     assert msg["payload"] == {"temperature": 20, "humidity": 50}
 
@@ -259,11 +244,13 @@ def test_alert_rule_on_dew_point(settings: Settings) -> None:
         "above": 15,
     }
     cfg = site_config(alerts={"rules": [rule]})
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", bridge_devices())
+        devices(c)
         svc = c.app.state.svc  # type: ignore[attr-defined]
-        feed(c, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 50})  # dew point 9.26
+        report(c, ID["greenhouse_th"], {"temperature": 20, "humidity": 50})  # dew point 9.26
         assert svc.alerts.active() == []
-        feed(c, f"{T}/greenhouse_th", {"temperature": 20, "humidity": 90})  # dew point 18.3
+        report(c, ID["greenhouse_th"], {"temperature": 20, "humidity": 90})  # dew point 18.3
         assert [a["rule_id"] for a in svc.alerts.active()] == ["condensation"]

@@ -22,7 +22,8 @@ from sensable.push import generate_vapid_pem
 from sensable.storage.repo import ROLLUP_KEY, utcnow
 from sensable.storage.tables import audit_log, kv, messages, readings
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, devices, message
 
 H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
@@ -41,7 +42,13 @@ def file_config(**over: Any) -> SiteConfig:
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or file_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or file_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c
@@ -119,7 +126,7 @@ def prune_calls(c: TestClient) -> list[tuple[timedelta, timedelta]]:
 def fired_body(c: TestClient) -> str:
     """The body of the push the admin, who has no unit of their own, gets for the greenhouse
     rule firing on 3 °C."""
-    feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+    devices(c)
     n = svc(c).notifier
     n.private_pem = generate_vapid_pem()
     sent: list[dict[str, Any]] = []
@@ -141,7 +148,7 @@ def fired_body(c: TestClient) -> str:
     )
     t0 = utcnow()
     c.portal.call(  # type: ignore[union-attr]
-        svc(c).transports.handle, "zigbee2mqtt/greenhouse_th", b'{"temperature": 3.0}', t0
+        svc(c).transports.handle, *message(ID["greenhouse_th"], {"temperature": 3.0}), t0
     )
     c.portal.call(svc(c).alerts.tick, t0 + timedelta(minutes=11))  # type: ignore[union-attr]
     [msg] = [m for m in sent if m["kind"] == "fired"]
@@ -414,7 +421,7 @@ def seed(c: TestClient, *ages: timedelta) -> datetime:
     now = utcnow()
     for age in ages:
         c.portal.call(  # type: ignore[union-attr]
-            partial(svc(c).storage.record_state, transport="zigbee2mqtt"),
+            partial(svc(c).storage.record_state, transport="bench"),
             "greenhouse_th",
             "greenhouse_th",
             now - age,

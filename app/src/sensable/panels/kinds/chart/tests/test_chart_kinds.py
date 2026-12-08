@@ -17,11 +17,12 @@ from jsonschema import Draft202012Validator
 from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig, site_config_schema
 from sensable.panels.kinds.chart import KIND as CHART
-from tests.conftest import HeaderVerifier, bridge_devices, feed, site_config
+from tests.conftest import HeaderVerifier, site_config
 from tests.kinds import PROBE, PROBE_TYPE
+from tests.transports import ID, TRANSPORTS, devices
 
-TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
-PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+TH = ID["greenhouse_th"]  # greenhouse_th
+PLUG = ID["greenhouse_plug"]  # greenhouse_plug
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 MARK = {"kind": "probe_type", "name": "Mark", "property": "power"}
 TEMPS: dict[str, Any] = {
@@ -65,10 +66,11 @@ def stack(settings: Settings, types: list[Any]) -> Iterator[TestClient]:
         types=types,
         verifier=HeaderVerifier(),
         background=False,
+        transports=TRANSPORTS,
     )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 

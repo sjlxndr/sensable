@@ -28,6 +28,16 @@ def migrate(conn: sa.Connection, fn: Any, rev: str) -> None:
     fn(cfg, rev)
 
 
+async def _to_bench(conn: Any) -> None:
+    """Take a row written at an old revision to head, then to the ID the bench transport lists
+    the sensor under, so the app the test starts finds the device it describes."""
+    await conn.run_sync(migrate, command.upgrade, "head")
+    await conn.execute(
+        sa.text("UPDATE alert_state SET device_id = :new, key = :key"),
+        {"new": f"bench:{TH}", "key": f"greenhouse-too-cold|bench:{TH}"},
+    )
+
+
 def columns(conn: sa.Connection, table: str) -> set[str]:
     return {c["name"] for c in sa.inspect(conn).get_columns(table)}
 
@@ -202,7 +212,8 @@ def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
 
     from sensable.api.app import create_app
 
-    from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+    from .conftest import HeaderVerifier, site_config
+    from .transports import TRANSPORTS, devices
 
     st = sa.table(
         "alert_state",
@@ -251,16 +262,19 @@ def test_migration_0010_adds_alert_rules_and_levels_and_an_old_row_reads_at_its_
             assert keys == ["features.source"]  # the area is no longer switched
             await conn.execute(sa.delete(kv))
             await conn.run_sync(migrate, command.upgrade, "0010")
+            await _to_bench(conn)
         await eng.dispose()
 
     asyncio.run(go())
     cfg = site_config()
     rule = cfg.alerts.rules[0].model_copy(update={"severity": "critical"})
     cfg.alerts.rules[0] = rule
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         assert [a["severity"] for a in c.get("/api/v1/alerts").json()] == ["critical"]
         assert (
             c.post("/api/v1/alerts/import", headers={"X-Requested-With": "sensable"}).status_code
@@ -288,7 +302,8 @@ def test_migration_0011_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
 
     from sensable.api.app import create_app
 
-    from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+    from .conftest import HeaderVerifier, site_config
+    from .transports import TRANSPORTS, devices
 
     st = sa.table(
         "alert_state",
@@ -331,13 +346,16 @@ def test_migration_0011_adds_the_acknowledgement_and_an_old_row_reads_unacknowle
             await conn.run_sync(migrate, command.downgrade, "0010")
             assert acked.isdisjoint(await conn.run_sync(columns, "alert_state"))
             await conn.run_sync(migrate, command.upgrade, "0011")
+            await _to_bench(conn)
         await eng.dispose()
 
     asyncio.run(go())
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         got = [(a["state"], a["acknowledged"]) for a in c.get("/api/v1/alerts").json()]
         assert got == [("firing", None)]
 
@@ -1180,7 +1198,13 @@ def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) 
         await eng.dispose()
 
     asyncio.run(seed())
-    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    # The stored devices belong to Zigbee2MQTT, so this test runs the app with it enabled.
+    app = create_app(
+        settings.model_copy(update={"transports": ["zigbee2mqtt"]}),
+        site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         th = f"/api/v1/devices/{quote(z(TH), safe='')}"

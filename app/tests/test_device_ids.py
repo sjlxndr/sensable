@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,24 +15,13 @@ from sensable.config import Settings
 from sensable.push import render
 from sensable.registry import Device
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
 from .kinds import PROBE
+from .transports import DEVICES, TRANSPORTS, devices, listed, report, seen
 
-T = "zigbee2mqtt"
 TH = "0xa4c1380000000001"  # greenhouse_th
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
-
-
-def listed(ieee: str, name: str) -> dict[str, Any]:
-    """A bridge/devices entry with nothing but what the catalog needs."""
-    return {
-        "ieee_address": ieee,
-        "friendly_name": name,
-        "type": "EndDevice",
-        "supported": True,
-        "definition": {"model": "M", "vendor": "V", "description": "d", "exposes": []},
-    }
 
 
 def ids(c: TestClient) -> list[str]:
@@ -44,48 +32,58 @@ def ids(c: TestClient) -> list[str]:
 
 
 def test_a_reference_resolves_by_namespaced_id_then_by_friendly_name(client: TestClient) -> None:
-    feed(client, f"{T}/bridge/devices", bridge_devices())
+    devices(client)
     reg = client.app.state.svc.registry  # type: ignore[attr-defined]
-    assert reg.get(f"zigbee:{TH}").friendly_name == "greenhouse_th"
-    assert reg.get("greenhouse_th").id == f"zigbee:{TH}"
+    assert reg.get(f"bench:{TH}").friendly_name == "greenhouse_th"
+    assert reg.get("greenhouse_th").id == f"bench:{TH}"
     # A renamed device's bare IEEE address is no longer any device's name.
     assert reg.get(TH) is None
 
 
 def test_a_name_two_devices_share_resolves_to_neither(client: TestClient) -> None:
     old, new = "0x00000000000000a1", "0x00000000000000a2"
-    feed(client, f"{T}/bridge/devices", [listed(old, "pump")])
-    # Removed from Zigbee2MQTT, and a new device takes its name.
-    feed(client, f"{T}/bridge/devices", [listed(new, "pump")])
+    seen(client, f"bench:{old}", "pump")
+    listed(client, [f"bench:{old}"])
+    # Removed from the transport's list, and a new device takes its name.
+    seen(client, f"bench:{new}", "pump")
+    listed(client, [f"bench:{new}"])
     reg = client.app.state.svc.registry  # type: ignore[attr-defined]
     assert reg.get("pump") is None
     assert client.get("/api/v1/devices/pump").status_code == 404
-    # A state message still goes to the device Zigbee2MQTT lists under the name.
-    feed(client, f"{T}/pump", {"temperature": 3})
-    assert reg.get(f"zigbee:{new}").state == {"temperature": 3}
-    assert reg.get(f"zigbee:{old}").state == {}
+    # A report still goes to the device the transport lists under the name.
+    report(client, f"bench:{new}", {"temperature": 3})
+    assert reg.get(f"bench:{new}").state == {"temperature": 3}
+    assert reg.get(f"bench:{old}").state == {}
 
 
 def test_a_config_entry_by_a_shared_name_applies_to_neither(settings: Settings) -> None:
     old, new = "0x00000000000000a1", "0x00000000000000a2"
     cfg = site_config(devices={"pump": {"label": "Pump"}})
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
-        feed(c, f"{T}/bridge/devices", [listed(old, "pump")])
-        assert c.get(f"/api/v1/devices/zigbee:{old}").json()["label"] == "Pump"
-        feed(c, f"{T}/bridge/devices", [listed(new, "pump")])
-        assert c.get(f"/api/v1/devices/zigbee:{old}").json()["label"] == "pump"
-        assert c.get(f"/api/v1/devices/zigbee:{new}").json()["label"] == "pump"
+        seen(c, f"bench:{old}", "pump")
+        listed(c, [f"bench:{old}"])
+        assert c.get(f"/api/v1/devices/bench:{old}").json()["label"] == "Pump"
+        seen(c, f"bench:{new}", "pump")
+        listed(c, [f"bench:{new}"])
+        assert c.get(f"/api/v1/devices/bench:{old}").json()["label"] == "pump"
+        assert c.get(f"/api/v1/devices/bench:{new}").json()["label"] == "pump"
 
 
 def test_unresolved_and_ambiguous_references_are_logged_at_startup(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
-    first = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    first = create_app(
+        settings, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(first, base_url="https://sensable.test") as c:
-        feed(c, f"{T}/bridge/devices", [*bridge_devices(), listed("0x00000000000000a1", "pump")])
-        feed(c, f"{T}/bridge/devices", [*bridge_devices(), listed("0x00000000000000a2", "pump")])
+        devices(c)
+        for pump in ("0x00000000000000a1", "0x00000000000000a2"):
+            seen(c, f"bench:{pump}", "pump")
+            listed(c, [*(d["id"] for d in DEVICES), f"bench:{pump}"])
     cfg = site_config(
         kinds=[PROBE],
         panels=[
@@ -96,7 +94,7 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
                 "title": "Temperatures",
                 "settings": {
                     "lines": [
-                        {"device": f"zigbee:{TH}", "property": "temperature"},
+                        {"device": f"bench:{TH}", "property": "temperature"},
                         {"device": "nosuch", "property": "temperature"},
                     ],
                     "shade": ["pump"],
@@ -105,7 +103,7 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
         ],
         devices={
             "greenhouse_th": {"location": "greenhouse"},  # by name
-            f"zigbee:{OUTDOOR}": {"location": "porch"},  # by namespaced ID
+            f"bench:{OUTDOOR}": {"location": "porch"},  # by namespaced ID
             PLUG: {"location": "greenhouse"},  # renamed, so its bare address names nothing
             "pump": {"location": "greenhouse"},  # two devices share it
         },
@@ -122,7 +120,14 @@ def test_unresolved_and_ambiguous_references_are_logged_at_startup(
     )
     caplog.set_level(logging.WARNING, logger="sensable")
     caplog.clear()  # the first start found no devices stored yet
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False, kinds=[PROBE])
+    app = create_app(
+        settings,
+        cfg,
+        verifier=HeaderVerifier(),
+        background=False,
+        kinds=[PROBE],
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test"):
         pass
     [msg] = [r.getMessage() for r in caplog.records if "resolve" in r.getMessage()]
@@ -143,7 +148,7 @@ def test_a_push_notifications_url_encodes_the_device_id() -> None:
     ev = AlertEvent(
         kind="fired",
         rule=rule,
-        device=Device(f"zigbee:{TH}", "greenhouse_th"),
+        device=Device(f"bench:{TH}", "greenhouse_th"),
         ts=datetime(2026, 12, 8, tzinfo=UTC),
         value=None,
         unit=None,
@@ -153,4 +158,4 @@ def test_a_push_notifications_url_encodes_the_device_id() -> None:
         location_path=frozenset(),
         severity="warning",
     )
-    assert render(ev, "celsius")["url"] == f"/devices/zigbee%3A{TH}"
+    assert render(ev, "celsius")["url"] == f"/devices/bench%3A{TH}"
