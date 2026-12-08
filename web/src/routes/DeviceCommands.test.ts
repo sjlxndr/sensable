@@ -257,7 +257,7 @@ describe('the confirmation', () => {
   });
 });
 
-// docs/specs/transports.md, criterion 12: no control the device's transport would refuse.
+// docs/specs/transports.md, Assumptions: command controls need the transport's commands capability.
 describe('the device transport', () => {
   test.each([
     ['lacks commands', [transportEntry({ capabilities: ['settings'] })]],

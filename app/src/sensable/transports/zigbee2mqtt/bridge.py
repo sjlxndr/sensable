@@ -190,7 +190,9 @@ class Zigbee2MQTT:
             self.info = {
                 "version": _str(payload.get("version")),
                 "coordinator": _str(_field(payload, "coordinator", "type")),
-                "channel": channel if isinstance(channel, int) and channel is not True else None,
+                "channel": channel
+                if isinstance(channel, int) and not isinstance(channel, bool)
+                else None,
                 "permit_join": permit if isinstance(permit, bool) else None,
                 "permit_join_end": _epoch_ms(payload.get("permit_join_end")),
             }

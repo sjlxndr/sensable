@@ -841,9 +841,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * Phase 2 ships as three pull requests, 2a, 2b and 2c (the owner, 2026-12-08), and the core's
   tests move off Zigbee2MQTT feeds onto the throwaway transport (the owner, 2026-12-08).
 * `build(plugin, settings, core)` hands a transport the registry and the storage rather than a
-  read-only device view, and `health()` and
-  `provisional(id)` are as the contract table says. Each connection applies its messages one at a
-  time, so `parse` reads device state through the view without the registry lock.
+  read-only device view, and `health()` and `provisional(id)` are as the contract table says. Each
+  connection applies its messages one at a time, so `parse` reads device state from the registry
+  without its lock.
 * `GET /api/v1/site` answers `transports`, one entry per enabled transport: `kind`, `title`,
   `experimental`, `capabilities` and its `health()`. The `transport` live event carries one such
   entry, and replaces the `bridge` event.
@@ -903,11 +903,16 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   `app.start`; core components read them from the app state, so core code and tests import
   nothing from `web/src/transports/`, and core tests set the modules directly.
 * A transport's live events are handled only while it is enabled. Rename, remove, the raw-message
-  view and a transport's admin section show only when the device's transport has the matching
-  capability; the Features page hides only the pairing switch when no enabled transport can pair.
+  view, command controls and a transport's admin section show only when the device's transport
+  has the matching capability; the Features page hides only the pairing switch when no enabled
+  transport can pair.
 * The device page names the device's transport by title, labeled experimental when flagged, or by
   kind with "not enabled" when it is not, since the web has no title for a transport that is not
   enabled. Zigbee2MQTT's pairing card offers only its own routers to join through.
+* Within a Zigbee2MQTT bridge message, a `bridge/devices` entry that is not an object or holds a
+  field of the wrong type is refused and logged while the others are read, a `bridge/info` field
+  of the wrong shape reads as absent, and a `bridge/state` other than `online` or `offline` reads as
+  unknown; criterion 31's checks are the first of these.
 * Core answers and log lines name no transport: the location, device-settings and alert-settings
   routes answer 409 "device is not in its transport's device list" for a device not listed, while
   the transport's own answers above keep naming Zigbee2MQTT.

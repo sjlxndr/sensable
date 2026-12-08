@@ -328,7 +328,13 @@ def test_a_bridge_state_other_than_online_or_offline_reads_as_unknown(
 
 
 @pytest.mark.parametrize(
-    "info", [{"network": 3}, {"coordinator": "x"}, {"network": {"channel": [1]}}]
+    "info",
+    [
+        {"network": 3},
+        {"coordinator": "x"},
+        {"network": {"channel": [1]}},
+        {"network": {"channel": False}},
+    ],
 )
 def test_a_bridge_info_field_of_the_wrong_shape_reads_as_absent(
     client: TestClient, info: dict[str, Any]
