@@ -403,10 +403,11 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
     a stored alert rule's `device` (`alert_rules.spec`; the file's rules hold it as
     `match.device`).
 
-  A target half, a JSON reference or a rule's `sensor_id` is prefixed only when it is a
-  Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16), since a panel
-  copied from `config/sensable.yaml` may keep a friendly name that named no device, and the API
-  stored a rule's sensor as written (#208). Every other value in the list is always prefixed.
+  An audit target or its device half, a JSON reference and a rule's `sensor_id` are prefixed only
+  when they are a Zigbee2MQTT ID (`0x` and 16 lower-case hexadecimal digits, or `unknown-` and
+  16), since a panel copied from `config/sensable.yaml` may keep a friendly name that named no
+  device, and the API stores a rule's sensor as written (#208). `devices.id`, the `device_id`
+  columns and `alert_state.key` are always prefixed.
   Device settings, designations, `device_alerts.overrides` (keyed by rule), users' preferences
   and `kv` hold no device ID. The migration names the chart kind, as the migrations already name
   historical kinds.
