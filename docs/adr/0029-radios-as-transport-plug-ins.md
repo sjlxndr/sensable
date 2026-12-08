@@ -9,8 +9,9 @@ Supersedes [ADR-0001](0001-general-purpose-zigbee2mqtt-app.md). Amends
 [ADR-0026](0026-remote-settings-behind-a-transport-interface.md): the transport interface covers
 readings, the catalog and commands as well as settings. Amends
 [ADR-0023](0023-track-what-zbui-asked-for.md) for devices whose transport delivers writes late.
-Amends [ADR-0012](0012-compose-mosquitto-z2m-baseline.md): Zigbee2MQTT and Mosquitto run only
-when a transport needs them. The device model it relies on is
+Amends [ADR-0012](0012-compose-mosquitto-z2m-baseline.md): the app needs Zigbee2MQTT only when
+its transport is enabled, and its container keeps its `zigbee` profile; Mosquitto runs as before.
+The device model it relies on is
 [ADR-0030](0030-namespaced-device-ids-and-layered-property-specs.md); the behavior is specified
 in [docs/specs/transports.md](../specs/transports.md).
 

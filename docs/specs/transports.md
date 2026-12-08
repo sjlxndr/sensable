@@ -80,9 +80,9 @@ All decided by the owner on 2026-12-07.
    bundled Mosquitto, and ChirpStack and TTN connect to brokers outside the stack. The dev stack
    and the e2e runs use the Zigbee2MQTT transport with the simulator in place of its container.
    So which transports are on (`SENSABLE_TRANSPORTS`) and which containers run
-   (`COMPOSE_PROFILES`) are two lists: Zigbee2MQTT keeps its `zigbee` profile, `generic` gets one
-   that starts Mosquitto, and ChirpStack and TTN need none. `check` ties the two together where a
-   transport needs a container (see [Connections](#connections)).
+   (`COMPOSE_PROFILES`) are two lists: Zigbee2MQTT keeps its `zigbee` profile, and the other
+   transports need none, since Mosquitto keeps running in every stack as it does now (see
+   [Connections](#connections)).
 6. **Namespaced IDs meet the 64-character `device_id` columns.** `zigbee:` plus an IEEE address
    is 25 characters and `lora:` plus a DevEUI is 21. The generic transport's own device IDs are
    limited to 48 characters so the namespaced ID fits.
@@ -123,9 +123,9 @@ not its name. The export provides:
 | `id_pattern` | The pattern every ID it produces matches after the namespace (below) |
 | `experimental` | True for ChirpStack and TTN until tested on hardware |
 | `capabilities` | A set of flags, below |
-| `settings_model` | A pydantic settings model read from the environment with the prefix `SENSABLE_<KIND>_` (its broker URL, user, topics, device cap and anything else it needs) |
+| `settings_model` | A pydantic settings model read from the environment with the prefix `SENSABLE_<KIND>_` (its broker URL, user, topics, device cap and anything else it needs); its fields are the `.env` keys setup passes to the app for this transport |
 | `build(settings, core)` | Returns the running transport, given its settings and the core's read-only device view |
-| `setup` | Optional: run by `./sensable setup` when the transport is enabled; writes the transport's own files (Zigbee2MQTT's `configuration.yaml`), names the Mosquitto users and ACL lines it needs, and names the `.env` keys of its settings model that setup passes to the app |
+| `setup` | Optional: run by `./sensable setup` when the transport is enabled; writes the transport's own files (Zigbee2MQTT's `configuration.yaml`) and names the Mosquitto users and ACL lines it needs |
 
 The running transport provides:
 
@@ -143,10 +143,10 @@ The running transport provides:
 Which properties are settings and which take commands is the core's decision, made from the
 resolved spec (see [Property specs](#property-specs)), with ADR-0026's rule for Zigbee2MQTT moved
 into the core unchanged (`_setting_type` in `app/src/zbui/remote/zigbee2mqtt.py`): a property is
-a setting when its resolved spec is reported, settable, has category `config`, and is numeric,
-binary with both values, or enum; a property takes commands when it is settable and not a
-setting. The transport only writes. ADR-0026's `handles` and `settings` go: the device's owning
-transport handles it.
+a setting when its resolved spec is not derived, is reported and settable, has category
+`config`, and is numeric, binary with both values, or enum; a property takes commands when it is
+settable and not a setting. The transport only writes. ADR-0026's `handles` and `settings` go:
+the device's owning transport handles it.
 
 Capability flags:
 
@@ -174,14 +174,22 @@ Neutral events, all naming the namespaced device ID:
 | `Health` | a change in `health()` | publishes the `transport` live event |
 | `WriteFailed` | the ID of the request the network server failed | ends that request `failed` |
 
-The core refuses an event whose ID is outside the transport's namespaces or does not match its
-`id_pattern`: the event is dropped, counted as `invalid` and logged naming the transport. No value
-from a payload goes into a topic Sensable publishes unless it is part of an ID that passed this
-check.
+The core refuses an event whose ID, or whose replaced provisional ID, is outside the transport's
+namespaces or does not match its `id_pattern`, and a replacement of a device the transport does
+not own: the event is dropped, counted as `invalid` and logged naming the transport. The
+patterns: Zigbee2MQTT `0x` and 16 lower-case hexadecimal digits, or `unknown-` and 16; generic as
+under [The generic JSON schema](#the-generic-json-schema); ChirpStack and TTN a DevEUI, 16
+lower-case hexadecimal digits.
 
-A report for an ID the core does not know creates the device first, so that the first report is
-enough for it to appear, unless the transport already owns its cap of devices
-(`SENSABLE_<KIND>_MAX_DEVICES`, default 500): then the event is dropped, counted and logged.
+A topic Sensable publishes is built only from stored identifiers, each checked before it was
+stored: the ID, Zigbee2MQTT's friendly name (from its own device list) and TTN's device ID
+(checked by TTN's ID rule, below). The core refuses to publish to a topic with an empty segment
+or one holding `+` or `#`.
+
+Any event for an ID the core does not know (`DeviceSeen` or a report) creates the device first,
+so that the first report is enough for it to appear, unless the transport already owns its cap
+of devices (`SENSABLE_<KIND>_MAX_DEVICES`, default 500): then the event is dropped, counted and
+logged.
 
 A device belongs to the transport that last sent an event for it, stored in a new
 `devices.transport` column, which keeps its history when a LoRaWAN device moves from one network
@@ -204,18 +212,19 @@ system's trust store, with no option to skip it.
 (`render_app` in `app/src/zbui/setup.py` writes `data/app.env`;
 [env-passthrough.md](env-passthrough.md)). A name in it that is not an installed transport
 fails `check`, setup and startup, naming it. Setup also passes each enabled transport's own
-settings keys, the ones its `setup` names.
+settings keys, the fields of its `settings_model`, which amends env-passthrough.md's allow-list.
 
 `COMPOSE_PROFILES` stays the list of containers to run, and is separate: the dev stack and the
 e2e runs enable `zigbee2mqtt` with the simulator standing in for Zigbee2MQTT, so the transport
-is on while its container is off. The Zigbee2MQTT container keeps its `zigbee` profile; Mosquitto
-runs under `zigbee`, `generic` and `dev`. `check` and setup fail when an enabled transport that
-uses the bundled broker (`zigbee2mqtt`, `generic`) has none of Mosquitto's profiles in
-`COMPOSE_PROFILES`, naming the profile to add.
+is on while its container is off. The Zigbee2MQTT container keeps its `zigbee` profile, and
+Mosquitto keeps running in every stack, unprofiled, as now.
 
 Credentials are files under `secrets/transports/`, mounted read-only into the app as one
-directory (`/run/secrets/transports/<kind>.txt`), so a transport that is off needs no secret file
-and Compose's static `secrets:` list does not grow per transport. They are never logged.
+directory (`/run/secrets/transports/`), so a transport that is off needs no secret file and
+Compose's static `secrets:` list does not grow per transport. They are never logged. The two
+transports on the bundled broker, `zigbee2mqtt` and `generic`, both connect as Mosquitto user
+`sensable` with the password setup writes to `secrets/transports/mosquitto.txt`; ChirpStack's is
+`chirpstack.txt` and TTN's API key `ttn.txt`.
 
 ### Property specs
 
@@ -293,6 +302,13 @@ transport, and answers 409 naming the transport when it lacks the flag.
 With the `zigbee2mqtt` transport not enabled, none of these appear, setup writes no Zigbee2MQTT
 config and checks no coordinator.
 
+A device whose owning transport is not enabled keeps its history, readings, labels, location and
+alerts (it goes stale like any quiet device). Commands, settings, rename and remove answer 409,
+"<title> is not enabled"; the remote-settings sweep ends its pending requests `cancelled`, as it
+does now for a device no transport handles. A transport that is enabled but lacks a flag answers
+409, "<title> does not support <action>". Remove keeps today's gates, `features.pairing` and the
+admin role, as well.
+
 ### The generic JSON schema
 
 Published on the bundled Mosquitto, under `SENSABLE_GENERIC_BASE_TOPIC` (default `sensable`). A
@@ -338,8 +354,9 @@ Sensable's own user may subscribe to the first three and publish only the last.
 ### Phase 0: the rename
 
 The table in ADR-0028 lists the names; criterion 1 finds any it misses. Living documents are
-renamed; accepted ADRs and implemented specs keep their text and file names. A new install's
-TimescaleDB role and database are `sensable`.
+renamed; accepted ADRs and implemented specs keep their text and file names. The TimescaleDB
+role and database names become settings, `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB`,
+used by Compose and setup alike, with `sensable` as the default for a new install.
 
 Cutover on the owner's instance, written into the CHANGELOG entry and run once:
 
@@ -350,11 +367,12 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
    each `ZBUI_` key in `.env` to `SENSABLE_`, and each `ZBSIM_` key to `SENSABLE_SIM_`.
 3. With `SENSABLE_TLS=proxy`: the stack's alias on the shared network becomes
    `sensable-pomerium`, so point the host's reverse proxy at it; and with no
-   `SENSABLE_PROXY_NETWORK` set, the network's default name becomes `sensable-proxy`, so attach
-   the reverse proxy to it or set the variable to `zbui-proxy`.
-4. With TimescaleDB: rename the role and database to `sensable` (`ALTER ROLE`, `ALTER
-   DATABASE`) before starting, since PostgreSQL ignores the environment on an existing data
-   directory.
+   `SENSABLE_PROXY_NETWORK` set, the network's default name becomes `sensable-proxy`, which is
+   external, so create it (`docker network create sensable-proxy`) and attach the reverse proxy
+   to it, or set the variable to `zbui-proxy`.
+4. With TimescaleDB: set `SENSABLE_POSTGRES_USER=zbui` and `SENSABLE_POSTGRES_DB=zbui` in
+   `.env`, since PostgreSQL ignores the environment on an existing data directory and the only
+   superuser cannot rename itself.
 5. Rename the GitHub repo to `sjlxndr/sensable` and update the primary checkout's remote.
 6. `./sensable up`: setup writes the new MQTT secret, the Mosquitto files and `data/app.env`.
 
@@ -364,7 +382,7 @@ Cutover on the owner's instance, written into the CHANGELOG entry and run once:
   `unknown-<hash>` placeholders, and adds `devices.transport`, set to `zigbee2mqtt`. It rewrites:
   `devices.id`; every `device_id` and `sensor_id` column; the `<rule_id>|<device_id>` keys in
   `alert_state`; `audit_log`'s target; and the device IDs inside stored JSON: `panels.settings`
-  (`lines[].device`, `compare.device`, `shade`), alert rule specs, device settings and
+  (`lines[].device`, `shade`), alert rule specs, device settings and
   designations. The phase's research confirms the list by searching the tree for each table and
   JSON field that holds a device ID, and adds what it finds to this list. The migration may name
   the historical kinds whose settings hold device IDs, as the migrations already do.
@@ -401,18 +419,16 @@ API changes are the moved routes and `transports` in place of `bridge`, with
   owning transport.
 * The core's tests use a throwaway transport in `app/tests/transports/`, and `.github/kind-removal`
   also deletes every transport folder.
-* Compose: Mosquitto runs under the `zigbee`, `generic` and `dev` profiles; the app's dependency
-  on Mosquitto becomes `required: false`, since Compose otherwise refuses a project whose
-  dependency is profiled out (checked with Docker Compose 2.40.3). The app mounts
-  `secrets/transports/`. Setup renders Zigbee2MQTT's config and checks its channel and adapter
-  only with `zigbee2mqtt` enabled. The e2e runners set `SENSABLE_TRANSPORTS=zigbee2mqtt`.
+* Compose: the app mounts `secrets/transports/`; Mosquitto and the app's dependency on it are
+  unchanged. Setup renders Zigbee2MQTT's config and checks its channel and adapter only with
+  `zigbee2mqtt` enabled. The e2e runners set `SENSABLE_TRANSPORTS=zigbee2mqtt`.
 * Property overrides land here, since they need only the core.
 * Zigbee2MQTT's environment keys move under its prefix: `SENSABLE_MQTT_HOST` and
   `SENSABLE_MQTT_PORT` become one URL, `SENSABLE_ZIGBEE2MQTT_MQTT_URL` (default
   `mqtt://mosquitto:1883`); `SENSABLE_MQTT_USERNAME` and `SENSABLE_MQTT_BASE_TOPIC`, and
   `SENSABLE_Z2M_*`, `SENSABLE_ZIGBEE_*` and `SENSABLE_SERIAL_GID`, become `SENSABLE_ZIGBEE2MQTT_*`
   (`SENSABLE_ZIGBEE2MQTT_CHANNEL`, `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`, and so on); the MQTT
-  password moves to `secrets/transports/zigbee2mqtt.txt`.
+  password moves to `secrets/transports/mosquitto.txt`.
 * Cutover, in the CHANGELOG entry: add `SENSABLE_TRANSPORTS=zigbee2mqtt` to `.env`, rename the
   keys above, and run `./sensable setup`.
 
@@ -520,12 +536,12 @@ Each phase is its own pull request, and is done when its criteria pass.
     `Availability` and `WriteFailed` through the core, and the core's tests pass with every
     transport folder deleted.
 11. With `zigbee2mqtt` not in `SENSABLE_TRANSPORTS`, setup writes no Zigbee2MQTT config, the UI
-    shows no pairing, maintenance, Zigbee2MQTT status or raw-message view, rename and remove
-    answer 409, and `./sensable pair` refuses. The CHANGELOG entry holds the phase's cutover
-    steps.
+    shows no pairing, maintenance, Zigbee2MQTT status or raw-message view, `./sensable pair`
+    refuses, and an existing Zigbee device keeps its readings while its commands, settings, rename
+    and remove answer 409 naming the transport as not enabled and its pending settings end
+    `cancelled`. The CHANGELOG entry holds the phase's cutover steps.
 12. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check` and startup
-    naming it; `zigbee2mqtt` or `generic` enabled with none of Mosquitto's profiles in
-    `COMPOSE_PROFILES` fails `check` naming the profile to add.
+    naming it.
 13. An admin sets and clears a property override; the device's spec shows the override's fields
     and their layer, later reports are read with them, a non-admin gets 403, an invalid field gets
     422, and each change is audited.
@@ -533,9 +549,11 @@ Each phase is its own pull request, and is done when its criteria pass.
     and refused for a viewer.
 15. With the throwaway transport's broker down, it shows disconnected on the Settings page and in
     the `transport` live event, and another transport's reports still arrive.
-16. An event whose ID is outside the transport's namespaces, or fails its `id_pattern`, is
-    dropped and counted; past the device cap a new ID is dropped and counted; a message over
-    64 KiB is dropped and counted.
+16. An event whose ID or replaced ID is outside the transport's namespaces, or fails its
+    `id_pattern`, or replaces another transport's device, is dropped and counted; past the device
+    cap a new ID is dropped and counted, by `DeviceSeen` and by a report alike; a message over
+    64 KiB is dropped and counted; a write whose topic would hold `+`, `#` or an empty segment is
+    refused and nothing is published.
 17. A test reads the log output of a connection, a failed connection and a parse failure and
     finds no password or key in it; a `mqtts://` connection to a broker whose certificate does
     not verify fails.
@@ -548,7 +566,8 @@ Each phase is its own pull request, and is done when its criteria pass.
     confirmed by a later `state`; with `delayed_writes: true` in its meta, they follow
     [Writes to delayed-write devices](#writes-to-delayed-write-devices).
 20. An ID outside the pattern is ignored and counted; a `state` payload that is not a JSON
-    object, or whose values are not JSON scalars, yields no readings and is counted.
+    object yields nothing and is counted; within an object, a value that is not a JSON scalar is
+    dropped and the other values are read.
 21. Mosquitto's ACL refuses the `generic` user a publish to `<base>/x/set`, and Sensable's user a
     publish to `<base>/x/state` or `<base>/x/meta` (e2e).
 22. The simulator's generic devices show on the dashboard in the dev stack.
@@ -600,13 +619,13 @@ What crosses the boundary: payloads from devices, DIY gateways and network serve
 cloud service (TTN) run by a third party.
 
 * **Device and gateway payloads** are controlled by whoever holds the radio or the gateway's
-  credentials. They may be malformed, oversized, or claim any ID inside their transport's
-  namespace. A message over 64 KiB is dropped before parsing (criterion 16); every field is
-  parsed to the expected type or dropped (criterion 20); a payload that does not parse is
-  counted and ignored (criteria 20, 28).
-* **IDs reach publish topics**: an ID outside the transport's namespaces or `id_pattern` is
-  refused, and nothing else from a payload goes into a topic Sensable publishes (criteria 16,
-  28).
+  credentials. They may be malformed, oversized, or claim any ID inside their transport's namespace.
+  A message over 64 KiB is dropped before parsing (criterion 16); a payload of the wrong shape is
+  dropped whole, and within one every field is parsed to the expected type or dropped alone
+  (criterion 20); a payload that does not parse is counted and ignored (criteria 20, 28).
+* **Values reach publish topics**: an ID outside the transport's namespaces or `id_pattern` is
+  refused, topics are built only from checked identifiers, and a topic holding `+`, `#` or an
+  empty segment is never published (criteria 16, 28).
 * **Device creation**: a gateway can invent IDs; each transport's device cap bounds how many
   devices it can create (criterion 16).
 * **Meta messages** set specs that change how values are read and which properties are settable.
@@ -641,7 +660,11 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * ChirpStack and TTN each take one application ID, and one fPort for downlinks, from settings.
 * ChirpStack runs with its default topic templates and JSON encoding.
 * Each transport may create at most 500 devices by default, and a message may be at most 64 KiB.
-* Transport credentials live in `secrets/transports/`, mounted as one directory.
+* Transport credentials live in `secrets/transports/`, mounted as one directory; the two
+  bundled-broker transports share Mosquitto user `sensable`.
+* Mosquitto keeps running in every stack; only Zigbee2MQTT's container is profiled.
+* The TimescaleDB role and database names are settings, so an existing install keeps `zbui`.
+* A device whose transport is not enabled keeps its history and refuses writes with 409.
 * Rename, remove and the raw-message view keep their core routes and answer 409 where the
   transport lacks the flag; only Zigbee2MQTT-only routes move.
 * Accepted ADRs and implemented specs keep saying zbui, and history (`audit_log.detail`,

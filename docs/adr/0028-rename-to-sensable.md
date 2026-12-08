@@ -50,7 +50,7 @@ owner's instance moves over once, by the cutover steps in the spec.
 | Compose project `zbui`, backups `backups/zbui-*.tar.gz` | `sensable`, `backups/sensable-*.tar.gz` |
 | default proxy network `zbui-proxy`, network alias `zbui-pomerium` | `sensable-proxy`, `sensable-pomerium` |
 | simulator image `zbsim:local`, control topic `zbsim/control` | `sensable-sim:local`, `sensable-sim/control` |
-| TimescaleDB role and database `zbui` | `sensable` |
+| TimescaleDB role and database `zbui` | settings `SENSABLE_POSTGRES_USER` and `SENSABLE_POSTGRES_DB`, `sensable` for a new install |
 | audit actor and CSRF header value `zbui` | `sensable` |
 
 ### Consequences
