@@ -87,6 +87,25 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert (root / "secrets").stat().st_mode & 0o077 == 0
 
 
+def _database_url(root: Path) -> str:
+    return parse_env(root / "data/app.env")["ZBUI_DATABASE_URL"]
+
+
+def test_timescale_names_default_to_sensable(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale"))
+    assert run(root) == 0
+    pw = (root / "secrets/postgres_password.txt").read_text().strip()
+    assert _database_url(root) == f"postgresql+asyncpg://sensable:{pw}@timescale:5432/sensable"
+
+
+def test_timescale_names_come_from_the_settings(tmp_path: Path) -> None:
+    env = ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale")
+    root = _repo(tmp_path, env + "SENSABLE_POSTGRES_USER=olduser\nSENSABLE_POSTGRES_DB=olddb\n")
+    assert run(root) == 0
+    pw = (root / "secrets/postgres_password.txt").read_text().strip()
+    assert _database_url(root) == f"postgresql+asyncpg://olduser:{pw}@timescale:5432/olddb"
+
+
 @pytest.mark.example_config
 def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)

@@ -73,9 +73,9 @@ def test_with_no_key_the_stored_name_stays_and_a_new_one_replaces_it(settings: S
         ]
 
 
-def test_with_no_key_and_nothing_stored_the_name_is_zbui(settings: Settings) -> None:
+def test_with_no_key_and_nothing_stored_the_name_is_sensable(settings: Settings) -> None:
     with stack(settings, named(None)) as c:
-        assert in_force(c) == "zbui"
+        assert in_force(c) == "Sensable"
         assert audits(c) == []
 
 
