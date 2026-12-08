@@ -19,11 +19,14 @@ from sensable.config import Settings, SiteConfig, load_site_config
 from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, site_config
+from .transports import TRANSPORTS
 
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig) -> Iterator[TestClient]:
-    app = create_app(settings, cfg, verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings, cfg, verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": "admin@example.com"})
         yield c

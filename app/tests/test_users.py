@@ -23,7 +23,8 @@ from sensable.config import Role, Settings, SiteConfig, Verifier
 from sensable.push import generate_vapid_pem
 from sensable.storage.tables import audit_log
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, available, devices
 
 H = {"X-Requested-With": "sensable"}
 U = "/api/v1/users"
@@ -45,7 +46,13 @@ def users_cfg(*extra: dict[str, Any]) -> SiteConfig:
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or users_cfg(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or users_cfg(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
         yield c
@@ -320,7 +327,7 @@ def test_a_removed_users_event_stream_ends(settings: Settings) -> None:
 
 def test_push_follows_the_list(settings: Settings) -> None:
     with stack(settings) as c:
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         switch(c)
         add(c, NEW)
         svc = c.app.state.svc  # type: ignore[attr-defined]
@@ -347,12 +354,7 @@ def test_push_follows_the_list(settings: Settings) -> None:
             )
         remove(c, VIEWER)
         t0 = datetime(2026, 1, 1, tzinfo=UTC)
-        c.portal.call(
-            svc.transports.handle,
-            "zigbee2mqtt/greenhouse_plug/availability",
-            b'{"state":"offline"}',
-            t0,
-        )
+        available(c, ID["greenhouse_plug"], "offline", at=t0)
         assert sent == [f"https://push.test/{NEW}"]
 
 

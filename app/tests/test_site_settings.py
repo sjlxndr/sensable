@@ -21,7 +21,8 @@ from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
 from sensable.storage.tables import audit_log, kv
 
-from .conftest import HeaderVerifier, bridge_devices, feed, site_config
+from .conftest import HeaderVerifier, site_config
+from .transports import ID, TRANSPORTS, devices, report
 
 H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
@@ -46,10 +47,16 @@ SITE = {
 
 @contextmanager
 def stack(settings: Settings, cfg: SiteConfig | None = None) -> Iterator[TestClient]:
-    app = create_app(settings, cfg or site_config(), verifier=HeaderVerifier(), background=False)
+    app = create_app(
+        settings,
+        cfg or site_config(),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
     with TestClient(app, base_url="https://sensable.test") as c:
         c.headers.update({"X-Test-User": ADMIN})
-        feed(c, "zigbee2mqtt/bridge/devices", bridge_devices())
+        devices(c)
         yield c
 
 
@@ -196,12 +203,7 @@ def _pushes(settings: Settings, defaults: dict[str, Any], own: dict[str, Any]) -
             assert r.status_code == 200, r.text
 
         def temp(v: float, at: datetime) -> None:
-            c.portal.call(  # type: ignore[union-attr]
-                svc(c).transports.handle,
-                "zigbee2mqtt/greenhouse_th",
-                f'{{"temperature": {v}}}'.encode(),
-                at,
-            )
+            report(c, ID["greenhouse_th"], {"temperature": v}, at=at)
 
         temp(3.0, T0)
         c.portal.call(svc(c).alerts.tick, T0 + timedelta(minutes=11))  # type: ignore[union-attr]
