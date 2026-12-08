@@ -5,6 +5,7 @@ the kinds that existed then (docs/specs/kind-add-ons.md, "Tests and checks")."""
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 import pytest
@@ -610,3 +611,506 @@ def test_migration_0017_adds_automations_and_its_downgrade_drops_them(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- 0018: namespaced device IDs
+ALERT_SETTINGS = {
+    "offline": {"on": False, "severity": "warning"},
+    "stale": {"on": False, "severity": "warning", "after": None},
+    "battery_low": {"on": False, "severity": "info", "percent": 20, "hysteresis": 5, "repeat": None},
+    "repeat": None,
+    "max_notifications_per_hour": 10,
+}
+PH = "unknown-00112233aabbccdd"  # a placeholder for a device seen before Zigbee2MQTT listed it
+
+
+def _t(name: str, *cols: Any) -> sa.TableClause:
+    return sa.table(name, *(c if isinstance(c, sa.ColumnClause) else sa.column(c) for c in cols))
+
+
+def _old_rows() -> dict[str, tuple[sa.TableClause, list[dict[str, Any]]]]:
+    """A row at revision 0017 in every table and JSON field that holds a device ID
+    (docs/specs/transports.md, Phase 1), with TH's readings in two chunks a month apart."""
+    from datetime import UTC, datetime, timedelta
+
+    from sensable.alert_config import RuleSpec
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    old = now - timedelta(days=30)
+    th_props = {
+        "temperature": {
+            "property": "temperature",
+            "type": "numeric",
+            "name": "temperature",
+            "unit": "°C",
+            "access": 5,
+        },
+        "temperature_units": {
+            "property": "temperature_units",
+            "type": "enum",
+            "name": "temperature_units",
+            "access": 7,
+            "category": "config",
+            "values": ["celsius", "fahrenheit"],
+        },
+    }
+    plug_props = {
+        "state": {
+            "property": "state",
+            "type": "binary",
+            "name": "state",
+            "access": 7,
+            "value_on": "ON",
+            "value_off": "OFF",
+            "group": "switch",
+        },
+    }
+    rule = RuleSpec.model_validate(
+        {
+            "name": "Too cold",
+            "device": TH,
+            "location": None,
+            "property": "temperature",
+            "direction": "below",
+            "hysteresis": 0,
+            "hold": "0s",
+            "repeat": None,
+            "levels": {
+                "info": {"on": False},
+                "warning": {"on": True, "value": 5},
+                "critical": {"on": False},
+            },
+        }
+    ).model_dump(mode="json")
+    chart = {
+        "lines": [
+            {"device": TH, "property": "temperature"},
+            {"device": "Kitchen", "property": "temperature"},
+        ],
+        "shade": [PLUG, "Kitchen"],
+    }
+    dev = {"in_catalog": True, "properties": {}, "created_at": old, "last_state": {}}
+    return {
+        "devices": (
+            _t(
+                "devices",
+                "id",
+                "friendly_name",
+                "in_catalog",
+                "type",
+                sa.column("properties", JSONType),
+                sa.column("last_state", JSONType),
+                sa.column("created_at", UTCDateTime()),
+                sa.column("last_seen", UTCDateTime()),
+            ),
+            [
+                {
+                    **dev,
+                    "id": TH,
+                    "friendly_name": "greenhouse_th",
+                    "type": "EndDevice",
+                    "properties": th_props,
+                    "last_state": {"temperature": 3.0},
+                    "last_seen": now,
+                },
+                {
+                    **dev,
+                    "id": PLUG,
+                    "friendly_name": "greenhouse_plug",
+                    "type": "Router",
+                    "properties": plug_props,
+                    "last_state": {"state": "ON"},
+                    "last_seen": now,
+                },
+                {
+                    **dev,
+                    "id": PH,
+                    "friendly_name": "lost",
+                    "type": None,
+                    "in_catalog": False,
+                    "last_seen": now,
+                },
+            ],
+        ),
+        "messages": (
+            _t(
+                "messages",
+                "device_id",
+                sa.column("ts", UTCDateTime()),
+                sa.column("payload", JSONType),
+            ),
+            [{"device_id": TH, "ts": now, "payload": {"temperature": 3.0}}],
+        ),
+        "readings": (
+            _t("readings", "device_id", "property", sa.column("ts", UTCDateTime()), "value"),
+            [
+                {"device_id": TH, "property": "temperature", "ts": old, "value": 9.0},
+                {"device_id": TH, "property": "temperature", "ts": now, "value": 3.0},
+                {"device_id": PLUG, "property": "state", "ts": now, "value": 1.0},
+            ],
+        ),
+        "readings_hourly": (
+            _t(
+                "readings_hourly",
+                "device_id",
+                "property",
+                sa.column("bucket", UTCDateTime()),
+                "min",
+                "max",
+                "sum",
+                "count",
+            ),
+            [
+                {
+                    "device_id": TH,
+                    "property": "temperature",
+                    "bucket": old,
+                    "min": 9.0,
+                    "max": 9.0,
+                    "sum": 9.0,
+                    "count": 1,
+                }
+            ],
+        ),
+        "kv": (
+            _t("kv", "key", sa.column("value", JSONType)),
+            [
+                {"key": k, "value": v}
+                for k, v in (
+                    ("alerts.source", "database"),
+                    ("alerts.settings", ALERT_SETTINGS),
+                    ("device_settings.source", "database"),
+                    ("device_settings.labels", True),
+                    ("locations.source", "database"),
+                    ("features.source", "database"),
+                    ("features", {"control": True, "pairing": True, "metrics": True}),
+                )
+            ],
+        ),
+        "alert_rules": (
+            _t("alert_rules", "id", sa.column("spec", JSONType)),
+            [{"id": "too-cold", "spec": rule}],
+        ),
+        "alert_state": (
+            _t(
+                "alert_state",
+                "key",
+                "rule_id",
+                "device_id",
+                "state",
+                sa.column("since", UTCDateTime()),
+                "value",
+                "severity",
+                "peak",
+            ),
+            [
+                {
+                    "key": f"too-cold|{TH}",
+                    "rule_id": "too-cold",
+                    "device_id": TH,
+                    "state": "firing",
+                    "since": now,
+                    "value": 3.0,
+                    "severity": "warning",
+                    "peak": "warning",
+                }
+            ],
+        ),
+        "alert_events": (
+            _t(
+                "alert_events",
+                sa.column("ts", UTCDateTime()),
+                "rule_id",
+                "device_id",
+                "kind",
+                "severity",
+                "title",
+                "body",
+            ),
+            [
+                {
+                    "ts": now,
+                    "rule_id": "too-cold",
+                    "device_id": TH,
+                    "kind": "fired",
+                    "severity": "warning",
+                    "title": "Too cold",
+                    "body": f"{TH} reads 3 °C",
+                }
+            ],
+        ),
+        "device_alerts": (
+            _t("device_alerts", "device_id", "off", sa.column("overrides", JSONType)),
+            [{"device_id": PLUG, "off": True, "overrides": {}}],
+        ),
+        "locations": (
+            _t("locations", "id", "name", "parent", "position"),
+            [{"id": "greenhouse", "name": "Greenhouse", "parent": None, "position": 0}],
+        ),
+        "device_locations": (
+            _t("device_locations", "device_id", "location_id"),
+            [
+                {"device_id": TH, "location_id": "greenhouse"},
+                {"device_id": PLUG, "location_id": "greenhouse"},
+            ],
+        ),
+        "device_settings": (
+            _t("device_settings", "device_id", "hidden", "stale_after_seconds", "label"),
+            [
+                {
+                    "device_id": TH,
+                    "hidden": False,
+                    "stale_after_seconds": None,
+                    "label": "Bench sensor",
+                }
+            ],
+        ),
+        "panels": (
+            _t(
+                "panels",
+                "id",
+                "kind",
+                "location_id",
+                "position",
+                "title",
+                sa.column("settings", JSONType),
+            ),
+            [
+                {
+                    "id": "temps",
+                    "kind": "chart",
+                    "location_id": "greenhouse",
+                    "position": 0,
+                    "title": "Temps",
+                    "settings": chart,
+                }
+            ],
+        ),
+        "audit_log": (
+            _t(
+                "audit_log",
+                sa.column("ts", UTCDateTime()),
+                "actor",
+                "action",
+                "target",
+                sa.column("detail", JSONType),
+            ),
+            [
+                {"ts": now, "actor": "a@example.com", "action": a, "target": t, "detail": d}
+                for a, t, d in (
+                    ("device.rename", TH, {"from": TH, "to": "greenhouse_th"}),
+                    ("remote_setting.set", TH, {"key": "temperature_units"}),
+                    ("automation.update", PLUG, {"rules": [{"sensor": TH}]}),
+                    ("alert.ack", f"too-cold|{TH}", None),
+                    ("alert_override.set", f"{TH}|too-cold", None),
+                    ("location.update", "greenhouse", None),
+                    ("panel.update", "temps", None),
+                    ("device.location", PH, None),
+                )
+            ],
+        ),
+        "remote_settings": (
+            _t(
+                "remote_settings",
+                "device_id",
+                "key",
+                "id",
+                sa.column("value", JSONType),
+                "status",
+                sa.column("made_at", UTCDateTime()),
+                "sends",
+            ),
+            [
+                {
+                    "device_id": TH,
+                    "key": "temperature_units",
+                    "id": "00000000-0000-0000-0000-000000000001",
+                    "value": "fahrenheit",
+                    "status": "pending",
+                    "made_at": now,
+                    "sends": 1,
+                }
+            ],
+        ),
+        "automation_outputs": (
+            _t("automation_outputs", "device_id", "property", "winner", "fallback", "pause_for"),
+            [
+                {
+                    "device_id": PLUG,
+                    "property": "state",
+                    "winner": "off",
+                    "fallback": "on",
+                    "pause_for": 3600,
+                }
+            ],
+        ),
+        "automation_rules": (
+            _t(
+                "automation_rules",
+                "device_id",
+                "property",
+                "position",
+                "sensor_id",
+                "sensor_property",
+                "op",
+                "value",
+                "hold",
+                "set",
+            ),
+            [
+                {
+                    "device_id": PLUG,
+                    "property": "state",
+                    "position": 0,
+                    "sensor_id": TH,
+                    "sensor_property": "temperature",
+                    "op": "below",
+                    "value": 12.8,
+                    "hold": 0,
+                    "set": "on",
+                }
+            ],
+        ),
+    }
+
+
+async def _seed_0017(conn: Any) -> None:
+    await conn.run_sync(migrate, command.upgrade, "0017")
+    for table, rows in _old_rows().values():
+        await conn.execute(sa.insert(table), rows)
+    if conn.dialect.name == "postgresql" and await conn.scalar(
+        sa.text("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'")
+    ):
+        await conn.execute(sa.text("SELECT compress_chunk(c) FROM show_chunks('readings') c"))
+
+
+def z(device_id: str) -> str:
+    return f"zigbee:{device_id}"
+
+
+@pytest.mark.empty_schema
+def test_migration_0018_prefixes_every_stored_device_id(settings: Settings) -> None:
+    """docs/specs/transports.md, criterion 6."""
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await _seed_0017(conn)
+            timescale = conn.dialect.name == "postgresql"
+            if timescale:
+                compressed = await conn.scalar(
+                    sa.text(
+                        "SELECT count(*) FROM timescaledb_information.chunks"
+                        " WHERE hypertable_name = 'readings' AND is_compressed"
+                    )
+                )
+                assert compressed == 2
+            await conn.run_sync(migrate, command.upgrade, "0018")
+
+            async def col(table: str, column: str = "device_id") -> list[Any]:
+                c = sa.column(column)
+                q = sa.select(c).select_from(sa.table(table)).order_by(c)
+                return list((await conn.execute(q)).scalars())
+
+            assert await col("devices", "id") == sorted([z(PLUG), z(TH), z(PH)])
+            assert await col("devices", "transport") == ["zigbee2mqtt"] * 3
+            for table in (
+                "messages",
+                "readings_hourly",
+                "alert_state",
+                "alert_events",
+                "device_settings",
+                "remote_settings",
+            ):
+                assert await col(table) == [z(TH)], table
+            assert await col("readings") == [z(PLUG), z(TH), z(TH)]
+            assert await col("device_alerts") == [z(PLUG)]
+            assert await col("device_locations") == sorted([z(PLUG), z(TH)])
+            assert await col("automation_outputs") == [z(PLUG)]
+            assert await col("automation_rules") == [z(PLUG)]
+            assert await col("automation_rules", "sensor_id") == [z(TH)]
+            assert await col("alert_state", "key") == [f"too-cold|{z(TH)}"]
+            rows = await conn.execute(sa.text("SELECT action, target, detail FROM audit_log"))
+            audit = {a: (t, d if isinstance(d, dict | None) else json.loads(d)) for a, t, d in rows}
+            assert {a: t for a, (t, _) in audit.items()} == {
+                "device.rename": z(TH),
+                "remote_setting.set": z(TH),
+                "automation.update": z(PLUG),
+                "alert.ack": f"too-cold|{z(TH)}",
+                "alert_override.set": f"{z(TH)}|too-cold",
+                "location.update": "greenhouse",
+                "panel.update": "temps",
+                "device.location": z(PH),
+            }
+            # History keeps what was said at the time.
+            assert audit["device.rename"][1] == {"from": TH, "to": "greenhouse_th"}
+            assert audit["automation.update"][1] == {"rules": [{"sensor": TH}]}
+            assert await col("alert_events", "body") == [f"{TH} reads 3 °C"]
+
+            def js(v: Any) -> Any:
+                return v if isinstance(v, dict) else json.loads(v)
+
+            settings_ = js(await conn.scalar(sa.text("SELECT settings FROM panels")))
+            assert settings_ == {
+                "lines": [
+                    {"device": z(TH), "property": "temperature"},
+                    {"device": "Kitchen", "property": "temperature"},
+                ],
+                "shade": [z(PLUG), "Kitchen"],
+            }
+            spec = js(await conn.scalar(sa.text("SELECT spec FROM alert_rules")))
+            assert spec["device"] == z(TH)
+            if timescale:
+                still = await conn.scalar(
+                    sa.text(
+                        "SELECT count(*) FROM timescaledb_information.chunks"
+                        " WHERE hypertable_name = 'readings' AND is_compressed"
+                    )
+                )
+                assert still == 2
+        await eng.dispose()
+
+    asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) -> None:
+    """docs/specs/transports.md, criterion 7: readings, alerts, settings, panels, rules and
+    remote settings."""
+    from urllib.parse import quote
+
+    from fastapi.testclient import TestClient
+
+    from sensable.api.app import create_app
+
+    from .conftest import HeaderVerifier, site_config
+
+    async def seed() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await _seed_0017(conn)
+        await eng.dispose()
+
+    asyncio.run(seed())
+    app = create_app(settings, site_config(), verifier=HeaderVerifier(), background=False)
+    with TestClient(app, base_url="https://sensable.test") as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        th = f"/api/v1/devices/{quote(z(TH), safe='')}"
+        assert c.get(th).status_code == 200, c.get(th).text
+        assert c.get(th).json()["label"] == "Bench sensor"
+        assert c.get(th).json()["location"] == "greenhouse"
+        readings = c.get(
+            f"{th}/properties/temperature/readings",
+            params={"start": "2026-10-01T00:00:00Z", "end": "2026-12-02T00:00:00Z"},
+        ).json()
+        assert [p[1] for p in readings["points"]] == [9.0, 3.0]
+        assert [a["device_id"] for a in c.get("/api/v1/alerts").json()] == [z(TH)]
+        assert [r["device"] for r in c.get("/api/v1/alerts/settings").json()["rules"]] == [z(TH)]
+        panel = c.get("/api/v1/panels/temps").json()
+        assert [x["device"] for x in panel["settings"]["lines"]] == [z(TH), "Kitchen"]
+        rs = {r["key"]: r["request"] for r in c.get(f"{th}/remote-settings").json()}
+        assert rs["temperature_units"]["device"] == z(TH)
+        plug = f"/api/v1/devices/{quote(z(PLUG), safe='')}"
+        outs = c.get(f"{plug}/automation").json()
+        assert [r["sensor"] for o in outs for r in o["rules"]] == [z(TH)]
+        assert c.get(f"{plug}/alerts").json()["off"] is True

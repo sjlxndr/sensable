@@ -298,3 +298,25 @@ test('a device with no on/off control has no section', async () => {
   await settle();
   expect(screen.queryByRole('region', { name: 'Automation rules' })).toBeNull();
 });
+
+test('a device and sensor whose IDs hold a colon are encoded in the URL and sent as they are', async () => {
+  // docs/specs/transports.md, criterion 9.
+  const plug = { ...PLUG, id: 'zigbee:0x282c020000000003' };
+  const lower = { ...LOWER, id: 'zigbee:0xa4c1380000000001' };
+  app.me = testMe(['admin']);
+  app.devices = { [plug.id]: plug, [lower.id]: lower };
+  const own = automation({});
+  own.rules[0]!.sensor = lower.id;
+  api.list = [own];
+  api.answer = own;
+  render(Rules, { device: plug });
+  await settle();
+  const section = screen.getByRole('region', { name: 'Automation rules' });
+  expect(within(section).getByText(/Thermometer Lower/)).toBeTruthy();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Edit rules' }));
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  const { method, path, body } = api.sent[0]!;
+  expect([method, path]).toEqual(['PUT', '/devices/zigbee%3A0x282c020000000003/automation/state']);
+  expect((body as { rules: { sensor: string }[] }).rules[0]!.sensor).toBe(lower.id);
+});

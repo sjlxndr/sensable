@@ -29,6 +29,7 @@ OPERATOR = {**H, "X-Test-User": "op@example.com"}
 TH = "0xa4c1380000000001"  # greenhouse_th
 OUTDOOR = "0xa4c1380000000002"  # outdoor_th
 PLUG = "0x282c020000000003"  # greenhouse_plug
+ZTH = f"zigbee:{TH}"
 FRESH = "0x4ce175535aad0000"  # joined, never renamed: its friendly name is its IEEE address
 REQUEST = "zigbee2mqtt/bridge/request/device/rename"
 RESPONSE = "zigbee2mqtt/bridge/response/device/rename"
@@ -209,22 +210,23 @@ def rename_audits(c: TestClient) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------- success
 def test_rename_publishes_and_answers_once_zigbee2mqtt_confirms(settings: Settings) -> None:
     with stack(settings) as (c, z2m):
-        r = rename(c, TH, "  Bench sensor\ufeff")
+        r = rename(c, ZTH, "  Bench sensor\ufeff")
         assert r.status_code == 200, r.text
         assert r.json() == {"from": "greenhouse_th", "to": "Bench sensor"}
         [(topic, body)] = z2m.sent
         assert topic == REQUEST
+        # Zigbee2MQTT is asked by the bare IEEE address (docs/specs/transports.md, Phase 1).
         assert body["from"] == TH and body["to"] == "Bench sensor"
         assert isinstance(body["transaction"], str) and body["transaction"]
         # A 200 means the registry already has the new name.
         reg = c.app.state.svc.registry  # type: ignore[attr-defined]
-        assert reg.get(TH).friendly_name == "Bench sensor"
-        d = c.get(f"/api/v1/devices/{TH}").json()
+        assert reg.get(ZTH).friendly_name == "Bench sensor"
+        d = c.get(f"/api/v1/devices/{ZTH}").json()
         # The old name-keyed entry (label "Greenhouse sensor") no longer matches.
         assert d["friendly_name"] == "Bench sensor" and d["label"] == "Bench sensor"
-        assert d["id"] == TH
+        assert d["id"] == ZTH
         [a] = rename_audits(c)
-        assert a["actor"] == "admin@example.com" and a["target"] == TH
+        assert a["actor"] == "admin@example.com" and a["target"] == ZTH
         assert a["detail"] == {"from": "greenhouse_th", "to": "Bench sensor", "result": "ok"}
 
 

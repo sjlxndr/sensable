@@ -244,8 +244,9 @@ def test_permit_join_open_and_close(paired: tuple[TestClient, FakeZ2M]) -> None:
 
 def test_remove_device(paired: tuple[TestClient, FakeZ2M]) -> None:
     c, fake = paired
-    assert c.delete(f"/api/v1/devices/{PLUG}").status_code == 204
+    assert c.delete(f"/api/v1/devices/zigbee:{PLUG}").status_code == 204
     assert fake.sent[-1][0] == f"{T}/bridge/request/device/remove"
+    # Zigbee2MQTT is asked by the bare IEEE address (docs/specs/transports.md, Phase 1).
     assert {k: v for k, v in fake.sent[-1][1].items() if k != "transaction"} == {
         "id": PLUG,
         "force": False,
@@ -255,8 +256,8 @@ def test_remove_device(paired: tuple[TestClient, FakeZ2M]) -> None:
     assert fake.sent[-1][1]["id"] == "0xa4c1380000000002"
     rows = audits(c)
     assert [(r["action"], r["target"], r["detail"]) for r in rows] == [
-        ("device.remove", PLUG, {"force": False, "result": "ok"}),
-        ("device.remove", "0xa4c1380000000002", {"force": False, "result": "ok"}),
+        ("device.remove", f"zigbee:{PLUG}", {"force": False, "result": "ok"}),
+        ("device.remove", "zigbee:0xa4c1380000000002", {"force": False, "result": "ok"}),
     ]
 
 
@@ -402,11 +403,12 @@ def test_join_events_are_relayed(client: TestClient) -> None:
         ],
     )
     pairing = [m["data"] for m in msgs if m["event"] == "pairing"]
+    zid = f"zigbee:{ieee}"
     assert pairing == [
-        {"type": "device_joined", "ieee_address": ieee, "friendly_name": ieee},
+        {"type": "device_joined", "device": zid, "friendly_name": ieee},
         {
             "type": "device_interview",
-            "ieee_address": ieee,
+            "device": zid,
             "friendly_name": ieee,
             "status": "successful",
             "supported": True,
@@ -414,7 +416,7 @@ def test_join_events_are_relayed(client: TestClient) -> None:
             "vendor": "IKEA",
             "description": "<b>bulb</b>",
         },
-        {"type": "device_leave", "ieee_address": ieee},
+        {"type": "device_leave", "device": zid},
     ]
 
 
