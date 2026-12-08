@@ -252,3 +252,48 @@ def test_republish_after_restart(settings: Settings) -> None:
         _handle(c, REPUBLISH, R0 + timedelta(hours=1))
         assert len(_messages(c)) == before
         assert c.app.state.svc.registry.get(TH_ID).last_seen == R0  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------- size limits and removal
+# docs/specs/transports.md, criteria 17 and 36
+
+
+def _dropped(reason: str) -> float:
+    v = REGISTRY.get_sample_value(
+        "sensable_transport_dropped_total", {"transport": "zigbee2mqtt", "reason": reason}
+    )
+    return v or 0.0
+
+
+def _padded(size: int) -> list[dict[str, Any]]:
+    entry = listed(PLUG, "big_list_plug")
+    entry["definition"]["description"] = "x" * size
+    return [entry]
+
+
+def test_a_device_list_over_the_default_limit_is_read(client: TestClient) -> None:
+    before = _dropped("size")
+    feed(client, f"{T}/bridge/devices", _padded(100 * 1024))
+    assert ids(client) == [f"zigbee:{PLUG}"]
+    assert _dropped("size") == before
+
+
+def test_a_device_list_over_its_limit_is_dropped_and_counted(client: TestClient) -> None:
+    before = _dropped("size")
+    feed(client, f"{T}/bridge/devices", _padded(8 * 1024 * 1024))
+    assert ids(client) == []
+    assert _dropped("size") == before + 1
+
+
+def test_a_state_message_for_a_removed_device_does_not_list_it_again(client: TestClient) -> None:
+    feed(client, f"{T}/bridge/devices", bridge_devices())
+    feed(
+        client,
+        f"{T}/bridge/devices",
+        [d for d in bridge_devices() if d["friendly_name"] != "greenhouse_th"],
+    )
+    feed(client, f"{T}/greenhouse_th", {"temperature": 20.0})
+    feed(client, f"{T}/greenhouse_th/availability", {"state": "online"})
+    d = client.get(f"/api/v1/devices/zigbee:{TH}").json()
+    assert d["in_catalog"] is False
+    assert d["state"]["temperature"] == 20.0
