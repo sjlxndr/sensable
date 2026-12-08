@@ -20,8 +20,8 @@ from sensable.panels.kinds.chart import KIND as CHART
 from tests.conftest import HeaderVerifier, bridge_devices, feed, site_config
 from tests.kinds import PROBE, PROBE_TYPE
 
-TH = "0xa4c1380000000001"  # greenhouse_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 MARK = {"kind": "probe_type", "name": "Mark", "property": "power"}
 TEMPS: dict[str, Any] = {

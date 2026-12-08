@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from sensable.api.app import create_app
+from sensable.catalog import ieee_of, zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import audit_log
 
@@ -26,9 +27,9 @@ from .kinds import PROBE
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 FRESH = "0x4ce175535aad0000"  # joined, never renamed: its friendly name is its IEEE address
 REQUEST = "zigbee2mqtt/bridge/request/device/rename"
 RESPONSE = "zigbee2mqtt/bridge/response/device/rename"
@@ -214,7 +215,8 @@ def test_rename_publishes_and_answers_once_zigbee2mqtt_confirms(settings: Settin
         assert r.json() == {"from": "greenhouse_th", "to": "Bench sensor"}
         [(topic, body)] = z2m.sent
         assert topic == REQUEST
-        assert body["from"] == TH and body["to"] == "Bench sensor"
+        # Zigbee2MQTT is asked by the bare IEEE address (docs/specs/transports.md, Phase 1).
+        assert body["from"] == ieee_of(TH) and body["to"] == "Bench sensor"
         assert isinstance(body["transaction"], str) and body["transaction"]
         # A 200 means the registry already has the new name.
         reg = c.app.state.svc.registry  # type: ignore[attr-defined]
@@ -260,7 +262,7 @@ def test_rename_leaves_a_stale_alert_firing(settings: Settings) -> None:
         svc.alerts.listeners = [capture]
         report = {"temperature": 20.5, "linkquality": 120, "action": "single"}
         report["last_seen"] = "2026-01-01T06:00:00.000Z"
-        c.portal.call(z2m.report, TH, report, t0)  # type: ignore[union-attr]
+        c.portal.call(z2m.report, ieee_of(TH), report, t0)  # type: ignore[union-attr]
         c.portal.call(svc.alerts.tick, t0 + timedelta(hours=3))  # type: ignore[union-attr]
         assert [(e.rule.id, e.kind) for e in events] == [("stale", "fired")]
         stored = c.portal.call(svc.storage.list_messages, TH, 10, None)  # type: ignore[union-attr]
@@ -276,7 +278,7 @@ def test_rename_leaves_a_stale_alert_firing(settings: Settings) -> None:
 
         later = {**report, "last_seen": "2026-01-01T09:30:00.000Z"}
         del later["action"]
-        c.portal.call(z2m.report, TH, later, t0 + timedelta(hours=3, minutes=30))  # type: ignore[union-attr]
+        c.portal.call(z2m.report, ieee_of(TH), later, t0 + timedelta(hours=3, minutes=30))  # type: ignore[union-attr]
         assert [(e.rule.id, e.kind) for e in events] == [("stale", "fired"), ("stale", "resolved")]
 
 
@@ -374,7 +376,7 @@ def test_longest_and_deepest_names_are_accepted(settings: Settings) -> None:
         assert rename(c, TH, "bench/2a").status_code == 200
 
 
-@pytest.mark.parametrize("name", ["outdoor_th", OUTDOOR, TH])
+@pytest.mark.parametrize("name", ["outdoor_th", OUTDOOR, ieee_of(OUTDOOR), TH, ieee_of(TH)])
 def test_names_other_catalog_devices_hold_conflict(settings: Settings, name: str) -> None:
     with stack(settings) as (c, z2m):
         r = rename(c, TH, name)
@@ -393,9 +395,11 @@ def test_removed_devices_and_placeholders_do_not_conflict(settings: Settings) ->
     with stack(settings) as (c, z2m):
         feed(c, "zigbee2mqtt/ghost", {"temperature": 1})
         feed(
-            c, "zigbee2mqtt/bridge/devices", [d for d in catalog() if d["ieee_address"] != OUTDOOR]
+            c,
+            "zigbee2mqtt/bridge/devices",
+            [d for d in catalog() if zigbee_id(d["ieee_address"]) != OUTDOOR],
         )
-        z2m.devices = [d for d in z2m.devices if d["ieee_address"] != OUTDOOR]
+        z2m.devices = [d for d in z2m.devices if zigbee_id(d["ieee_address"]) != OUTDOOR]
         assert rename(c, TH, "outdoor_th").status_code == 200
         assert rename(c, PLUG, "ghost").status_code == 200
 
@@ -404,10 +408,12 @@ def test_device_not_in_catalog_conflicts(settings: Settings) -> None:
     with stack(settings) as (c, z2m):
         feed(c, "zigbee2mqtt/ghost", {"temperature": 1})
         ghost = c.app.state.svc.registry.get("ghost").id  # type: ignore[attr-defined]
-        assert ghost.startswith("unknown-")
+        assert ghost.startswith("zigbee:unknown-")
         assert rename(c, ghost, "Ghost").status_code == 409
         feed(
-            c, "zigbee2mqtt/bridge/devices", [d for d in catalog() if d["ieee_address"] != OUTDOOR]
+            c,
+            "zigbee2mqtt/bridge/devices",
+            [d for d in catalog() if zigbee_id(d["ieee_address"]) != OUTDOOR],
         )
         assert rename(c, OUTDOOR, "Outdoor").status_code == 409
         assert z2m.sent == []
@@ -504,11 +510,15 @@ def test_name_refs_list_references_by_friendly_name(settings: Settings) -> None:
         assert c.post("/api/v1/device-settings/import", headers=H).status_code == 200
         r = c.get(f"/api/v1/devices/{TH}/name").json()
         assert r["name_refs"] == ["alerts.rules.th-cold.match.device"]
-        assert r["id_label"] == "Greenhouse sensor"
+        assert r["id_label"] == "By address"  # the ID key wins over the friendly-name key
         assert c.get(f"/api/v1/devices/{OUTDOOR}/name").json()["id_label"] == "Outdoor"
 
 
-def test_unrenamed_device_has_no_name_refs(settings: Settings) -> None:
+def test_an_unrenamed_devices_address_is_a_name_a_rename_leaves_behind(
+    settings: Settings,
+) -> None:
+    """A bare IEEE address is the friendly name of a device never renamed, so a rename leaves
+    it naming nothing; its device ID does not (docs/specs/transports.md, Phase 1)."""
     cfg = site_config(
         devices={FRESH: {"label": "Kitchen"}},
         alerts={
@@ -524,7 +534,15 @@ def test_unrenamed_device_has_no_name_refs(settings: Settings) -> None:
         },
     )
     with stack(settings, cfg) as (c, _):
-        r = c.get(f"/api/v1/devices/{FRESH}/name").json()
+        r = c.get(f"/api/v1/devices/{zigbee_id(FRESH)}/name").json()
+        assert r == {
+            "name": FRESH,
+            "name_refs": [f"devices.{FRESH}", "alerts.rules.k.match.device"],
+            "id_label": None,
+        }
+    by_id = site_config(devices={zigbee_id(FRESH): {"label": "Kitchen"}})
+    with stack(settings, by_id) as (c, _):
+        r = c.get(f"/api/v1/devices/{zigbee_id(FRESH)}/name").json()
         assert r == {"name": FRESH, "name_refs": [], "id_label": "Kitchen"}
 
 

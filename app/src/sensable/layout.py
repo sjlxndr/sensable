@@ -179,7 +179,7 @@ class Locations:
             loc = d.override(self.cfg).location
             if loc:
                 assign[d.id] = loc
-        known = {k for d in catalog for k in (d.id, d.friendly_name)}
+        known = {d.config_key(self.cfg.devices) for d in catalog}
         unresolved = [k for k, ov in self.cfg.devices.items() if ov.location and k not in known]
         body = {"locations": len(locs), "devices": len(assign), "unresolved": unresolved}
         return locs, assign, body

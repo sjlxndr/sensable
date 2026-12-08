@@ -224,7 +224,7 @@
             }
           ],
           "default": null,
-          "description": "Friendly name or IEEE address.",
+          "description": "Device ID or friendly name.",
           "title": "Device"
         },
         "location": {
@@ -500,7 +500,7 @@
       "additionalProperties": false,
       "properties": {
         "device": {
-          "description": "Friendly name or IEEE address.",
+          "description": "Device ID or friendly name.",
           "title": "Device",
           "type": "string"
         },
@@ -560,7 +560,7 @@
           "type": "array"
         },
         "shade": {
-          "description": "Devices whose designation's running periods are shaded: friendly names or IEEE addresses.",
+          "description": "Devices whose designation's running periods are shaded: device IDs or friendly names.",
           "items": {
             "type": "string"
           },
@@ -639,7 +639,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/DeviceOverride"
       },
-      "description": "Keyed by Zigbee2MQTT friendly name or IEEE address.",
+      "description": "Keyed by device ID or Zigbee2MQTT friendly name.",
       "title": "Devices",
       "type": "object"
     },

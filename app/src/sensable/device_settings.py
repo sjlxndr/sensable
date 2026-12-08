@@ -270,9 +270,11 @@ class DeviceSettingsAdmin:
         for dev in self.registry.by_id.values():
             if not dev.in_catalog:
                 continue
-            key = dev.friendly_name if dev.friendly_name in self.cfg.devices else dev.id
-            ov = self.cfg.devices.get(key)
-            if ov is None or not has_label(ov):
+            key = dev.config_key(self.cfg.devices)
+            if key is None:
+                continue
+            ov = self.cfg.devices[key]
+            if not has_label(ov):
                 continue
             picked.add(key)
             try:
@@ -309,9 +311,11 @@ class DeviceSettingsAdmin:
         unresolved_optional: list[str] = []
         invalid: list[str] = []
         for dev in catalog:
-            key = dev.friendly_name if dev.friendly_name in self.cfg.devices else dev.id
-            ov = self.cfg.devices.get(key)
-            if ov is None or not holds_setting(ov):
+            key = dev.config_key(self.cfg.devices)
+            if key is None:
+                continue
+            ov = self.cfg.devices[key]
+            if not holds_setting(ov):
                 continue
             picked.add(key)
             if ov.stale_after is not None:

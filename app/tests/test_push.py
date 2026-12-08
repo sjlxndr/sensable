@@ -60,4 +60,4 @@ def test_notifier_fanout_and_rate_limit(client: TestClient, tmp_path: Any) -> No
         )
     assert len(sent) == 2  # capped per hour
     assert sent[0]["title"] == "Device offline"
-    assert sent[0]["tag"] == "offline|0x282c020000000003"
+    assert sent[0]["tag"] == "offline|zigbee:0x282c020000000003"

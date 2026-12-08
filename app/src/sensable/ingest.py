@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import aiomqtt
 from prometheus_client import Counter
 
-from .catalog import parse_bridge_devices
+from .catalog import parse_bridge_devices, zigbee_id
 from .commands import CommandTracker
 from .derived import derive
 from .storage.repo import utcnow
@@ -182,7 +182,9 @@ class Ingest:
         if not isinstance(data, dict):
             return
         out: dict[str, Any] = {"type": payload["type"]}
-        for key in ("ieee_address", "friendly_name", "status"):
+        if isinstance(data.get("ieee_address"), str):
+            out["device"] = zigbee_id(data["ieee_address"])
+        for key in ("friendly_name", "status"):
             if isinstance(data.get(key), str):
                 out[key] = data[key]
         if isinstance(data.get("supported"), bool):
@@ -192,7 +194,7 @@ class Ingest:
             for key in ("model", "vendor", "description"):
                 if isinstance(definition.get(key), str):
                     out[key] = definition[key]
-        if "ieee_address" in out:
+        if "device" in out:
             self.bus.publish("pairing", out)
 
     async def _availability(self, name: str, payload: Any, now: datetime) -> None:

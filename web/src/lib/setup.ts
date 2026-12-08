@@ -8,7 +8,8 @@ import type { Device } from './types';
 export function setupReasons(d: Device, locationsManaged: boolean): string[] {
   if (!d.in_catalog) return [];
   const reasons: string[] = [];
-  if (d.friendly_name === d.id) reasons.push('Named by its address');
+  // A device ID is <network>:<address> (docs/specs/transports.md).
+  if (d.friendly_name === d.id.slice(d.id.indexOf(':') + 1)) reasons.push('Named by its address');
   if (locationsManaged && d.location === null) reasons.push('No location');
   return reasons;
 }

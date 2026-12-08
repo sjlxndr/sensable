@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -116,7 +117,7 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
         "tag": f"{r.id}|{ev.device.id}",  # replaces the previous notification for this alert
         "severity": ev.severity,
         "kind": ev.kind,
-        "url": f"/devices/{ev.device.id}",
+        "url": f"/devices/{quote(ev.device.id, safe='')}",
         "ts": ev.ts.isoformat(),
     }
 

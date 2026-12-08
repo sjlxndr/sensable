@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 
 from .conftest import HeaderVerifier, bridge_devices, feed, site_config
@@ -23,8 +24,8 @@ from .test_pairing import audits
 
 T = "zigbee2mqtt"
 H = {"X-Requested-With": "sensable"}
-SENSOR = "0xa4c1380000000001"
-PLUG = "0x282c020000000003"
+SENSOR = "zigbee:0xa4c1380000000001"
+PLUG = "zigbee:0x282c020000000003"
 OP = {**H, "X-Test-User": "op@example.com"}
 ADMIN = {**H, "X-Test-User": "admin@example.com"}
 VIEWER = {"X-Test-User": "viewer@example.com"}
@@ -52,7 +53,7 @@ EXTRA = [
 def catalog() -> list[dict[str, Any]]:
     devices = copy.deepcopy(bridge_devices())
     for d in devices:
-        if d["ieee_address"] == SENSOR:
+        if zigbee_id(d["ieee_address"]) == SENSOR:
             d["definition"]["exposes"] += EXTRA
     return devices
 
@@ -184,7 +185,7 @@ def test_a_boolean_reads_true_false_or_null(stack: Stack) -> None:
 def test_a_device_with_no_settings_lists_none(stack: Stack) -> None:
     r = stack.c.get(f"/api/v1/devices/{PLUG}/remote-settings", headers=VIEWER)
     assert [s["key"] for s in r.json()] == ["power_on_behavior", "led_brightness"]
-    r = stack.c.get("/api/v1/devices/0xa4c1380000000002/remote-settings", headers=VIEWER)
+    r = stack.c.get("/api/v1/devices/zigbee:0xa4c1380000000002/remote-settings", headers=VIEWER)
     keys = [s["key"] for s in r.json()]
     assert "temperature" not in keys and "battery" not in keys
 
@@ -369,7 +370,11 @@ def test_a_restart_keeps_it_pending(settings: Settings) -> None:
 
 def test_a_device_leaving_the_list_cancels_it(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
-    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != SENSOR])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in catalog() if zigbee_id(d["ieee_address"]) != SENSOR],
+    )
     stack.sweep()
     assert stack.remote.get(SENSOR, "temperature_units").status == "cancelled"
 
@@ -420,7 +425,7 @@ def test_a_resend_after_a_rename_uses_the_new_name(stack: Stack) -> None:
     stack.put("temperature_units", "fahrenheit")
     renamed = catalog()
     for d in renamed:
-        if d["ieee_address"] == SENSOR:
+        if zigbee_id(d["ieee_address"]) == SENSOR:
             d["friendly_name"] = "shed_th"
     feed(stack.c, f"{T}/bridge/devices", renamed)
     stack.later(60)
@@ -499,7 +504,11 @@ def test_an_unknown_or_hidden_device_is_404(stack: Stack, monkeypatch: pytest.Mo
 
 
 def test_a_device_that_left_the_list_is_404(stack: Stack) -> None:
-    feed(stack.c, f"{T}/bridge/devices", [d for d in catalog() if d["ieee_address"] != SENSOR])
+    feed(
+        stack.c,
+        f"{T}/bridge/devices",
+        [d for d in catalog() if zigbee_id(d["ieee_address"]) != SENSOR],
+    )
     assert stack.put("temperature_units", "fahrenheit").status_code == 404
     assert stack.sets() == []
 
@@ -523,7 +532,7 @@ def test_a_setting_gone_from_the_device_ends_cancelled_and_the_report_is_recorde
     stack.put("temperature_units", "fahrenheit")
     gone = catalog()
     for d in gone:
-        if d["ieee_address"] == SENSOR:
+        if zigbee_id(d["ieee_address"]) == SENSOR:
             d["definition"]["exposes"] = [
                 e for e in d["definition"]["exposes"] if e.get("property") != "temperature_units"
             ]

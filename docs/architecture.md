@@ -77,8 +77,9 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
    whose `exposes` entry is numeric or binary, write a typed row `(device, property, ts, value)`.
    Unknown keys stay in raw JSON and are still shown in the UI. **This is why new device types
    need no code changes**: the catalog tells us what a key means and its unit.
-3. **Identity.** Devices are keyed by **IEEE address**, not friendly name, so a rename in Z2M
-   doesn't orphan history. Friendly name is a mutable attribute.
+3. **Identity.** Devices are keyed by a namespaced ID, `zigbee:<IEEE address>`, not by friendly
+   name, so a rename in Z2M doesn't orphan history. Friendly name is a mutable attribute
+   ([transports.md](specs/transports.md), phase 1).
 4. **Evaluate.** Each new value from a report runs through the rule engine (section 6).
 5. **Serve.** REST API under `/api/v1`, SSE stream for live updates, static PWA.
 6. **Control (later, designed now).** Writable exposes (`access` bit 2) can be set via
@@ -204,7 +205,7 @@ folder deleted.
 
 ## 5. Storage
 
-- `devices` (IEEE, friendly name, model, exposes JSON, last_seen, availability)
+- `devices` (ID, friendly name, owning transport, model, exposes JSON, last_seen, availability)
 - `messages` (device, ts, raw JSON) — retention configurable, default 30 days, set under
   **Admin → Site** once moved into Sensable ([spec](specs/units-retention.md))
 - `readings` (device, property, ts, value REAL) — narrow table, indexed `(device, property, ts)`

@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig, load_site_config
 from sensable.storage.tables import audit_log
 from tests.conftest import REPO, HeaderVerifier, bridge_devices, feed, site_config
@@ -31,10 +32,10 @@ pytestmark = needs_appliance
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
 OPERATOR = {**H, "X-Test-User": "op@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
-NOBODY = "0xffffffffffffffff"
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
+NOBODY = "zigbee:0xffffffffffffffff"
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 
 HEATER: dict[str, Any] = {
@@ -405,7 +406,12 @@ def test_panels_and_designations_survive_a_restart_and_ignored_config_is_logged(
 def test_unplaced_panels_are_logged_at_start(settings: Settings, caplog: Any) -> None:
     with caplog.at_level(logging.WARNING), stack(settings, config(mixed())):
         pass
-    msgs = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    # Unresolved references have their own warning (sensable.config_refs).
+    msgs = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name != "sensable.config_refs"
+    ]
     for pid, loc in (("aa", "barn"), ("zz", "shed")):
         assert any(pid in m and loc in m for m in msgs), (pid, msgs)
     assert not any("gh-a" in m for m in msgs)
@@ -513,7 +519,7 @@ def test_an_unavailable_shade_entry_is_left_out(
             feed(
                 c,
                 "zigbee2mqtt/bridge/devices",
-                [d for d in bridge_devices() if d.get("ieee_address") != PLUG],
+                [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != PLUG],
             )
         handle(c, "greenhouse_plug", {"power": 1500}, NOW - timedelta(minutes=5))
         assert chart(c, headers=VIEWER)["shade"] == []
@@ -529,7 +535,7 @@ def test_a_line_outside_the_device_list_is_unavailable(settings: Settings) -> No
         feed(
             c,
             "zigbee2mqtt/bridge/devices",
-            [d for d in bridge_devices() if d.get("ieee_address") != TH],
+            [d for d in bridge_devices() if zigbee_id(d.get("ieee_address")) != TH],
         )
         assert lines_of(panel(c, "temps"))[0] == (TH, "temperature", False)
         assert [x["device"] for x in panel(c, "temps", VIEWER)["settings"]["lines"]] == [OUTDOOR]

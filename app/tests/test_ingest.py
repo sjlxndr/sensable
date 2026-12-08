@@ -19,11 +19,11 @@ def test_state_before_catalog_is_merged(client: TestClient) -> None:
     # A state message arrives before bridge/devices: kept under a placeholder id...
     feed(client, f"{T}/greenhouse_th", {"temperature": 21.5, "humidity": 50, "linkquality": 120})
     r = client.get("/api/v1/devices/greenhouse_th").json()
-    assert r["id"].startswith("unknown-") and not r["in_catalog"]
-    # ...then merged into the IEEE-keyed device once the catalog arrives.
+    assert r["id"].startswith("zigbee:unknown-") and not r["in_catalog"]
+    # ...then merged into the listed device once the catalog arrives.
     feed(client, f"{T}/bridge/devices", bridge_devices())
     r = client.get("/api/v1/devices/greenhouse_th").json()
-    assert r["id"] == "0xa4c1380000000001" and r["in_catalog"]
+    assert r["id"] == "zigbee:0xa4c1380000000001" and r["in_catalog"]
     assert r["state"]["temperature"] == 21.5
     series = client.get(f"/api/v1/devices/{r['id']}/properties/temperature/readings").json()
     assert [p["value"] for p in series["items"]] == [21.5]
@@ -90,7 +90,7 @@ def test_hourly_rollup(client: TestClient) -> None:
     client.portal.call(svc.storage.rollup, base + timedelta(hours=1, minutes=30))
     pts = client.portal.call(
         svc.storage.readings_hourly,
-        "0xa4c1380000000002",
+        "zigbee:0xa4c1380000000002",
         "temperature",
         base,
         base + timedelta(hours=2),
@@ -112,7 +112,7 @@ def test_device_removed_from_catalog_is_hidden(client: TestClient) -> None:
 
 # ---------------------------------------------------------------- republished state
 # docs/specs/republished-state.md
-TH = "0xa4c1380000000001"  # greenhouse_th
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
 R0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 SEEN = "2026-01-01T06:00:00.000Z"
 REPORT: dict[str, Any] = {
@@ -247,7 +247,7 @@ def test_republish_after_restart(settings: Settings) -> None:
 
 # ---------------------------------------------------------------- derived humidity
 # docs/specs/derived-humidity.md
-GH_TH = "0xa4c1380000000001"
+GH_TH = "zigbee:0xa4c1380000000001"
 
 
 def _events(client: TestClient) -> list[dict[str, Any]]:

@@ -4,11 +4,21 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
+from collections.abc import Collection
 from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from .catalog import DeviceInfo, PropertySpec, infer_spec, placeholder_id
+from .catalog import (
+    DeviceInfo,
+    PropertySpec,
+    ieee_of,
+    infer_spec,
+    is_placeholder,
+    placeholder_id,
+    zigbee_id,
+)
 from .config import DeviceOverride, SiteConfig
 from .derived import with_derived
 
@@ -29,14 +39,26 @@ class Device:
         self.availability: str | None = None
         self.availability_at: datetime | None = None
         self.in_catalog = False
+        self.name_shared = False
+        """Another device has the same friendly name, so the name refers to neither."""
+
+    def config_key(self, keys: Collection[str]) -> str | None:
+        """The key among ``keys`` that names this device: its ID, else its friendly name unless
+        another device shares it; None when neither is a key (docs/specs/transports.md, Phase 1)."""
+        if self.id in keys:
+            return self.id
+        if not self.name_shared and self.friendly_name in keys:
+            return self.friendly_name
+        return None
 
     def override(self, cfg: SiteConfig) -> DeviceOverride:
-        return cfg.devices.get(self.friendly_name) or cfg.devices.get(self.id) or DeviceOverride()
+        key = self.config_key(cfg.devices)
+        return cfg.devices[key] if key is not None else DeviceOverride()
 
     @property
     def removed(self) -> bool:
         """Was in Zigbee2MQTT's device list but isn't any more (removed, or simulator leftovers)."""
-        return not self.in_catalog and not self.id.startswith("unknown-")
+        return not self.in_catalog and not is_placeholder(self.id)
 
     @property
     def battery_powered(self) -> bool:
@@ -69,11 +91,22 @@ class Registry:
         self.lock = asyncio.Lock()
 
     def get(self, key: str) -> Device | None:
-        return self.by_id.get(key) or self.by_name.get(key)
+        """The device with this ID, else the one device with this friendly name."""
+        dev = self.by_id.get(key)
+        if dev is None:
+            dev = self.by_name.get(key)
+            if dev is not None and dev.name_shared:
+                return None
+        return dev
 
     def _index(self, dev: Device) -> None:
         self.by_id[dev.id] = dev
         self.by_name[dev.friendly_name] = dev
+
+    def _mark_shared_names(self) -> None:
+        counts = Counter(d.friendly_name for d in self.by_id.values())
+        for d in self.by_id.values():
+            d.name_shared = counts[d.friendly_name] > 1
 
     def load_rows(self, rows: list[dict[str, Any]]) -> None:
         from .catalog import PropertySpec
@@ -89,7 +122,7 @@ class Registry:
             dev.properties = with_derived(stored)
             dev.info = (
                 DeviceInfo(
-                    ieee_address=r["id"],
+                    ieee_address=ieee_of(r["id"]),
                     friendly_name=r["friendly_name"],
                     type=r.get("type"),
                     model=r.get("model"),
@@ -107,6 +140,7 @@ class Registry:
             dev.availability_at = r.get("availability_at")
             dev.in_catalog = bool(r.get("in_catalog"))
             self._index(dev)
+        self._mark_shared_names()
 
     def apply_catalog(self, infos: list[DeviceInfo]) -> list[dict[str, Any]]:
         """Update from bridge/devices; returns rows for storage."""
@@ -115,11 +149,12 @@ class Registry:
         for info in infos:
             if info.type == "Coordinator":
                 continue
-            seen.add(info.ieee_address)
-            dev = self.by_id.get(info.ieee_address)
+            device_id = zigbee_id(info.ieee_address)
+            seen.add(device_id)
+            dev = self.by_id.get(device_id)
             placeholder = self.by_id.pop(placeholder_id(info.friendly_name), None)
             if dev is None:
-                dev = Device(info.ieee_address, info.friendly_name)
+                dev = Device(device_id, info.friendly_name)
                 if placeholder:
                     dev.state, dev.last_seen = placeholder.state, placeholder.last_seen
             old_name = dev.friendly_name
@@ -145,6 +180,7 @@ class Registry:
         for dev in self.by_id.values():
             if dev.in_catalog and dev.id not in seen:
                 dev.in_catalog = False
+        self._mark_shared_names()
         return rows
 
     def resolve_topic_name(self, name: str) -> Device:
@@ -152,6 +188,7 @@ class Registry:
         if dev is None:
             dev = Device(placeholder_id(name), name)
             self._index(dev)
+            self._mark_shared_names()
         return dev
 
     def visible(self) -> list[Device]:

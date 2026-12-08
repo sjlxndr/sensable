@@ -229,8 +229,8 @@ describe('bridge and pairing events', () => {
 
   test('pairing events build the join list', async () => {
     const app = await started();
-    FakeEventSource.all[0]!.emit('pairing', { type: 'device_joined', ieee_address: '0x1' });
-    expect(app.joins).toEqual([{ ieee: '0x1', status: 'joined' }]);
+    FakeEventSource.all[0]!.emit('pairing', { type: 'device_joined', device: 'zigbee:0x1' });
+    expect(app.joins).toEqual([{ device: 'zigbee:0x1', status: 'joined' }]);
   });
 });
 

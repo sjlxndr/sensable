@@ -24,9 +24,9 @@ from .kinds import PROBE, PROBE_OTHER, PROBE_TYPE
 
 H = {"X-Requested-With": "sensable"}
 VIEWER = {**H, "X-Test-User": "viewer@example.com"}
-TH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
-PLUG = "0x282c020000000003"  # greenhouse_plug
+TH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
+PLUG = "zigbee:0x282c020000000003"  # greenhouse_plug
 NOW = datetime(2026, 3, 2, 22, tzinfo=UTC)
 
 KINDS = [PROBE, PROBE_OTHER]
@@ -571,7 +571,12 @@ def test_a_home_panel_is_never_in_the_unplaced_start_warning(
     gone = {**NOTE, "id": "gone", "location": "barn"}
     with caplog.at_level(logging.WARNING), stack(settings, config(panels=[HOME, gone])):
         pass
-    msgs = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    # Unresolved references have their own warning (sensable.config_refs).
+    msgs = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name != "sensable.config_refs"
+    ]
     assert any("gone" in m and "barn" in m for m in msgs), msgs
     assert not any("compare" in m for m in msgs), msgs
 

@@ -7791,7 +7791,7 @@
               }
             ],
             "title": "Id Label",
-            "description": "The label Sensable shows for the device after a rename: its stored label once device settings are managed in Sensable, else `devices.<IEEE address>.label`."
+            "description": "The label Sensable shows for the device after a rename: its stored label once device settings are managed in Sensable, else `devices.<device ID>.label`."
           }
         },
         "type": "object",
@@ -7807,7 +7807,7 @@
           "id": {
             "type": "string",
             "title": "Id",
-            "description": "IEEE address, or `unknown-<hash>` before Zigbee2MQTT lists it."
+            "description": "`zigbee:<IEEE address>`, or `zigbee:unknown-<hash>` before Zigbee2MQTT lists it."
           },
           "friendly_name": {
             "type": "string",
@@ -8028,7 +8028,7 @@
             },
             "type": "array",
             "title": "Unresolved",
-            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the IEEE key of a device whose friendly-name key wins; and, for a panel its kind does not copy, the path its kind names under `panels.<id>.settings`."
+            "description": "Config paths not copied: `devices` entries holding a setting whose key matches no device in the device list, or is the friendly-name key of a device whose ID key wins; and, for a panel its kind does not copy, the path its kind names under `panels.<id>.settings`."
           },
           "unresolved_optional": {
             "items": {
@@ -10911,7 +10911,7 @@
         "additionalProperties": false,
         "properties": {
           "device": {
-            "description": "IEEE address of a visible device in the device list.",
+            "description": "ID of a visible device in the device list.",
             "title": "Device",
             "type": "string"
           },
@@ -10968,7 +10968,7 @@
             "type": "array"
           },
           "shade": {
-            "description": "IEEE addresses of visible devices carrying a designation, each once.",
+            "description": "IDs of visible devices carrying a designation, each once.",
             "items": {
               "type": "string"
             },
@@ -10986,7 +10986,7 @@
       "ChartLineOut": {
         "properties": {
           "device": {
-            "description": "IEEE address; as written in config/sensable.yaml when it names no known device.",
+            "description": "Device ID; as written in config/sensable.yaml when it names no known device.",
             "title": "Device",
             "type": "string"
           },
@@ -11036,7 +11036,7 @@
       "ChartShadeOut": {
         "properties": {
           "device": {
-            "description": "IEEE address; as written in config/sensable.yaml when it names no known device.",
+            "description": "Device ID; as written in config/sensable.yaml when it names no known device.",
             "title": "Device",
             "type": "string"
           },

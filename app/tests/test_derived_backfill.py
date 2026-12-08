@@ -21,6 +21,7 @@ from sensable.storage.migrate import alembic_config
 from sensable.storage.tables import devices, kv, readings, readings_hourly
 
 BEFORE = "0004"
+BACKFILL = "0005"
 H0 = datetime(2026, 1, 1, 10, tzinfo=UTC)
 WATERMARK = H0 + timedelta(hours=4)
 
@@ -212,7 +213,7 @@ def test_backfill_and_downgrade(settings: Settings) -> None:
     before = _rollups(settings)
     _compress(settings)
 
-    _migrate(settings, command.upgrade, "head")
+    _migrate(settings, command.upgrade, BACKFILL)
 
     assert _readings(settings, A, "dew_point") == [
         (_at(0, 0), 9.26),
@@ -263,7 +264,7 @@ def test_backfill_without_watermark_inserts_no_rollups(settings: Settings) -> No
     _seed(settings, watermark=False)
     before = _rollups(settings)
 
-    _migrate(settings, command.upgrade, "head")
+    _migrate(settings, command.upgrade, BACKFILL)
 
     assert len(_readings(settings, A, "dew_point")) == 7
     assert _rollups(settings) == before
@@ -296,7 +297,7 @@ def test_backfill_crosses_batches(settings: Settings) -> None:
         )
 
     _run(settings, go)
-    _migrate(settings, command.upgrade, "head")
+    _migrate(settings, command.upgrade, BACKFILL)
 
     got = _readings(settings, A, "dew_point")
     assert len(got) == n

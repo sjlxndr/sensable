@@ -235,7 +235,7 @@ class DeviceOverride(_Strict):
 class Match(_Strict):
     """Which devices a rule applies to. Empty means all devices."""
 
-    device: str | None = Field(None, description="Friendly name or IEEE address.")
+    device: str | None = Field(None, description="Device ID or friendly name.")
     location: str | None = None
 
 
@@ -334,7 +334,7 @@ class SiteConfig(_Strict):
     auth: Auth = Field(default_factory=Auth)
     locations: list[Location] = Field(default_factory=list)
     devices: dict[str, DeviceOverride] = Field(
-        default_factory=dict, description="Keyed by Zigbee2MQTT friendly name or IEEE address."
+        default_factory=dict, description="Keyed by device ID or Zigbee2MQTT friendly name."
     )
     panels: list[Panel] = Field(
         default_factory=list,

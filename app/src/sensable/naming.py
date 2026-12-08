@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from .catalog import ieee_of
 from .config import SiteConfig
 from .registry import Device, Registry
 from .text import CONTROL, trim
@@ -54,9 +55,11 @@ def clean_name(raw: str) -> str:
 
 
 def name_taken(registry: Registry, dev: Device, name: str) -> bool:
-    """Another catalog device has this friendly name, or any catalog device has it as its id."""
+    """Another catalog device has this friendly name, or any catalog device has it as its ID or
+    its IEEE address."""
     return any(
-        o.in_catalog and (o.id == name or (o is not dev and o.friendly_name == name))
+        o.in_catalog
+        and (name in (o.id, ieee_of(o.id)) or (o is not dev and o.friendly_name == name))
         for o in registry.by_id.values()
     )
 
@@ -77,8 +80,6 @@ def name_refs(
     count for nothing.
     """
     name = dev.friendly_name
-    if name == dev.id:
-        return []
     ov = cfg.devices.get(name)
     in_effect = ov is not None and (
         not settings.database or (bool(ov.location) and not layout.database)

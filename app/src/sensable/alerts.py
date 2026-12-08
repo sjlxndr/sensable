@@ -351,7 +351,7 @@ class AlertEngine:
         return self.settings.hidden(dev) or self._unplaced(dev)
 
     def _matches(self, r: Rule, dev: Device) -> bool:
-        if r.device and r.device not in (dev.friendly_name, dev.id):
+        if r.device and dev.config_key((r.device,)) is None:
             return False
         return not r.location or r.location in self.layout.ancestors(self.layout.location_of(dev))
 

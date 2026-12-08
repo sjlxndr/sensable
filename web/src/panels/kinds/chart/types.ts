@@ -3,7 +3,7 @@
 // schemas in docs/api/openapi.json.
 import type { Point } from '../../../lib/types';
 
-/** A chart line as a panel holds it; `device` is an IEEE address, or the reference as written. */
+/** A chart line as a panel holds it; `device` is a device ID, or the reference as written. */
 export interface ChartLine {
   device: string;
   property: string;

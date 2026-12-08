@@ -60,7 +60,7 @@
     );
   const closeJoin = () => run(() => send('DELETE', '/bridge/permit-join'), 'Joining is closed.');
   const deviceLabel = (e: JoinEntry) =>
-    app.deviceList.find((d) => d.id === e.ieee)?.label ?? e.name ?? e.ieee;
+    app.deviceList.find((d) => d.id === e.device)?.label ?? e.name ?? e.device;
 </script>
 
 <section class="card" aria-labelledby="pair">
@@ -100,7 +100,7 @@
   {#if app.joins.length}
     <h3>Joined since this page opened</h3>
     <ul class="joins">
-      {#each app.joins as e (e.ieee)}
+      {#each app.joins as e (e.device)}
         <li class="row spread">
           <span>
             {deviceLabel(e)}

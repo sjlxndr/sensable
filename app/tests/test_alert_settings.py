@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from sensable.api.app import create_app
+from sensable.catalog import zigbee_id
 from sensable.config import Settings, SiteConfig
 from sensable.storage.tables import alert_state, audit_log
 
@@ -22,8 +23,8 @@ from .conftest import HeaderVerifier, bridge_devices, feed, site_config
 
 T = "zigbee2mqtt"
 T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
-GH = "0xa4c1380000000001"  # greenhouse_th
-OUTDOOR = "0xa4c1380000000002"  # outdoor_th
+GH = "zigbee:0xa4c1380000000001"  # greenhouse_th
+OUTDOOR = "zigbee:0xa4c1380000000002"  # outdoor_th
 H = {"X-Requested-With": "sensable"}
 COLD = {
     "name": "Greenhouse too cold",
@@ -473,7 +474,11 @@ def test_a_rule_whose_device_is_gone_matches_nothing(settings: Settings) -> None
     with _stack(settings) as c:
         _switch(c)
         rule = _add(c, device=GH, location=None)
-        feed(c, f"{T}/bridge/devices", [d for d in bridge_devices() if d["ieee_address"] != GH])
+        feed(
+            c,
+            f"{T}/bridge/devices",
+            [d for d in bridge_devices() if zigbee_id(d["ieee_address"]) != GH],
+        )
         got = {r["id"]: r for r in c.get("/api/v1/alerts/settings").json()["rules"]}
         assert got[rule["id"]]["device_found"] is False
         body = {k: v for k, v in rule.items() if k not in ("id", "device_found")}

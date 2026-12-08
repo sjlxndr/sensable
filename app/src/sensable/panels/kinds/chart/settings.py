@@ -33,7 +33,7 @@ class Line:
 
     @property
     def device_ref(self) -> str:
-        """The IEEE address, or the reference as written when it names no known device."""
+        """The device ID, or the reference as written when it names no known device."""
         return self.device.id if self.device else self.ref.device
 
 
@@ -145,9 +145,7 @@ def out(ctx: PanelContext, view: Chart, admin: bool) -> ChartSettingsOut:
 def _visible(ctx: PanelContext, ref: str, field: str) -> Device:
     dev = ctx.registry.by_id.get(ref)
     if dev is None or not ctx.visible(dev):
-        raise ValueError(
-            f"{field}: {ref!r} is not the IEEE address of a visible device in the device list"
-        )
+        raise ValueError(f"{field}: {ref!r} is not the ID of a visible device in the device list")
     return dev
 
 
@@ -186,17 +184,20 @@ def write(ctx: PanelContext, s: ChartSettingsIn, old: ChartSettings | None) -> C
 
 
 def copy(ctx: PanelContext, s: ChartSettings, at: str) -> Copied:
-    """References resolved to IEEE addresses; a line or shade entry naming no device in the list
+    """References resolved to device IDs; a line or shade entry naming no device in the list
     is left out, and a panel left with no line is not copied."""
-    catalog = [d for d in ctx.registry.by_id.values() if d.in_catalog]
-    by_key = {k: d for d in catalog for k in (d.id, d.friendly_name)}
+
+    def listed(ref: str) -> Device | None:
+        d = ctx.registry.get(ref)
+        return d if d is not None and d.in_catalog else None
+
     unresolved_optional: list[str] = []
     invalid: list[str] = []
     rules = ChartRules()
     lines = []
     for n, ln in enumerate(s.lines):
         field = f"{at}.settings.lines.{n}"
-        target = by_key.get(ln.device)
+        target = listed(ln.device)
         if target is None:
             unresolved_optional.append(f"{field}.device")
             continue
@@ -211,7 +212,7 @@ def copy(ctx: PanelContext, s: ChartSettings, at: str) -> Copied:
         lines.append(ln.model_copy(update={"device": target.id}))
     shade: list[str] = []
     for n, ref in enumerate(s.shade):
-        target = by_key.get(ref)
+        target = listed(ref)
         if target is None:
             unresolved_optional.append(f"{at}.settings.shade.{n}")
         elif target.id in shade:

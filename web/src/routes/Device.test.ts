@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
@@ -545,4 +546,19 @@ test.each([
   const control = screen.getByRole('region', { name: 'Control' });
   const note = 'Automation rules control this; a change here lasts only while no rule holds.';
   expect(within(control).queryAllByText(note)).toHaveLength(notes);
+});
+
+describe('a device whose ID holds a colon', () => {
+  test('shows its page and asks for its readings at the encoded ID', async () => {
+    // docs/specs/transports.md, criterion 9.
+    const id = 'zigbee:0xa4c1380000000001';
+    app.devices = { [id]: { ...device('a'), id } };
+    render(DevicePage, { id });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(app.devices[id]!.label);
+    await tick();
+    const reads = pending.filter((r) => r.path.includes('/readings'));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const r of reads)
+      expect(r.path.startsWith(`/devices/${encodeURIComponent(id)}/`)).toBe(true);
+  });
 });
