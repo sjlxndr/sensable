@@ -1,9 +1,13 @@
 ---
-status: accepted
+status: superseded by ADR-0029
 date: 2026-11-26
 ---
 
 # General-purpose Zigbee2MQTT app, not a greenhouse app
+
+Superseded by [ADR-0029](0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
+[ADR-0030](0030-namespaced-device-ids-and-layered-property-specs.md) (device IDs and property
+specs). Its rule of no domain terms in code still holds.
 
 ## Context and Problem Statement
 

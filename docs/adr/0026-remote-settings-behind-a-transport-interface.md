@@ -5,6 +5,9 @@ date: 2026-12-06
 
 # Device control changes remote settings through a transport interface
 
+Amended by [ADR-0029](0029-radios-as-transport-plug-ins.md): the transport interface also covers
+readings, the catalog and commands, and transports are plug-ins found by discovery.
+
 Amends [ADR-0010](0010-device-control-feature-flag.md): device control also changes the
 settings stored on a device. Amends [ADR-0023](0023-track-what-zbui-asked-for.md) for settings
 only: a settings change is stored and outlives a restart, where a command intent is held in
