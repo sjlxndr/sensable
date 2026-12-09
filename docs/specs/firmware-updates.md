@@ -1,6 +1,6 @@
 # Spec: firmware updates through the transport contract
 
-Status: draft. Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
+Status: implemented (PR #219). Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
 first, behind a feature flag off by default, and a `firmware-update` alert off by default. Amends
 [alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md),
