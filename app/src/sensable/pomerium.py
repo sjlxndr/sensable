@@ -93,7 +93,7 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
     app = f"https://{base['domain']}"
     allow = {"allow": {"or": [{"email": {"is": e}} for e in everyone]}}
     only_admins = {"allow": {"or": [{"email": {"is": e}} for e in admins]}}
-    public = {"to": "http://app:8000", "allow_public_unauthenticated_access": True}
+    public = {"to": "http://ingress:8000", "allow_public_unauthenticated_access": True}
     routes: list[dict[str, Any]] = [
         # The manifest and icons are fetched without cookies when installing the PWA.
         {"from": app, "path": "/manifest.webmanifest", **public},
@@ -103,13 +103,13 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
         {
             "from": app,
             "path": "/api/v1/events",
-            "to": "http://app:8000",
+            "to": "http://ingress:8000",
             "timeout": "0s",
             "idle_timeout": "0s",
             "pass_identity_headers": True,
             "policy": [allow],
         },
-        {"from": app, "to": "http://app:8000", "pass_identity_headers": True, "policy": [allow]},
+        {"from": app, "to": "http://ingress:8000", "pass_identity_headers": True, "policy": [allow]},
     ]
     if base["z2m_route"]:
         routes.append(
