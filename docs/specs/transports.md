@@ -1,7 +1,8 @@
 # Spec: Sensable, with radios as transport plug-ins
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
-implemented (PR #211); phase 2b implemented (PR #213).
+implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
+(PR #224).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
@@ -328,10 +329,13 @@ How an override is held and checked (phase 2b):
 * `property_overrides` has the key (`device_id` up to 64 characters, `property` up to 128),
   `fields` JSON and `updated_at`, and, like the other per-device tables, no foreign key.
 * `GET /api/v1/devices` and `/devices/{id}` give each property `source` (`self-description`,
-  `inference` or `derived`: the layer below any override) and `override` (the stored fields, or
-  null). A field's layer is `override` when the override names it, else the property's `source`.
-  `docs/api/openapi.json` is regenerated, and the `/events` description says `catalog` also marks
-  an override change.
+  `inference` or `derived`: the layer below any override), `override` (the stored fields, or
+  null) and `below`: where an override is stored, an object keyed by each field it names, holding
+  that field's value in the spec below the override (`settable` as a boolean, whether that spec is
+  settable; a field that spec lacks as null), else null. `PUT` answers the property the same
+  way. A field's layer is `override` when the override names it, else the
+  property's `source`. `docs/api/openapi.json` is regenerated, and the `/events` description says
+  `catalog` also marks an override change.
 * Setting or clearing an override publishes the `catalog` live event with `count` 1. It is audited
   as `property_override.set` (the fields as the detail) and `property_override.delete` (no
   detail), with the target `<device_id>|<property>`.
@@ -342,6 +346,19 @@ How an override is held and checked (phase 2b):
   (to a value, or to none where the field allows it). **Save** sends only the fields set, and
   **Clear override** shows when an override exists. The form is keyed by device and property, so
   an edit in progress survives the `catalog` reloads.
+* The inherited value of a field the stored override names comes from `below`; an inherited
+  value that is none shows **From <layer>** alone. `value_on` and `value_off` each have a type,
+  **Text**, **Number** or **True/false** (a choice of `true` or `false`); `values` is a list of
+  entries, each with its own value and a type of **Text** or **Number**, added with **Add value**
+  and removed one at a time with its own **Remove**. A type starts as the JSON type of the value
+  the form opens with, or Text where there is none, and each value is sent as its type: `1` as
+  Text is the string `"1"`, and a value may hold a comma. Text is sent exactly as typed, spaces
+  included; Number text is read without its surrounding spaces. An empty Text or Number value of
+  `value_on` or `value_off`, and a list with no entries, are sent as `null`; an empty Text entry
+  is sent as an empty string, for the server's 422. A Number that is empty in a list entry, or
+  whose text is not a finite number, is refused in the form, naming the field, and nothing is
+  sent. After **Add value**, focus moves to the new entry's value; after a removal, to **Add
+  value**.
 
 ### Writes to delayed-write devices
 
@@ -571,9 +588,10 @@ this order, on 2026-12-08.
 **Phase 2b: property overrides**
 
 * Property overrides, as under [Property specs](#property-specs): the table and its migration,
-  the routes and their refusals, the audit entries, `source` and `override` on each property in
-  the API with `docs/api/openapi.json` regenerated, the `catalog` event, and the device page's
-  Properties section with its edit form.
+  the routes and their refusals, the audit entries, `source`, `override` and `below` on each
+  property in the API with `docs/api/openapi.json` regenerated, the `catalog` event, and the
+  device page's Properties section with its edit form. Its typed value controls and the inherited
+  value of a field a stored override names (`below`) are a follow-up pull request (#224).
 
 **Phase 2c: setup, Compose and the CLI**
 
@@ -662,8 +680,8 @@ Experimental. Against The Things Stack's MQTT server:
 
 ### In scope
 
-Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c), and each is done when its
-criteria pass.
+Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a follow-up to 2b,
+#224), and each is done when its criteria pass.
 
 **Phase 0**
 
@@ -762,6 +780,19 @@ criteria pass.
     first), 404 for an unknown device, 409 for a device not listed, 404 for a property the device
     does not have, 409 for a derived one, 404 for a `DELETE` with nothing stored, and a 422 for
     each kind of invalid body the list there names.
+39. On the override form, `value_on`, `value_off` and each entry of `values` reach the API as the
+    type chosen for them: `1`, `true` and a value holding a comma as Text are those strings, Text
+    keeps its spaces, `1` as Number is a number, and True/false is a boolean. A type starts as the
+    JSON type of the value the form opens with. An empty `value_on` and a list whose entries are
+    all removed are sent as `null`; **Add value** adds an entry and moves focus to it, and
+    **Remove** removes one and moves focus to **Add value**. A Number that is not a finite number,
+    or empty in a list entry, is refused in the form with nothing sent
+    ([#220](https://github.com/sjlxndr/sensable/issues/220)).
+40. A property with an override has `below` in `GET` and in `PUT`'s answer, an object keyed by
+    each field the override names with its value from the spec below (`settable` a boolean, a
+    field that spec lacks null), and one without has `below` null; the form shows that value as
+    **From <layer>** for a field the override names and the form leaves unset
+    ([#221](https://github.com/sjlxndr/sensable/issues/221)).
 
 **Phase 2c**
 
@@ -830,12 +861,9 @@ criteria pass.
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
 * An override that creates a property the device never reports, for LoRaWAN downlink-only
   settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
-* The override form setting a string that reads as a number or boolean, or a value holding a
-  comma ([#220](https://github.com/sjlxndr/sensable/issues/220)).
-* The override form showing the inherited value of a field the stored override names, which needs
-  the spec below the override in the API ([#221](https://github.com/sjlxndr/sensable/issues/221)).
-* Tests of the phase 2b behaviors past criteria 14 and 15
-  ([#222](https://github.com/sjlxndr/sensable/issues/222)).
+* Tests of the phase 2b behaviors that
+  [#222](https://github.com/sjlxndr/sensable/issues/222) lists, which criteria 14 and 15 do not
+  cover.
 * Storing a device whose first event is an availability change: `Storage.set_availability` updates
   only an existing row, so on a transport without `complete_list` such a device is listed until a
   restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one
@@ -874,7 +902,11 @@ cloud service (TTN) run by a third party.
   An override's fields are admin input shown to every user: each is checked for type and bounded
   in length and count, and anything else is a 422, each with its own test (criterion 38). Bounding
   the generic transport's meta fields the same way, and their `null`, is phase 3's
-  ([#215](https://github.com/sjlxndr/sensable/issues/215)).
+  ([#215](https://github.com/sjlxndr/sensable/issues/215)). `below` also gives every user the
+  lower layers' value of each field an override names, which the resolved spec no longer shows:
+  the transport's description or an inferred spec, the same kind of value it shows for every
+  other field, and the page renders it as text. The typed form submits only through the same
+  checks.
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 
@@ -1030,3 +1062,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   there or in `value_on`, `value_off` or `values`, is stored as given when it is an integer within
   ±2^53, the range a JavaScript number holds exactly; a larger integer is stored as a float, and
   one too large for a float is a 422, as a non-finite number is (phase 2b).
+* The override form's type control starts from the JSON type of the value it opens with, rather
+  than guessing from the text typed (#220).
+* A Number on the override form that is not a finite number is refused in the form, because sent
+  as text the API would accept it as a string for `value_on`, `value_off` or `values` (#220).
+* `below` gives only the fields the override names: every other field's inherited value is
+  already the resolved one (#221).

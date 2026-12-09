@@ -775,8 +775,15 @@ async def rename_device(
 
 
 def property_out(d: Device, prop: str) -> PropertyOut:
+    fields = d.overrides.get(prop)
+    spec = d.below[prop]
+    below = (
+        None
+        if fields is None
+        else {k: spec.writable if k == "settable" else getattr(spec, k) for k in fields}
+    )
     return PropertyOut(
-        **d.properties[prop].as_dict(), source=d.sources[prop], override=d.overrides.get(prop)
+        **d.properties[prop].as_dict(), source=d.sources[prop], override=fields, below=below
     )
 
 
