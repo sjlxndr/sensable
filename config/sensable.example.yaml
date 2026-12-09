@@ -102,6 +102,7 @@ alerts:
     offline: true               # alert when Zigbee2MQTT marks a device offline
     stale_after: 2h             # alert when a device sends nothing for this long (null disables)
     battery_low: 20             # percent (null disables)
+    firmware_update: false      # alert once when a device has a firmware update available
     repeat: 6h                  # re-notify interval while an alert stays active
 
   # Threshold rules work on any numeric property a device reports.
@@ -140,6 +141,7 @@ alerts:
 features:
   control: false                # operators switch writable devices and change device settings
   pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)
+  firmware: false               # allow admins to check for and install firmware updates (ADR-0031)
 
 retention:                      # seeds a fresh install; Admin -> Site sets these once switched
   raw_messages: 30d             # raw JSON payloads

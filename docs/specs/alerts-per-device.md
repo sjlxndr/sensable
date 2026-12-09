@@ -4,6 +4,10 @@ Status: implemented (PR #163). Builds on [alerts-switch.md](alerts-switch.md) (P
 [alerts-ack.md](alerts-ack.md) (PR #162), and decision D7 of
 [the configurability plan](../plans/configurability.md).
 
+Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`,
+listed after the other built-ins and refused as an override for a device whose transport has no
+firmware updates.
+
 **Audience:** whoever implements or reviews plan items N9 to N12 (step 3 of the configurability
 plan) and issue #161. It says what an admin can set for one device, how the engine applies it,
 what the API takes and refuses, and what the Device page shows.
