@@ -35,7 +35,7 @@
   interface Entry {
     id: number;
     text: string;
-    kind: Kind;
+    kind: 'text' | 'number';
   }
 
   const canEdit = $derived(app.has('admin') && device.in_catalog);
