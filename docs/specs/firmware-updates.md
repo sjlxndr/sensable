@@ -138,9 +138,9 @@ and needs to know what offering firmware updates takes.
     (`pending`, `ok`, `error`, `unknown`), `created`, `deadline` (while pending, else null),
     `ended`, `error`, and for a check `update_available`. `GET /firmware/requests` lists every
     held request for the admin role only, newest first, leaving out hidden and gone devices.
-    Every change publishes a `firmware_request` event carrying the request without `error`.
+    Every change publishes a `firmware-request` event carrying the request without `error`.
 12. For an admin, the web reads `GET /firmware/requests` on load, when the stream first opens,
-    and on every reconnect, and applies `firmware_request` events as they arrive, by the rules
+    and on every reconnect, and applies `firmware-request` events as they arrive, by the rules
     of maintenance-tracking.md's Behavior 14: one copy per `id`, an ended copy over a pending
     one, then one with `error` text over one without, else the newer; a read keeps only what it
     lists; an event that ends a request as `error` makes the web read the list again for the
@@ -326,6 +326,9 @@ None.
   is already underway.
 * Release notes and source are cut to 2000 characters, enough for the captured notes many times
   over; versions to 64.
+* Turning `features.firmware` on asks for no confirmation, as Pairing does: each update is
+  confirmed on its own.
+* The request event is `firmware-request`, hyphenated as `remote-setting` and `alert-ack` are.
 * Versions are strings in the neutral shape, since Zigbee2MQTT gives numbers and other
   transports may give dotted versions.
 * Not checked: whether Zigbee2MQTT clears a device's `updating` state after it restarts
@@ -369,7 +372,7 @@ What must be refused, each with its own test:
     or text past its limit: read as null, or cut (criterion 2).
 11. `GET /firmware/requests` for a viewer, an operator or no one signed in: 403 or 401, as the
     other admin reads answer.
-12. A request's `error` text on the `firmware_request` event: left out, so it reaches only an
+12. A request's `error` text on the `firmware-request` event: left out, so it reaches only an
     admin's read of the list.
 
 The local suite already runs secret scanning (gitleaks), `npm audit` and `pip-audit`.

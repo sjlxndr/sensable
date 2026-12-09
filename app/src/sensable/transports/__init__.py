@@ -10,12 +10,13 @@ transport's IDs.
 from __future__ import annotations
 
 import re
+import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,6 +43,9 @@ class Capability(StrEnum):
     raw_messages = "raw_messages"
     commands = "commands"
     settings = "settings"
+    firmware = "firmware"
+    """Reports each device's firmware status, and checks for and installs updates
+    (docs/specs/firmware-updates.md)."""
 
 
 class ParseError(ValueError):
@@ -175,6 +179,45 @@ class Renames(Protocol):
 
 class Removes(Protocol):
     async def remove(self, device: Device, force: bool, actor: str) -> None: ...
+
+
+@dataclass(frozen=True)
+class FirmwareStatus:
+    """What a device says about its firmware (docs/specs/firmware-updates.md, Behavior 1)."""
+
+    state: Literal["current", "available", "scheduled", "updating"]
+    installed: str | None
+    available: str | None
+    progress: float | None
+    remaining: int | None
+    notes: str | None
+    source: str | None
+
+
+@dataclass(frozen=True)
+class FirmwareAnswer:
+    """How the transport answered a check or an update."""
+
+    ok: bool
+    error: str | None
+    update_available: bool | None = None
+
+
+class Updates(Protocol):
+    """A transport with ``firmware`` (docs/specs/firmware-updates.md, Behavior 2)."""
+
+    def firmware(self, device: Device) -> FirmwareStatus | None:
+        """The device's status, from ``device.state``; None when it reports none. No I/O."""
+        ...
+
+    async def check(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        """Publish a check and hand back its pending answer. ``RuntimeError`` when it cannot
+        be sent."""
+        ...
+
+    async def update(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        """Publish an update and hand back its pending answer, as ``check``."""
+        ...
 
 
 @runtime_checkable

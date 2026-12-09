@@ -119,3 +119,24 @@ test('a chosen derived reading carries the calculated marker', () => {
   expect(readings()).toEqual(['Power', 'Dew point (calculated)']);
   expect(document.querySelectorAll('dt .calculated')).toHaveLength(1);
 });
+
+test('the firmware pill sits beside the card’s other pill (docs/specs/firmware-updates.md, Behavior 22)', () => {
+  const firmware = {
+    state: 'updating',
+    installed: '1',
+    available: '2',
+    progress: 37,
+    remaining: null,
+    notes: null,
+    source: null,
+  } as const;
+  render(DeviceCard, { device: { ...plug(null), availability: 'offline', firmware } });
+  const pills = [...document.querySelectorAll('.badge')].map((b) => b.textContent?.trim());
+  expect(pills).toEqual(['Offline', 'Updating 37%']);
+});
+
+test('no firmware pill while up to date', () => {
+  const firmware = { state: 'current', installed: '2' } as never;
+  render(DeviceCard, { device: { ...plug(null), firmware } });
+  expect(screen.queryByText(/Update|Updating/)).toBeNull();
+});

@@ -33,7 +33,13 @@ function body(over: Partial<FeaturesBody> = {}): FeaturesBody {
     control: false,
     pairing: true,
     metrics: false,
-    changed: { control: change(false), pairing: change(true), metrics: change(false) },
+    firmware: false,
+    changed: {
+      control: change(false),
+      pairing: change(true),
+      metrics: change(false),
+      firmware: change(false),
+    },
     ...over,
   };
 }
@@ -214,4 +220,30 @@ test("the switch's button, dialog and announcement use the app's own name (app-n
   expect(screen.getByRole('status').textContent).toContain('managed in Garden Sense now');
   // The file's name, config/sensable.yaml, stays as it is.
   expect(document.body.textContent).not.toMatch(/(?<![/.\w])Sensable(?![.\w])/);
+});
+
+// docs/specs/firmware-updates.md, Behavior 19.
+test.each([
+  ['no enabled transport has firmware', [transportEntry({ capabilities: ['rename'] })]],
+  ['no transport is enabled', []],
+])('leaves out the Firmware updates switch while %s', async (_, transports) => {
+  app.site = site('database', transports);
+  api.gets['/features'] = body();
+  render(Features);
+  await settle();
+  expect(screen.queryByRole('checkbox', { name: 'Firmware updates' })).toBeNull();
+});
+
+test('the Firmware updates switch saves at once', async () => {
+  app.site = site('database');
+  api.gets['/features'] = body();
+  api.answer = body({ firmware: true });
+  render(Features);
+  await settle();
+  const firmware = screen.getByRole('checkbox', { name: 'Firmware updates' }) as HTMLInputElement;
+  expect(firmware.checked).toBe(false);
+  await fireEvent.click(firmware);
+  await settle();
+  expect(api.sent).toEqual([{ method: 'PATCH', path: '/features', body: { firmware: true } }]);
+  expect(firmware.checked).toBe(true);
 });

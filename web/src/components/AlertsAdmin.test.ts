@@ -39,6 +39,7 @@ const SETTINGS: AlertSettings = {
   offline: { on: true, severity: 'warning' },
   stale: { on: true, severity: 'warning', after: '2h' },
   battery_low: { on: true, severity: 'info', percent: 20, hysteresis: 5, repeat: '1d' },
+  firmware_update: { on: false, severity: 'info' },
   repeat: null,
   max_notifications_per_hour: 30,
 };
@@ -348,4 +349,21 @@ test('the battery percent takes a decimal, as the file and the API do', async ()
   const percent = field('Below percent');
   await fireEvent.input(percent, { target: { value: '12.5' } });
   expect(percent.validity.stepMismatch).toBe(false);
+});
+
+// docs/specs/firmware-updates.md, Behavior 15.
+test('the firmware alert has its own group after Battery low', async () => {
+  await managed();
+  const groups = [...document.querySelectorAll('fieldset > legend')].map((l) => l.textContent);
+  expect(groups.indexOf('Firmware update available')).toBe(groups.indexOf('Battery low') + 1);
+  const firmware = within(screen.getByRole('group', { name: 'Firmware update available' }));
+  const on = firmware.getByRole('checkbox', { name: 'On' }) as HTMLInputElement;
+  expect(on.checked).toBe(false);
+  await fireEvent.click(on);
+  await fireEvent.change(firmware.getByLabelText('Severity'), { target: { value: 'warning' } });
+  const saved = { ...SETTINGS, firmware_update: { on: true, severity: 'warning' } };
+  api.answer = config({ settings: saved as AlertSettings });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save alert settings' }));
+  await settle();
+  expect(api.sent).toEqual([{ method: 'PATCH', path: '/alerts/settings', body: saved }]);
 });

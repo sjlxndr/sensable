@@ -25,7 +25,7 @@ from sensable.alerts import AlertEvent
 from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.push import render
-from sensable.storage.schema import audit_log
+from sensable.storage.tables import audit_log
 from sensable.transports import Capability, FirmwareAnswer, FirmwareStatus
 
 from .conftest import HeaderVerifier, make_settings, site_config
@@ -85,7 +85,7 @@ class Stack:
         publish = self.svc.bus.publish
 
         def spy(event: str, data: dict[str, Any]) -> None:
-            if event in ("firmware", "firmware_request"):
+            if event in ("firmware", "firmware-request"):
                 self.events.append((event, json.loads(json.dumps(data, default=str))))
             publish(event, data)
 
@@ -221,7 +221,7 @@ def test_refusal_csrf(stack: Stack, action: str) -> None:
 def test_refusal_unknown_or_hidden(stack: Stack, device_id: str, action: str) -> None:
     stack.status(OUTDOOR, AVAILABLE)
     assert stack.post(device_id, action).status_code == 404
-    assert stack.published() == [] and stack.audits() == [] and stack.of("firmware_request") == []
+    assert stack.published() == [] and stack.audits() == [] and stack.of("firmware-request") == []
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -367,7 +367,7 @@ def test_mqtt_disconnected_is_503_and_records_nothing(stack: Stack, action: str)
     stack.svc.transports.connection("bench").client = None
     r = stack.post(PLUG, action)
     assert r.status_code == 503
-    assert stack.requests() == [] and stack.of("firmware_request") == []
+    assert stack.requests() == [] and stack.of("firmware-request") == []
     assert len(stack.audits()) == 1
     # The device is released.
     stack.svc.transports.connection("bench").client = stack.mqtt
@@ -383,7 +383,7 @@ def test_a_request_that_cannot_be_audited_is_not_sent(
     monkeypatch.setattr(stack.svc.storage, "audit", broken)
     with pytest.raises(RuntimeError, match="database is locked"):
         stack.post(PLUG, "check")
-    assert stack.published() == [] and stack.of("firmware_request") == []
+    assert stack.published() == [] and stack.of("firmware-request") == []
     monkeypatch.undo()
     assert stack.post(PLUG, "check").status_code == 202
 
@@ -492,7 +492,7 @@ def test_every_change_is_announced_without_the_error_text(stack: Stack) -> None:
     req = stack.post(PLUG, "check").json()
     stack.answer(0, ok=False, error="secret-ish text")
     stack.ended(req["id"])
-    events = stack.of("firmware_request")
+    events = stack.of("firmware-request")
     assert [e["status"] for e in events] == ["pending", "error"]
     assert all("error" not in e for e in events)
     assert all(e["id"] == req["id"] for e in events)
