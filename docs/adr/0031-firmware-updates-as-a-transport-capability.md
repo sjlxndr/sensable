@@ -85,9 +85,10 @@ The shape the spec starts from:
 * A `firmware` value in `Capability` in `app/src/sensable/transports/__init__.py`, and an
   optional interface beside `Renames` and `Removes` with two actions: check a device for an
   update, and start one.
-* A neutral update status per device, reported by the transport as events: installed version,
-  available version, and a state (up to date, available, updating with progress, failed), with
-  the available release's notes and source when the transport reports them (owner, 2026-12-09).
+* A neutral update status per device, computed by the transport from the device's stored state
+  ([firmware-updates.md](../specs/firmware-updates.md)): installed version, available version,
+  and a state (up to date, available, updating with progress, failed), with the available
+  release's notes and source when the transport reports them (owner, 2026-12-09).
   A Sonoff sensor's `update` property, captured by the owner, reads
   `{"installed_version":4101,"latest_version":4103,"state":"available","latest_release_notes":
   "...","latest_source":"https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/..."}`.
@@ -96,7 +97,7 @@ The shape the spec starts from:
   onto these, `scheduled` included, and says where `failed` comes from, since Zigbee2MQTT
   documents no such state.
 * Both actions need the `admin` role and the feature flag (Decided), are audited with the
-  principal, and are tracked in the background from the reported status, never resent.
+  principal, and are tracked in the background until the transport answers, never resent.
 * The UI shows the controls only for a device whose transport declares the capability.
 * A built-in alert, `firmware_update`, beside `offline`, `stale` and `battery_low` in
   `AlertSettings` (`app/src/sensable/alert_config.py`): raised while a device's status says an
