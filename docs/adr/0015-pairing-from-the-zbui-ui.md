@@ -18,6 +18,9 @@ Amended by [ADR-0022](0022-device-administration-from-the-zbui-ui.md): re-interv
 reconfigure are also available in the zbui UI, with two more `bridge/request/` grants
 ([docs/specs/z2m-maintenance.md](../specs/z2m-maintenance.md)).
 
+Amended by [ADR-0031](0031-firmware-updates-as-a-transport-capability.md): OTA firmware
+updates are also available in the Sensable UI, behind their own flag, off by default.
+
 ## Audience
 
 Whoever implements this feature, who uses it as the spec, and operators deciding whether to turn

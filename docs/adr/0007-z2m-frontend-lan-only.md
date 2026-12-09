@@ -9,6 +9,8 @@ Amended by [ADR-0015](0015-pairing-from-the-zbui-ui.md): pairing and device remo
 
 Amended by [ADR-0022](0022-device-administration-from-the-zbui-ui.md): re-interview and reconfigure are also available in the zbui UI.
 
+Amended by [ADR-0031](0031-firmware-updates-as-a-transport-capability.md): OTA firmware updates are also available in the Sensable UI, behind a flag, off by default.
+
 ## Context and Problem Statement
 
 The Zigbee2MQTT frontend can permit-join, remove devices, push OTA firmware and read the network key. Its own auth is a static token.
