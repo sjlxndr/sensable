@@ -1,7 +1,7 @@
 # Spec: Sensable, with radios as transport plug-ins
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
-implemented (PR #211).
+implemented (PR #211); phase 2b implemented (PR #213).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
@@ -303,7 +303,7 @@ How an override is held and checked (phase 2b):
   `numeric`, `binary`, `enum` or `text`; `category` other than `config`, `diagnostic` or `null`; a
   number that is not finite; `value_step` not above zero; `label` or `unit` empty or longer than 60
   and 16 characters; `values` empty, longer than 64 entries, or holding anything but numbers and
-  strings of 1 to 64 characters; `value_on` or `value_off` other than a string of up to 64
+  strings of 1 to 64 characters; `value_on` or `value_off` other than a string of 1 to 64
   characters, a number or a boolean; and, on the spec the override produces, `value_min` above
   `value_max`. Where the override names `type`, `value_on` or `value_off`, a binary result must
   have both values; where it names `type` or `values`, an enum result must have values. A
@@ -828,6 +828,12 @@ criteria pass.
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
 * An override that creates a property the device never reports, for LoRaWAN downlink-only
   settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
+* The override form setting a string that reads as a number or boolean, or a value holding a
+  comma ([#220](https://github.com/sjlxndr/sensable/issues/220)).
+* The override form showing the inherited value of a field the stored override names, which needs
+  the spec below the override in the API ([#221](https://github.com/sjlxndr/sensable/issues/221)).
+* Tests of the phase 2b behaviors past criteria 14 and 15
+  ([#222](https://github.com/sjlxndr/sensable/issues/222)).
 * Storing a device whose first event is an availability change: `Storage.set_availability` updates
   only an existing row, so on a transport without `complete_list` such a device is listed until a
   restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one
@@ -1017,3 +1023,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   an enum value and the number of values are generous for any real device.
 * Editing an override needs the device in its transport's device list, like the device page's
   other admin forms, so a provisional device's override is never stranded when it is taken over.
+* `value_on` and `value_off` refuse an empty string, as an enum value does (phase 2b).
+* `value_min`, `value_max` and `value_step` take only JSON numbers. A number in an override,
+  there or in `value_on`, `value_off` or `values`, is stored as given when it is an integer within
+  ±2^53, the range a JavaScript number holds exactly; a larger integer is stored as a float, and
+  one too large for a float is a 422, as a non-finite number is (phase 2b).

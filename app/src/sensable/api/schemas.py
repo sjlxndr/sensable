@@ -293,8 +293,16 @@ class PropertyOut(BaseModel):
     )
 
 
-_Number = StrictInt | Annotated[StrictFloat, Field(allow_inf_nan=False)]
-_Finite = Annotated[float, Field(allow_inf_nan=False)]
+# Integers within the range a JavaScript number holds exactly; a larger one is read as a float.
+_SAFE = 2**53
+_Number = (
+    Annotated[StrictInt, Field(ge=-_SAFE, le=_SAFE)]
+    | Annotated[StrictFloat, Field(allow_inf_nan=False)]
+)
+_Positive = (
+    Annotated[StrictInt, Field(gt=0, le=_SAFE)]
+    | Annotated[StrictFloat, Field(gt=0, allow_inf_nan=False)]
+)
 _Text = Annotated[StrictStr, Field(min_length=1, max_length=64)]
 
 
@@ -308,9 +316,9 @@ class PropertyOverrideIn(BaseModel):
     unit: Annotated[StrictStr, Field(min_length=1, max_length=16)] | None = None
     type: Literal["numeric", "binary", "enum", "text"] | None = None
     category: Literal["config", "diagnostic"] | None = None
-    value_min: _Finite | None = None
-    value_max: _Finite | None = None
-    value_step: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+    value_min: _Number | None = None
+    value_max: _Number | None = None
+    value_step: _Positive | None = None
     value_on: _Text | StrictBool | _Number | None = None
     value_off: _Text | StrictBool | _Number | None = None
     values: Annotated[list[_Text | _Number], Field(min_length=1, max_length=64)] | None = None

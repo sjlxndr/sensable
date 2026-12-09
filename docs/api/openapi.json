@@ -9568,6 +9568,11 @@
           "value_min": {
             "anyOf": [
               {
+                "type": "integer",
+                "maximum": 9007199254740992.0,
+                "minimum": -9007199254740992.0
+              },
+              {
                 "type": "number"
               },
               {
@@ -9579,6 +9584,11 @@
           "value_max": {
             "anyOf": [
               {
+                "type": "integer",
+                "maximum": 9007199254740992.0,
+                "minimum": -9007199254740992.0
+              },
+              {
                 "type": "number"
               },
               {
@@ -9589,6 +9599,11 @@
           },
           "value_step": {
             "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740992.0,
+                "exclusiveMinimum": 0.0
+              },
               {
                 "type": "number",
                 "exclusiveMinimum": 0.0
@@ -9610,7 +9625,9 @@
                 "type": "boolean"
               },
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 9007199254740992.0,
+                "minimum": -9007199254740992.0
               },
               {
                 "type": "number"
@@ -9632,7 +9649,9 @@
                 "type": "boolean"
               },
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 9007199254740992.0,
+                "minimum": -9007199254740992.0
               },
               {
                 "type": "number"
@@ -9654,7 +9673,9 @@
                       "minLength": 1
                     },
                     {
-                      "type": "integer"
+                      "type": "integer",
+                      "maximum": 9007199254740992.0,
+                      "minimum": -9007199254740992.0
                     },
                     {
                       "type": "number"

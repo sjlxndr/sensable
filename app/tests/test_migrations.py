@@ -1234,3 +1234,46 @@ def test_after_0018_the_api_finds_a_device_under_its_new_id(settings: Settings) 
         outs = c.get(f"{plug}/automation").json()
         assert sorted(r["sensor"] for o in outs for r in o["rules"]) == ["greenhouse_th", z(TH)]
         assert c.get(f"{plug}/alerts").json()["off"] is True
+
+
+# ---------------------------------------------------------------- 0019: property overrides
+@pytest.mark.empty_schema
+def test_migration_0019_adds_property_overrides_and_its_downgrade_drops_them(
+    settings: Settings,
+) -> None:
+    """docs/specs/transports.md, Property specs (phase 2b)."""
+    po = sa.table(
+        "property_overrides",
+        sa.column("device_id", sa.String()),
+        sa.column("property", sa.String()),
+        sa.column("fields", JSONType),
+        sa.column("updated_at", UTCDateTime()),
+    )
+    row = {
+        "device_id": f"zigbee2mqtt:{TH}",
+        "property": "temperature",
+        "fields": {"unit": "°F", "value_min": -40, "label": None},
+        "updated_at": datetime(2026, 12, 9, 12, 0, tzinfo=UTC),
+    }
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0018")
+            assert "property_overrides" not in await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0019")
+            await conn.execute(sa.insert(po), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(po))).mappings()] == [row]
+            # One override per device and property.
+            with pytest.raises(sa.exc.IntegrityError):
+                async with conn.begin_nested():
+                    await conn.execute(sa.insert(po), [{**row, "fields": {"label": "x"}}])
+            await conn.run_sync(migrate, command.downgrade, "0018")
+            assert "property_overrides" not in await conn.run_sync(names)
+            await conn.run_sync(migrate, command.upgrade, "0019")
+        await eng.dispose()
+
+    asyncio.run(go())

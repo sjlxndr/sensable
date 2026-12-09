@@ -292,6 +292,32 @@ def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
     assert c.delete(url(TH, "temperature"), headers=ADMIN).status_code == 404
 
 
+def named(r: Any) -> set[str]:
+    """The fields a 422 names: the second part of each error's `loc`, or `body` for the body."""
+    return {e["loc"][1] if len(e["loc"]) > 1 else e["loc"][0] for e in r.json()["errors"]}
+
+
+def test_an_invalid_body_is_422_before_an_unknown_device(c: TestClient) -> None:
+    r = c.put(url("bench:nope", "x"), json={"bogus": 1}, headers=ADMIN)
+    assert r.status_code == 422, r.text
+
+
+def test_a_device_not_listed_is_409_before_an_unknown_property(c: TestClient) -> None:
+    listed(c, list(ID.values()))
+    assert c.put(url(P1, "nope"), json={"label": "x"}, headers=ADMIN).status_code == 409
+    assert c.delete(url(P1, "relay"), headers=ADMIN).status_code == 409
+
+
+def test_an_unknown_property_is_404_before_the_produced_spec_is_checked(c: TestClient) -> None:
+    r = c.put(url(TH, "co2"), json={"value_min": 10, "value_max": 5}, headers=ADMIN)
+    assert r.status_code == 404, r.text
+
+
+def test_a_derived_property_is_409_before_the_produced_spec_is_checked(c: TestClient) -> None:
+    r = c.put(url(TH, "dew_point"), json={"type": "binary"}, headers=ADMIN)
+    assert r.status_code == 409, r.text
+
+
 @pytest.mark.parametrize(
     ("body", "field"),
     [
@@ -306,6 +332,11 @@ def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
         (b'{"value_max": Infinity}', "value_max"),
         ({"value_step": 0}, "value_step"),
         ({"value_step": -1}, "value_step"),
+        ({"value_min": "5"}, "value_min"),
+        ({"value_max": True}, "value_max"),
+        ({"value_step": "2"}, "value_step"),
+        ({"value_step": True}, "value_step"),
+        ({"value_min": 10**400}, "value_min"),
         ({"label": ""}, "label"),
         ({"label": "x" * 61}, "label"),
         ({"unit": ""}, "unit"),
@@ -317,6 +348,7 @@ def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
         ({"values": ["x" * 65]}, "values"),
         ({"value_on": ["a"]}, "value_on"),
         ({"value_off": "x" * 65}, "value_off"),
+        ({"value_on": ""}, "value_on"),
     ],
 )
 def test_an_invalid_body_is_422_naming_the_field(
@@ -328,7 +360,7 @@ def test_an_invalid_body_is_422_naming_the_field(
     else:
         r = c.put(url(TH, "temperature"), json=body, headers=ADMIN)
     assert r.status_code == 422, r.text
-    assert field in r.text
+    assert named(r) == {field}
 
 
 @pytest.mark.parametrize(
@@ -346,4 +378,4 @@ def test_an_override_producing_an_invalid_spec_is_422(
 ) -> None:
     r = c.put(url(dev, name), json=body, headers=ADMIN)
     assert r.status_code == 422, r.text
-    assert field in r.text
+    assert named(r) == {field}

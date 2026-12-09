@@ -38,6 +38,7 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let status = $state('');
+  const editButtons: Record<string, HTMLButtonElement> = {};
 
   const editedProp = $derived(device.properties.find((p) => p.property === editing) ?? null);
   const name = (p: Property) => p.label ?? p.name;
@@ -89,7 +90,8 @@
     if (key === 'type') return t;
     if (key === 'settable') return t === 'true';
     if (t === '') return null;
-    if (NUMBERS.has(key)) return Number(t);
+    // Text that is not a finite number goes as typed, for the server's 422 to name the field.
+    if (NUMBERS.has(key)) return Number.isFinite(Number(t)) ? Number(t) : t;
     if (key === 'values') return t.split(',').map((v) => scalar(v));
     if (key === 'value_on' || key === 'value_off') return scalar(t);
     return t;
@@ -97,6 +99,12 @@
 
   const url = (p: string) =>
     `/devices/${encodeURIComponent(device.id)}/properties/${encodeURIComponent(p)}/override`;
+
+  async function close(prop: string): Promise<void> {
+    editing = null;
+    await tick();
+    editButtons[prop]!.focus();
+  }
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -109,7 +117,7 @@
     try {
       await send('PUT', url(p.property), body);
       status = `Saved the override of ${name(p)}.`;
-      editing = null;
+      await close(p.property);
     } catch (err) {
       error = err instanceof ApiError ? err.detail : String(err);
     } finally {
@@ -124,7 +132,7 @@
     try {
       await send('DELETE', url(p.property));
       status = `Cleared the override of ${name(p)}.`;
-      editing = null;
+      await close(p.property);
     } catch (err) {
       error = err instanceof ApiError ? err.detail : String(err);
     } finally {
@@ -161,6 +169,7 @@
               <td>
                 {#if !p.derived}
                   <button
+                    bind:this={editButtons[p.property]}
                     onclick={() => edit(p)}
                     aria-label={`Edit ${name(p)}`}
                     aria-expanded={editing === p.property}
@@ -174,9 +183,9 @@
         {/each}
       </tbody>
     </table>
-    {#if status}<p class="small" role="status">{status}</p>{/if}
+    <p class="small" role="status">{status}</p>
 
-    {#if editedProp}
+    {#if editedProp && canEdit}
       {@const p = editedProp}
       {#key `${device.id}|${p.property}`}
         <form onsubmit={save} aria-labelledby="override-heading">
@@ -208,10 +217,13 @@
                 {:else}
                   <input
                     aria-label={f.label}
+                    aria-describedby={f.nullable ? `hint-${f.key}` : undefined}
                     bind:value={text[f.key]}
                     inputmode={NUMBERS.has(f.key) ? 'decimal' : undefined}
                   />
-                  {#if f.nullable}<span class="small muted">Empty means none.</span>{/if}
+                  {#if f.nullable}
+                    <span id={`hint-${f.key}`} class="small muted">Empty means none.</span>
+                  {/if}
                 {/if}
               {:else}
                 <span class="small muted">
@@ -226,7 +238,7 @@
             {#if p.override}
               <button type="button" disabled={busy} onclick={clear}>Clear override</button>
             {/if}
-            <button type="button" disabled={busy} onclick={() => (editing = null)}>Cancel</button>
+            <button type="button" disabled={busy} onclick={() => close(p.property)}>Cancel</button>
           </p>
         </form>
       {/key}
