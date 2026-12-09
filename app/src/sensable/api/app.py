@@ -124,6 +124,7 @@ async def build_services(
     storage = await Storage.open(settings.database_url)
     device_settings = DeviceSettings(cfg)
     registry = Registry(cfg, device_settings)
+    registry.load_overrides(await storage.load_overrides())
     registry.load_rows(await storage.list_devices(), transports.provisional)
     bus = Bus()
     layout = Layout(cfg)

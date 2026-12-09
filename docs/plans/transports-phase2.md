@@ -16,7 +16,7 @@ Superseded since it was taken, and settled in the spec:
 * Criteria numbers here are the old ones: the spec's Phase 2a, 2b and 2c lists are current.
 * `SENSABLE_TRANSPORTS` is comma-separated in `.env` and a JSON array in `data/app.env`.
 
-All paths are relative to the worktree root `/home/sjlxndr/projects/zbui/.claude/worktrees/transports-p2` (branch `feature/transport-interface`, HEAD `34bc111`, tree clean). The work was read-only: nothing was written and no tests were run. Issues #150, #208, #209 and #210 were read with `gh issue view N -R sjlxndr/sensable`.
+All paths are relative to the repository root, read in the worktree `.claude/worktrees/transports-p2` (branch `feature/transport-interface`, HEAD `34bc111`, tree clean). The work was read-only: nothing was written and no tests were run. Issues #150, #208, #209 and #210 were read with `gh issue view N -R sjlxndr/sensable`.
 
 **Three findings need a decision before the plan is written:**
 

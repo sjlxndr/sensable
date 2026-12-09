@@ -26,6 +26,7 @@ from ..features import FeaturesError
 from ..firmware import status_out
 from ..layout import LocationError
 from ..naming import name_refs
+from ..properties import apply_override
 from ..push import merged_prefs, patched_prefs
 from ..registry import Device
 from ..remote import RemoteError
@@ -78,6 +79,7 @@ from .schemas import (
     PointOut,
     PrefsIn,
     PropertyOut,
+    PropertyOverrideIn,
     PushSubscriptionIn,
     PushSubscriptionOut,
     RemoteRequest,
@@ -141,7 +143,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         transport=d.transport,
         availability=d.availability if d.availability in ("online", "offline") else None,
         last_seen=d.last_seen,
-        properties=[PropertyOut(**p.as_dict()) for p in d.properties.values()],
+        properties=[property_out(d, k) for k in d.properties],
         state=d.state,
         stale_after=fmt_duration(e.stale_after) if e.stale_after else None,
         designation=designation_out(e.designation),
@@ -770,6 +772,103 @@ async def rename_device(
     except TransportError as exc:
         raise ApiError(exc.status, exc.detail) from exc
     return RenameOut(from_=old, to=name)
+
+
+def property_out(d: Device, prop: str) -> PropertyOut:
+    return PropertyOut(
+        **d.properties[prop].as_dict(), source=d.sources[prop], override=d.overrides.get(prop)
+    )
+
+
+def _overridable(s: Any, device_id: str) -> Device:
+    d = get_device(s, device_id)
+    if not d.in_catalog:
+        raise ApiError(409, "device is not in its transport's device list")
+    return d
+
+
+def _invalid(field: str, msg: str) -> ApiError:
+    return ApiError(
+        422,
+        "request validation failed",
+        extra={"errors": [{"loc": ["body", field], "msg": msg, "type": "value_error"}]},
+    )
+
+
+def _check_produced(fields: dict[str, Any], spec: Any) -> None:
+    """422 when the override, merged, leaves a spec its named fields make invalid."""
+    if (
+        spec.value_min is not None
+        and spec.value_max is not None
+        and spec.value_min > spec.value_max
+    ):
+        raise _invalid("value_max", "is below value_min")
+    if spec.type == "binary" and (spec.value_on is None or spec.value_off is None):
+        named = [f for f in ("value_on", "value_off", "type") if f in fields]
+        if named:
+            raise _invalid(named[0], "a binary property needs value_on and value_off")
+    if spec.type == "enum" and not spec.values:
+        enum_named = [f for f in ("values", "type") if f in fields]
+        if enum_named:
+            raise _invalid(enum_named[0], "an enum property needs values")
+
+
+@router.put(
+    "/devices/{device_id}/properties/{prop}/override",
+    response_model=PropertyOut,
+    tags=["devices"],
+    summary="Override a property's spec",
+    description="Replace the property's override: each field named replaces that field of the "
+    "spec below it, `null` overrides it to none, and a field left out comes from the layer "
+    "below. 404 for a property the device does not have, 409 for a derived one or a device not "
+    "in its transport's device list, 422 naming the field. Requires the admin role "
+    "(docs/specs/transports.md).",
+)
+async def put_property_override(
+    device_id: str,
+    prop: str,
+    body: PropertyOverrideIn,
+    p: Admin,
+    s: Annotated[Any, Depends(svc)],
+) -> PropertyOut:
+    d = _overridable(s, device_id)
+    below = d.below.get(prop)
+    if below is None:
+        raise ApiError(404, "property not found")
+    if below.derived:
+        raise ApiError(409, "a derived property cannot be overridden")
+    fields = body.fields()
+    _check_produced(fields, apply_override(below, fields))
+    async with s.registry.lock:
+        await s.storage.set_override(d.id, prop, fields, utcnow())
+        d.overrides[prop] = fields
+        d.resolve()
+    await s.storage.audit(p.email, "property_override.set", f"{d.id}|{prop}", fields)
+    s.bus.publish("catalog", {"count": 1})
+    return property_out(d, prop)
+
+
+@router.delete(
+    "/devices/{device_id}/properties/{prop}/override",
+    status_code=204,
+    tags=["devices"],
+    summary="Clear a property's override",
+    description="The property's spec comes from the layers below again. 404 when no override is "
+    "stored, 409 for a device not in its transport's device list. Requires the admin role.",
+)
+async def delete_property_override(
+    device_id: str, prop: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> Response:
+    d = _overridable(s, device_id)
+    if prop not in d.overrides:
+        raise ApiError(404, "no override is stored for the property")
+    async with s.registry.lock:
+        await s.storage.delete_override(d.id, prop)
+        del d.overrides[prop]
+        d.resolve()
+    await s.storage.audit(p.email, "property_override.delete", f"{d.id}|{prop}", None)
+    s.bus.publish("catalog", {"count": 1})
+    return Response(status_code=204)
 
 
 # ---------------------------------------------------------------- locations (ADR-0017)
@@ -1776,7 +1875,8 @@ async def test_sub(
     tags=["live"],
     response_class=StreamingResponse,
     description="Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an "
-    "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, "
+    "alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog` "
+    "when the device list or a property override changes (refetch `/devices`), "
     "`transport` when a transport's connection or health changes (its `/site` `transports` "
     "entry), `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `remote-setting` when a request to change a setting on a device changes (the "

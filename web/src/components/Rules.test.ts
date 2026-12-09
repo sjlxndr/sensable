@@ -32,6 +32,7 @@ const settle = () => new Promise((done) => setTimeout(done));
 function prop(property: string, over: Partial<Property> = {}): Property {
   return {
     property,
+    source: 'self-description',
     type: 'numeric',
     name: property,
     access: 1,

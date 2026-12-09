@@ -67,6 +67,7 @@ function plug(): Device {
     properties: [
       {
         property: 'state',
+        source: 'self-description',
         type: 'binary',
         name: 'state',
         label: 'State',

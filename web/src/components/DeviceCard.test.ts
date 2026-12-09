@@ -9,6 +9,7 @@ import DeviceCard from './DeviceCard.svelte';
 
 const prop = (property: string, over: Partial<Property> = {}): Property => ({
   property,
+  source: 'self-description',
   type: 'numeric',
   name: property,
   access: 1,
