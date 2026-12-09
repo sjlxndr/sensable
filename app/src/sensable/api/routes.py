@@ -8,7 +8,7 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -23,6 +23,7 @@ from ..automations import Output, can_be_output
 from ..config import Panel, Role, fmt_duration, parse_duration
 from ..device_settings import SWITCH_FIRST, DeviceSettingsError, not_installed
 from ..features import FeaturesError
+from ..firmware import status_out
 from ..layout import LocationError
 from ..naming import name_refs
 from ..properties import apply_override
@@ -31,7 +32,7 @@ from ..registry import Device
 from ..remote import RemoteError
 from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
-from ..transports import Capability, Removes, Renames, TransportError
+from ..transports import Capability, Removes, Renames, TransportError, Updates
 from ..users import UsersError
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
@@ -61,6 +62,7 @@ from .schemas import (
     FeaturesIn,
     FeaturesOut,
     FeaturesValues,
+    FirmwareRequestOut,
     HiddenDeviceOut,
     LocationImportOut,
     LocationIn,
@@ -147,6 +149,7 @@ def device_out(s: Any, d: Device) -> DeviceOut:
         designation=designation_out(e.designation),
         card_properties=list(e.card_properties) if e.card_properties is not None else None,
         stored_label=s.device_settings.stored_label(d),
+        firmware=status_out(s.firmware.status(d)),
     )
 
 
@@ -253,6 +256,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         features={
             "control": s.features.control,
             "pairing": s.features.pairing,
+            "firmware": s.features.firmware,
             "push": s.notifier.enabled,
         },
         locations=[LocationOut(**x.model_dump()) for x in s.layout.locations],
@@ -557,8 +561,8 @@ async def retention_impact(
     "/features",
     response_model=FeaturesOut,
     tags=["site"],
-    description="Device control, pairing and metrics: the values in force, where they come "
-    "from, and who last changed each in Sensable. Requires the admin role.",
+    description="Device control, pairing, metrics and firmware updates: the values in force, "
+    "where they come from, and who last changed each in Sensable. Requires the admin role.",
 )
 async def get_features(_: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesOut:
     return await features_out(s)
@@ -598,9 +602,9 @@ async def preview_features_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> 
     "/features/import",
     response_model=FeaturesValues,
     tags=["site"],
-    description="Copy control and pairing from config/sensable.yaml, and metrics from "
-    "`SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. One-way. "
-    "Requires the admin role.",
+    description="Copy control, pairing and firmware updates from config/sensable.yaml, and "
+    "metrics from `SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. "
+    "One-way. Requires the admin role.",
 )
 async def import_features(p: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesValues:
     try:
@@ -1618,6 +1622,99 @@ async def remove_device(
     return Response(status_code=204)
 
 
+# ---------------------------------------------------------------- firmware (ADR-0031)
+FIRMWARE_REFUSALS = {
+    "updating": "This device is already updating",
+    "scheduled": "An update is already scheduled for this device",
+}
+NO_UPDATE = "No update is available for this device: check first"
+
+
+async def firmware_request(
+    s: Any, p: Principal, device_id: str, action: Literal["check", "update"]
+) -> FirmwareRequestOut:
+    """Send a check or an update for the device and track it until its transport answers
+    (docs/specs/firmware-updates.md, Behaviors 7 and 8)."""
+    if not s.features.firmware:
+        raise ApiError(403, "firmware updates are disabled (features.firmware)")
+    d = get_device(s, device_id)
+    conn = require_transport(s, d, Capability.firmware)
+    if not d.in_catalog:
+        raise ApiError(409, "This device is not in its transport's device list")
+    held = s.firmware.status(d)
+    detail: dict[str, Any] = {}
+    if action == "update":
+        if held is None or held.state == "current":
+            raise ApiError(409, NO_UPDATE)
+        if held.state in FIRMWARE_REFUSALS:
+            raise ApiError(409, FIRMWARE_REFUSALS[held.state])
+        detail = {"from": held.installed, "to": held.available}
+    tracker = s.firmware
+    if not tracker.reserve(d.id):
+        raise ApiError(
+            409, "A firmware check or update of this device is still running: wait for it to finish"
+        )
+    try:
+        await s.storage.audit(p.email, f"device.firmware_{action}", d.id, detail)
+        updates = cast(Updates, conn.running)
+        try:
+            answer = await (updates.check(d) if action == "check" else updates.update(d))
+        except RuntimeError as exc:
+            raise ApiError(503, str(exc)) from exc
+        req = tracker.record(d.id, action, answer)
+    finally:
+        tracker.release(d.id)
+    return FirmwareRequestOut.model_validate(req.out())
+
+
+@router.post(
+    "/devices/{device_id}/firmware/check",
+    response_model=FirmwareRequestOut,
+    status_code=202,
+    tags=["firmware"],
+    description="Ask the device's transport whether a firmware update is available. Answers at "
+    "once with the request, pending; `GET /firmware/requests` and the `firmware-request` event "
+    "show how it ends. Refused with 409 while a check or update of the device is pending. "
+    "Requires `features.firmware` and the admin role.",
+)
+async def check_firmware(
+    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> FirmwareRequestOut:
+    return await firmware_request(s, p, device_id, "check")
+
+
+@router.post(
+    "/devices/{device_id}/firmware/update",
+    response_model=FirmwareRequestOut,
+    status_code=202,
+    tags=["firmware"],
+    description="Ask the device's transport to install the available firmware update, which "
+    "can take up to 100 minutes. Answers at once with the request, pending. Refused with 409 "
+    "unless the device's status is `available`, and while a check or update of the device is "
+    "pending. Requires `features.firmware` and the admin role.",
+)
+async def update_firmware(
+    device_id: str, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> FirmwareRequestOut:
+    return await firmware_request(s, p, device_id, "update")
+
+
+@router.get(
+    "/firmware/requests",
+    response_model=list[FirmwareRequestOut],
+    tags=["firmware"],
+    description="Firmware checks and updates Sensable is tracking, pending and ended within the "
+    "last hour, newest first, leaving out hidden and removed devices. Requires the admin role.",
+)
+async def list_firmware_requests(
+    _: Admin, s: Annotated[Any, Depends(svc)]
+) -> list[FirmwareRequestOut]:
+    shown = {d.id for d in s.registry.visible()}
+    return [
+        FirmwareRequestOut.model_validate(r.out()) for r in s.firmware.list() if r.device in shown
+    ]
+
+
 # ---------------------------------------------------------------- alerts
 @router.get(
     "/alerts",
@@ -1791,7 +1888,9 @@ async def test_sub(
     "entry), `pairing`, `command` when a tracked device command changes (the `/commands` "
     "item), `remote-setting` when a request to change a setting on a device changes (the "
     "request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item "
-    "without `error`), `automation` when an output's status or pause changes or its rules are saved or "
+    "without `error`), `firmware` when a device's firmware status changes (`{device, firmware}`, "
+    "the status as `DeviceOut.firmware` gives it), `firmware-request` when a firmware check or "
+    "update changes (the `/firmware/requests` item without `error`), `automation` when an output's status or pause changes or its rules are saved or "
     "deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert "
     "rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and "
     "`/me`). "

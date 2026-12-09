@@ -2,6 +2,8 @@
 
 Status: implemented (PR #154).
 
+Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`.
+
 **Audience:** whoever implements or reviews step 2 of
 [the configurability plan](../plans/configurability.md) (items N1, N8, U2, U5 and T1, and
 defect X3), and later whoever adds a per-user preference. It says which preferences a user

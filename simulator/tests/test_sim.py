@@ -568,3 +568,107 @@ def test_ctl_accepts_switch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "send_control", capture)
     assert cli.main(["ctl", "switch", "greenhouse_plug"]) == 0
     assert sent[0]["action"] == "switch" and sent[0]["device"] == "greenhouse_plug"
+
+
+# ---------------------------------------------------------------- firmware updates
+# docs/specs/firmware-updates.md, Behavior 23.
+
+
+def test_each_ota_device_reports_an_update_state() -> None:
+    sim = _sim()
+    env = Environment()
+    plug = step(sim.devices["plug"], env, 0, 0, 1)
+    th = step(sim.devices["th"], env, 0, 0, 1)
+    assert plug is not None and th is not None
+    assert plug["update"] == {"state": "available", "installed_version": 1, "latest_version": 2}
+    assert th["update"] == {"state": "idle", "installed_version": 1}
+
+
+@pytest.mark.parametrize(("name", "found"), [("plug", True), ("th", False)])
+def test_a_check_answers_from_the_update_state(name: str, found: bool) -> None:
+    sim = _sim()
+    key = sim.devices[name].ieee
+    c = _request(sim, "device/ota_update/check", {"id": key, "transaction": "t9"})
+    assert c.out == [
+        (
+            "z2m/bridge/response/device/ota_update/check",
+            {"data": {"id": key, "update_available": found}, "status": "ok", "transaction": "t9"},
+        )
+    ]
+
+
+def _update(sim: Simulator, body: dict[str, Any], wait: float) -> FakeClient:
+    async def go() -> FakeClient:
+        c = FakeClient()
+        await sim.on_request(c, "device/ota_update/update", body)
+        await asyncio.sleep(wait)
+        return c
+
+    return asyncio.run(go())
+
+
+def test_an_update_reports_progress_then_the_new_version_then_answers() -> None:
+    sim = _sim()
+    sim.update_s = 0.05
+    plug = sim.devices["plug"]
+    c = _update(sim, {"id": plug.ieee, "transaction": "t10"}, 0.3)
+    states = [p["update"] for t, p in c.out if t == "z2m/plug"]
+    assert len(states) >= 3
+    progress = [s["progress"] for s in states[:-1]]
+    assert all(s["state"] == "updating" for s in states[:-1])
+    assert progress == sorted(progress) and progress[0] >= 0 and progress[-1] <= 100
+    assert states[-1] == {"state": "idle", "installed_version": 2}
+    topic, answer = c.out[-1]
+    assert topic == "z2m/bridge/response/device/ota_update/update"
+    assert answer["status"] == "ok" and answer["transaction"] == "t10"
+    assert answer["data"]["id"] == plug.ieee
+    assert "from" in answer["data"] and "to" in answer["data"]
+    # The next check finds nothing.
+    c = _request(sim, "device/ota_update/check", {"id": "plug"})
+    assert c.out[0][1]["data"]["update_available"] is False
+
+
+def test_an_update_does_not_hold_up_other_requests() -> None:
+    sim = _sim()
+    sim.update_s = 30
+
+    async def go() -> FakeClient:
+        c = FakeClient()
+        await sim.on_request(c, "device/ota_update/update", {"id": "plug"})
+        await sim.on_request(c, "device/configure", {"id": "th", "transaction": "t11"})
+        return c
+
+    c = asyncio.run(go())
+    assert ("z2m/bridge/response/device/configure") in [t for t, _ in c.out]
+    assert "z2m/bridge/response/device/ota_update/update" not in [t for t, _ in c.out]
+
+
+def test_the_update_lasts_six_seconds_by_default() -> None:
+    assert Simulator(parse_devices(DEVICES), "z2m", 1, 5, 25).update_s == 6.0
+
+
+@pytest.mark.parametrize("req", ["device/ota_update/check", "device/ota_update/update"])
+def test_ota_for_an_offline_device_fails(req: str) -> None:
+    sim = _sim()
+    sim.update_s = 0
+    sim.devices["plug"].online = False
+    c = (
+        _update(sim, {"id": "plug"}, 0.05)
+        if req.endswith("update")
+        else _request(sim, req, {"id": "plug"})
+    )
+    assert c.out[-1] == (
+        f"z2m/bridge/response/{req}",
+        {"data": {}, "status": "error", "error": "Device didn't respond to OTA request"},
+    )
+
+
+@pytest.mark.parametrize("req", ["device/ota_update/check", "device/ota_update/update"])
+def test_ota_for_an_unknown_device(req: str) -> None:
+    c = _request(_sim(), req, {"id": "nope"})
+    assert c.out == [
+        (
+            f"z2m/bridge/response/{req}",
+            {"data": {}, "status": "error", "error": "Device 'nope' does not exist"},
+        )
+    ]

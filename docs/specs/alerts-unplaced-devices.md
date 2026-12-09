@@ -2,6 +2,9 @@
 
 Status: implemented (PR #183).
 
+Amended by [firmware-updates.md](firmware-updates.md): the `firmware-update` alert follows the same
+rule.
+
 **Audience:** whoever reviews this change, and later whoever changes which devices the alert
 engine evaluates (`AlertEngine` in `app/src/zbui/alerts.py`). It says which devices raise no
 alerts, what happens to the alerts they already have, and what the device page says.

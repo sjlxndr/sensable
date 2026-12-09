@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Firmware updates** ([spec](docs/specs/firmware-updates.md),
+  [ADR-0031](docs/adr/0031-firmware-updates-as-a-transport-capability.md)). A device's page shows
+  its firmware: the version installed, the one available, release notes and progress while it
+  updates, and a pill ("Update available", "Updating 37%") on the page and the device's card.
+  With **Firmware updates** on under **Admin → Features** (`features.firmware`, off by default),
+  an admin checks for an update and installs one, which Zigbee2MQTT finds in its own index;
+  Sensable never sends a firmware file or address. A **Firmware update available** alert, off by
+  default, notifies once per update with no reminders. The `sensable` MQTT user may now write
+  `bridge/request/device/ota_update/check` and `bridge/request/device/ota_update/update`; after
+  upgrading, run `./sensable build` then `./sensable up` so Mosquitto reads the new ACL. The
+  simulator's plug has an update waiting.
 - **Property overrides** ([spec](docs/specs/transports.md), phase 2b). A device's page lists each
   property's label, type, unit, range or values, whether it is settable, and which layer its
   spec comes from. An admin overrides any of those fields per device and property under

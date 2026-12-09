@@ -1048,6 +1048,52 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     expect(row).to_contain_text("Re-interviewed.", timeout=20000)
 
 
+def test_firmware_update(browser: Browser) -> None:
+    """firmware-updates.md criterion 12: an admin turns firmware updates on, checks and updates
+    the simulated plug from its page and sees the progress and "Update finished"; a viewer sees
+    the status and no controls. Moves features into Sensable, which keeps their values."""
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = admin.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    page_url = f"{BASE}/devices/{plug['id']}"
+
+    viewer = login(browser, "family@example.com")
+    viewer.goto(page_url)
+    section = viewer.get_by_role("region", name="Firmware")
+    expect(section).to_contain_text("Update available", timeout=20000)
+    expect(section).to_contain_text("1")
+    expect(section.get_by_role("button")).to_have_count(0)
+
+    admin.goto(f"{BASE}/admin")
+    features = admin.get_by_role("region", name="Features")
+    features.get_by_role("button", name="Manage features in Sensable").click()
+    admin.get_by_role("button", name="Switch").click()
+    switch = features.get_by_role("checkbox", name="Firmware updates")
+    expect(switch).not_to_be_checked(timeout=20000)
+    switch.check()
+    expect(switch).to_be_checked()
+
+    admin.goto(page_url)
+    section = admin.get_by_role("region", name="Firmware")
+    status = section.get_by_role("status")
+    section.get_by_role("button", name="Check for update").click()
+    expect(status).to_have_text("Check: update available", timeout=20000)
+
+    section.get_by_role("button", name="Update firmware").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("Update the firmware of Greenhouse outlet from 1 to 2?")
+    dialog.get_by_role("button", name="Update").click()
+    expect(status).to_be_focused()
+    # The simulator takes 6 s, reporting its progress as it goes.
+    expect(admin.get_by_text(re.compile(r"^Updating: \d+%"))).to_be_visible(timeout=20000)
+    expect(status).to_have_text("Update finished", timeout=30000)
+    expect(section).to_contain_text("Up to date", timeout=20000)
+    expect(viewer.get_by_role("region", name="Firmware")).to_contain_text("Up to date")
+
+
 def test_navigation_stays_in_view(browser: Browser) -> None:
     """devices-page.md criterion 8: in the top bar on a wide screen, at the bottom on a phone,
     one row down to 320 px with the Alerts count. Runs before test_manage_alerts_last, which

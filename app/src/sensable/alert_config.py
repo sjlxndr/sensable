@@ -226,10 +226,19 @@ class Battery(_Model):
     repeat: Span | None
 
 
+class FirmwareUpdate(_Model):
+    on: StrictBool
+    severity: Severity
+
+
+FIRMWARE_DEFAULT = FirmwareUpdate.model_construct(on=False, severity="info")
+
+
 class AlertSettings(_Model):
     offline: Offline
     stale: Stale
     battery_low: Battery
+    firmware_update: FirmwareUpdate = Field(default_factory=lambda: FIRMWARE_DEFAULT)
     repeat: Span | None = Field(description="The default reminder interval; null: none.")
     max_notifications_per_hour: StrictInt = Field(ge=1, le=MAX_CAP)
 
@@ -311,6 +320,7 @@ def _file_settings(cfg: SiteConfig) -> AlertSettings:
             hysteresis=5,
             repeat=timedelta(days=1),
         ),
+        firmware_update=FirmwareUpdate.model_construct(on=d.firmware_update, severity="info"),
         repeat=d.repeat or None,
         max_notifications_per_hour=cfg.alerts.max_notifications_per_hour,
     )
@@ -442,6 +452,7 @@ def plan_import(cfg: SiteConfig, registry: Registry, layout: Layout) -> Plan:
                 "hysteresis": 5,
                 "repeat": timedelta(days=1),
             },
+            "firmware_update": {"on": d.firmware_update, "severity": "info"},
             "repeat": span(None, "repeat", d.repeat),
             "max_notifications_per_hour": note(
                 None,
@@ -700,20 +711,26 @@ class AlertConfigAdmin:
         return self.conf.device(dev.id)
 
     def _listed(self, rule_id: str, dev: Device) -> bool:
-        """Whether a built-in is offered for the device: `battery-low` only to a battery one."""
-        return rule_id != "battery-low" or dev.battery_powered
+        """Whether a built-in is offered for the device: `battery-low` only to a battery one,
+        `firmware-update` only to one whose transport has firmware updates."""
+        if rule_id == "battery-low":
+            return dev.battery_powered
+        if rule_id == "firmware-update":
+            return self.alerts.firmware_offered(dev)
+        return True
 
     def device_view(self, dev: Device) -> dict[str, Any]:
         """The device's alert settings as `GET /devices/{id}/alerts` answers them."""
         own = self._device(dev)
         s = self.conf.settings
-        built: dict[str, Offline | Stale | Battery] = {
+        built: dict[str, Offline | Stale | Battery | FirmwareUpdate] = {
             "offline": s.offline,
             "stale": s.stale,
             "battery-low": s.battery_low,
+            "firmware-update": s.firmware_update,
         }
         out = []
-        for rule_id in ("offline", "stale", "battery-low"):
+        for rule_id in BUILTIN_RULE_IDS:
             if not self._listed(rule_id, dev):
                 continue
             b = built[rule_id]
@@ -782,6 +799,8 @@ class AlertConfigAdmin:
     def _check_override(self, rule_id: str, dev: Device, ov: Override) -> None:
         if rule_id in BUILTIN_RULE_IDS:
             if not self._listed(rule_id, dev):
+                if rule_id == "firmware-update":
+                    raise AlertConfigError(409, "This device's transport has no firmware updates")
                 raise AlertConfigError(409, "the device has no battery")
             if ov.levels is not None:
                 raise AlertConfigError(422, "levels: only a rule has levels")

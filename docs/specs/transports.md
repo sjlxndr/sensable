@@ -143,6 +143,7 @@ The running transport provides:
 | `delayed(device)` | Whether this device takes writes late |
 | `health()` | The transport's own status for the UI: `connected`, `upstream` (`online`, `offline` or null), labeled `facts` for the Settings page (Zigbee2MQTT: version, coordinator, channel) and a `details` object only the transport's own web code reads (Zigbee2MQTT: `permit_join`, `permit_join_end`) |
 | `rename(device, name, actor)`, `remove(device, force, actor)` | Only with the `rename` and `remove` flags. `rename` answers the name it took; both audit as `actor` and raise `TransportError(status, detail)`, which the route answers |
+| `firmware(device)`, `check(device)`, `update(device)` | Only with the `firmware` flag ([firmware-updates.md](firmware-updates.md)). `firmware` answers the device's status from its stored state, or null, with no I/O; `check` and `update` send the request and answer a future of its answer, raising `RuntimeError` when it cannot be sent now |
 
 Which properties are settings and which take commands is the core's decision, made from the
 resolved spec (see [Property specs](#property-specs)), with ADR-0026's rule for Zigbee2MQTT moved
@@ -162,6 +163,7 @@ Capability flags:
 | `remove` | Removes the device at the radio | yes | no | no | no |
 | `maintenance` | Re-interview and reconfigure (ADR-0022) | yes | no | no | no |
 | `raw_messages` | The device page's raw-message view | yes | no | no | no |
+| `firmware` | Firmware status, check and update ([firmware-updates.md](firmware-updates.md)) | yes | no | no | no |
 | `commands` | `write` for commands | yes | yes | yes | yes |
 | `settings` | `write` for settings | yes | yes | yes | yes |
 
@@ -1031,8 +1033,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   nothing from `web/src/transports/`, and core tests set the modules directly.
 * A transport's live events are handled only while it is enabled. Rename, remove, the raw-message
   view, command controls and a transport's admin section show only when the device's transport
-  has the matching capability; the Features page hides only the pairing switch when no enabled
-  transport can pair.
+  has the matching capability; the Features page hides the pairing switch when no enabled
+  transport can pair, and the firmware updates switch when none has `firmware`.
 * The device page names the device's transport by title, labeled experimental when flagged, or by
   kind with "not enabled" when it is not, since the web has no title for a transport that is not
   enabled. Zigbee2MQTT's pairing card offers only its own routers to join through.

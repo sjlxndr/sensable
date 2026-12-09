@@ -79,6 +79,8 @@ class Simulator:
         self._permit_timer: asyncio.TimerHandle | None = None
         self._joined = 0
         self.interview_s = 2.0
+        self.update_s = 6.0
+        self._updates: set[asyncio.Task[None]] = set()
 
     def sim_time(self, now: float) -> float:
         return self.start + (now - self.start) * self.speed
@@ -117,8 +119,16 @@ class Simulator:
         )
 
     async def on_request(self, c: aiomqtt.Client, req: str, body: dict[str, Any]) -> None:
-        """Emulate Zigbee2MQTT's permit_join and device/remove, rename, interview and configure
-        bridge requests."""
+        """Emulate Zigbee2MQTT's permit_join and device/remove, rename, interview, configure and
+        ota_update bridge requests."""
+        if req == "device/ota_update/update":
+            d = self._ota_device(body)
+            if d is not None:
+                # In a task of its own, as Zigbee2MQTT answers only once the update is installed.
+                task = asyncio.create_task(self.ota_update(c, d, body))
+                self._updates.add(task)
+                task.add_done_callback(self._updates.discard)
+                return
         try:
             data = await self.handle_request(c, req, body)
             resp: dict[str, Any] = {"data": data, "status": "ok"}
@@ -172,6 +182,15 @@ class Simulator:
             return data
         if req == "device/rename":
             return await self.rename(c, body)
+        if req in ("device/ota_update/check", "device/ota_update/update"):
+            key = body.get("id")
+            found = self.resolve(key) if isinstance(key, str) else None
+            if found is None:
+                raise ValueError(f"Device '{key}' does not exist")
+            if not found.online:
+                raise ValueError("Device didn't respond to OTA request")
+            update = found.state.get("update") or {}
+            return {"id": key, "update_available": update.get("state") == "available"}
         if req in ("device/interview", "device/configure"):
             key = body.get("id")
             d = self.resolve(key) if isinstance(key, str) else None
@@ -184,6 +203,40 @@ class Simulator:
                 raise ValueError("Failed to configure (device did not respond)")
             return {"id": key}
         raise ValueError(f"Unknown request '{req}'")
+
+    def _ota_device(self, body: dict[str, Any]) -> SimDevice | None:
+        """The online device an OTA request names, when there is one."""
+        key = body.get("id")
+        d = self.resolve(key) if isinstance(key, str) else None
+        return d if d is not None and d.online else None
+
+    async def ota_update(self, c: aiomqtt.Client, d: SimDevice, body: dict[str, Any]) -> None:
+        """Install the waiting version: report progress in steps over ``update_s``, then the new
+        version, then answer."""
+        update = d.state.get("update") or {}
+        installed = update.get("installed_version", 1)
+        latest = update.get("latest_version", installed)
+        steps = 5
+        for i in range(steps):
+            progress = round(100 * i / steps, 2)
+            remaining = round(self.update_s * (steps - i) / steps)
+            d.state["update"] = {"state": "updating", "progress": progress, "remaining": remaining}
+            await self.pub(c, d.name, dict(d.state))
+            await asyncio.sleep(self.update_s / steps)
+        d.state["update"] = {"state": "idle", "installed_version": latest}
+        await self.pub(c, d.name, dict(d.state))
+        d.last_reported = dict(d.state)
+        resp: dict[str, Any] = {
+            "data": {
+                "id": body["id"],
+                "from": {"file_version": installed},
+                "to": {"file_version": latest},
+            },
+            "status": "ok",
+        }
+        if "transaction" in body:
+            resp["transaction"] = body["transaction"]
+        await self.pub(c, "bridge/response/device/ota_update/update", resp)
 
     async def interview(self, c: aiomqtt.Client, d: SimDevice) -> None:
         """An interview's events, as Zigbee2MQTT 2.14.3 sends them for a join and for

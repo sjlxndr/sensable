@@ -16,6 +16,7 @@ export const CAPABILITIES: Capability[] = [
   'raw_messages',
   'commands',
   'settings',
+  'firmware',
 ];
 
 /** The IDs of the devices the probe transport holds a Set up devices row for. */

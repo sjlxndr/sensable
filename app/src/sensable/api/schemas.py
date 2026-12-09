@@ -26,6 +26,7 @@ from pydantic.json_schema import SkipJsonSchema
 from ..alert_config import (
     AlertSettings,
     Battery,
+    FirmwareUpdate,
     Levels,
     Offline,
     Override,
@@ -237,8 +238,9 @@ class SiteOut(BaseModel):
         "`database` once an admin has moved them into Sensable (docs/specs/device-settings.md)."
     )
     features_source: Literal["config", "database"] = Field(
-        description="`config` while config/sensable.yaml and .env set control, pairing and metrics; "
-        "`database` once an admin has moved them into Sensable (docs/specs/features-switch.md)."
+        description="`config` while config/sensable.yaml and .env set control, pairing, metrics "
+        "and firmware updates; `database` once an admin has moved them into Sensable "
+        "(docs/specs/features-switch.md)."
     )
     users_source: Literal["config", "database"] | None = Field(
         description="`config` while config/sensable.yaml lists every user; `database` once an admin "
@@ -369,6 +371,40 @@ class PanelOut(BaseModel):
     )
 
 
+class FirmwareStatusOut(BaseModel):
+    state: Literal["current", "available", "scheduled", "updating"] = Field(
+        description="No update known; one is available; one starts at the device's next check; "
+        "one is running."
+    )
+    installed: str | None = Field(description="The version installed, as the transport gives it.")
+    available: str | None = Field(description="The version on offer, as the transport gives it.")
+    progress: float | None = Field(description="0 to 100, while updating.")
+    remaining: int | None = Field(description="Seconds, while updating: the transport's estimate.")
+    notes: str | None = Field(description="The release notes of the version on offer.")
+    source: str | None = Field(description="Where the version on offer comes from.")
+
+
+class FirmwareRequestOut(BaseModel):
+    """A firmware check or update Sensable sent (docs/specs/firmware-updates.md)."""
+
+    id: str = Field(description="A random UUID.")
+    device: str
+    action: Literal["check", "update"]
+    status: Literal["pending", "ok", "error", "unknown"] = Field(
+        description="`unknown` when the transport did not answer within the limit."
+    )
+    created: datetime
+    deadline: datetime | None = Field(
+        description="When Sensable stops waiting for the answer, while pending; otherwise null."
+    )
+    ended: datetime | None
+    error: str | None = Field(description="The transport's error text for an `error`.")
+    update_available: bool | None = Field(
+        description="For a check that ended `ok`: whether the transport found an update; null "
+        "when it did not say."
+    )
+
+
 class DeviceOut(BaseModel):
     id: str = Field(
         description="`<namespace>:<id>`: for Zigbee2MQTT `zigbee:<IEEE address>`, or "
@@ -403,6 +439,10 @@ class DeviceOut(BaseModel):
     stored_label: str | None = Field(
         description="The label set in Sensable; null when there is none, and before device settings "
         "are managed in Sensable (docs/specs/device-labels.md). `label` is the name shown."
+    )
+    firmware: FirmwareStatusOut | None = Field(
+        description="What the device says about its firmware; null when its transport is off, "
+        "has no firmware updates, or the device reports none (docs/specs/firmware-updates.md)."
     )
 
 
@@ -676,6 +716,7 @@ class FeaturesValues(BaseModel):
     )
     pairing: bool = Field(description="Admins may open permit join and remove devices.")
     metrics: bool = Field(description="Prometheus metrics at /metrics, with no role check.")
+    firmware: bool = Field(description="Admins may check for and install firmware updates.")
 
 
 class FeatureChange(BaseModel):
@@ -695,10 +736,11 @@ class FeaturesIn(BaseModel):
     control: StrictBool | SkipJsonSchema[None] = None
     pairing: StrictBool | SkipJsonSchema[None] = None
     metrics: StrictBool | SkipJsonSchema[None] = None
+    firmware: StrictBool | SkipJsonSchema[None] = None
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator("control", "pairing", "metrics", mode="before")
+    @field_validator("control", "pairing", "metrics", "firmware", mode="before")
     @classmethod
     def _not_null(cls, v: Any) -> Any:
         if v is None:
@@ -770,7 +812,7 @@ class AlertSiteOut(BaseModel):
 class DeviceAlertRuleOut(BaseModel):
     id: str
     name: str
-    kind: Literal["threshold", "offline", "stale", "battery"]
+    kind: Literal["threshold", "offline", "stale", "battery", "firmware"]
     property: str | None
     direction: Literal["above", "below"] | None
     applies: bool = Field(description="Whether the rule matches the device.")
@@ -823,12 +865,20 @@ class AlertSettingsIn(BaseModel):
     offline: Offline | SkipJsonSchema[None] = None
     stale: Stale | SkipJsonSchema[None] = None
     battery_low: Battery | SkipJsonSchema[None] = None
+    firmware_update: FirmwareUpdate | SkipJsonSchema[None] = None
     repeat: Span | None = Field(None, description="Null: no reminders.")
     max_notifications_per_hour: StrictInt | SkipJsonSchema[None] = Field(None, ge=1, le=1000)
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator("offline", "stale", "battery_low", "max_notifications_per_hour", mode="before")
+    @field_validator(
+        "offline",
+        "stale",
+        "battery_low",
+        "firmware_update",
+        "max_notifications_per_hour",
+        mode="before",
+    )
     @classmethod
     def _not_null(cls, v: Any) -> Any:
         return _present(v)

@@ -36,6 +36,7 @@ const dev = (id: string, label: string, properties: Property[], in_catalog = tru
   designation: null,
   card_properties: null,
   stored_label: null,
+  firmware: null,
 });
 
 const plug = dev('plug', 'Plug', [

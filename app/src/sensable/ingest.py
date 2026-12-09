@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from .bus import Bus
     from .config import Settings
     from .connections import Connection, Transports
+    from .firmware import Firmware
     from .registry import Registry
     from .remote import RemoteSettings
     from .storage.repo import Storage
@@ -67,6 +68,9 @@ class Ingest:
         self.remote: RemoteSettings | None = None
         # Set once services are built: rules see every report (docs/specs/automations.md).
         self.automations: Automations | None = None
+        # Set once services are built: the firmware status follows every report
+        # (docs/specs/firmware-updates.md, Behavior 13).
+        self.firmware: Firmware | None = None
 
     # ------------------------------------------------------------------ refusals
     def _refusal(self, conn: Connection, ev: Event, pending: set[str]) -> tuple[str, str] | None:
@@ -246,5 +250,7 @@ class Ingest:
         )
         self.bus.publish("state", {"device": dev.id, "ts": now.isoformat(), "state": state})
         await self.alerts.on_values(dev, dict(values), now)
+        if self.firmware is not None:
+            await self.firmware.on_report(dev, now)
         if self.automations is not None:
             await self.automations.after_report(dev, dict(values), now)

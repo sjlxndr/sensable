@@ -2,6 +2,9 @@
 
 Status: implemented (PR #155).
 
+Amended by [firmware-updates.md](firmware-updates.md): a fourth feature, `firmware`, which a stored
+value or import audit entry without it reads as off.
+
 **Audience:** whoever implements or reviews item S7 of
 [the configurability plan](../plans/configurability.md), with metrics (decisions D5 and D8),
 and later whoever adds a site-wide on/off setting. It says which settings move, how they move,

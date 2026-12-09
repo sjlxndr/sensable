@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mirrors the API schemas in docs/api/openapi.json.
+import type { FirmwareStatus } from './firmware';
 
 export interface Location {
   id: string;
@@ -36,13 +37,13 @@ export interface Site {
   name: string;
   timezone: string;
   units: { temperature: 'celsius' | 'fahrenheit' };
-  features: { control: boolean; pairing: boolean; push: boolean };
+  features: { control: boolean; pairing: boolean; firmware: boolean; push: boolean };
   locations: Location[];
   /** `config` while config/sensable.yaml sets locations; `database` once an admin moved them. */
   locations_source: 'config' | 'database';
   /** `database` once an admin moved panels and device settings out of config/sensable.yaml. */
   device_settings_source: 'config' | 'database';
-  /** `database` once an admin moved control, pairing and metrics into Sensable. */
+  /** `database` once an admin moved control, pairing, metrics and firmware updates into Sensable. */
   features_source: 'config' | 'database';
   /** `config` while config/sensable.yaml sets alert rules and settings; `database` after the switch. */
   alerts_source: 'config' | 'database';
@@ -65,7 +66,8 @@ export type Capability =
   | 'maintenance'
   | 'raw_messages'
   | 'commands'
-  | 'settings';
+  | 'settings'
+  | 'firmware';
 
 /** A labeled fact a transport reports for the Settings page. */
 export interface TransportFact {
@@ -185,6 +187,9 @@ export interface Device {
   card_properties: string[] | null;
   /** The label set in Sensable; null for none. `label` is the name shown. */
   stored_label: string | null;
+  /** What the device says about its firmware; null when it says nothing or its transport has no
+   * firmware updates (docs/specs/firmware-updates.md). */
+  firmware: FirmwareStatus | null;
 }
 
 /**
@@ -338,11 +343,12 @@ export interface Me {
   push_subscriptions: PushSubscription[];
 }
 
-/** Device control, pairing and metrics (docs/specs/features-switch.md). */
+/** Device control, pairing, metrics and firmware updates (docs/specs/features-switch.md). */
 export interface FeatureValues {
   control: boolean;
   pairing: boolean;
   metrics: boolean;
+  firmware: boolean;
 }
 
 export type FeatureKey = keyof FeatureValues;
@@ -397,6 +403,7 @@ export interface AlertSettings {
     hysteresis: number;
     repeat: string | null;
   };
+  firmware_update: { on: boolean; severity: Severity };
   /** Null: no reminders. */
   repeat: string | null;
   max_notifications_per_hour: number;
@@ -420,7 +427,7 @@ export interface AlertOverride {
 export interface DeviceAlertRule {
   id: string;
   name: string;
-  kind: 'threshold' | 'offline' | 'stale' | 'battery';
+  kind: 'threshold' | 'offline' | 'stale' | 'battery' | 'firmware';
   property: string | null;
   direction: 'above' | 'below' | null;
   /** Whether the rule matches the device. */

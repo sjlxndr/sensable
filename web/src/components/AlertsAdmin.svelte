@@ -269,6 +269,14 @@
         <p class="small muted" id="battery-repeat-hint">Blank uses the default repeat.</p>
       </fieldset>
       <fieldset>
+        <legend>Firmware update available</legend>
+        <label><input type="checkbox" bind:checked={draft.firmware_update.on} /> On</label>
+        {@render severity('firmware-severity', 'Severity', draft.firmware_update.severity, (v) => {
+          draft!.firmware_update.severity = v;
+        })}
+        <p class="small muted">Notifies once per update, with no reminders.</p>
+      </fieldset>
+      <fieldset>
         <legend>Notifications</legend>
         <label for="alerts-repeat">Default repeat</label>
         <input id="alerts-repeat" bind:value={draft.repeat} aria-describedby="alerts-repeat-hint" />
@@ -362,6 +370,9 @@
         <li>
           Battery low: {onOff(s.battery_low.on)}, {s.battery_low.severity}, below
           {s.battery_low.percent}%
+        </li>
+        <li>
+          Firmware update available: {onOff(s.firmware_update.on)}, {s.firmware_update.severity}
         </li>
         <li>Default repeat: {s.repeat ?? 'none'}</li>
         <li>Push notifications per hour, at most: {s.max_notifications_per_hour}</li>
