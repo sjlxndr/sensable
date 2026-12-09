@@ -42,6 +42,7 @@ const dev = (
   designation,
   card_properties: null,
   stored_label: null,
+  firmware: null,
 });
 
 const plug = dev('plug', 'Plug', [

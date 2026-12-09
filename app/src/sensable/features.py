@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `features` area: device control, pairing and metrics (docs/specs/features-switch.md).
+"""The `features` area: device control, pairing, metrics and firmware updates
+(docs/specs/features-switch.md, docs/specs/firmware-updates.md).
 
-``config/sensable.yaml`` sets control and pairing, and ``Settings.metrics_enabled`` sets metrics,
+``config/sensable.yaml`` sets control, pairing and firmware, and ``Settings.metrics_enabled`` sets metrics,
 until an admin moves the area into Sensable's database with a one-way switch.
 """
 
@@ -18,7 +19,9 @@ from .storage.repo import Storage
 
 log = logging.getLogger(__name__)
 
-KEYS = ("control", "pairing", "metrics")
+KEYS = ("control", "pairing", "metrics", "firmware")
+# A key added after a stored value or import audit entry was written reads as off.
+ADDED = ("firmware",)
 SWITCH_FIRST = "features come from config/sensable.yaml and .env; switch with POST /api/v1/features/import first"
 
 
@@ -44,6 +47,7 @@ class Features:
             "control": cfg.features.control,
             "pairing": cfg.features.pairing,
             "metrics": settings.metrics_enabled,
+            "firmware": cfg.features.firmware,
         }
         self.lock = asyncio.Lock()
 
@@ -64,6 +68,10 @@ class Features:
         return self._values["metrics"]
 
     @property
+    def firmware(self) -> bool:
+        return self._values["firmware"]
+
+    @property
     def values(self) -> dict[str, bool]:
         return dict(self._values)
 
@@ -72,7 +80,9 @@ class Features:
         if stored is None:
             return
         self.database = True
-        self._values = {k: bool(stored[k]) for k in KEYS}
+        self._values = {
+            k: bool(stored[k] if k not in ADDED else stored.get(k, False)) for k in KEYS
+        }
         ignored = []
         if "features" in self.cfg.model_fields_set:
             ignored.append("the features section of config/sensable.yaml")
@@ -80,7 +90,7 @@ class Features:
             ignored.append("SENSABLE_METRICS_ENABLED")
         if ignored:
             log.warning(
-                "ignoring %s: control, pairing and metrics are set in Sensable "
+                "ignoring %s: control, pairing, metrics and firmware are set in Sensable "
                 "(docs/specs/features-switch.md)",
                 " and ".join(ignored),
             )
@@ -124,7 +134,7 @@ class Features:
         for row in await self.storage.features_audit():
             detail = row["detail"]
             if row["action"] == "features.import":
-                got = {k: detail[k] for k in KEYS}
+                got = {k: detail[k] if k not in ADDED else detail.get(k, False) for k in KEYS}
             else:
                 got = {row["target"]: detail["value"]}
             for k, v in got.items():

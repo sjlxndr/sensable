@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Device control, pairing and metrics (docs/specs/features-switch.md). -->
+<!-- Device control, pairing, metrics and firmware updates (docs/specs/features-switch.md,
+     docs/specs/firmware-updates.md). -->
 <script lang="ts">
   import { tick } from 'svelte';
   import { get, send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
   import { dateTime } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import type { FeatureKey, Features, FeatureValues } from '../lib/types';
+  import type { Capability, FeatureKey, Features, FeatureValues } from '../lib/types';
   import Confirm from './Confirm.svelte';
 
   const ITEMS: { key: FeatureKey; label: string; hint: string; risky: boolean }[] = [
@@ -28,12 +29,24 @@
       hint: 'Prometheus metrics at /metrics, with no role check.',
       risky: false,
     },
+    {
+      key: 'firmware',
+      label: 'Firmware updates',
+      hint: 'Admins can check for and install firmware updates on devices.',
+      risky: false,
+    },
   ];
-  // The Pairing switch shows only while some enabled transport has `pairing`.
+  // The Pairing and Firmware updates switches show only while some enabled transport has the
+  // capability of the same name.
+  const CAPABILITY: Partial<Record<FeatureKey, Capability>> = {
+    pairing: 'pairing',
+    firmware: 'firmware',
+  };
   const switches = $derived(
-    app.site?.transports.some((t) => t.capabilities.includes('pairing'))
-      ? ITEMS
-      : ITEMS.filter((i) => i.key !== 'pairing'),
+    ITEMS.filter((i) => {
+      const needs = CAPABILITY[i.key];
+      return !needs || app.site?.transports.some((t) => t.capabilities.includes(needs));
+    }),
   );
   const label = (key: FeatureKey) => ITEMS.find((i) => i.key === key)!.label;
   const onOff = (v: boolean) => (v ? 'on' : 'off');
@@ -77,7 +90,7 @@
     try {
       await send('POST', '/features/import');
       await app.reloadSite();
-      status = `Device control, pairing and metrics are managed in ${app.appName} now.`;
+      status = `Device control, pairing, metrics and firmware updates are managed in ${app.appName} now.`;
     } catch (e) {
       error = refusal(e);
     } finally {
@@ -149,7 +162,7 @@
     </div>
   {:else if !managed}
     <p class="small muted">
-      Device control and pairing come from config/sensable.yaml, and metrics from
+      Device control, pairing and firmware updates come from config/sensable.yaml, and metrics from
       <code>SENSABLE_METRICS_ENABLED</code> in .env. Manage them in {app.appName} instead to turn each
       on and off here.
     </p>

@@ -105,6 +105,7 @@ function device(id: string): Device {
     designation: null,
     card_properties: null,
     stored_label: null,
+    firmware: null,
   };
 }
 
@@ -635,5 +636,47 @@ describe('a device whose ID holds a colon', () => {
     expect(reads.length).toBeGreaterThan(0);
     for (const r of reads)
       expect(r.path.startsWith(`/devices/${encodeURIComponent(id)}/`)).toBe(true);
+  });
+});
+
+// docs/specs/firmware-updates.md, Behaviors 20 and 22.
+describe('firmware', () => {
+  const site = (capabilities?: string[]) =>
+    ({
+      device_settings_source: 'config',
+      locations_source: 'config',
+      features: { control: false, pairing: false, push: false, firmware: true },
+      transports: [transportEntry(capabilities ? { capabilities: capabilities as never } : {})],
+    }) as unknown as Site;
+  const available = {
+    state: 'available',
+    installed: '4101',
+    available: '4103',
+    progress: null,
+    remaining: null,
+    notes: null,
+    source: null,
+  } as const;
+
+  test('the header carries the status pill beside the Online pill', () => {
+    app.me = testMe(['viewer'], { units: 'celsius' });
+    app.site = site();
+    app.devices = { a: { ...device('a'), firmware: available } };
+    render(DevicePage, { id: 'a' });
+    const header = screen.getByRole('heading', { level: 1 }).parentElement!;
+    const pills = [...header.querySelectorAll('.badge')].map((b) => b.textContent?.trim());
+    expect(pills).toEqual(['Online', 'Update available']);
+  });
+
+  test('the page holds a Firmware section for a transport with firmware only', () => {
+    app.me = testMe(['viewer'], { units: 'celsius' });
+    app.site = site();
+    app.devices = { a: { ...device('a'), firmware: available } };
+    const { unmount } = render(DevicePage, { id: 'a' });
+    expect(screen.getByRole('heading', { name: 'Firmware' })).toBeTruthy();
+    unmount();
+    app.site = site(['commands']);
+    render(DevicePage, { id: 'a' });
+    expect(screen.queryByRole('heading', { name: 'Firmware' })).toBeNull();
   });
 });
