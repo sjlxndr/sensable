@@ -52,7 +52,7 @@ notes and source fields below come from a message captured from the owner's sens
   from wherever Sensable is. A feature flag, off by default (Decided), settles it the way ADR-0015
   and ADR-0010 settled the same tension for pairing and device control.
 * **The MQTT grant against z2m-maintenance's Threat model.** Refusal 6 in
-  [z2m-maintenance.md](../specs/z2m-maintenance.md) holds the app's MQTT user to five
+  [z2m-maintenance.md](../specs/z2m-maintenance.md) held the app's MQTT user to five
   `bridge/request/` topics, and `test_setup.py` asserts the whole grant. Zigbee2MQTT's OTA
   requests widen it; the spec names each topic and moves that test.
 * **One interface against one implementation.** Only Zigbee2MQTT implements the capability at
@@ -62,8 +62,8 @@ notes and source fields below come from a message captured from the owner's sens
 * **A long-running action against ADR-0023's command tracking.** Commands are resent three times
   15 s apart and tracked in memory; an update runs for minutes or longer and must not be resent.
   It is tracked the way re-interview and reconfigure are
-  ([maintenance-tracking.md](../specs/maintenance-tracking.md)): requested, then followed in the
-  background from what the transport reports.
+  ([maintenance-tracking.md](../specs/maintenance-tracking.md)): requested, then tracked in the
+  background until the transport answers, while the status shows its progress.
 * **A neutral status against "the core names no transport".** The core defines the update
   status shape and the UI draws it; each transport maps its own messages into it. Zigbee2MQTT's
   `update` property becomes that transport's input to the status, no longer only a property

@@ -1295,7 +1295,7 @@
           "site"
         ],
         "summary": "Get Features",
-        "description": "Device control, pairing and metrics: the values in force, where they come from, and who last changed each in Sensable. Requires the admin role.",
+        "description": "Device control, pairing, metrics and firmware updates: the values in force, where they come from, and who last changed each in Sensable. Requires the admin role.",
         "operationId": "get_features_api_v1_features_get",
         "responses": {
           "200": {
@@ -1499,7 +1499,7 @@
           "site"
         ],
         "summary": "Import Features",
-        "description": "Copy control and pairing from config/sensable.yaml, and metrics from `SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. One-way. Requires the admin role.",
+        "description": "Copy control, pairing and firmware updates from config/sensable.yaml, and metrics from `SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. One-way. Requires the admin role.",
         "operationId": "import_features_api_v1_features_import_post",
         "responses": {
           "200": {
@@ -11010,7 +11010,7 @@
               "database"
             ],
             "title": "Features Source",
-            "description": "`config` while config/sensable.yaml and .env set control, pairing and metrics; `database` once an admin has moved them into Sensable (docs/specs/features-switch.md)."
+            "description": "`config` while config/sensable.yaml and .env set control, pairing, metrics and firmware updates; `database` once an admin has moved them into Sensable (docs/specs/features-switch.md)."
           },
           "users_source": {
             "anyOf": [

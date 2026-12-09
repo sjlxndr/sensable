@@ -198,13 +198,10 @@ class Firmware:
         req.deadline = None
         req.ended = utcnow()
         req.task = None
-        log.info(
-            "firmware %s of %s ended %s%s",
-            req.action,
-            req.device,
-            status,
-            f": {error}" if error else "",
-        )
+        # Quoted: the error text comes from the transport, and a newline in it would start a
+        # log line of its own.
+        suffix = f": {error!r}" if error else ""
+        log.info("firmware %s of %s ended %s%s", req.action, req.device, status, suffix)
         self._announce(req)
 
     def _announce(self, req: FirmwareRequest) -> None:

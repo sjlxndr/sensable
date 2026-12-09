@@ -136,8 +136,9 @@ alerts:
 
   max_notifications_per_hour: 20  # per user; extra alerts are summarized
 
-# Read until an admin moves control, pairing and metrics into Sensable (Admin > Features); from
-# then on Sensable's database sets them and this section is ignored (docs/specs/features-switch.md).
+# Read until an admin moves control, pairing, metrics and firmware updates into Sensable
+# (Admin > Features); from then on Sensable's database sets them and this section is ignored
+# (docs/specs/features-switch.md).
 features:
   control: false                # operators switch writable devices and change device settings
   pairing: false                # allow admins to pair and remove devices from the UI (ADR-0015)

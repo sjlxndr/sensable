@@ -74,9 +74,12 @@ function setup(roles: string[], flag = true, capabilities?: string[]): void {
   } as unknown as Site;
 }
 
+// Twice: an answer can close the dialog, whose `close` event comes a task later.
 const settle = async () => {
-  await new Promise((done) => setTimeout(done));
-  await tick();
+  for (let i = 0; i < 2; i++) {
+    await new Promise((done) => setTimeout(done));
+    await tick();
+  }
 };
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const status = () => screen.getByRole('status');
@@ -86,9 +89,10 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.open = true;
   };
+  // A browser fires `close` in a task of its own, after the caller's code has run on.
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
     this.open = false;
-    this.dispatchEvent(new Event('close'));
+    setTimeout(() => this.dispatchEvent(new Event('close')));
   };
   pending.length = 0;
   app.firmwareRequests = {};
@@ -278,6 +282,18 @@ describe('the confirmation', () => {
     expect(status().getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(status());
     expect(status().textContent).toBe('Updating firmware…');
+  });
+
+  test('a failed Update shows the detail and moves focus to the status line', async () => {
+    setup(['admin']);
+    render(DeviceFirmware, { device: device() });
+    await fireEvent.click(button('Update firmware'));
+    await fireEvent.click(button('Update'));
+    pending[0]!.reject(new ApiError(409, 'This device is already updating'));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('This device is already updating');
+    expect(document.activeElement).toBe(status());
   });
 
   test('when Update firmware is gone as the dialog closes, focus goes to the status line', async () => {

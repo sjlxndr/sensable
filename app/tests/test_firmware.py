@@ -193,6 +193,14 @@ def test_refusal_admins_only(stack: Stack, user: str, action: str) -> None:
 
 
 @pytest.mark.parametrize("action", ACTIONS)
+def test_refusal_flag_off_comes_before_the_device(settings: Settings, action: str) -> None:
+    with running(settings, config(features={"firmware": False})) as s:
+        r = s.post("bench:nope", action)
+        assert r.status_code == 403
+        assert r.json()["detail"] == "firmware updates are disabled (features.firmware)"
+
+
+@pytest.mark.parametrize("action", ACTIONS)
 def test_refusal_flag_off(settings: Settings, action: str) -> None:
     with running(settings, config(features={"firmware": False})) as s:
         s.status(PLUG, AVAILABLE)
@@ -726,6 +734,62 @@ def test_a_device_with_its_alerts_off_raises_nothing(
         # Turning them back on raises it (a rescope).
         s.c.patch(f"/api/v1/devices/{PLUG}/alerts", json={"off": False})
         assert fired(s) == [PLUG]
+
+
+def test_a_firing_alert_ends_when_its_device_is_hidden_and_returns_when_shown(
+    settings: Settings, clock: list[datetime]
+) -> None:
+    with running(settings, alerting()) as s:
+        assert s.c.post("/api/v1/device-settings/import").status_code == 200
+        s.status(PLUG, AVAILABLE, at=T0)
+        assert fired(s) == [PLUG]
+        r = s.c.patch(f"/api/v1/devices/{PLUG}/settings", json={"hidden": True})
+        assert r.status_code == 200, r.text
+        assert fired(s) == []
+        s.c.patch(f"/api/v1/devices/{PLUG}/settings", json={"hidden": False})
+        assert fired(s) == [PLUG]
+
+
+def test_a_firing_alert_ends_when_its_devices_alerts_are_turned_off(
+    settings: Settings, clock: list[datetime]
+) -> None:
+    with running(settings, alerting()) as s:
+        s.c.post("/api/v1/alerts/import")
+        s.status(PLUG, AVAILABLE, at=T0)
+        assert fired(s) == [PLUG]
+        r = s.c.patch(f"/api/v1/devices/{PLUG}/alerts", json={"off": True})
+        assert r.status_code == 200, r.text
+        assert fired(s) == []
+
+
+def test_a_removed_device_raises_nothing(settings: Settings, clock: list[datetime]) -> None:
+    with running(settings, config()) as s:
+        s.c.post("/api/v1/alerts/import")
+        s.status(PLUG, AVAILABLE, at=T0)
+        listed(s.c, [i for i in ID.values() if i != PLUG])
+        events = capture(s)
+        r = s.c.patch(
+            "/api/v1/alerts/settings", json={"firmware_update": {"on": True, "severity": "info"}}
+        )
+        assert r.status_code == 200, r.text
+        assert events == [] and fired(s) == []
+
+
+def test_an_override_turns_it_on_with_its_own_severity(
+    settings: Settings, clock: list[datetime]
+) -> None:
+    with running(settings, config()) as s:
+        s.c.post("/api/v1/alerts/import")
+        events = capture(s)
+        r = s.c.put(
+            f"/api/v1/devices/{PLUG}/alerts/firmware-update",
+            json={"on": True, "severity": "warning"},
+        )
+        assert r.status_code == 200, r.text
+        s.status(PLUG, AVAILABLE, at=T0)
+        s.status(GH, AVAILABLE, at=T0)
+        assert fired(s) == [PLUG]
+        assert [(e.kind, e.severity) for e in events] == [("fired", "warning")]
 
 
 def test_turning_it_on_raises_it_for_a_waiting_update(

@@ -238,8 +238,9 @@ class SiteOut(BaseModel):
         "`database` once an admin has moved them into Sensable (docs/specs/device-settings.md)."
     )
     features_source: Literal["config", "database"] = Field(
-        description="`config` while config/sensable.yaml and .env set control, pairing and metrics; "
-        "`database` once an admin has moved them into Sensable (docs/specs/features-switch.md)."
+        description="`config` while config/sensable.yaml and .env set control, pairing, metrics "
+        "and firmware updates; `database` once an admin has moved them into Sensable "
+        "(docs/specs/features-switch.md)."
     )
     users_source: Literal["config", "database"] | None = Field(
         description="`config` while config/sensable.yaml lists every user; `database` once an admin "

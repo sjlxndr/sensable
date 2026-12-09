@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `features` area: control, pairing and metrics behind one switch (docs/specs/features-switch.md)."""
+"""The `features` area: control, pairing, metrics and firmware updates behind one switch
+(docs/specs/features-switch.md)."""
 
 from __future__ import annotations
 

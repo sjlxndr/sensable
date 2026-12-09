@@ -43,7 +43,7 @@ export interface Site {
   locations_source: 'config' | 'database';
   /** `database` once an admin moved panels and device settings out of config/sensable.yaml. */
   device_settings_source: 'config' | 'database';
-  /** `database` once an admin moved control, pairing and metrics into Sensable. */
+  /** `database` once an admin moved control, pairing, metrics and firmware updates into Sensable. */
   features_source: 'config' | 'database';
   /** `config` while config/sensable.yaml sets alert rules and settings; `database` after the switch. */
   alerts_source: 'config' | 'database';

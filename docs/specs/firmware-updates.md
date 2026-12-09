@@ -103,8 +103,8 @@ and needs to know what offering firmware updates takes.
    `<base>/bridge/request/device/ota_update/update`, each with the payload
    `{"id": <IEEE address>, "transaction": ...}` and no other key. The answer is matched by
    `transaction`, as `bridge_send` does. `ok` is `status == "ok"`; `error` is the answer's
-   `error` when a string, else `request failed`; a check's `update_available` is
-   `data.update_available` when a boolean, else null.
+   `error` when a string, cut to 2000 characters, else `request failed`; a check's
+   `update_available` is `data.update_available` when a boolean, else null.
 6. `./sensable setup` grants the `sensable` MQTT user write on exactly those two topics, beside
    the five it has, and no other `bridge/request/` topic.
 
@@ -316,6 +316,8 @@ None.
 
 ### Assumptions
 
+* An answer's `error` text is cut to 2000 characters, as release notes are, and logged quoted so a
+  newline in it cannot start a log line of its own (gate finding, whole change).
 * The update limit is 3 h: Zigbee2MQTT documents 10 to 100 minutes, and an answer after 3 h is
   ignored, its outcome then visible only in the status.
 * An ended request is held 1 h, longer than maintenance's 5 min, because an update ends long

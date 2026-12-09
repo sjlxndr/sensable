@@ -74,7 +74,7 @@ def answer_of(resp: dict[str, Any]) -> FirmwareAnswer:
     error = None
     if not ok:
         text = resp.get("error")
-        error = text if isinstance(text, str) else "request failed"
+        error = text[:TEXT_MAX] if isinstance(text, str) else "request failed"
     data = resp.get("data")
     found = data.get("update_available") if isinstance(data, dict) else None
     return FirmwareAnswer(ok, error, found if isinstance(found, bool) else None)

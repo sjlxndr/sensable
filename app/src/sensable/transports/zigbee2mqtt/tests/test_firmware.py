@@ -319,6 +319,12 @@ def test_an_error_ends_it_with_zigbee2mqtts_text(stack: Stack, action: str) -> N
     )
 
 
+def test_an_errors_text_is_cut(stack: Stack) -> None:
+    stack.fake.answer_with = {"data": {}, "status": "error", "error": "x" * 5000}
+    req = stack.post("check").json()
+    assert stack.ended(req["id"])["error"] == "x" * 2000
+
+
 def test_an_error_without_text_says_request_failed(stack: Stack) -> None:
     stack.fake.answer_with = {"data": {}, "status": "error", "error": {"not": "text"}}
     req = stack.post("check").json()

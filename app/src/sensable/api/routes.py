@@ -561,8 +561,8 @@ async def retention_impact(
     "/features",
     response_model=FeaturesOut,
     tags=["site"],
-    description="Device control, pairing and metrics: the values in force, where they come "
-    "from, and who last changed each in Sensable. Requires the admin role.",
+    description="Device control, pairing, metrics and firmware updates: the values in force, "
+    "where they come from, and who last changed each in Sensable. Requires the admin role.",
 )
 async def get_features(_: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesOut:
     return await features_out(s)
@@ -602,9 +602,9 @@ async def preview_features_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> 
     "/features/import",
     response_model=FeaturesValues,
     tags=["site"],
-    description="Copy control and pairing from config/sensable.yaml, and metrics from "
-    "`SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. One-way. "
-    "Requires the admin role.",
+    description="Copy control, pairing and firmware updates from config/sensable.yaml, and "
+    "metrics from `SENSABLE_METRICS_ENABLED`, into the database, which sets them from then on. "
+    "One-way. Requires the admin role.",
 )
 async def import_features(p: Admin, s: Annotated[Any, Depends(svc)]) -> FeaturesValues:
     try:

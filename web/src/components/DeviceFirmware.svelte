@@ -32,6 +32,7 @@
   let opener = $state<HTMLButtonElement>();
   let line = $state<HTMLElement>();
   let confirming = $state<string | null>(null);
+  let sent = false;
 
   async function post(action: 'check' | 'update'): Promise<boolean> {
     posting = true;
@@ -50,6 +51,7 @@
 
   function ask(): void {
     if (!status) return;
+    sent = false;
     confirming = confirmText(device.label, status);
     dialog?.showModal();
     cancel?.focus();
@@ -59,6 +61,7 @@
     // A second click can arrive before the disabled state lands.
     if (posting) return;
     await post('update');
+    sent = true;
     dialog?.close();
     await tick();
     line?.focus();
@@ -68,6 +71,7 @@
     if (posting) return;
     confirming = null;
     await tick();
+    if (sent) return;
     if (opener?.isConnected && !opener.disabled) opener.focus();
     else line?.focus();
   }
