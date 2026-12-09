@@ -272,6 +272,34 @@ audit entry. The device page lists each property's resolved spec and, for an adm
 form that shows which layer each field came from. A property an override makes settable is still
 written only with device control on and by an operator.
 
+How an override is held and checked (phase 2b):
+
+* The override replaces only the fields it names, on top of the property's spec from the lower
+  layers; `settable` sets or clears the settable bit of `access`. A field given as `null` is
+  overridden to none (a unit cleared, a category removed); a field left out comes from the layer
+  below. `PUT` replaces the property's whole override, and a body naming no field is a 422.
+* An override applies to a property the device has: one its transport described, or one inferred
+  from a report since the app started. `PUT` on a property the device does not have is a 404, and
+  on a derived property a 409; `DELETE` where no override is stored is a 404. A stored override
+  waits for its property: it applies once the property is described or inferred again, so a
+  restart loses nothing.
+* The fields are checked against the spec they produce: `value_min` at most `value_max`; a binary
+  property has `value_on` and `value_off`, and an enum `values`, from some layer. Bounds: `label`
+  up to 60 characters, `unit` up to 16, `values` up to 64 entries, each a string up to 64
+  characters or a number, and `value_on` and `value_off` each a string, number or boolean.
+* `property_overrides` has the key (`device_id`, `property`) and, like the other per-device
+  tables, no foreign key.
+* `GET /api/v1/devices` and `/devices/{id}` give each property `source` (`self-description`,
+  `inference` or `derived`: the layer below any override) and `override` (the stored fields, or
+  null). A field's layer is `override` when the override names it, else the property's `source`.
+* Setting or clearing an override publishes the `catalog` live event, audited as
+  `property_override.set` and `property_override.delete` with the target
+  `<device_id>|<property>` and the fields as the detail.
+* The device page's **Properties** section, under Device, lists each property with its label,
+  type, unit, range or values, whether it is settable, and its layer. An admin gets **Edit** on
+  each property that is not derived: a form with a control per field, each marked with the layer
+  it now comes from, **Save** and, when an override exists, **Clear override**.
+
 ### Writes to delayed-write devices
 
 For a device where `delayed(device)` is true:
@@ -674,9 +702,12 @@ criteria pass.
 
 14. An admin sets and clears a property override; the device's spec shows the override's fields
     and their layer, later reports are read with them, a non-admin gets 403, an invalid field gets
-    422, and each change is audited.
+    422, and each change is audited. A property the device does not have gets 404 and a derived
+    one 409, and a stored override applies again after a restart once its property returns.
 15. A command to a property an override made settable is refused while device control is off,
     and refused for a viewer.
+37. The device page lists each property's resolved spec and its layer to every user; an admin
+    edits and clears an override there, and a non-admin sees no **Edit**.
 
 **Phase 2c**
 
@@ -778,6 +809,8 @@ cloud service (TTN) run by a third party.
   A TTN API key should be scoped to the application's traffic; the setup notes say so.
 * **Writes** remain behind device control and the operator role, and overrides behind the admin
   role (phase 2b). Marking a property settable does not bypass device control (criterion 15).
+  An override's fields are admin input shown to every user: each is checked for type and bounded
+  in length and count, and anything else is a 422 (criterion 14).
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 
@@ -916,3 +949,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * Core answers and log lines name no transport: the location, device-settings and alert-settings
   routes answer 409 "device is not in its transport's device list" for a device not listed, while
   the transport's own answers above keep naming Zigbee2MQTT.
+* An override's `PUT` replaces the whole override, and `null` overrides a field to none; leaving a
+  field out is how it falls back to the layer below (phase 2b).
+* Overrides apply only to properties the device has, never derived ones, and the live event they
+  publish is `catalog`, which makes every page read the devices again.
+* The bounds on override fields (60, 16 and 64 characters, 64 values) follow the device label's
+  column and leave room for any real unit or enum.
