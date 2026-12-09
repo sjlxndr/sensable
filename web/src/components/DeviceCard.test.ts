@@ -48,6 +48,7 @@ const plug = (card: string[] | null): Device => ({
   designation: null,
   card_properties: card,
   stored_label: null,
+  firmware: null,
 });
 
 beforeEach(() => {

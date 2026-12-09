@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
 import { mergeIntent, mergeList, type Intent } from './commands';
+import {
+  mergeRequest as mergeFirmwareRequest,
+  mergeRequests as mergeFirmware,
+  type FirmwareRequest,
+  type FirmwareStatus,
+} from './firmware';
 import type { TempUnit } from './format';
 import { DEFAULT_RANGE_HOURS } from './ranges';
 import { mergeRemote, requestKey, type RemoteRequest } from './remote';
@@ -38,6 +44,8 @@ class AppState {
   /** The latest request per device setting seen in events, by `requestKey`
    * (docs/specs/remote-settings.md). */
   remoteRequests = $state<Record<string, RemoteRequest>>({});
+  /** Firmware checks and updates by id; admins only (docs/specs/firmware-updates.md, Behavior 12). */
+  firmwareRequests = $state<Record<string, FirmwareRequest>>({});
   /** Bumped per device on each `automation` event; its Automation rules section reads them again
    * (docs/specs/automations.md). */
   automationChanges = $state<Record<string, number>>({});
@@ -156,6 +164,7 @@ class AppState {
       await this.loadDevices();
       await this.loadCommands();
       await this.loadTransports();
+      await this.loadFirmware();
       this.error = null;
     } catch (e) {
       if (e instanceof SessionExpired) return;
@@ -221,6 +230,19 @@ class AppState {
     }
   }
 
+  /** The firmware checks and updates Sensable tracks, for an admin; nobody else reads them. */
+  async loadFirmware(): Promise<void> {
+    if (!this.has('admin')) return;
+    try {
+      this.firmwareRequests = mergeFirmware(
+        this.firmwareRequests,
+        await get<FirmwareRequest[]>('/firmware/requests'),
+      );
+    } catch {
+      /* the next reconnect will retry */
+    }
+  }
+
   /** What each enabled transport keeps for itself. */
   private async loadTransports(): Promise<void> {
     await Promise.all(this.enabledTransports.map(({ module }) => module.load?.()));
@@ -264,6 +286,7 @@ class AppState {
         void this.loadDevices().then(() => this.refreshAlerts());
         void this.loadCommands();
         void this.loadTransports();
+        void this.loadFirmware();
       }
       this.opened = true;
       this.live = 'live';
@@ -295,6 +318,20 @@ class AppState {
       const r = JSON.parse((ev as MessageEvent).data) as RemoteRequest;
       const k = requestKey(r.device, r.key);
       this.remoteRequests[k] = mergeRemote(this.remoteRequests[k], r);
+    });
+    es.addEventListener('firmware', (ev) => {
+      const m = JSON.parse((ev as MessageEvent).data) as {
+        device: string;
+        firmware: FirmwareStatus | null;
+      };
+      const d = this.devices[m.device];
+      if (d) d.firmware = m.firmware;
+    });
+    es.addEventListener('firmware-request', (ev) => {
+      const r = JSON.parse((ev as MessageEvent).data) as FirmwareRequest;
+      this.firmwareRequests[r.id] = mergeFirmwareRequest(this.firmwareRequests[r.id], r);
+      // The event leaves out an error's text: read the list for it.
+      if (r.status === 'error') void this.loadFirmware();
     });
     es.addEventListener('automation', (ev) => {
       const m = JSON.parse((ev as MessageEvent).data) as { device: string };

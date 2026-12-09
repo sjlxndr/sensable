@@ -4,6 +4,7 @@
   import { ago, cardProperties, formatValue, label, linkQuality } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
+  import FirmwarePill from './FirmwarePill.svelte';
   import PropertyName from './PropertyName.svelte';
 
   let { device }: { device: Device } = $props();
@@ -19,13 +20,16 @@
 <a class="card device" href="/devices/{encodeURIComponent(device.id)}">
   <div class="row spread">
     <h3>{device.label}</h3>
-    {#if device.availability === 'offline'}
-      <span class="badge crit">Offline</span>
-    {:else if firing.length}
-      <span class="badge {firing.some((a) => a.severity === 'critical') ? 'crit' : 'warn'}">
-        {firing.length} alert{firing.length > 1 ? 's' : ''}
-      </span>
-    {/if}
+    <span class="row">
+      {#if device.availability === 'offline'}
+        <span class="badge crit">Offline</span>
+      {:else if firing.length}
+        <span class="badge {firing.some((a) => a.severity === 'critical') ? 'crit' : 'warn'}">
+          {firing.length} alert{firing.length > 1 ? 's' : ''}
+        </span>
+      {/if}
+      <FirmwarePill firmware={device.firmware} />
+    </span>
   </div>
   {#if shown.length}
     <dl class="values">

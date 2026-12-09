@@ -55,6 +55,7 @@ const plug = (designation: ProbeDesignation | null): Device => ({
   designation,
   card_properties: null,
   stored_label: null,
+  firmware: null,
 });
 
 const heater: ProbeDesignation = { kind: 'probe_type', name: 'Heater', source: 'power' };

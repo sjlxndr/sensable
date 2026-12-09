@@ -45,6 +45,7 @@ function device(id: string, label: string): Device {
     designation: null,
     card_properties: null,
     stored_label: label,
+    firmware: null,
   };
 }
 
