@@ -1,7 +1,8 @@
 # Spec: Sensable, with radios as transport plug-ins
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
-implemented (PR #211); phase 2b implemented (PR #213).
+implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
+(PR #224).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
@@ -899,9 +900,11 @@ cloud service (TTN) run by a third party.
   An override's fields are admin input shown to every user: each is checked for type and bounded
   in length and count, and anything else is a 422, each with its own test (criterion 38). Bounding
   the generic transport's meta fields the same way, and their `null`, is phase 3's
-  ([#215](https://github.com/sjlxndr/sensable/issues/215)). `below` gives every user the lower
-  layers' values, which the resolved spec already shows them, and the page renders them as text;
-  the typed form submits only through those same checks.
+  ([#215](https://github.com/sjlxndr/sensable/issues/215)). `below` also gives every user the
+  lower layers' value of each field an override names, which the resolved spec no longer shows:
+  the transport's description or an inferred spec, the same kind of value it shows for every
+  other field, and the page renders it as text. The typed form submits only through the same
+  checks.
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 

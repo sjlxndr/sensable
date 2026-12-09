@@ -370,3 +370,44 @@ test('shows the inherited value of a field the stored override names', async () 
   await tickOverride('Label');
   expect(within(field('Label')).getByText('From Inferred')).toBeTruthy();
 });
+
+test('switching a value to True/false starts it at true when its text is neither', async () => {
+  render(Properties, { device: device() });
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Relay' }));
+  const on = await tickOverride('On value');
+  await fireEvent.change(within(on).getByRole('combobox', { name: 'On value type' }), {
+    target: { value: 'boolean' },
+  });
+  expect(within(on).getByRole('combobox', { name: 'On value' })).toHaveProperty('value', 'true');
+  await save();
+  expect(sent.calls).toEqual(PUT('relay', { value_on: true }));
+});
+
+test('keeps the entries in progress when the devices are read again', async () => {
+  const { rerender } = render(Properties, { device: device() });
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Mode' }));
+  const values = await tickOverride('Values');
+  await fireEvent.click(within(values).getByRole('button', { name: 'Add value' }));
+  await fireEvent.input(within(values).getByRole('textbox', { name: 'Value 3' }), {
+    target: { value: 'x' },
+  });
+  await rerender({ device: device() });
+  expect(within(field('Values')).getByRole('textbox', { name: 'Value 3' })).toHaveProperty(
+    'value',
+    'x',
+  );
+});
+
+test('opens a second edit with its own values, and its focus still lands', async () => {
+  render(Properties, { device: device() });
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Mode' }));
+  await tickOverride('Values');
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove value 1' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Relay' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Edit Mode' }));
+  const values = await tickOverride('Values');
+  expect(within(values).getByRole('textbox', { name: 'Value 1' })).toHaveProperty('value', 'auto');
+  await fireEvent.click(within(values).getByRole('button', { name: 'Remove value 1' }));
+  await tick();
+  expect(document.activeElement).toBe(within(values).getByRole('button', { name: 'Add value' }));
+});

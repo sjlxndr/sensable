@@ -14,11 +14,12 @@ All notable changes to this project are documented here. The format follows
   readings are not rewritten; a `unit` override relabels and converts nothing. A derived
   property, and a device its transport no longer lists, cannot be overridden. A property an
   override makes settable is still written only with device control on and by an operator.
-  On and off values, and each enum value, are entered with a type (text, number or true/false),
-  so a value such as `"1"` or one holding a comma is kept as typed, and a field the override
-  names shows the value it would otherwise inherit. `PUT` and `DELETE` on
-  `/api/v1/devices/{id}/properties/{property}/override` are audited and publish the `catalog`
-  event, and each property in the API has `source`, `override` and `below`.
+  On and off values are entered with a type (text, number or true/false), and enum values as a
+  list of entries typed text or number, so a value such as `"1"` or one holding a comma is kept
+  as typed, and clearing **Override** on a field the override names shows the value it would
+  otherwise inherit. `PUT` and `DELETE` on `/api/v1/devices/{id}/properties/{property}/override`
+  are audited and publish the `catalog` event, and each property in the API has `source`,
+  `override` and `below`.
 - **Rules on controls** ([spec](docs/specs/automations.md),
   [ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Under
   **Automation rules** on a plug's page, an admin sets rules that switch it from sensor readings
