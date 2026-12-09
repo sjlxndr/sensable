@@ -642,29 +642,30 @@ def test_override_a_property(browser: Browser) -> None:
     shown = before["label"] or before["name"]
     page.goto(f"{BASE}/devices/{outdoor()['id']}")
     section = page.get_by_role("region", name="Properties")
-    row = section.get_by_role("row", name=re.compile(f"^{re.escape(shown)}"))
-    expect(row).to_contain_text(before["unit"])
 
-    section.get_by_role("button", name=f"Edit {shown}").click()
-    form = section.get_by_role("form", name=f"Override {shown}")
-    expect(form.get_by_role("heading", name=f"Override {shown}")).to_be_focused()
+    def row(name: str):
+        header = page.get_by_role("rowheader", name=name, exact=True)
+        return section.get_by_role("row").filter(has=header)
+
+    expect(row(shown)).to_contain_text(before["unit"])
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    expect(form.get_by_role("heading", name=f"Override {shown}", exact=True)).to_be_focused()
     label = form.get_by_role("group", name="Label")
     label.get_by_role("checkbox", name="Override").check()
     label.get_by_role("textbox", name="Label").fill("Relative humidity")
-    form.get_by_role("button", name="Save").click()
+    form.get_by_role("button", name="Save", exact=True).click()
     expect(section.get_by_role("status")).to_have_text(f"Saved the override of {shown}.")
-    overridden = section.get_by_role("row", name=re.compile("^Relative humidity"))
-    expect(overridden).to_contain_text("Override, over")
+    expect(row("Relative humidity")).to_contain_text("Override, over")
     assert humidity()["override"] == {"label": "Relative humidity"}
     assert humidity()["label"] == "Relative humidity"
 
-    section.get_by_role("button", name="Edit Relative humidity").click()
-    form = section.get_by_role("form", name="Override Relative humidity")
-    form.get_by_role("button", name="Clear override").click()
+    section.get_by_role("button", name="Edit Relative humidity", exact=True).click()
+    form = section.get_by_role("form", name="Override Relative humidity", exact=True)
+    form.get_by_role("button", name="Clear override", exact=True).click()
     expect(section.get_by_role("status")).to_have_text("Cleared the override of Relative humidity.")
-    expect(section.get_by_role("row", name=re.compile(f"^{re.escape(shown)}"))).not_to_contain_text(
-        "Override"
-    )
+    expect(row(shown)).not_to_contain_text("Override")
     assert humidity()["override"] is None
     assert humidity()["label"] == before["label"]
 
