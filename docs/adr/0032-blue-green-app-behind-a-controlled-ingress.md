@@ -20,7 +20,7 @@ session) and [ADR-0025](0025-pomerium-config-rendered-by-its-own-container.md).
 ## Context and Problem Statement
 
 Upgrading the app today is `./sensable up`, which recreates the one `app` service on the new
-image: a brief outage, and no way to check the new image under real traffic before it is the only
+image: a brief outage, and no way to check that the new image comes up before it is the only
 one. Two facts make a naive "just run two" unsafe. The app is not only a web server: one container
 holds the single MQTT identity `sensable-<kind>` (`connections.py`) and is the single writer to a
 SQLite database both colors would mount (`data/app`), with readings rolled up into `readings_hourly`
@@ -31,7 +31,7 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 
 * The operator's session must survive a switch untouched.
 * Exactly one container writes the database and holds the MQTT identity at every instant.
-* The new image is verifiable under real reads before it serves.
+* The new image is verified to fully come up (build, migrate, ready) before any traffic moves to it.
 * A botched switch must not be able to break authentication.
 * Keep the stack minimal and hardened; add as little always-on surface as possible.
 * Hold for all three verifiers (`pomerium`, `lan-only`, generic `jwt-header`), not Pomerium only.
@@ -56,10 +56,10 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 
 ## Decision Outcome
 
-Chosen: **option 1**. It is the only option that lets the new image serve real reads before the
-switch while keeping the switch entirely out of the auth layer, so the session cannot be collateral
-damage. The single-writer invariant is enforced positively (standby refuses writes and holds no
-broker connection) rather than hoped for. A graceful `nginx -s reload` is a better-understood drain
+Chosen: **option 1**. It is the only option that lets the new image fully come up and be checked
+before the switch while keeping the switch entirely out of the auth layer, so the session cannot be
+collateral damage. The single-writer invariant is enforced positively (a parked color has no
+services, and a demoted one refuses writes and holds no broker connection) rather than hoped for. A graceful `nginx -s reload` is a better-understood drain
 than rewriting Pomerium's config per deploy, and it works under every verifier.
 
 Option 2 was rejected because every switch would rewrite the auth config file, so a switch bug
@@ -82,10 +82,10 @@ problem we set out to fix.
   builds nothing and answers only health; a demoted or parked color refuses state-changing `/api/`
   requests with `503` ahead of the CSRF check. `readyz` reports the settled role, so the handoff never
   acts on a half-finished transition.
-* A cutover is a two-phase handoff: the old color demotes and confirms standby before the target
-  promotes, so the database and the broker have exactly one writer at every instant. The cost is a
-  few-seconds ingest gap and a window where writes return a retryable `503`; reads are never
-  interrupted.
+* A cutover is a two-phase handoff: the old color demotes and confirms it is demoted before the target
+  promotes, so the database and the broker have exactly one writer at every instant. The cost is an
+  ingest gap and a window of retryable `503` writes lasting the target's migration and startup; reads
+  are uninterrupted but briefly stale.
 * Pomerium's rendered routes target `http://ingress:8000`. The first rollout makes that change once
   (a single Pomerium config rewrite and brief blip); after it the app target is a constant, so a
   version bump no longer rewrites Pomerium and no switch touches it.
@@ -97,5 +97,5 @@ problem we set out to fix.
   the colors, their roles and images, and the ingress target. Renaming `app` to `app-blue`/
   `app-green` updates every caller of the service name (Compose `depends_on`, the `Makefile`, the
   e2e scripts).
-* SQLite stays single-writer; the standby refusal is kept on the `timescale` profile too, where
+* SQLite stays single-writer; the demoted/parked write refusal is kept on the `timescale` profile too, where
   Postgres would tolerate more but correctness does not require relaxing it.

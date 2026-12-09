@@ -77,7 +77,10 @@ in-memory situations, by how the container got there:
 
 Only an **active** container ever writes the database or holds the MQTT identity. A `parked` one
 cannot (it has no services); a `demoted` one does not (writers stopped, writes refused). That is the
-single-writer guarantee.
+single-writer guarantee. Every promotion builds services afresh and reloads site config, so a
+long-parked or demoted color promotes on current data rather than stale memory; `stop_active` stops
+the workers but leaves storage open, which a demoted color needs for reads, and storage closes only
+at process shutdown.
 
 `readyz` reports the settled role, not the role the file asks for: it reports `active` only once the
 build, migration and worker start have completed, and `demoted`/`parked` only once the workers are
@@ -90,7 +93,9 @@ active, MQTT); a `parked` container is never ready.
 `data/deploy/active_color` holds `blue` or `green`. Each container reads it at start and watches it
 (polling, as `pomerium-render` polls), and moves itself between states when it changes, without a
 restart. The file is mounted **read-only** into the app containers and written only by `./sensable`
-on the host (atomically, by rename), so a compromised app cannot flip roles. A missing, empty or
+on the host (atomically, by rename); `./data/deploy` is mounted as a directory, read-only, not a
+single file, so the renamed file's new inode is visible to the watcher, the lesson `config-reload.md`
+records for Pomerium. A missing, empty or
 unrecognized value leaves every container not-active (`parked` if never built, `demoted` if it was):
 the safe failure. `sensable setup` creates it (default `blue`) if absent, and `./sensable` never lets
 it and the ingress upstream disagree (below).
@@ -127,21 +132,27 @@ from phase 1 until phase 3; the web client retries. Ingest pauses for the same w
 **as long as the target's migration and startup take**, not a fixed few seconds, and is the price of
 the single-writer guarantee on a shared database.
 
-**Abort.** Each phase has a timeout. If the target fails to reach settled `active` and ready
-(migration or build error) within it, or the ingress reload fails, `./sensable` aborts: it rewrites
-`active_color` back to the old color, waits for the old color to settle `active` again (it restarts
-its workers; its migration is a no-op because the database is already at or past its head), and leaves
-the ingress on the old color. The stack is never left with no writer or the ingress pointed at a color
-that failed to come up.
+**Abort.** Each phase has a timeout (default a few minutes, enough for a migration; a `./sensable`
+flag overrides it). If the target fails to reach settled `active` and ready within it, or the ingress
+reload fails, `./sensable` aborts **in order**: it writes `active_color` back to the old color and
+first stands the target down, waiting until the target reports settled `demoted` or `parked` (its
+promotion is cancellable, so a slow migration does not keep writers running), and only then waits for
+the old color to resettle `active` (its migration is a no-op, the database being at or past its head)
+and leaves the ingress on the old color. Standing the target down before re-promoting the old color is
+what keeps the single-writer invariant through an abort. If the old color also fails to resettle,
+`./sensable` stops and reports rather than leaving a half state; recovering it is a manual
+`up`/`cutover`.
 
 ### The commands
 
 `./sensable standup [color]`: build or pull the `.env` image, create the idle color beside the active
 one with `docker compose up -d --no-deps app-<color>` (only that service, so Pomerium, the renderer
 and the ingress are untouched). It comes up `parked`, because `active_color` still names the other
-color, so it neither migrates nor writes. `standup` verifies it answers `/healthz` (the container runs
-on the new image) and reports when the image's Alembic head is ahead of the database, so the operator
-knows a migration will run at cutover. The new image is fully exercised, build, migration and all, at
+color, so it neither migrates nor writes. It runs the image pinned to that color's own version
+variable (below), so standing up a new tag for one color never moves the other. `standup` verifies it
+answers `/healthz` (the container runs on the new image) and, with a read-only CLI probe of the
+image's Alembic head against the database (the parked process opens no storage), reports when a
+migration will run at cutover. The new image is fully exercised, build, migration and all, at
 promotion in the next step, before any traffic moves to it.
 
 `./sensable cutover [color]`: the three phases of [the handoff](#handoff), with the abort path.
@@ -160,7 +171,9 @@ warns if the ingress upstream and `active_color` disagree.
 
 Moving an existing deployment onto this feature changes Pomerium's app routes from `http://app:8000`
 to `http://ingress:8000` once, a single Pomerium config rewrite and a brief blip, done by `./sensable
-up` on the upgraded stack. After it, `config_text`'s app target is the constant ingress host, so a
+up` on the upgraded stack, which also stops and removes the old single `app` container: it is an
+orphan under the new names, and left running it would ingest as a second writer, so `up` passes
+`--remove-orphans`. After it, `config_text`'s app target is the constant ingress host, so a
 later version bump does not rewrite Pomerium (the indirection is what removes per-deploy Pomerium
 churn). `pomerium-render` runs the app image; because its rendered output no longer varies with the
 app version, recreating it on a new image does not change Pomerium's config.
@@ -224,7 +237,9 @@ touches every caller of the name. Searched from the repo root; each is updated b
 
 * `compose.yaml`: `pomerium` `depends_on: app` becomes `depends_on: ingress`; `pomerium-render` drops
   its `depends_on: app` (it polls and tolerates an absent `users.json`). A new hardened `ingress`
-  service is added on `edge`.
+  service is added on `edge`. Each color's image is pinned by its own version variable
+  (`SENSABLE_VERSION_BLUE`/`SENSABLE_VERSION_GREEN`, each defaulting to `SENSABLE_VERSION`), so a
+  standup that bumps one color's tag does not move the other.
 * `sensable`: `cmd_setup`'s `dc build app`; `up`, `down`, `status`, `logs`, `restart` and the
   `usage()` text learn the colors (profiles below).
 * `Makefile`: `docker compose build app simulator`.
@@ -233,7 +248,8 @@ touches every caller of the name. Searched from the repo root; each is updated b
   lines becomes the default active color (`app-blue`); `tests/ci/test_e2e_builds.py` (the expected
   image sets `{"app","simulator","browser"}` and `{"app","simulator"}`) updates with them.
 * `README.md` (the `./sensable logs [service]` example lists `app`), `AGENTS.md` and other docs naming
-  the `app` service are updated narratively.
+  the `app` service, plus `.github/ISSUE_TEMPLATE/bug.yml` (`./sensable logs app`) and
+  `config-reload.md` (`restart app`), are updated narratively.
 
 Profiles: `./sensable` passes the needed color profile alongside the operator's own `COMPOSE_PROFILES`
 from `.env` (Compose unions them), so `blue`/`green` never clobber `zigbee`, `dev` or `timescale`.
@@ -249,9 +265,10 @@ from `.env` (Compose unions them), so `blue`/`green` never clobber `zigbee`, `de
    demote (stop them, close MQTT, keep services for reads, refuse writes). The lifespan is factored so
    its active-start and its stop are the same `start_active`/`stop_active` the watcher uses; a parked
    start builds nothing.
-3. Standby/demoted refuse `UNSAFE` `/api/` methods with `503` + `Retry-After`, ahead of the CSRF
-   check; a parked container `503`s all non-health routes. `readyz` reports the **settled** role and,
-   for a non-active container, is never ready; for active it keeps its database+MQTT meaning.
+3. A demoted container refuses `UNSAFE` `/api/` methods with `503` + `Retry-After`, ahead of the CSRF
+   check; a parked container `503`s all non-health routes. `readyz` gains a parked branch (it reads no
+   `svc`), reports the **settled** role, is never ready for a non-active container, and keeps its
+   database+MQTT meaning for active.
 4. `compose.yaml`: `app-blue`/`app-green` from one anchor (profiles `blue`/`green`); a hardened
    `ingress` nginx on `edge` with no host port; the caller updates in [Callers](#callers).
 5. `pomerium.py`: the app routes target `http://ingress:8000`.
@@ -280,7 +297,8 @@ Each names a test shape.
    parked container's color; within a poll it migrates, builds, `transports.connected` becomes True,
    the writers run, `/readyz` reports settled `active`, and its registry reflects a device row written
    to the database after it started (proving a fresh build). Its MQTT connects only after a previously
-   active container in the test has disconnected (no overlap).
+   active container in the test has disconnected (no overlap). A demoted container re-promoted
+   (rollback) also rebuilds fresh and restarts its workers.
 4. **Demotion keeps reads, stops writes.** Integration: flip `active_color` away; the writers stop,
    MQTT disconnects, `GET /api/...` still serves, `POST /api/...` returns `503` ahead of any CSRF 403,
    and `/readyz` reports settled `demoted`.
@@ -288,8 +306,9 @@ Each names a test shape.
    it writes `active_color`, waits for the old to report settled `demoted`, only then treats the target
    as promotable, waits for settled `active`+ready, only then reloads the ingress. A reordering
    (promote before demote settled) fails the test. The abort path: a target that never settles active
-   makes `cutover` rewrite `active_color` back, wait for the old to resettle active, and leave the
-   ingress on the old color.
+   within the phase timeout makes `cutover` first stand the target down to settled `demoted`/`parked`,
+   then resettle the old color `active`, then leave the ingress on the old color; a test that skips
+   standing the target down (so two colors could write at once) fails.
 6. **Reads survive, session survives.** e2e (mock IdP): log in, hold a GET reader, run a cutover; the
    reader sees **zero non-2xx responses** across the switch, and a request after cutover still
    authenticates on the same `_sensable` cookie.
@@ -308,13 +327,16 @@ Each names a test shape.
    see both; `retire` removes the idle color.
 10. **#150.** `setup`/`check`/`pair` use the `.env` values for image, version and base topic. (tests
     that set them only in a fake `.env` and assert the commands use them.)
+11. **First rollout.** tests/ci: the one-time upgrade leaves no orphaned `app` container (`up` passes
+    `--remove-orphans`), Pomerium's rendered routes target the ingress, and the ingress points at the
+    active color.
 
 ## Out of scope
 
 * No change to Pomerium's auth, routes policy, IdP or TLS; only the upstream host the app routes
   target, and only at the one-time first rollout.
-* No multi-writer storage. This guarantees one writer; it does not make SQLite take two. The standby
-  refusal holds on the `timescale` profile too (correct there, though Postgres would tolerate more).
+* No multi-writer storage. This guarantees one writer; it does not make SQLite take two. The demoted/parked
+  write refusal holds on the `timescale` profile too (correct there, though Postgres would tolerate more).
 * No automatic health-based failover and no promotion when the active color crashes: `cutover` is
   operator-run, with the abort path above. A crashed active leaves the ingress on a dead upstream until
   the operator runs `up`/`cutover`.
