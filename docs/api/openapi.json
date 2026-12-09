@@ -2413,6 +2413,179 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/properties/{prop}/override": {
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Override a property's spec",
+        "description": "Replace the property's override: each field named replaces that field of the spec below it, `null` overrides it to none, and a field left out comes from the layer below. 404 for a property the device does not have, 409 for a derived one or a device not in its transport's device list, 422 naming the field. Requires the admin role (docs/specs/transports.md).",
+        "operationId": "put_property_override_api_v1_devices__device_id__properties__prop__override_put",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "prop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prop"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyOverrideIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Clear a property's override",
+        "description": "The property's spec comes from the layers below again. 404 when no override is stored, 409 for a device not in its transport's device list. Requires the admin role.",
+        "operationId": "delete_property_override_api_v1_devices__device_id__properties__prop__override_delete",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          },
+          {
+            "name": "prop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prop"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/locations/import": {
       "get": {
         "tags": [
@@ -5640,7 +5813,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `transport` when a transport's connection or health changes (its `/site` `transports` entry), `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog` when the device list or a property override changes (refetch `/devices`), `transport` when a transport's connection or health changes (its `/site` `transports` entry), `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -9295,6 +9468,29 @@
             "title": "Derived",
             "description": "Computed by Sensable from other properties (docs/specs/derived-humidity.md).",
             "default": false
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "self-description",
+              "inference",
+              "derived"
+            ],
+            "title": "Source",
+            "description": "The layer the spec comes from below any override: the transport's description, inference from a reported value, or computed by Sensable."
+          },
+          "override": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override",
+            "description": "An admin's override, the fields it names; a field it names comes from the override, any other from `source`."
           }
         },
         "type": "object",
@@ -9304,9 +9500,193 @@
           "name",
           "access",
           "writable",
-          "diagnostic"
+          "diagnostic",
+          "source"
         ],
         "title": "PropertyOut"
+      },
+      "PropertyOverrideIn": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "numeric",
+                  "binary",
+                  "enum",
+                  "text"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "config",
+                  "diagnostic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "value_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Min"
+          },
+          "value_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Max"
+          },
+          "value_step": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Step"
+          },
+          "value_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value On"
+          },
+          "value_off": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Off"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "type": "array",
+                "maxItems": 64,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          },
+          "settable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PropertyOverrideIn",
+        "description": "An admin's override of one property's spec: each field named replaces that field of the\nspec below it, and ``null`` overrides it to none (docs/specs/transports.md)."
       },
       "PushDefaults": {
         "properties": {

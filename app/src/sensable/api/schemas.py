@@ -282,6 +282,55 @@ class PropertyOut(BaseModel):
         False,
         description="Computed by Sensable from other properties (docs/specs/derived-humidity.md).",
     )
+    source: Literal["self-description", "inference", "derived"] = Field(
+        description="The layer the spec comes from below any override: the transport's "
+        "description, inference from a reported value, or computed by Sensable."
+    )
+    override: dict[str, Any] | None = Field(
+        None,
+        description="An admin's override, the fields it names; a field it names comes from the "
+        "override, any other from `source`.",
+    )
+
+
+_Number = StrictInt | Annotated[StrictFloat, Field(allow_inf_nan=False)]
+_Finite = Annotated[float, Field(allow_inf_nan=False)]
+_Text = Annotated[StrictStr, Field(min_length=1, max_length=64)]
+
+
+class PropertyOverrideIn(BaseModel):
+    """An admin's override of one property's spec: each field named replaces that field of the
+    spec below it, and ``null`` overrides it to none (docs/specs/transports.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: Annotated[StrictStr, Field(min_length=1, max_length=60)] | None = None
+    unit: Annotated[StrictStr, Field(min_length=1, max_length=16)] | None = None
+    type: Literal["numeric", "binary", "enum", "text"] | None = None
+    category: Literal["config", "diagnostic"] | None = None
+    value_min: _Finite | None = None
+    value_max: _Finite | None = None
+    value_step: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+    value_on: _Text | StrictBool | _Number | None = None
+    value_off: _Text | StrictBool | _Number | None = None
+    values: Annotated[list[_Text | _Number], Field(min_length=1, max_length=64)] | None = None
+    settable: StrictBool | None = None
+
+    @field_validator("type", "settable")
+    @classmethod
+    def _not_null(cls, v: Any) -> Any:
+        if v is None:
+            raise ValueError("may not be null")
+        return v
+
+    @model_validator(mode="after")
+    def _names_a_field(self) -> PropertyOverrideIn:
+        if not self.model_fields_set:
+            raise ValueError("an override names at least one field")
+        return self
+
+    def fields(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in self.model_fields_set}
 
 
 class PanelOut(BaseModel):

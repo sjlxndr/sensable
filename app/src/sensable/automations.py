@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
+from .remote import setting_type
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -355,6 +356,10 @@ class Automations:
         dev = self.registry.get(out.device)
         if dev is None or self._quiet(dev, now) or self.settings.hidden(dev):
             return
+        spec = dev.properties.get(out.property)
+        setting = spec is not None and setting_type(spec) is not None
+        if not can_be_output(dev, out.property, setting):
+            return  # an override made it something else; it acts once it qualifies again
         wanted = raw_value(dev, out.property, status.value)
         if dev.state.get(out.property) == wanted:
             return

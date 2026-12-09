@@ -112,10 +112,10 @@ working.
 `tests/test_features.py`, `tests/test_alert_settings.py`, `tests/test_alert_levels.py`,
 `tests/test_alert_ack.py`, `tests/test_alert_device.py`, `tests/test_site_settings.py`,
 `tests/test_site_area.py`, `tests/test_users.py`, `tests/test_units_retention.py`,
-`tests/test_app_name.py`, `tests/test_remote_settings.py`, `tests/test_automations.py` and
-`tests/test_transports.py`, and every kind's, type's and transport's tests (the
-`src/sensable/panels/kinds`, `src/sensable/designations/types` and `src/sensable/transports`
-directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+`tests/test_app_name.py`, `tests/test_remote_settings.py`, `tests/test_automations.py`,
+`tests/test_transports.py` and `tests/test_property_overrides.py`, and every kind's, type's and
+transport's tests (the `src/sensable/panels/kinds`, `src/sensable/designations/types` and
+`src/sensable/transports` directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's or transport's tests need
 no entry. To
@@ -133,6 +133,7 @@ SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:5543
   tests/test_alert_device.py tests/test_site_settings.py tests/test_site_area.py \
   tests/test_users.py tests/test_units_retention.py tests/test_app_name.py \
   tests/test_remote_settings.py tests/test_automations.py tests/test_transports.py \
+  tests/test_property_overrides.py \
   src/sensable/panels/kinds src/sensable/designations/types src/sensable/transports
 docker rm -f sensable-ts
 ```

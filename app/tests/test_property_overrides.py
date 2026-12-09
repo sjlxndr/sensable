@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
@@ -143,7 +142,7 @@ def test_null_overrides_a_field_to_none(c: TestClient) -> None:
     r = c.put(url(TH, "temperature"), json={"unit": None}, headers=ADMIN)
     assert r.status_code == 200, r.text
     after = prop(c, TH, "temperature")
-    assert after is not None and "unit" not in after
+    assert after is not None and after["unit"] is None
     assert after["override"] == {"unit": None}
 
 
@@ -213,7 +212,7 @@ def test_a_described_override_survives_a_restart(settings: Settings) -> None:
 def test_an_override_is_never_stored_in_the_device_row(c: TestClient) -> None:
     c.put(url(TH, "temperature"), json={"label": "Soil"}, headers=ADMIN)
     rows = {r["id"]: r for r in c.portal.call(svc(c).storage.list_devices)}
-    assert "label" not in rows[TH]["properties"]["temperature"]
+    assert rows[TH]["properties"]["temperature"].get("label") != "Soil"
 
 
 def test_a_harmless_override_is_not_refused_for_what_the_lower_layers_lack(c: TestClient) -> None:
@@ -303,8 +302,8 @@ def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
         ({"settable": None}, "settable"),
         ({"type": "list"}, "type"),
         ({"category": "other"}, "category"),
-        ({"value_min": math.nan}, "value_min"),
-        ({"value_max": math.inf}, "value_max"),
+        (b'{"value_min": NaN}', "value_min"),
+        (b'{"value_max": Infinity}', "value_max"),
         ({"value_step": 0}, "value_step"),
         ({"value_step": -1}, "value_step"),
         ({"label": ""}, "label"),
@@ -321,9 +320,13 @@ def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
     ],
 )
 def test_an_invalid_body_is_422_naming_the_field(
-    c: TestClient, body: dict[str, Any], field: str
+    c: TestClient, body: dict[str, Any] | bytes, field: str
 ) -> None:
-    r = c.put(url(TH, "temperature"), json=body, headers=ADMIN)
+    if isinstance(body, bytes):  # JSON's non-finite numbers, which httpx will not write
+        headers = {**ADMIN, "Content-Type": "application/json"}
+        r = c.put(url(TH, "temperature"), content=body, headers=headers)
+    else:
+        r = c.put(url(TH, "temperature"), json=body, headers=ADMIN)
     assert r.status_code == 422, r.text
     assert field in r.text
 

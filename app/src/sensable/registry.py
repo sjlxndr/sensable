@@ -12,7 +12,15 @@ from typing import TYPE_CHECKING, Any
 
 from .config import DeviceOverride, SiteConfig
 from .derived import with_derived
-from .properties import DeviceInfo, PropertySpec, infer_spec
+from .properties import (
+    DERIVED,
+    INFERENCE,
+    SELF_DESCRIPTION,
+    DeviceInfo,
+    PropertySpec,
+    apply_override,
+    infer_spec,
+)
 
 if TYPE_CHECKING:
     from .device_settings import DeviceSettings
@@ -31,7 +39,14 @@ class Device:
         self.provisional = provisional
         """The ID stands for a device its transport has not listed yet."""
         self.info: DeviceInfo | None = None
+        self.below: dict[str, PropertySpec] = {}
+        """Each property's spec from the layers below any override, derived ones included."""
+        self.sources: dict[str, str] = {}
+        """Each property's layer below any override: self-description, inference or derived."""
+        self.overrides: dict[str, dict[str, Any]] = {}
+        """An admin's override fields by property, shared with the registry."""
         self.properties: dict[str, PropertySpec] = {}
+        """The resolved specs: ``below`` with the overrides merged in."""
         self.state: dict[str, Any] = {}
         self.last_seen: datetime | None = None
         self.availability: str | None = None
@@ -62,12 +77,41 @@ class Device:
     def battery_powered(self) -> bool:
         return bool(self.info and self.info.battery_powered) or "battery" in self.properties
 
+    def describe(self, specs: dict[str, PropertySpec]) -> None:
+        """The transport's description: it replaces the described specs, and the inferred specs of
+        properties it does not describe stay."""
+        inferred = {
+            k: s
+            for k, s in self.below.items()
+            if self.sources.get(k) == INFERENCE and k not in specs
+        }
+        self.sources = {k: SELF_DESCRIPTION for k in specs} | {k: INFERENCE for k in inferred}
+        self._resolve({**specs, **inferred})
+
+    def resolve(self) -> None:
+        """Merge the overrides again, after one changed."""
+        self._resolve({k: s for k, s in self.below.items() if not s.derived})
+
+    def _resolve(self, base: dict[str, PropertySpec]) -> None:
+        self.below = with_derived(base)
+        for k, s in self.below.items():
+            if s.derived:
+                self.sources[k] = DERIVED
+        self.properties = {
+            k: apply_override(s, self.overrides[k]) if k in self.overrides and not s.derived else s
+            for k, s in self.below.items()
+        }
+
     def spec(self, prop: str, value: Any) -> PropertySpec | None:
         spec = self.properties.get(prop)
         if spec is None:
-            spec = infer_spec(prop, value)
-            if spec is not None:
-                self.properties[prop] = spec  # remember inferred numeric keys
+            inferred = infer_spec(prop, value)
+            if inferred is not None:  # remember inferred numeric keys
+                self.sources[prop] = INFERENCE
+                self._resolve(
+                    {**{k: s for k, s in self.below.items() if not s.derived}, prop: inferred}
+                )
+                spec = self.properties[prop]
         return spec
 
 
@@ -85,6 +129,8 @@ class Registry:
         self.settings = settings
         self.by_id: dict[str, Device] = {}
         self.by_name: dict[str, Device] = {}
+        self.overrides: dict[str, dict[str, dict[str, Any]]] = {}
+        """Admin overrides by device ID, then property; each device holds its own entry."""
         self.lock = asyncio.Lock()
 
     def get(self, key: str) -> Device | None:
@@ -99,6 +145,12 @@ class Registry:
     def _index(self, dev: Device) -> None:
         self.by_id[dev.id] = dev
         self.by_name[dev.friendly_name] = dev
+        dev.overrides = self.overrides.setdefault(dev.id, {})
+        dev.resolve()
+
+    def load_overrides(self, rows: dict[str, dict[str, dict[str, Any]]]) -> None:
+        """The stored overrides, by device ID then property; before the devices load."""
+        self.overrides = rows
 
     def _mark_shared_names(self) -> None:
         counts = Counter(d.friendly_name for d in self.by_id.values())
@@ -129,7 +181,7 @@ class Registry:
                 )
                 for k, p in (r.get("properties") or {}).items()
             }
-            dev.properties = with_derived(stored)
+            dev.describe(stored)
             dev.info = (
                 DeviceInfo(
                     id=r["id"],
@@ -172,7 +224,7 @@ class Registry:
         dev.transport = transport
         dev.provisional = not listed
         dev.info = info
-        dev.properties = with_derived(dict(info.properties))
+        dev.describe(dict(info.properties))
         dev.in_catalog = listed
         self.add(dev)
         return {
