@@ -206,7 +206,9 @@ Acceptance criteria:
 
 ### Out of scope
 
-* OTA firmware, bindings, groups, and blocking a device on remove (ADR-0022, Decided).
+* OTA firmware, bindings, groups, and blocking a device on remove (ADR-0022, Decided). OTA
+  firmware is also available in Sensable under
+  [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md).
 * A feature flag for either function (ADR-0022, Decided).
 * Showing an interview's progress beyond the busy label and the status line, or its result
   after a 504.

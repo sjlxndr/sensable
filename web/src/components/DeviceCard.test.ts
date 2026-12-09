@@ -106,3 +106,16 @@ test('with every alert acknowledged, the card shows no alert badge', () => {
   render(DeviceCard, { device: plug(null) });
   expect(screen.queryByText(/alert/)).toBeNull();
 });
+
+// docs/specs/derived-humidity.md, Calculated marker
+test('a chosen derived reading carries the calculated marker', () => {
+  const d = plug(['power', 'dew_point']);
+  d.properties = [
+    ...d.properties,
+    prop('dew_point', { unit: '°C', derived: true, label: 'Dew point' }),
+  ];
+  d.state = { ...d.state, dew_point: 9.26 };
+  render(DeviceCard, { device: d });
+  expect(readings()).toEqual(['Power', 'Dew point (calculated)']);
+  expect(document.querySelectorAll('dt .calculated')).toHaveLength(1);
+});

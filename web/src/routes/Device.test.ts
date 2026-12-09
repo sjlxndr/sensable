@@ -167,22 +167,22 @@ describe('humidity measure toggle', () => {
     render(DevicePage, { id: 'a' });
     expect(pressed('Dew point')).toBe('true');
     expect(pressed('Absolute humidity')).toBe('false');
-    expect(chart('Dew point')).toBeTruthy();
+    expect(chart('Dew point (calculated)')).toBeTruthy();
 
     await fireEvent.click(within(measure()).getByRole('button', { name: 'Absolute humidity' }));
 
     expect(pressed('Dew point')).toBe('false');
     expect(pressed('Absolute humidity')).toBe('true');
-    expect(chart('Absolute humidity')).toBeTruthy();
-    expect(screen.queryByRole('figure', { name: 'Dew point' })).toBeNull();
+    expect(chart('Absolute humidity (calculated)')).toBeTruthy();
+    expect(screen.queryByRole('figure', { name: 'Dew point (calculated)' })).toBeNull();
     expect(pending.some((r) => r.path.includes('/properties/absolute_humidity/'))).toBe(true);
 
     await fireEvent.click(within(measure()).getByRole('button', { name: 'Dew point' }));
 
     expect(pressed('Dew point')).toBe('true');
     expect(pressed('Absolute humidity')).toBe('false');
-    expect(chart('Dew point')).toBeTruthy();
-    expect(screen.queryByRole('figure', { name: 'Absolute humidity' })).toBeNull();
+    expect(chart('Dew point (calculated)')).toBeTruthy();
+    expect(screen.queryByRole('figure', { name: 'Absolute humidity (calculated)' })).toBeNull();
   });
 
   test('goes back to dew point on another device', async () => {
@@ -193,7 +193,7 @@ describe('humidity measure toggle', () => {
     await rerender({ id: 'b' });
 
     expect(pressed('Dew point')).toBe('true');
-    expect(chart('Dew point')).toBeTruthy();
+    expect(chart('Dew point (calculated)')).toBeTruthy();
   });
 });
 
@@ -201,11 +201,11 @@ describe('the shared chart after a switch', () => {
   test('stops showing the previous measure while the next one loads', async () => {
     render(DevicePage, { id: 'a' });
     await answer('dew_point', 9.3, '°C');
-    expect(chart('Dew point').textContent).toContain('latest 9.3');
+    expect(chart('Dew point (calculated)').textContent).toContain('latest 9.3');
 
     await fireEvent.click(within(measure()).getByRole('button', { name: 'Absolute humidity' }));
 
-    expect(chart('Absolute humidity').textContent).not.toContain('latest');
+    expect(chart('Absolute humidity (calculated)').textContent).not.toContain('latest');
   });
 
   test('draws nothing from a slow response for the measure switched away from', async () => {
@@ -215,7 +215,7 @@ describe('the shared chart after a switch', () => {
     await answer('absolute_humidity', 8.62, 'g/m³');
     await answer('dew_point', 9.3, '°C');
 
-    const text = chart('Absolute humidity').textContent;
+    const text = chart('Absolute humidity (calculated)').textContent;
     expect(text).toContain('latest 8.62');
     expect(text).not.toContain('9.3');
   });
@@ -227,7 +227,7 @@ describe('the shared chart after a switch', () => {
     await answer('absolute_humidity', 8.62, 'g/m³');
     await fail('dew_point');
 
-    const text = chart('Absolute humidity').textContent;
+    const text = chart('Absolute humidity (calculated)').textContent;
     expect(text).toContain('latest 8.62');
     expect(text).not.toContain('Could not load history');
   });
@@ -236,7 +236,7 @@ describe('the shared chart after a switch', () => {
     render(DevicePage, { id: 'a' });
     await fireEvent.click(within(measure()).getByRole('button', { name: 'Absolute humidity' }));
     await answer('absolute_humidity', 8.62, 'g/m³');
-    expect(chart('Absolute humidity').textContent).toContain('1 readings');
+    expect(chart('Absolute humidity (calculated)').textContent).toContain('1 readings');
 
     app.lastEvent = {
       device: 'b',
@@ -245,7 +245,7 @@ describe('the shared chart after a switch', () => {
     };
     app.tick++;
     await settle();
-    expect(chart('Absolute humidity').textContent).toContain('1 readings');
+    expect(chart('Absolute humidity (calculated)').textContent).toContain('1 readings');
 
     app.lastEvent = {
       device: 'a',
@@ -255,7 +255,7 @@ describe('the shared chart after a switch', () => {
     app.tick++;
     await settle();
 
-    const text = chart('Absolute humidity').textContent;
+    const text = chart('Absolute humidity (calculated)').textContent;
     expect(text).toContain('2 readings');
     expect(text).toContain('latest 9.41');
   });
@@ -512,6 +512,32 @@ describe('the Alerts section', () => {
     app.devices = { a: { ...device('a'), in_catalog: false } };
     render(DevicePage, { id: 'a' });
     expect(heading()).toBeNull();
+  });
+});
+
+// docs/specs/derived-humidity.md, Calculated marker
+describe('the calculated marker', () => {
+  test('follows a derived label in its chart heading and Current values term only', async () => {
+    const d = device('a');
+    d.state = { temperature: 20, humidity: 50, dew_point: 9.26, absolute_humidity: 8.62 };
+    app.devices = { a: d };
+    render(DevicePage, { id: 'a' });
+    await settle();
+
+    const heading = within(chart('Dew point (calculated)')).getByRole('heading');
+    expect(heading.querySelector('.calculated')?.textContent).toBe('(calculated)');
+    expect(within(chart('Temperature')).getByRole('heading').textContent).toBe('Temperature');
+    expect(within(measure()).getByRole('button', { name: 'Dew point' })).toBeTruthy();
+
+    const now = screen.getByRole('region', { name: 'Current values' });
+    const terms = [...now.querySelectorAll('dt')].map((t) => t.textContent);
+    expect(terms).toEqual([
+      'Temperature',
+      'Humidity',
+      'Dew point (calculated)',
+      'Absolute humidity (calculated)',
+    ]);
+    expect(now.querySelectorAll('dt .calculated')).toHaveLength(2);
   });
 });
 

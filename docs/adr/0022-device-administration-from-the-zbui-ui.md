@@ -13,6 +13,9 @@ Amended by [ADR-0023](0023-track-what-zbui-asked-for.md): phase 3's re-interview
 answer at once and are tracked in the background
 ([docs/specs/maintenance-tracking.md](../specs/maintenance-tracking.md)).
 
+Amended by [ADR-0031](0031-firmware-updates-as-a-transport-capability.md): OTA firmware
+is also available in the Sensable UI, as a transport capability behind its own flag.
+
 ## Audience
 
 The owner, who settled the decisions below, and whoever writes each phase's spec, who takes
