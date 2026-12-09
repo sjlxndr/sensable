@@ -87,8 +87,9 @@ The shape the spec starts from:
   update, and start one.
 * A neutral update status per device, computed by the transport from the device's stored state
   ([firmware-updates.md](../specs/firmware-updates.md)): installed version, available version,
-  and a state (up to date, available, updating with progress, failed), with the available
-  release's notes and source when the transport reports them (owner, 2026-12-09).
+  and a state (up to date, available, scheduled, updating with progress), with the available
+  release's notes and source when the transport reports them (owner, 2026-12-09). A failed
+  update is the outcome of the request Sensable sent, not a state.
   A Sonoff sensor's `update` property, captured by the owner, reads
   `{"installed_version":4101,"latest_version":4103,"state":"available","latest_release_notes":
   "...","latest_source":"https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/..."}`.

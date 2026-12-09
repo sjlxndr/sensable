@@ -3,6 +3,10 @@
 Status: draft. Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
 first, behind a feature flag off by default, and a `firmware-update` alert off by default.
+Amends [alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md) and
+[user-prefs.md](user-prefs.md) (a fourth built-in alert), [features-switch.md](features-switch.md)
+(a fourth feature) and [z2m-maintenance.md](z2m-maintenance.md) (its Threat model refusal 6
+counts seven `bridge/request/` topics).
 
 ## Audience
 
@@ -17,27 +21,32 @@ and needs to know what offering firmware updates takes.
   its status would come from its own state messages through the same `firmware(device)` call,
   and a supplied image would be one more argument to `update`, which ADR-0031 defers. Nothing
   here assumes the transport finds the image itself except Zigbee2MQTT's own implementation.
-* **ADR-0031 says the transport reports the status "as events".** This spec has the transport
-  compute it from the device's stored state instead (`firmware(device)`, below). Zigbee2MQTT
-  already puts the status in the device's state, which Sensable stores and reloads at start
-  (`last_state`), so the status survives a restart with no new storage. A transport whose status
-  arrives on its own topic carries it in a `Report`, as any value is. ADR-0031's line is
-  amended to say so.
-* **ADR-0031 lists `failed` among the states.** Zigbee2MQTT documents four `update` states
+* **ADR-0031 first said the transport reports the status "as events".** This spec has the
+  transport compute it from the device's stored state instead (`firmware(device)`, below).
+  Zigbee2MQTT already puts the status in the device's state, which Sensable stores and reloads at
+  start (`last_state`), so the status survives a restart with no new storage. A transport whose
+  status arrives on its own topic carries it in a `Report`, as any value is. ADR-0031 is amended
+  to say so.
+* **ADR-0031 first listed `failed` among the states.** Zigbee2MQTT documents four `update` states
   (`idle`, `available`, `scheduled`, `updating`) and none for a failure. A failure is the
-  outcome of a request Sensable sent (Behavior 9), not a state of the device.
+  outcome of a request Sensable sent (Behavior 9), not a state of the device; ADR-0031 is
+  amended to say so.
 * **An update outlasts every request timeout.** Zigbee2MQTT answers `ota_update/update` once the
   update finishes, which its documentation puts at 10 to 100 minutes. Both routes answer 202 at
   once and the request is tracked in the background, as maintenance-tracking.md does for
   re-interview and reconfigure, with a limit long enough for an update.
-* **A sleeping device does not answer.** Zigbee2MQTT's documentation says a battery device
-  usually answers a check or an update only when woken right before it. The controls say so;
-  Sensable does not schedule (Out of scope).
+* **A sleeping device does not answer.** Zigbee2MQTT's documentation says to wake a device that
+  does not respond right before a check or an update, and that battery devices usually need it.
+  The controls say so; Sensable does not schedule (Out of scope).
 * **Zigbee2MQTT's request takes a firmware source.** `ota_update/update` accepts a `url` (an
   index, a firmware file or hex data) besides the device's `id`. ADR-0031 defers supplied
   images, so Sensable sends the `id` and nothing else (Threat model).
 * **The flag covers acting, not reading.** The status and the alert read only what the device
   already reports, so they work with the flag off (ADR-0031, Decided).
+* **The alerts re-evaluate at start before transports exist.** `build_services` runs the alert
+  engine's rescope before it builds the transports, and alert-rescope-at-start.md fixes that
+  order. The statuses are computed once the transports are built, and the alert is raised for
+  them then (Behaviors 13 and 16), so that order stays.
 
 ## Terms
 
@@ -56,12 +65,12 @@ and needs to know what offering firmware updates takes.
    | Field | Type | Meaning |
    |---|---|---|
    | `state` | `current`, `available`, `scheduled` or `updating` | No update known; one is available; one starts at the device's next check; one is running |
-   | `installed` | string or null | The version installed, as the transport gives it |
-   | `available` | string or null | The version on offer, as the transport gives it |
+   | `installed` | string of at most 64 characters, or null | The version installed, as the transport gives it |
+   | `available` | string of at most 64 characters, or null | The version on offer, as the transport gives it |
    | `progress` | number 0 to 100, or null | While `updating` |
    | `remaining` | whole seconds, or null | While `updating`: the transport's estimate |
-   | `notes` | string or null | The release notes of the version on offer |
-   | `source` | string or null | Where the version on offer comes from |
+   | `notes` | string of at most 2000 characters, or null | The release notes of the version on offer |
+   | `source` | string of at most 2000 characters, or null | Where the version on offer comes from |
 
 2. And a protocol `Updates`, beside `Renames` and `Removes`, for a transport with `firmware`:
    * `firmware(device) -> FirmwareStatus | None`: the device's status, computed from
@@ -73,18 +82,21 @@ and needs to know what offering firmware updates takes.
      cannot be sent, and nothing else. Neither waits for the answer. The core never calls them
      for a device its transport does not list (Behavior 7).
 3. The capability table in [transports.md](transports.md) gains `firmware`: yes for
-   `zigbee2mqtt`, no for the others; its method table gains the three calls.
+   `zigbee2mqtt`, no for the others; its method table gains the three calls. The `bench` test
+   transport in `app/tests/transports/`, which declares every capability, implements `Updates`
+   with answers its tests set.
 
 ### Zigbee2MQTT
 
 4. `firmware(device)` reads `device.state["update"]`. It answers None unless that is an object
    whose `state` is `idle` (read as `current`), `available`, `scheduled` or `updating`. Then:
-   `installed` from `installed_version` and `available` from `latest_version`, each a string or
-   number given as a string; `progress` from `progress` and `remaining` from `remaining`, each a
-   finite number, kept only while `updating`, `progress` clamped to 0 to 100 and `remaining`
-   rounded to whole seconds at 0 or more; `notes` from `latest_release_notes` and `source` from
-   `latest_source`, each a string cut to 2000 characters. A field of any other type is null.
-   A sensor's `update` as captured by the owner (2026-12-09):
+   `installed` from `installed_version` and `available` from `latest_version`, each a string, or
+   a number other than a boolean given as a string, cut to 64 characters; `progress` from
+   `progress` and `remaining` from `remaining`, each a finite number other than a boolean, kept
+   only while `updating`, `progress` clamped to 0 to 100 and `remaining` rounded to whole seconds
+   at 0 or more; `notes` from `latest_release_notes` and `source` from `latest_source`, each a
+   string cut to 2000 characters. A field of any other type is null. A sensor's `update` as
+   captured by the owner (2026-12-09):
    `{"installed_version":4101,"latest_version":4103,"state":"available","latest_release_notes":"1. Optimized power consumption...","latest_source":"https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/Sonoff/SN-TLSR8656-02B-01-v1.0.7.ota"}`.
 5. `check` publishes `<base>/bridge/request/device/ota_update/check` and `update` publishes
    `<base>/bridge/request/device/ota_update/update`, each with the payload
@@ -93,8 +105,7 @@ and needs to know what offering firmware updates takes.
    `error` when a string, else `request failed`; a check's `update_available` is
    `data.update_available` when a boolean, else null.
 6. `./sensable setup` grants the `sensable` MQTT user write on exactly those two topics, beside
-   the five it has, and no other `bridge/request/` topic. `docs/architecture.md`'s ACL baseline
-   lists them.
+   the five it has, and no other `bridge/request/` topic.
 
 ### Requests
 
@@ -102,13 +113,14 @@ and needs to know what offering firmware updates takes.
    order: without the admin role, 403; with `features.firmware` off, 403 "firmware updates are
    disabled (features.firmware)", as `require_pairing` answers; a device unknown or hidden, 404; a
    device whose transport is off or lacks `firmware`, 409 (`require_transport`); a device its
-   transport does not list (`in_catalog` false), 409 "This device is not in its transport's device
-   list"; for `update`, a device whose status is `updating`, 409 "This device is already updating",
-   and one whose status is anything else but `available`, 409 "No update is available for this
-   device: check first"; a device with a pending request of either kind, 409 "A firmware check or
-   update of this device is still running: wait for it to finish". The last check reserves the
-   device with no await before it, as maintenance-tracking.md's Behavior 1 does, and every exit that
-   does not record the request releases it.
+   transport does not list (`in_catalog` false), 409 "This device is not in its transport's
+   device list"; for `update` only, by the device's held status (Behavior 13): `updating`, 409
+   "This device is already updating"; `scheduled`, 409 "An update is already scheduled for this
+   device"; `current` or none, 409 "No update is available for this device: check first"; then
+   a device with a pending request of either kind, 409 "A firmware check or update of this
+   device is still running: wait for it to finish". A check is refused by no status. The last
+   check reserves the device with no await before it, as maintenance-tracking.md's Behavior 1
+   does, and every exit that does not record the request releases it.
 8. They then write one audit entry, action `device.firmware_check` or `device.firmware_update`,
    the device ID as target, detail `{}` for a check and `{"from": installed, "to": available}`
    for an update, before the publish; call the transport; and on success record the request as
@@ -118,80 +130,106 @@ and needs to know what offering firmware updates takes.
    and `unknown` when its limit passes first: 600 s for a check, 3 h for an update. A later
    answer is ignored. Nothing is sent again. The outcome is logged, not audited.
 10. An ended request is held for 1 h, then dropped. Nothing is stored; a restart drops every
-    request, and an answer to one sent before it is ignored. One tracker lives in the app's
-    services, in `app/src/sensable/firmware.py`, with `limits` and `keep_ended` as attributes
-    tests set.
+    request, and an answer to one sent before it is ignored. The tracker is part of the firmware
+    service in `app/src/sensable/firmware.py` (Behavior 13), with `limits` and `keep_ended` as
+    attributes tests set.
 11. Each request: `id` (a random UUID), `device`, `action` (`check` or `update`), `status`
     (`pending`, `ok`, `error`, `unknown`), `created`, `deadline` (while pending, else null),
     `ended`, `error`, and for a check `update_available`. `GET /firmware/requests` lists every
-    held request for the admin role, newest first, leaving out hidden and gone devices. Every
-    change publishes a `firmware_request` event carrying the request without `error`.
+    held request for the admin role only, newest first, leaving out hidden and gone devices.
+    Every change publishes a `firmware_request` event carrying the request without `error`.
+12. For an admin, the web reads `GET /firmware/requests` on load, when the stream first opens,
+    and on every reconnect, and applies `firmware_request` events as they arrive, by the rules
+    of maintenance-tracking.md's Behavior 14: one copy per `id`, an ended copy over a pending
+    one, then one with `error` text over one without, else the newer; a read keeps only what it
+    lists; an event that ends a request as `error` makes the web read the list again for the
+    text. Nobody else reads it.
 
 ### Status
 
-12. `DeviceOut` gains `firmware`: the device's status, or null when its transport is off, lacks
-    `firmware`, or `firmware(device)` answers None. Every role sees it.
-13. After each report that is not a republish, for a device whose transport has `firmware`,
-    ingest computes the status; when it differs from the last one computed for the device, it
-    publishes a `firmware` event, `{"device": <id>, "firmware": <status or null>}`, and hands the
-    status to the alert engine (Behavior 15). The last status is held in memory; at start it is
-    computed from the stored state.
+13. One firmware service in the app's services holds the tracker and each device's status. It
+    computes a device's status with its transport's `firmware(device)`, for a device whose
+    transport is enabled and has `firmware`, and holds None for any other. While a status is
+    `updating` and lacks `installed` or `available`, it keeps the held status's value for each.
+    It computes every device's status once the transports are built at start, then has the alert
+    engine raise `firmware-update` (Behavior 16). After each report that is not a republish, for
+    a device whose transport has `firmware`, ingest has it compute the device's status; when the
+    status differs from the held one it replaces it, publishes a `firmware` event,
+    `{"device": <id>, "firmware": <status or null>}`, and hands the status to the alert engine.
+14. `DeviceOut` gains `firmware`, the held status or null, which every role sees.
 
 ### The alert
 
-14. A built-in alert, ID `firmware-update`, title "Firmware update available", beside `offline`,
-    `stale` and `battery-low`. `AlertSettings` gains `firmware_update` with `on` (default false) and
-    `severity` (default `info`), as a field with that default, so stored settings without it read
-    the defaults; `AlertSettingsIn` (`PATCH /alerts/settings`) takes it as it takes `offline`, and
-    `GET /alerts/settings` answers it. The file's `alerts.defaults` gains `firmware_update: false`,
-    which sets `on`, with severity `info`. A device's override sets `on` and `severity`, as for
-    `offline`; it is offered only for a device whose transport has `firmware`, and refused with 409
-    for any other.
-15. While it is on for a device, it fires when the device's status turns `available` and
-    resolves when the status is anything else or null. Turning it on, for the site or for a
-    device, and the rescope at start fire it for every device whose status is `available` then,
-    as Behavior 7 of [alerts-per-device.md](alerts-per-device.md) does for `offline`. Reminders
-    follow the site's `repeat`.
-16. It appears wherever the other built-ins do: the alert settings in the Administration page,
-    the device's alert settings, `GET /alert-rules` while on, and the push mute list.
+15. A built-in alert, ID `firmware-update`, kind `firmware`, title "Firmware update available",
+    after `offline`, `stale` and `battery-low` wherever they are listed in that order.
+    `AlertSettings` gains `firmware_update` with `on` (default false) and `severity` (default
+    `info`), as a field with that default, so stored settings without it read the defaults.
+    `AlertSettingsIn` (`PATCH /alerts/settings`) takes it as it takes `offline`, and
+    `GET /alerts/settings` answers it. The file's `alerts.defaults` gains
+    `firmware_update: false`, which sets `on`, with severity `info`; `_file_settings` and the
+    alerts switch's import carry it. `AlertRuleOut.kind` and the web's types gain `firmware`.
+16. It behaves as `offline` does in every respect but what raises it: the same per-device
+    override of `on` and `severity`, the same gates (a hidden or unplaced device, a device with
+    its alerts off, a removed device raise nothing, and an alert they cover ends as `offline`'s
+    does), the same reminders on the site's `repeat`. While on for a device, it fires when the
+    device's held status turns `available` and resolves when it is anything else or None. Every
+    rescope, as `offline` is raised by Behavior 7 of [alerts-per-device.md](alerts-per-device.md)
+    (turning it on for the site or a device, turning a device's alerts back on, unhiding a
+    device), and the raise after the statuses are computed at start (Behavior 13), fire it for
+    each device whose held status is `available` then. Its value is null.
+17. A device's override of it is offered only for a device whose transport has `firmware`; for
+    any other, `PUT` of the override answers 409 "This device's transport has no firmware
+    updates". `GET /devices/{id}/alerts` lists it after `battery-low` for such a device.
+    `GET /alert-rules` lists it while on, and the push mute list offers it as it does the other
+    built-ins.
+18. Its push notification reads "<label> (<location>): firmware <available> is available
+    (installed <installed>)." and, resolved, "<label> (<location>): firmware is up to date.",
+    leaving out "(<location>)" as the other built-ins do and a null version with the words around
+    it. The Alerts page names it by its title, as it names the others.
 
 ### The flag
 
-17. `features.firmware`, default false, beside `control`, `pairing` and `metrics`: in
+19. `features.firmware`, default false, beside `control`, `pairing` and `metrics`: in
     `config/sensable.yaml`'s `features` and, after the features switch, in the database. A stored
-    features value or import audit entry without `firmware` reads it as false. `FeaturesValues` (so
-    `GET /features`) and `FeaturesIn` (`PATCH /features`) gain `firmware`, and `GET /site`'s
-    `features` gains `firmware`, which the web reads for Behavior 19. The Features section of the
+    features value or import audit entry without `firmware` reads it as false. `FeaturesValues`
+    (so `GET /features`) and `FeaturesIn` (`PATCH /features`) gain `firmware`, and `GET /site`'s
+    `features` gains `firmware`, which the web reads for Behavior 21. The Features section of the
     Administration page shows its switch, "Firmware updates", only while an enabled transport has
     `firmware`.
 
 ### The controls
 
-18. The device page gains a Firmware section, for a device whose `firmware` is not null, shown
-    to every role: the installed and available versions, the state in words ("Up to date",
-    "Update available", "Update scheduled", "Updating: 37%, about 4 min left"), the release
-    notes as plain text, and the source as a link only when it starts with `https://`, else as
-    text.
-19. For admins with `features.firmware` on, it holds "Check for update" and, while the state is
-    `available`, "Update firmware", which asks first: "Update the firmware of <label> from
-    <installed> to <available>? It can take up to 100 minutes. A battery device must be woken
-    just before. If the update fails, the device may need to be reflashed by hand." Both are
-    disabled while a request for the device is pending, with the pending request's action in a
-    status line. An ended request shows its outcome there until it is dropped: "Check: update
-    available", "Check: no update", "Update finished", "Failed: <error>" or "No answer: the
-    device may be asleep. Wake it and try again." Errors are text, never markup.
-20. The Devices page marks a device whose state is `available` or `updating` with
-    "Update available" or "Updating" beside its name.
+20. The device page gains a Firmware section for a device whose transport is enabled and has
+    `firmware`. With a status, every role sees the installed and available versions, the state in
+    words ("Up to date", "Update available", "Update scheduled", "Updating: 37%, about 4 min
+    left"), the release notes as plain text, and the source as a link only when it starts with
+    `https://`, else as text. With none, it reads "This device has reported no firmware
+    information." The section is left out for a non-admin when the device has no status.
+21. For admins with `features.firmware` on, it holds "Check for update", and "Update firmware"
+    while the status is `available`. "Update firmware" opens a confirmation dialog: "Update the
+    firmware of <label> from <installed> to <available>? It can take up to 100 minutes. A battery
+    device must be woken just before. If the update fails, the device may need to be reflashed by
+    hand." with "Update" and "Cancel", focus on "Cancel" when it opens and back on the pressed
+    button when it closes. Both buttons are disabled while a `POST` runs or a request for the
+    device is pending. A status line (`role="status"`) announces the latest held request for the
+    device: "Checking for an update…", "Updating firmware…", "Check: update available", "Check:
+    no update", "Update finished", "Failed: <error>", for a check that ended `unknown` "No answer:
+    the device may be asleep. Wake it and try again.", and for an update that ended `unknown` "No
+    answer within 3 hours: see the status above." A failed `POST` shows the API's detail in an
+    alert (`role="alert"`). Every text is text, never markup.
+22. The Devices page marks a device whose status is `available` or `updating` with "Update
+    available" or "Updating" beside its name.
 
 ### The simulator
 
-21. The simulator gives each simulated device an `update` in its state, `idle` with
-    `installed_version` 1 by default, and `available` with `latest_version` 2 for one device.
-    It answers `ota_update/check` with `update_available` from that, and `ota_update/update` for
-    an online device by publishing `updating` with `progress` in steps over `update_s`
-    (default 6 s), then `idle` with the new version, then the answer `{"id": <id>, "from": ...,
-    "to": ...}`; an offline device answers `Device didn't respond to OTA request`. An unknown
-    `id` answers `Device '<id>' does not exist`.
+23. The simulator gives each simulated device of a model with `supports_ota` an `update` in its
+    state: the plug (`3RSP02028BZ`) `available`, `installed_version` 1 and `latest_version` 2;
+    every other such device `idle` with `installed_version` 1. It answers `ota_update/check`
+    with `update_available` from that. It answers `ota_update/update` for an online device in a
+    task of its own, so other requests are not held up: it publishes `updating` with `progress`
+    in steps over `update_s` (default 6 s), then `idle` with the new version, then the answer
+    `{"id": <id>, "from": ..., "to": ...}`. An offline device answers `Device didn't respond to
+    OTA request`; an unknown `id`, `Device '<id>' does not exist`.
 
 ## Scope
 
@@ -199,30 +237,36 @@ and needs to know what offering firmware updates takes.
 
 Acceptance criteria:
 
-1. Behaviors 1 to 3: the contract, and a throwaway transport in `app/tests/transports/` that
-   implements it drives the core's tests; `.github/kind-removal` passes.
+1. Behaviors 1 to 3: the contract; the `bench` transport implements it and drives the core's
+   tests; `.github/kind-removal` passes.
 2. Behavior 4: Zigbee2MQTT's mapping, from the captured payload and from each documented state,
-   with every field of a wrong type read as null and long text cut.
+   with every field of a wrong type (a boolean included) read as null and long text cut.
 3. Behavior 5: the two topics, with exactly `id` and `transaction`.
 4. Behavior 6: the ACL grant, in `test_setup.py`'s whole-grant test, renamed from
    `test_app_acl_allows_only_commands_and_five_bridge_requests` for seven.
-5. Behavior 7: each refusal, with its status, and nothing published or audited.
+5. Behavior 7: each refusal, with its status and text, and nothing published or audited.
 6. Behaviors 8 and 9: the audit entry before the publish, 503 with nothing recorded, and each
    way a request ends.
-7. Behaviors 10 and 11: holding, dropping, the list and its event.
-8. Behaviors 12 and 13: `DeviceOut.firmware`, the `firmware` event only on a change, and the
-   status after a restart.
-9. Behaviors 14 to 16: the alert's settings, defaults, override refusal, firing, resolving and
-   the raise on turning it on and at start, on SQLite and TimescaleDB.
-10. Behavior 17: the flag, its default, a stored value without it, and the switch's visibility.
-11. Behaviors 18 to 20: the device page's section, controls, confirmation and outcomes, and the
-    Devices page mark, in vitest with jsdom.
-12. Behavior 21, and one e2e test: an admin turns the flag on, checks and updates the simulated
-    device from its page and sees the progress and "Update finished"; a viewer sees the status
+7. Behaviors 10 to 12: holding, dropping, the list, its event, and the web's merging rules.
+8. Behaviors 13 and 14: the status, the versions kept while `updating`, the `firmware` event only
+   on a change, `DeviceOut.firmware`, and the status and the alert after a restart.
+9. Behaviors 15 to 18: the alert's settings, defaults, file value and import, override and its
+   refusal, firing, resolving, each gate, each rescope's raise, the raise at start, and the push
+   text, on SQLite and TimescaleDB.
+10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
+11. Behaviors 20 to 22: the device page's section with and without a status, by role, the
+    controls, the confirmation and its focus, each status line, and the Devices page mark, in
+    vitest with jsdom.
+12. Behavior 23, and one e2e test: an admin turns the flag on, checks and updates the simulated
+    plug from its page and sees the progress and "Update finished"; a viewer sees the status
     and no controls.
-13. `CHANGELOG.md` under *Unreleased*, `docs/api/openapi.json` and `config/sensable.schema.json`
-    regenerated, `docs/architecture.md`'s ACL baseline, the `events` route's description of the live
-    events, `transports.md`'s tables, and `features-switch.md` naming the new key.
+13. `CHANGELOG.md` under *Unreleased*, with the upgrade step `./sensable build` then
+    `./sensable up` so the broker allows the two new requests; `docs/api/openapi.json` and
+    `config/sensable.schema.json` regenerated; `config/sensable.example.yaml`'s alert defaults
+    and features; `docs/architecture.md`'s ACL baseline, its data-flow diagram's bridge requests
+    and section 3's list of them; the `events` route's description of the live events;
+    `transports.md`'s tables; the specs this amends (the header); a new core storage test file
+    joining the TimescaleDB list in `AGENTS.md` and `.github/local-suite`.
 14. The Threat model's refusals, each with its own test.
 
 ### Out of scope
@@ -251,15 +295,20 @@ None.
 * The alert fires on `available` only: `scheduled` means an admin already acted, and `updating`
   is already underway.
 * Release notes and source are cut to 2000 characters, enough for the captured notes many times
-  over.
+  over; versions to 64.
 * Versions are strings in the neutral shape, since Zigbee2MQTT gives numbers and other
   transports may give dotted versions.
+* Not checked: whether Zigbee2MQTT clears a device's `updating` state after it restarts
+  mid-update. If it does not, the status stays `updating` until the device next reports one,
+  and a check, which no status refuses, is the way to ask again.
+* Not checked: whether Zigbee2MQTT's progress messages keep `installed_version` and
+  `latest_version`; Behavior 13 keeps the last known values if they do not.
 
 ## Threat model
 
 What crosses the boundary, and who controls it:
 
-* API requests to the two routes, from users signed in through Pomerium.
+* API requests to the three routes, from users signed in through Pomerium.
 * The device's `update` state, published by Zigbee2MQTT, whose `latest_release_notes` and
   `latest_source` come from the Koenkk/zigbee-OTA index and its manufacturers' release notes.
   Any client with write access to `<base>/#` could publish one.
@@ -270,8 +319,8 @@ What crosses the boundary, and who controls it:
 
 What must be refused, each with its own test:
 
-1. A viewer or operator calling either route: 403, nothing published, nothing audited.
-2. Either route with `features.firmware` off: 403, nothing published.
+1. A viewer or operator calling either `POST`: 403, nothing published, nothing audited.
+2. Either `POST` with `features.firmware` off: 403, nothing published.
 3. Either `POST` without the CSRF header: 403, via the existing middleware.
 4. A device unknown or hidden: 404; one whose transport lacks `firmware` or does not list it:
    409; nothing published, nothing audited.
@@ -282,11 +331,15 @@ What must be refused, each with its own test:
 7. A publish by the `sensable` MQTT user to any `bridge/request/` topic other than the seven
    granted: the generated ACL does not allow it (`test_setup.py`'s whole-grant test).
 8. An answer with another request's `transaction`: ignored.
-9. Release notes, source or an error rendered as markup: `web/src` uses no `{@html` and no
-   `innerHTML` (`test_web_renders_no_markup_from_strings` in the Zigbee2MQTT transport's
+9. Release notes, source, versions or an error rendered as markup: `web/src` uses no `{@html`
+   and no `innerHTML` (`test_web_renders_no_markup_from_strings` in the Zigbee2MQTT transport's
    `test_rename.py` already scans all of `web/src`), and a `source` not starting with
    `https://` is never a link.
-10. An `update` state whose fields have the wrong type, or text past 2000 characters: read as
-    null, or cut (criterion 2).
+10. An `update` state whose fields have the wrong type, a boolean among them, or text past its
+    limit: read as null, or cut (criterion 2).
+11. `GET /firmware/requests` for a viewer, an operator or no one signed in: 403 or 401, as the
+    other admin reads answer.
+12. A request's `error` text on the `firmware_request` event: left out, so it reaches only an
+    admin's read of the list.
 
 The local suite already runs secret scanning (gitleaks), `npm audit` and `pip-audit`.
