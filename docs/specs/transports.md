@@ -285,16 +285,21 @@ How an override is held and checked (phase 2b):
   inferred specs are not stored, so after a restart they return with the device's first report.
   An override cannot create a property ([#214](https://github.com/sjlxndr/sensable/issues/214)).
   A stored override waits for its property and applies once the property is described or inferred
-  again. The override is merged into the registry's resolved specs only: never into the stored
-  `devices.properties` row, and never into `DeviceInfo`.
+  again. The registry keeps each property's spec from the layers below, with its `source`, apart
+  from the resolved spec: clearing an override restores the spec below, and a `DeviceSeen` replaces
+  only the described specs. The override is merged into the resolved specs only: never into the
+  stored `devices.properties` row, and never into `DeviceInfo`.
 * **Derived properties** are computed from the specs below the override, so an override never adds
   or removes one (a `unit` override on `temperature` leaves `dew_point` as it was), and a derived
   property cannot itself be overridden.
-* **Refusals**, in this order: 403 for a non-admin; 422 for a body that is invalid by itself;
-  404 for an unknown device; 409 for a device not in its transport's device list; 404 for a
-  property the device does not have, 409 for a derived one; then 422 for a check on the spec the
-  override produces. Each 422 names the field. `DELETE` where no override is stored is a 404.
-* **What is a 422**: a field name not in the list; a body naming no field; `type` other than
+* **Refusals** of `PUT`, in this order: 403 for a non-admin; 422 for a body that is invalid by
+  itself; 404 for an unknown device; 409 for a device not in its transport's device list; 404 for
+  a property the device does not have, 409 for a derived one; then 422 for a check on the spec the
+  override produces. `DELETE`: 403, 404 for an unknown device, 409 for a device not listed, then
+  404 where no override is stored. Each 422 names the field in its `errors` (the body itself, for
+  a body naming no field).
+* **What is a 422**: a field name not in the list; a body naming no field; a field of the wrong
+  JSON type; `type` or `settable` given as `null`; `type` other than
   `numeric`, `binary`, `enum` or `text`; `category` other than `config`, `diagnostic` or `null`; a
   number that is not finite; `value_step` not above zero; `label` or `unit` empty or longer than 60
   and 16 characters; `values` empty, longer than 64 entries, or holding anything but numbers and
@@ -307,13 +312,17 @@ How an override is held and checked (phase 2b):
 * **What changes.** Later reports are stored with the resolved spec: a binary property's
   `value_on` and `value_off` decide its stored 1.0 and 0.0. A `unit` relabels and converts
   nothing; the web converts a temperature only where the resolved unit is `°C`, as now.
-  `diagnostic` also follows the property's name (`battery`, `linkquality` and the like), so a
-  `category` of none does not make those non-diagnostic. Nothing saved on the device is checked
-  again: an alert rule, a panel, an automation or the card's properties keeps working by the
-  checks it already makes when it runs.
-* **Writes.** A property an override makes settable takes commands, or, with `category: config`,
-  becomes a remote setting (as `setting_type` decides), behind the same checks as any other:
-  device control on and the operator role.
+  `diagnostic` also follows the property's name (`battery`, `linkquality` and the like) and, for
+  `voltage`, its unit (`mV` is diagnostic), so a `category` of none does not make those
+  non-diagnostic, and a `unit` override on `voltage` can change it. Nothing saved on the device is
+  checked again or removed, and an alert rule reads the resolved unit. An automation writes nothing to an output whose
+  property no longer qualifies as one (a writable binary property with both values, not a
+  setting, as `can_be_output` decides), as it already writes nothing to a hidden device, and acts
+  again once the property qualifies.
+* **Writes.** A numeric, binary or enum property an override makes settable takes commands on a
+  transport with the `commands` capability, or, with `category: config` and reported, becomes a
+  remote setting (as `setting_type` decides), behind the same checks as any other: device control
+  on and the operator role. A text property stays refused, as commands to text are now.
 * `property_overrides` has the key (`device_id` up to 64 characters, `property` up to 128),
   `fields` JSON and `updated_at`, and, like the other per-device tables, no foreign key.
 * `GET /api/v1/devices` and `/devices/{id}` give each property `source` (`self-description`,
@@ -739,16 +748,18 @@ criteria pass.
     `value_on` override, the next report stores 1.0 for the new value; a `unit` override leaves
     the derived properties as they were. A stored override applies again after a restart once its
     property is reported, and survives a `DeviceSeen` that does not describe it.
-15. A command to a property an override made settable is accepted for an operator with device
-    control on, refused while device control is off, and refused for a viewer; with
-    `category: config` it is a remote setting instead.
+15. On a transport with `commands`, a command to a numeric, binary or enum property an override
+    made settable is accepted for an operator with device control on, refused while device
+    control is off, and refused for a viewer; with `category: config` it is a remote setting
+    instead. An automation writes nothing to an output an override made unwritable.
 37. The device page lists each property's resolved spec and its layer to every user; an admin
     edits and clears an override there, the form sends only the fields set, and a non-admin sees
     no **Edit**.
-38. Each refusal under [Property specs](#property-specs) has its own test: 403 for a non-admin,
-    404 for an unknown device, 409 for a device not listed, 404 for a property the device does not
-    have, 409 for a derived one, 404 for a `DELETE` with nothing stored, and a 422 for each kind of
-    invalid body the list there names.
+38. Each refusal under [Property specs](#property-specs) has its own test, for `PUT` and, where it
+    applies, `DELETE`: 403 for a non-admin (with a schema-invalid body, so it shows 403 comes
+    first), 404 for an unknown device, 409 for a device not listed, 404 for a property the device
+    does not have, 409 for a derived one, 404 for a `DELETE` with nothing stored, and a 422 for
+    each kind of invalid body the list there names.
 
 **Phase 2c**
 
@@ -853,8 +864,9 @@ cloud service (TTN) run by a third party.
 * **Writes** remain behind device control and the operator role, and overrides behind the admin
   role (phase 2b). Marking a property settable does not bypass device control (criterion 15).
   An override's fields are admin input shown to every user: each is checked for type and bounded
-  in length and count, and anything else is a 422, each with its own test (criterion 38). The same
-  for a device's own meta message is phase 3's ([#215](https://github.com/sjlxndr/sensable/issues/215)).
+  in length and count, and anything else is a 422, each with its own test (criterion 38). Bounding
+  the generic transport's meta fields the same way, and their `null`, is phase 3's
+  ([#215](https://github.com/sjlxndr/sensable/issues/215)).
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 
