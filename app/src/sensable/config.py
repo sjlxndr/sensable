@@ -246,8 +246,8 @@ class ThresholdRule(_Strict):
     id: str | None = Field(
         None,
         pattern=_ID_RE,
-        description="Defaults to a slug of name. The built-in rules hold `offline`, `stale` and"
-        " `battery-low`.",
+        description="Defaults to a slug of name. The built-in rules hold `offline`, `stale`,"
+        " `battery-low` and `firmware-update`.",
     )
     name: str
     match: Match = Field(default_factory=Match)

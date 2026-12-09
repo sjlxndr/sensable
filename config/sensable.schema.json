@@ -382,7 +382,7 @@
             }
           ],
           "default": null,
-          "description": "Defaults to a slug of name. The built-in rules hold `offline`, `stale` and `battery-low`.",
+          "description": "Defaults to a slug of name. The built-in rules hold `offline`, `stale`, `battery-low` and `firmware-update`.",
           "title": "Id"
         },
         "name": {
