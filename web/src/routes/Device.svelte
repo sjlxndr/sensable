@@ -5,6 +5,7 @@
   import DeviceLocation from '../components/DeviceLocation.svelte';
   import DeviceAlerts from '../components/DeviceAlerts.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
+  import PropertyName from '../components/PropertyName.svelte';
   import RemoteSettings from '../components/RemoteSettings.svelte';
   import Properties from '../components/Properties.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
@@ -233,6 +234,7 @@
           deviceId={device.id}
           property={p.property}
           title={label(p, p.property)}
+          calculated={p.derived}
           uid={c.key}
           {hours}
           step={p.type === 'binary'}
@@ -263,7 +265,7 @@
       <dl class="kv">
         {#each [...measured, ...diagnostics, ...settings] as p (p.property)}
           {#if device.state[p.property] !== undefined && p.property !== 'linkquality'}
-            <dt>{label(p, p.property)}</dt>
+            <dt><PropertyName name={label(p, p.property)} calculated={p.derived} /></dt>
             <dd>{formatValue(p, device.state[p.property], app.tempUnit)}</dd>
           {/if}
         {/each}

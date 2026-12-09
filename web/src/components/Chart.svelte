@@ -8,11 +8,13 @@
   import { convert, displayUnit, formatNumber, type TempUnit } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Series } from '../lib/types';
+  import PropertyName from './PropertyName.svelte';
 
   let {
     deviceId,
     property,
     title,
+    calculated = false,
     hours,
     step = false,
     uid,
@@ -21,6 +23,8 @@
     deviceId: string;
     property: string;
     title: string;
+    /** Whether Sensable calculates the property, which marks the heading. */
+    calculated?: boolean;
     hours: number;
     step?: boolean;
     /** Distinguishes two charts of the same property on one page. */
@@ -201,7 +205,7 @@
 
 <figure class="card chart" aria-labelledby={hid}>
   <figcaption class="row spread">
-    <h3 id={hid}>{title}</h3>
+    <h3 id={hid}><PropertyName name={title} {calculated} /></h3>
     {#if summary}
       <span class="muted small">
         latest {summary.last} · min {summary.min} · max {summary.max}
