@@ -622,6 +622,53 @@ def test_label_a_device(browser: Browser) -> None:
     relabel("Outdoor ambient", "Outdoor ambient")
 
 
+def test_override_a_property(browser: Browser) -> None:
+    """An admin overrides a property's label and clears it (docs/specs/transports.md,
+    criteria 14 and 37). Leaves no override behind."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+
+    def outdoor() -> dict:
+        devices = page.evaluate(
+            "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+        )
+        return next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    def humidity() -> dict:
+        return next(p for p in outdoor()["properties"] if p["property"] == "humidity")
+
+    before = humidity()
+    assert before["override"] is None
+    shown = before["label"] or before["name"]
+    page.goto(f"{BASE}/devices/{outdoor()['id']}")
+    section = page.get_by_role("region", name="Properties")
+    row = section.get_by_role("row", name=re.compile(f"^{re.escape(shown)}"))
+    expect(row).to_contain_text(before["unit"])
+
+    section.get_by_role("button", name=f"Edit {shown}").click()
+    form = section.get_by_role("form", name=f"Override {shown}")
+    expect(form.get_by_role("heading", name=f"Override {shown}")).to_be_focused()
+    label = form.get_by_role("group", name="Label")
+    label.get_by_role("checkbox", name="Override").check()
+    label.get_by_role("textbox", name="Label").fill("Relative humidity")
+    form.get_by_role("button", name="Save").click()
+    expect(section.get_by_role("status")).to_have_text(f"Saved the override of {shown}.")
+    overridden = section.get_by_role("row", name=re.compile("^Relative humidity"))
+    expect(overridden).to_contain_text("Override, over")
+    assert humidity()["override"] == {"label": "Relative humidity"}
+    assert humidity()["label"] == "Relative humidity"
+
+    section.get_by_role("button", name="Edit Relative humidity").click()
+    form = section.get_by_role("form", name="Override Relative humidity")
+    form.get_by_role("button", name="Clear override").click()
+    expect(section.get_by_role("status")).to_have_text("Cleared the override of Relative humidity.")
+    expect(section.get_by_role("row", name=re.compile(f"^{re.escape(shown)}"))).not_to_contain_text(
+        "Override"
+    )
+    assert humidity()["override"] is None
+    assert humidity()["label"] == before["label"]
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the
