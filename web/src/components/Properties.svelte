@@ -29,12 +29,25 @@
     { key: 'settable', label: 'Settable', nullable: false },
   ];
   const NUMBERS = new Set<PropertyField>(['value_min', 'value_max', 'value_step']);
+  // The JSON type each of value_on, value_off and the entries of values is sent as.
+  type Kind = 'text' | 'number' | 'boolean';
+  type OnOff = 'value_on' | 'value_off';
+  interface Entry {
+    id: number;
+    text: string;
+    kind: Kind;
+  }
 
   const canEdit = $derived(app.has('admin') && device.in_catalog);
   let editing = $state<string | null>(null);
   // Per field: whether the override sets it, and the text in its control.
   let overridden = $state<Partial<Record<PropertyField, boolean>>>({});
   let text = $state<Partial<Record<PropertyField, string>>>({});
+  let kinds = $state<Record<OnOff, Kind>>({ value_on: 'text', value_off: 'text' });
+  let entries = $state<Entry[]>([]);
+  let nextEntry = 0;
+  const entryInputs: Record<number, HTMLInputElement> = {};
+  let addButton = $state<HTMLButtonElement>();
   let busy = $state(false);
   let error = $state<string | null>(null);
   let status = $state('');
@@ -51,6 +64,21 @@
 
   function resolved(p: Property, key: PropertyField): unknown {
     return key === 'settable' ? p.writable : p[key];
+  }
+
+  // The value a field would have without the form setting it: from below a stored override.
+  function inherited(p: Property, key: PropertyField): unknown {
+    return p.override && key in p.override ? p.below?.[key] : resolved(p, key);
+  }
+
+  function kindOf(v: unknown): Kind {
+    if (typeof v === 'number') return 'number';
+    if (typeof v === 'boolean') return 'boolean';
+    return 'text';
+  }
+
+  function entry(v: unknown): Entry {
+    return { id: nextEntry++, text: shown(v), kind: kindOf(v) === 'number' ? 'number' : 'text' };
   }
 
   function range(p: Property): string {
@@ -73,28 +101,63 @@
     const over = p.override ?? {};
     overridden = Object.fromEntries(FIELDS.map((f) => [f.key, f.key in over]));
     text = Object.fromEntries(FIELDS.map((f) => [f.key, shown(resolved(p, f.key))]));
+    kinds = { value_on: kindOf(p.value_on), value_off: kindOf(p.value_off) };
+    entries = (p.values ?? []).map(entry);
     await tick();
     document.getElementById('override-heading')?.focus();
   }
 
-  // A scalar as typed: a number or boolean where the text reads as one, else the text.
-  function scalar(s: string): string | number | boolean {
+  // A message naming the field, shown in place of sending the form.
+  class Refused extends Error {}
+
+  function number(s: string, refusal: string): number {
     const t = s.trim();
-    if (t === 'true' || t === 'false') return t === 'true';
-    if (t !== '' && !Number.isNaN(Number(t))) return Number(t);
-    return t;
+    if (t === '' || !Number.isFinite(Number(t))) throw new Refused(refusal);
+    return Number(t);
   }
 
-  function value(key: PropertyField, s: string): unknown {
+  function onOff(key: OnOff, label: string, s: string): unknown {
+    if (kinds[key] === 'boolean') return s === 'true';
+    if (kinds[key] === 'number')
+      return s.trim() === '' ? null : number(s, `${label}: not a number.`);
+    return s === '' ? null : s;
+  }
+
+  function list(): unknown[] | null {
+    if (!entries.length) return null;
+    return entries.map((e, i) =>
+      e.kind === 'number' ? number(e.text, `Values: value ${i + 1} is not a number.`) : e.text,
+    );
+  }
+
+  function value(key: PropertyField, label: string, s: string): unknown {
+    if (key === 'value_on' || key === 'value_off') return onOff(key, label, s);
+    if (key === 'values') return list();
     const t = s.trim();
     if (key === 'type') return t;
     if (key === 'settable') return t === 'true';
     if (t === '') return null;
     // Text that is not a finite number goes as typed, for the server's 422 to name the field.
     if (NUMBERS.has(key)) return Number.isFinite(Number(t)) ? Number(t) : t;
-    if (key === 'values') return t.split(',').map((v) => scalar(v));
-    if (key === 'value_on' || key === 'value_off') return scalar(t);
     return t;
+  }
+
+  function kindChanged(key: OnOff): void {
+    if (kinds[key] === 'boolean' && text[key] !== 'true' && text[key] !== 'false')
+      text[key] = 'true';
+  }
+
+  async function add(): Promise<void> {
+    const e = entry('');
+    entries.push(e);
+    await tick();
+    entryInputs[e.id]!.focus();
+  }
+
+  async function remove(i: number): Promise<void> {
+    entries.splice(i, 1);
+    await tick();
+    addButton!.focus();
   }
 
   const url = (p: string) =>
@@ -109,11 +172,21 @@
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const p = editedProp!;
-    const body = Object.fromEntries(
-      FIELDS.filter((f) => overridden[f.key]).map((f) => [f.key, value(f.key, text[f.key] ?? '')]),
-    );
-    busy = true;
     error = null;
+    let body: Record<string, unknown>;
+    try {
+      body = Object.fromEntries(
+        FIELDS.filter((f) => overridden[f.key]).map((f) => [
+          f.key,
+          value(f.key, f.label, text[f.key] ?? ''),
+        ]),
+      );
+    } catch (err) {
+      if (!(err instanceof Refused)) throw err;
+      error = err.message;
+      return;
+    }
+    busy = true;
     try {
       await send('PUT', url(p.property), body);
       status = `Saved the override of ${name(p)}.`;
@@ -191,7 +264,7 @@
         <form onsubmit={save} aria-labelledby="override-heading">
           <h3 id="override-heading" tabindex="-1">Override {name(p)}</h3>
           {#each FIELDS as f (f.key)}
-            {@const from = p.override && f.key in p.override ? null : shown(resolved(p, f.key))}
+            {@const from = shown(inherited(p, f.key))}
             <fieldset class="row">
               <legend>{f.label}</legend>
               <label>
@@ -209,6 +282,58 @@
                     <option value="config">Config</option>
                     <option value="diagnostic">Diagnostic</option>
                   </select>
+                {:else if f.key === 'value_on' || f.key === 'value_off'}
+                  {@const key = f.key}
+                  <select
+                    aria-label={`${f.label} type`}
+                    bind:value={kinds[key]}
+                    onchange={() => kindChanged(key)}
+                  >
+                    <option value="text">Text</option>
+                    <option value="number">Number</option>
+                    <option value="boolean">True/false</option>
+                  </select>
+                  {#if kinds[key] === 'boolean'}
+                    <select aria-label={f.label} bind:value={text[key]}>
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                  {:else}
+                    <input
+                      aria-label={f.label}
+                      aria-describedby={`hint-${key}`}
+                      bind:value={text[key]}
+                      inputmode={kinds[key] === 'number' ? 'decimal' : undefined}
+                    />
+                    <span id={`hint-${key}`} class="small muted">Empty means none.</span>
+                  {/if}
+                {:else if f.key === 'values'}
+                  <ul class="entries">
+                    {#each entries as e, i (e.id)}
+                      <li class="row">
+                        <input
+                          aria-label={`Value ${i + 1}`}
+                          bind:value={e.text}
+                          bind:this={entryInputs[e.id]}
+                          inputmode={e.kind === 'number' ? 'decimal' : undefined}
+                        />
+                        <select aria-label={`Value ${i + 1} type`} bind:value={e.kind}>
+                          <option value="text">Text</option>
+                          <option value="number">Number</option>
+                        </select>
+                        <button
+                          type="button"
+                          aria-label={`Remove value ${i + 1}`}
+                          onclick={() => remove(i)}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    {:else}
+                      <li class="small muted">No values.</li>
+                    {/each}
+                  </ul>
+                  <button type="button" bind:this={addButton} onclick={add}>Add value</button>
                 {:else if f.key === 'settable'}
                   <select aria-label={f.label} bind:value={text[f.key]}>
                     <option value="true">Yes</option>
@@ -245,3 +370,11 @@
     {/if}
   </div>
 </section>
+
+<style>
+  .entries {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+</style>

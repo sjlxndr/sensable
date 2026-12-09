@@ -241,10 +241,7 @@ test('starts each value type from the JSON type of the value it opens with', asy
     'value',
     'boolean',
   );
-  expect(within(off).getByRole('combobox', { name: 'Off value' })).toHaveProperty(
-    'value',
-    'false',
-  );
+  expect(within(off).getByRole('combobox', { name: 'Off value' })).toHaveProperty('value', 'false');
 });
 
 test('sends On and Off values as the type chosen for them', async () => {

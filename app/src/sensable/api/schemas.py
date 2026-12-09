@@ -291,6 +291,12 @@ class PropertyOut(BaseModel):
         description="An admin's override, the fields it names; a field it names comes from the "
         "override, any other from `source`.",
     )
+    below: dict[str, Any] | None = Field(
+        None,
+        description="With an override, each field it names with its value in the spec below the "
+        "override (`settable` as whether that spec is settable, a field it lacks as null); null "
+        "without one.",
+    )
 
 
 # Integers within the range a JavaScript number holds exactly; a larger one is read as a float.
