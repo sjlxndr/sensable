@@ -1,6 +1,6 @@
 # Spec: dew point and absolute humidity from temperature and humidity
 
-Status: implemented (PR #77). Decision record:
+Status: implemented (PR #77; the calculated marker, PR #217). Decision record:
 [ADR-0020](../adr/0020-derived-properties-computed-at-ingest.md).
 
 ## Audience
