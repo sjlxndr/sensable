@@ -217,8 +217,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - **Calculated values say so** ([spec](docs/specs/derived-humidity.md), Calculated marker). A
   value Sensable calculates, such as dew point and absolute humidity, reads "Dew point
-  (calculated)" in its chart heading, under Current values and on a device's card, with
-  "(calculated)" in regular weight.
+  (calculated)" in its chart heading, under Current values and on a device's card when chosen
+  for it, with "(calculated)" in regular weight.
 - **Zigbee2MQTT is one transport among others** ([spec](docs/specs/transports.md), phase 2a).
   The app connects to each transport named in `SENSABLE_TRANSPORTS` (comma-separated in `.env`)
   over its own MQTT connection, and to none when it is unset. Zigbee2MQTT's pairing, re-interview,
