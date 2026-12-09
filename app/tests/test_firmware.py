@@ -628,10 +628,12 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
 
 
 def capture(s: Stack) -> list[AlertEvent]:
+    """The firmware alert's events from now on."""
     events: list[AlertEvent] = []
 
     async def got(ev: AlertEvent) -> None:
-        events.append(ev)
+        if ev.rule.id == "firmware-update":
+            events.append(ev)
 
     s.svc.alerts.listeners = [got]
     return events
@@ -646,7 +648,7 @@ def test_the_alert_is_off_by_default(settings: Settings, clock: list[datetime]) 
         s.status(PLUG, AVAILABLE, at=T0)
         assert fired(s) == []
         body = s.c.get("/api/v1/alerts/settings").json()
-        assert body["firmware_update"] == {"on": False, "severity": "info"}
+        assert body["settings"]["firmware_update"] == {"on": False, "severity": "info"}
 
 
 def test_it_fires_on_available_and_resolves_on_anything_else(
@@ -733,15 +735,21 @@ def test_turning_it_on_raises_it_for_a_waiting_update(
         s.c.post("/api/v1/alerts/import")
         s.status(PLUG, AVAILABLE, at=T0)
         events = capture(s)
-        r = s.c.patch("/api/v1/alerts/settings", json={"firmware_update": {"on": True}})
+        r = s.c.patch(
+            "/api/v1/alerts/settings", json={"firmware_update": {"on": True, "severity": "info"}}
+        )
         assert r.status_code == 200, r.text
         assert fired(s) == [PLUG]
         # A second rescope does not raise it again.
         s.c.patch(
-            "/api/v1/alerts/settings", json={"firmware_update": {"severity": "warning"}}, headers=H
+            "/api/v1/alerts/settings",
+            json={"firmware_update": {"on": True, "severity": "warning"}},
+            headers=H,
         )
         assert [e.kind for e in events] == ["fired"]
-        s.c.patch("/api/v1/alerts/settings", json={"firmware_update": {"on": False}})
+        s.c.patch(
+            "/api/v1/alerts/settings", json={"firmware_update": {"on": False, "severity": "info"}}
+        )
         assert fired(s) == []
 
 
@@ -832,7 +840,9 @@ def test_alert_rules_lists_it_while_on(settings: Settings, clock: list[datetime]
         s.c.post("/api/v1/alerts/import")
         ids = [r["id"] for r in s.c.get("/api/v1/alert-rules").json()]
         assert "firmware-update" not in ids
-        s.c.patch("/api/v1/alerts/settings", json={"firmware_update": {"on": True}})
+        s.c.patch(
+            "/api/v1/alerts/settings", json={"firmware_update": {"on": True, "severity": "info"}}
+        )
         ids = [r["id"] for r in s.c.get("/api/v1/alert-rules").json()]
         assert "firmware-update" in ids
 
@@ -842,7 +852,9 @@ def test_the_switch_imports_the_files_default(settings: Settings, clock: list[da
         preview = s.c.get("/api/v1/alerts/import").json()
         assert preview["settings"]["firmware_update"] == {"on": True, "severity": "info"}
         s.c.post("/api/v1/alerts/import")
-        assert s.c.get("/api/v1/alerts/settings").json()["firmware_update"]["on"] is True
+        assert (
+            s.c.get("/api/v1/alerts/settings").json()["settings"]["firmware_update"]["on"] is True
+        )
 
 
 def test_stored_settings_without_it_read_the_defaults(
@@ -855,7 +867,7 @@ def test_stored_settings_without_it_read_the_defaults(
         save = functools.partial(s.svc.storage.save_alerts, stored, rules, audits=[])
         s.c.portal.call(save)
     with running(settings, config()) as s:
-        assert s.c.get("/api/v1/alerts/settings").json()["firmware_update"] == {
+        assert s.c.get("/api/v1/alerts/settings").json()["settings"]["firmware_update"] == {
             "on": False,
             "severity": "info",
         }

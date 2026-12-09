@@ -175,8 +175,11 @@ class Bench:
         return answer
 
     def answer(self, index: int, answer: FirmwareAnswer) -> None:
-        """Resolve the ``index``th check or update asked for."""
-        self.asked[index][2].set_result(answer)
+        """Resolve the ``index``th check or update asked for; once the core has stopped waiting
+        for it, the answer goes nowhere."""
+        pending = self.asked[index][2]
+        if not pending.done():
+            pending.set_result(answer)
 
 
 def provisional(device_id: str) -> bool:

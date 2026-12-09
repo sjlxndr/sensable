@@ -105,6 +105,12 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
             if ev.kind != "resolved"
             else f"{where} is reporting again."
         )
+    elif r.kind == "firmware":
+        body = (
+            f"{where}: a firmware update is available."
+            if ev.kind != "resolved"
+            else f"{where}: no firmware update is waiting now."
+        )
     else:
         val = format_value(ev.value, ev.unit, units_pref)
         limit = format_value(r.value_of(ev.severity), ev.unit, units_pref)

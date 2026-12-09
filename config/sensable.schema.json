@@ -39,6 +39,12 @@
           "description": "Percent; null disables.",
           "title": "Battery Low"
         },
+        "firmware_update": {
+          "default": false,
+          "description": "Alert when a device has a firmware update available.",
+          "title": "Firmware Update",
+          "type": "boolean"
+        },
         "repeat": {
           "default": "PT6H",
           "description": "Default re-notify interval.",
@@ -171,6 +177,12 @@
           "default": false,
           "description": "Allow admins to open permit join and remove devices from the UI (ADR-0015).",
           "title": "Pairing",
+          "type": "boolean"
+        },
+        "firmware": {
+          "default": false,
+          "description": "Allow admins to check for and install firmware updates from the UI (ADR-0031).",
+          "title": "Firmware",
           "type": "boolean"
         }
       },

@@ -79,6 +79,13 @@ def make_device(name: str, model: str, profile: str, i: int) -> SimDevice:
     if model not in MODELS:
         raise ValueError(f"bad model {model!r}; models: {', '.join(MODELS)}")
     d = SimDevice(name=name, model=model, profile=profile)
+    if d.spec["definition"].get("supports_ota"):
+        # The plug has an update waiting; everything else is up to date
+        # (docs/specs/firmware-updates.md, Behavior 23).
+        if model == "3RSP02028BZ":
+            d.state["update"] = {"state": "available", "installed_version": 1, "latest_version": 2}
+        else:
+            d.state["update"] = {"state": "idle", "installed_version": 1}
     # Deterministic fake IEEE addresses so restarts keep the same device identity.
     d.ieee = f"0x00158d00{(0xA000 + i):04x}{sum(map(ord, d.name)) & 0xFFFF:04x}"
     d.nwk = 0x1000 + i

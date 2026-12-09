@@ -239,7 +239,7 @@ class Match(_Strict):
     location: str | None = None
 
 
-BUILTIN_RULE_IDS = ("offline", "stale", "battery-low")
+BUILTIN_RULE_IDS = ("offline", "stale", "battery-low", "firmware-update")
 
 
 class ThresholdRule(_Strict):
@@ -278,6 +278,9 @@ class AlertDefaults(_Strict):
         timedelta(hours=2), description="Alert when a device sends nothing for this long."
     )
     battery_low: float | None = Field(20, ge=0, le=100, description="Percent; null disables.")
+    firmware_update: bool = Field(
+        False, description="Alert when a device has a firmware update available."
+    )
     repeat: Duration = Field(timedelta(hours=6), description="Default re-notify interval.")
 
 
@@ -313,6 +316,11 @@ class Features(_Strict):
     pairing: bool = Field(
         False,
         description="Allow admins to open permit join and remove devices from the UI (ADR-0015).",
+    )
+    firmware: bool = Field(
+        False,
+        description="Allow admins to check for and install firmware updates from the UI "
+        "(ADR-0031).",
     )
 
 

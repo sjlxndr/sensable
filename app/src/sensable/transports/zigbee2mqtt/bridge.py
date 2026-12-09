@@ -28,6 +28,8 @@ from ...transports import (
     DeviceList,
     DeviceSeen,
     Event,
+    FirmwareAnswer,
+    FirmwareStatus,
     Health,
     ParseError,
     Report,
@@ -36,6 +38,7 @@ from ...transports import (
     TransportError,
 )
 from .catalog import ieee_of, parse_bridge_devices, placeholder_id, zigbee_id
+from .firmware import answer_of, status_of
 from .maintenance import MaintenanceTracker
 from .naming import clean_name, name_taken
 from .settings import Zigbee2MQTTSettings
@@ -292,6 +295,33 @@ class Zigbee2MQTT:
             self._forget(fut)
             raise
         return fut
+
+    def firmware(self, device: Device) -> FirmwareStatus | None:
+        return status_of(device.state.get("update"))
+
+    async def check(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        return await self._ota("check", device)
+
+    async def update(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        return await self._ota("update", device)
+
+    async def _ota(self, action: str, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        """Send ``device/ota_update/<action>`` with the device's address and nothing else: no
+        firmware source ever reaches Zigbee2MQTT from Sensable (ADR-0031)."""
+        raw = await self.bridge_send(f"device/ota_update/{action}", {"id": ieee_of(device.id)})
+        out: asyncio.Future[FirmwareAnswer] = asyncio.get_running_loop().create_future()
+
+        def answered(f: asyncio.Future[dict[str, Any]]) -> None:
+            if not out.done() and not f.cancelled():
+                out.set_result(answer_of(f.result()))
+
+        def given_up(f: asyncio.Future[FirmwareAnswer]) -> None:
+            if f.cancelled():
+                raw.cancel()
+
+        raw.add_done_callback(answered)
+        out.add_done_callback(given_up)
+        return out
 
     async def bridge_request(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """``bridge_send``, then wait for the response.

@@ -45,12 +45,13 @@ if TYPE_CHECKING:
     from .layout import Layout
     from .registry import Device, Registry
     from .storage.repo import Storage
+    from .transports import FirmwareStatus
 
 log = logging.getLogger(__name__)
 
 ALERTS_FIRING = Gauge("sensable_alerts_firing", "Alerts currently firing")
 
-Kind = Literal["threshold", "offline", "stale", "battery"]
+Kind = Literal["threshold", "offline", "stale", "battery", "firmware"]
 State = Literal["ok", "pending", "firing"]
 EventKind = Literal["fired", "escalated", "eased", "resolved", "reminder"]
 
@@ -241,6 +242,10 @@ class AlertEngine:
         self.reload(fresh=True)
         self.states: dict[str, AlertState] = {}
         self.listeners: list[Callable[[AlertEvent], Awaitable[None]]] = []
+        # Set once the firmware service exists (docs/specs/firmware-updates.md, Behavior 13):
+        # each device's held firmware status, and whether its transport offers firmware updates.
+        self.firmware: Callable[[Device], FirmwareStatus | None] = lambda dev: None
+        self.firmware_offered: Callable[[Device], bool] = lambda dev: False
         self.lock = asyncio.Lock()  # re-evaluation, and the rule swap before it
         self._save_lock = asyncio.Lock()  # every write of alert_state; never held across another
 
@@ -270,6 +275,13 @@ class AlertEngine:
                 direction="below",
                 hysteresis=b.hysteresis,
                 repeat=b.repeat or default,
+            ),
+            # Notifies once and never reminds (docs/specs/firmware-updates.md, Behavior 16).
+            "firmware-update": Rule(
+                "firmware-update",
+                "firmware",
+                "Firmware update available",
+                ((s.firmware_update.severity, None),),
             ),
         }
         rules = {r.id: _rule(r, default) for r in self.conf.rules}
@@ -576,11 +588,11 @@ class AlertEngine:
                 continue
             elif st.acked_at is not None:
                 # The acknowledgement's time ran out: one reminder, unless something was pushed
-                # after it ran out.
+                # after it ran out or the rule never reminds.
                 until = st.acked_until
                 assert until is not None  # one until it clears never runs out
                 st.clear_ack()
-                if st.last_notified_at and st.last_notified_at > until:
+                if rule.kind == "firmware" or (st.last_notified_at and st.last_notified_at > until):
                     await self.save_state(st)
                 else:
                     await self._remind(rule, dev, st, now)
@@ -596,7 +608,8 @@ class AlertEngine:
         return self.settings.of(dev).stale_after or self.conf.stale_after_default
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
-        """Whether the built-in rule `offline`, `battery-low` or `stale` is on for the device.
+        """Whether a built-in rule (`offline`, `stale`, `battery-low`, `firmware-update`) is on
+        for the device.
         Not whether the device has a battery: a device its transport does not list learns that
         only from its own messages, which a restart forgets."""
         own = self._own(dev)
@@ -614,6 +627,8 @@ class AlertEngine:
             return s.offline.on
         if rule_id == "stale":
             return s.stale.on
+        if rule_id == "firmware-update":
+            return s.firmware_update.on
         return s.battery_low.on
 
     async def rescope(self, now: datetime | None = None, *, reload: bool = False) -> None:
@@ -660,11 +675,12 @@ class AlertEngine:
                     )
                 ):
                     await self._end(rule, dev, st, now)
-                elif rule.kind in ("offline", "stale", "battery"):
+                elif rule.kind in ("offline", "stale", "battery", "firmware"):
                     await self._builtin_level(rule, dev, st, now)
                 elif st.value is not None:
                     await self._reevaluate(rule, dev, st, st.value, now)
             await self._raise_offline(now)
+            await self._raise_firmware(now)
             for rule_id in gone:
                 async with self._save_lock:
                     await self.storage.delete_alert_states(rule_id)
@@ -685,6 +701,52 @@ class AlertEngine:
             st = self._state(rule, dev)
             if st.state != "firing":
                 await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
+
+    async def _raise_firmware(self, now: datetime) -> None:
+        """Fire `firmware-update` for each device whose held status is `available` that has it
+        on and not firing (docs/specs/firmware-updates.md, Behavior 16)."""
+        for dev in list(self.registry.by_id.values()):
+            if dev.removed or self._quiet(dev) or not self._builtin_on("firmware-update", dev):
+                continue
+            status = self.firmware(dev)
+            if status is None or status.state != "available":
+                continue
+            rule = self.builtin_for("firmware-update", dev)
+            st = self._state(rule, dev)
+            if st.state != "firing":
+                await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
+
+    async def on_firmware(self, dev: Device, status: FirmwareStatus | None, now: datetime) -> None:
+        """The device's held firmware status changed: fire on `available`, resolve on anything
+        else."""
+        if dev.removed or not self._builtin_on("firmware-update", dev) or self._quiet(dev):
+            return
+        rule = self.builtin_for("firmware-update", dev)
+        st = self._state(rule, dev)
+        available = status is not None and status.state == "available"
+        if available and st.state != "firing":
+            await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
+        elif not available and st.state == "firing":
+            await self._set(rule, dev, st, "ok", None, now, None, "resolved")
+
+    async def settle_firmware(self, now: datetime | None = None) -> None:
+        """At start, once the statuses are computed: resolve each `firmware-update` alert whose
+        device no longer has an update available, and raise it where one is and it is not
+        firing (docs/specs/firmware-updates.md, Behaviors 13 and 16)."""
+        now = now or utcnow()
+        async with self.lock:
+            for st in list(self.states.values()):
+                if st.rule_id != "firmware-update" or st.state != "firing":
+                    continue
+                dev = self.registry.by_id.get(st.device_id)
+                if dev is None:
+                    continue
+                status = self.firmware(dev)
+                if status is None or status.state != "available":
+                    rule = self.builtin_for("firmware-update", dev)
+                    await self._set(rule, dev, st, "ok", None, now, None, "resolved")
+            await self._raise_firmware(now)
+            self._update_gauge()
 
     async def _builtin_level(self, rule: Rule, dev: Device, st: AlertState, now: datetime) -> None:
         if st.level not in (None, rule.severity):

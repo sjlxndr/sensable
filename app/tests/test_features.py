@@ -81,8 +81,19 @@ def test_before_the_switch_the_file_and_env_decide(settings: Settings) -> None:
         body = c.get(F).json()
         assert body["source"] == "config"
         assert values(body) == {"control": False, "pairing": True, "metrics": False}
-        assert body["changed"] == {"control": None, "pairing": None, "metrics": None}
-        assert c.get(IMPORT).json() == {"control": False, "pairing": True, "metrics": False}
+        assert body["firmware"] is False
+        assert body["changed"] == {
+            "control": None,
+            "pairing": None,
+            "metrics": None,
+            "firmware": None,
+        }
+        assert c.get(IMPORT).json() == {
+            "control": False,
+            "pairing": True,
+            "metrics": False,
+            "firmware": False,
+        }
         assert c.get("/metrics").status_code == 404
         assert audits(c) == []
 
@@ -92,16 +103,17 @@ def test_switch_copies_the_values_once(events: tuple[TestClient, list[str]]) -> 
     c, sent = events
     r = switch(c)
     assert r.status_code == 200
-    assert r.json() == {"control": False, "pairing": True, "metrics": True}
+    copied = {"control": False, "pairing": True, "metrics": True, "firmware": False}
+    assert r.json() == copied
     assert sent == ["site"]
     rows = audits(c)
     assert [(a["action"], a["actor"], a["detail"]) for a in rows] == [
-        ("features.import", ADMIN, {"control": False, "pairing": True, "metrics": True})
+        ("features.import", ADMIN, copied)
     ]
     body = c.get(F).json()
     assert body["source"] == "database"
     assert values(body) == {"control": False, "pairing": True, "metrics": True}
-    for key in ("control", "pairing", "metrics"):
+    for key in ("control", "pairing", "metrics", "firmware"):
         assert body["changed"][key]["by"] == ADMIN
         assert body["changed"][key]["value"] is body[key]
         assert body["changed"][key]["at"]

@@ -5013,6 +5013,230 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/firmware/check": {
+      "post": {
+        "tags": [
+          "firmware"
+        ],
+        "summary": "Check Firmware",
+        "description": "Ask the device's transport whether a firmware update is available. Answers at once with the request, pending; `GET /firmware/requests` and the `firmware-request` event show how it ends. Refused with 409 while a check or update of the device is pending. Requires `features.firmware` and the admin role.",
+        "operationId": "check_firmware_api_v1_devices__device_id__firmware_check_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareRequestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/firmware/update": {
+      "post": {
+        "tags": [
+          "firmware"
+        ],
+        "summary": "Update Firmware",
+        "description": "Ask the device's transport to install the available firmware update, which can take up to 100 minutes. Answers at once with the request, pending. Refused with 409 unless the device's status is `available`, and while a check or update of the device is pending. Requires `features.firmware` and the admin role.",
+        "operationId": "update_firmware_api_v1_devices__device_id__firmware_update_post",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareRequestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/firmware/requests": {
+      "get": {
+        "tags": [
+          "firmware"
+        ],
+        "summary": "List Firmware Requests",
+        "description": "Firmware checks and updates Sensable is tracking, pending and ended within the last hour, newest first, leaving out hidden and removed devices. Requires the admin role.",
+        "operationId": "list_firmware_requests_api_v1_firmware_requests_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FirmwareRequestOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Firmware Requests Api V1 Firmware Requests Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -5640,7 +5864,7 @@
           "live"
         ],
         "summary": "Events",
-        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `transport` when a transport's connection or health changes (its `/site` `transports` entry), `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
+        "description": "Server-Sent Events: `state`, `availability`, `alert`, `alert-ack` when an alert is acknowledged or its acknowledgement withdrawn (refetch `/alerts`), `catalog`, `transport` when a transport's connection or health changes (its `/site` `transports` entry), `pairing`, `command` when a tracked device command changes (the `/commands` item), `remote-setting` when a request to change a setting on a device changes (the request as `GET /devices/{id}/remote-settings` gives it), `maintenance` when a re-interview or reconfigure changes (the `/transports/zigbee2mqtt/maintenance` item without `error`), `firmware` when a device's firmware status changes (`{device, firmware}`, the status as `DeviceOut.firmware` gives it), `firmware-request` when a firmware check or update changes (the `/firmware/requests` item without `error`), `automation` when an output's status or pause changes or its rules are saved or deleted (refetch `GET /devices/{device}/automation`), and `site` when locations, device settings, panels, features, alert rules and settings or site settings change (refetch `/site`, `/devices`, `/panels` and `/me`). Clients refetch on reconnect.",
         "operationId": "events_api_v1_events_get",
         "responses": {
           "200": {
@@ -6595,6 +6819,9 @@
           "battery_low": {
             "$ref": "#/components/schemas/Battery-Output"
           },
+          "firmware_update": {
+            "$ref": "#/components/schemas/FirmwareUpdate"
+          },
           "repeat": {
             "anyOf": [
               {
@@ -6636,6 +6863,10 @@
           "battery_low": {
             "$ref": "#/components/schemas/Battery-Input",
             "title": "Battery Low"
+          },
+          "firmware_update": {
+            "$ref": "#/components/schemas/FirmwareUpdate",
+            "title": "Firmware Update"
           },
           "repeat": {
             "anyOf": [
@@ -7557,7 +7788,8 @@
               "threshold",
               "offline",
               "stale",
-              "battery"
+              "battery",
+              "firmware"
             ],
             "title": "Kind"
           },
@@ -7902,6 +8134,17 @@
             ],
             "title": "Stored Label",
             "description": "The label set in Sensable; null when there is none, and before device settings are managed in Sensable (docs/specs/device-labels.md). `label` is the name shown."
+          },
+          "firmware": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirmwareStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the device says about its firmware; null when its transport is off, has no firmware updates, or the device reports none (docs/specs/firmware-updates.md)."
           }
         },
         "type": "object",
@@ -7925,7 +8168,8 @@
           "stale_after",
           "designation",
           "card_properties",
-          "stored_label"
+          "stored_label",
+          "firmware"
         ],
         "title": "DeviceOut"
       },
@@ -8221,6 +8465,10 @@
           "metrics": {
             "type": "boolean",
             "title": "Metrics"
+          },
+          "firmware": {
+            "type": "boolean",
+            "title": "Firmware"
           }
         },
         "additionalProperties": false,
@@ -8243,6 +8491,11 @@
             "type": "boolean",
             "title": "Metrics",
             "description": "Prometheus metrics at /metrics, with no role check."
+          },
+          "firmware": {
+            "type": "boolean",
+            "title": "Firmware",
+            "description": "Admins may check for and install firmware updates."
           },
           "source": {
             "type": "string",
@@ -8273,6 +8526,7 @@
           "control",
           "pairing",
           "metrics",
+          "firmware",
           "source",
           "changed"
         ],
@@ -8294,15 +8548,243 @@
             "type": "boolean",
             "title": "Metrics",
             "description": "Prometheus metrics at /metrics, with no role check."
+          },
+          "firmware": {
+            "type": "boolean",
+            "title": "Firmware",
+            "description": "Admins may check for and install firmware updates."
           }
         },
         "type": "object",
         "required": [
           "control",
           "pairing",
-          "metrics"
+          "metrics",
+          "firmware"
         ],
         "title": "FeaturesValues"
+      },
+      "FirmwareRequestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "A random UUID."
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "check",
+              "update"
+            ],
+            "title": "Action"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ok",
+              "error",
+              "unknown"
+            ],
+            "title": "Status",
+            "description": "`unknown` when the transport did not answer within the limit."
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline",
+            "description": "When Sensable stops waiting for the answer, while pending; otherwise null."
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "The transport's error text for an `error`."
+          },
+          "update_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update Available",
+            "description": "For a check that ended `ok`: whether the transport found an update; null when it did not say."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "action",
+          "status",
+          "created",
+          "deadline",
+          "ended",
+          "error",
+          "update_available"
+        ],
+        "title": "FirmwareRequestOut",
+        "description": "A firmware check or update Sensable sent (docs/specs/firmware-updates.md)."
+      },
+      "FirmwareStatusOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "available",
+              "scheduled",
+              "updating"
+            ],
+            "title": "State",
+            "description": "No update known; one is available; one starts at the device's next check; one is running."
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "The version installed, as the transport gives it."
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available",
+            "description": "The version on offer, as the transport gives it."
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "0 to 100, while updating."
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining",
+            "description": "Seconds, while updating: the transport's estimate."
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes",
+            "description": "The release notes of the version on offer."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the version on offer comes from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "installed",
+          "available",
+          "progress",
+          "remaining",
+          "notes",
+          "source"
+        ],
+        "title": "FirmwareStatusOut"
+      },
+      "FirmwareUpdate": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "severity"
+        ],
+        "title": "FirmwareUpdate"
       },
       "HiddenDeviceOut": {
         "properties": {
