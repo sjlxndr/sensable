@@ -39,10 +39,12 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 ## Considered Options
 
 1. **A controlled nginx ingress, plus a watched `active_color` file.** `app-blue` and `app-green`
-   sit behind a new `ingress` nginx that Pomerium targets once. Each app's role (active or standby)
-   derives from whether its `SENSABLE_COLOR` equals `data/app/active_color`, which it watches.
-   Standby runs no writers, holds no MQTT connection, and refuses writes. A switch rewrites
-   `active_color` (promote/demote) and reloads the ingress upstream (`nginx -s reload`).
+   sit behind a new `ingress` nginx that Pomerium targets once. Each app's role derives from whether
+   its `SENSABLE_COLOR` equals `data/deploy/active_color`, which it watches. The idle color stands up
+   *parked* (no services, no migration, no writes); the active one runs everything; a color that has
+   just handed off is *demoted* (keeps serving reads, writers stopped, writes refused). A switch
+   rewrites `active_color` (a two-phase demote-then-promote handoff) and reloads the ingress upstream
+   (`nginx -s reload`).
 2. **A Pomerium upstream variable.** No new container; thread the active color through the render
    base so each cutover rewrites Pomerium's `config.yaml` and Pomerium hot-reloads. The switch
    lives in the auth-config render path and is Pomerium-only.
@@ -73,11 +75,13 @@ problem we set out to fix.
   stay SSE-aware for `/api/v1/events` (including `worker_shutdown_timeout` so a reload drains held
   streams), re-resolve its upstream through Docker's DNS, and pass `X-Pomerium-Jwt-Assertion`
   through unchanged.
-* The app gains a runtime role. The lifespan's worker start and stop are factored so a role watcher
-  can, without a restart, promote (rebuild services from the current database, migrate, then start
-  ingest and the writers) and demote (stop them, close MQTT, rebuild a read-only view). A standby
-  refuses state-changing `/api/` requests with `503` ahead of the CSRF check, and `readyz` reports
-  the role and treats a standby's database check alone as readiness.
+* The app gains a runtime role with three states (parked, active, demoted). The lifespan's
+  active-start and stop are factored so a role watcher can, without a restart, promote a parked color
+  (build services from the current database, migrate, then start ingest and the writers) and demote an
+  active one (stop them, close MQTT, keep its services for read-serving, refuse writes). A parked color
+  builds nothing and answers only health; a demoted or parked color refuses state-changing `/api/`
+  requests with `503` ahead of the CSRF check. `readyz` reports the settled role, so the handoff never
+  acts on a half-finished transition.
 * A cutover is a two-phase handoff: the old color demotes and confirms standby before the target
   promotes, so the database and the broker have exactly one writer at every instant. The cost is a
   few-seconds ingest gap and a window where writes return a retryable `503`; reads are never
