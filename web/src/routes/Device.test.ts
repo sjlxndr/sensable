@@ -66,6 +66,7 @@ class NoResize {
 function prop(property: string, unit: string, derived = false, label?: string): Property {
   return {
     property,
+    source: derived ? 'derived' : 'self-description',
     type: 'numeric',
     name: property,
     label,

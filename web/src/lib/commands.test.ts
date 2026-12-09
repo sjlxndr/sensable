@@ -26,6 +26,7 @@ function intent(over: Partial<Intent> = {}): Intent {
 
 const STATE: Property = {
   property: 'state',
+  source: 'self-description',
   type: 'binary',
   name: 'state',
   access: 7,

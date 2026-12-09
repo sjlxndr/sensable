@@ -1,0 +1,235 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Each property's resolved spec and its layer; an admin overrides it (docs/specs/transports.md). -->
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { ApiError, send } from '../lib/api';
+  import { app } from '../lib/state.svelte';
+  import type { Device, Property, PropertyField } from '../lib/types';
+
+  let { device }: { device: Device } = $props();
+
+  const LAYER: Record<Property['source'], string> = {
+    'self-description': 'Device',
+    inference: 'Inferred',
+    derived: 'Derived',
+  };
+  const TYPES = ['numeric', 'binary', 'enum', 'text'] as const;
+  // Each field an override may set, its label, and whether it may be overridden to none.
+  const FIELDS: { key: PropertyField; label: string; nullable: boolean }[] = [
+    { key: 'label', label: 'Label', nullable: true },
+    { key: 'unit', label: 'Unit', nullable: true },
+    { key: 'type', label: 'Type', nullable: false },
+    { key: 'category', label: 'Category', nullable: true },
+    { key: 'value_min', label: 'Minimum', nullable: true },
+    { key: 'value_max', label: 'Maximum', nullable: true },
+    { key: 'value_step', label: 'Step', nullable: true },
+    { key: 'value_on', label: 'On value', nullable: true },
+    { key: 'value_off', label: 'Off value', nullable: true },
+    { key: 'values', label: 'Values', nullable: true },
+    { key: 'settable', label: 'Settable', nullable: false },
+  ];
+  const NUMBERS = new Set<PropertyField>(['value_min', 'value_max', 'value_step']);
+
+  const canEdit = $derived(app.has('admin') && device.in_catalog);
+  let editing = $state<string | null>(null);
+  // Per field: whether the override sets it, and the text in its control.
+  let overridden = $state<Partial<Record<PropertyField, boolean>>>({});
+  let text = $state<Partial<Record<PropertyField, string>>>({});
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let status = $state('');
+
+  const editedProp = $derived(device.properties.find((p) => p.property === editing) ?? null);
+  const name = (p: Property) => p.label ?? p.name;
+
+  function shown(v: unknown): string {
+    if (v === null || v === undefined) return '';
+    if (Array.isArray(v)) return v.map((x) => String(x)).join(', ');
+    return String(v);
+  }
+
+  function resolved(p: Property, key: PropertyField): unknown {
+    return key === 'settable' ? p.writable : p[key];
+  }
+
+  function range(p: Property): string {
+    if (p.values?.length) return p.values.map(String).join(', ');
+    if (p.type === 'binary' && p.value_on !== undefined)
+      return `${shown(p.value_on)} / ${shown(p.value_off)}`;
+    if (p.value_min != null || p.value_max != null)
+      return `${shown(p.value_min)} to ${shown(p.value_max)}`;
+    return '—';
+  }
+
+  function layer(p: Property): string {
+    return p.override ? `Override, over ${LAYER[p.source]}` : LAYER[p.source];
+  }
+
+  async function edit(p: Property): Promise<void> {
+    editing = p.property;
+    error = null;
+    status = '';
+    const over = p.override ?? {};
+    overridden = Object.fromEntries(FIELDS.map((f) => [f.key, f.key in over]));
+    text = Object.fromEntries(FIELDS.map((f) => [f.key, shown(resolved(p, f.key))]));
+    await tick();
+    document.getElementById('override-heading')?.focus();
+  }
+
+  // A scalar as typed: a number or boolean where the text reads as one, else the text.
+  function scalar(s: string): string | number | boolean {
+    const t = s.trim();
+    if (t === 'true' || t === 'false') return t === 'true';
+    if (t !== '' && !Number.isNaN(Number(t))) return Number(t);
+    return t;
+  }
+
+  function value(key: PropertyField, s: string): unknown {
+    const t = s.trim();
+    if (key === 'type') return t;
+    if (key === 'settable') return t === 'true';
+    if (t === '') return null;
+    if (NUMBERS.has(key)) return Number(t);
+    if (key === 'values') return t.split(',').map((v) => scalar(v));
+    if (key === 'value_on' || key === 'value_off') return scalar(t);
+    return t;
+  }
+
+  const url = (p: string) =>
+    `/devices/${encodeURIComponent(device.id)}/properties/${encodeURIComponent(p)}/override`;
+
+  async function save(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const p = editedProp!;
+    const body = Object.fromEntries(
+      FIELDS.filter((f) => overridden[f.key]).map((f) => [f.key, value(f.key, text[f.key] ?? '')]),
+    );
+    busy = true;
+    error = null;
+    try {
+      await send('PUT', url(p.property), body);
+      status = `Saved the override of ${name(p)}.`;
+      editing = null;
+    } catch (err) {
+      error = err instanceof ApiError ? err.detail : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function clear(): Promise<void> {
+    const p = editedProp!;
+    busy = true;
+    error = null;
+    try {
+      await send('DELETE', url(p.property));
+      status = `Cleared the override of ${name(p)}.`;
+      editing = null;
+    } catch (err) {
+      error = err instanceof ApiError ? err.detail : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<section aria-labelledby="props">
+  <h2 id="props">Properties</h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Property</th>
+          <th scope="col">Type</th>
+          <th scope="col">Unit</th>
+          <th scope="col">Range or values</th>
+          <th scope="col">Settable</th>
+          <th scope="col">Layer</th>
+          {#if canEdit}<th scope="col"><span class="visually-hidden">Actions</span></th>{/if}
+        </tr>
+      </thead>
+      <tbody>
+        {#each device.properties as p (p.property)}
+          <tr>
+            <th scope="row">{name(p)}</th>
+            <td>{p.type}</td>
+            <td>{p.unit ?? '—'}</td>
+            <td>{range(p)}</td>
+            <td>{p.writable ? 'Yes' : 'No'}</td>
+            <td>{layer(p)}</td>
+            {#if canEdit}
+              <td>
+                {#if !p.derived}
+                  <button
+                    onclick={() => edit(p)}
+                    aria-label={`Edit ${name(p)}`}
+                    aria-expanded={editing === p.property}
+                  >
+                    Edit
+                  </button>
+                {/if}
+              </td>
+            {/if}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if status}<p class="small" role="status">{status}</p>{/if}
+
+    {#if editedProp}
+      {@const p = editedProp}
+      {#key `${device.id}|${p.property}`}
+        <form onsubmit={save} aria-labelledby="override-heading">
+          <h3 id="override-heading" tabindex="-1">Override {name(p)}</h3>
+          {#each FIELDS as f (f.key)}
+            {@const from = p.override && f.key in p.override ? null : shown(resolved(p, f.key))}
+            <fieldset class="row">
+              <legend>{f.label}</legend>
+              <label>
+                <input type="checkbox" bind:checked={overridden[f.key]} />
+                Override
+              </label>
+              {#if overridden[f.key]}
+                {#if f.key === 'type'}
+                  <select aria-label={f.label} bind:value={text[f.key]}>
+                    {#each TYPES as t (t)}<option value={t}>{t}</option>{/each}
+                  </select>
+                {:else if f.key === 'category'}
+                  <select aria-label={f.label} bind:value={text[f.key]}>
+                    <option value="">None</option>
+                    <option value="config">Config</option>
+                    <option value="diagnostic">Diagnostic</option>
+                  </select>
+                {:else if f.key === 'settable'}
+                  <select aria-label={f.label} bind:value={text[f.key]}>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
+                  </select>
+                {:else}
+                  <input
+                    aria-label={f.label}
+                    bind:value={text[f.key]}
+                    inputmode={NUMBERS.has(f.key) ? 'decimal' : undefined}
+                  />
+                  {#if f.nullable}<span class="small muted">Empty means none.</span>{/if}
+                {/if}
+              {:else}
+                <span class="small muted">
+                  From {LAYER[p.source]}{from ? `: ${from}` : ''}
+                </span>
+              {/if}
+            </fieldset>
+          {/each}
+          {#if error}<p class="error" role="alert">{error}</p>{/if}
+          <p class="row">
+            <button type="submit" disabled={busy}>Save</button>
+            {#if p.override}
+              <button type="button" disabled={busy} onclick={clear}>Clear override</button>
+            {/if}
+            <button type="button" disabled={busy} onclick={() => (editing = null)}>Cancel</button>
+          </p>
+        </form>
+      {/key}
+    {/if}
+  </div>
+</section>
