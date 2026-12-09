@@ -28,7 +28,7 @@ exit 0
 
 @pytest.mark.parametrize(
     ("runner", "images"),
-    [("run.sh", {"app", "simulator", "browser"}), ("proxy.sh", {"app", "simulator"})],
+    [("run.sh", {"app-blue", "simulator", "browser"}), ("proxy.sh", {"app-blue", "simulator"})],
 )
 def test_runner_builds_its_images_before_starting_a_container(
     tmp_path: Path, runner: str, images: set[str]

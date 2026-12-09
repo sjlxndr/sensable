@@ -68,7 +68,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 |---|---|
 | `./sensable up` / `down` | start / stop |
 | `./sensable status` | services and health |
-| `./sensable logs [service]` | follow logs (`app`, `zigbee2mqtt`, `pomerium`, `mosquitto`) |
+| `./sensable logs [service]` | follow logs (`app-blue`/`app-green`, `zigbee2mqtt`, `pomerium`, `mosquitto`) |
 | `./sensable pair [seconds]` | let new Zigbee devices join (default 120 s) |
 | `./sensable backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
 | `./sensable check` | validate config without changing anything |

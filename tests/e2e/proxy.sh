@@ -18,7 +18,7 @@ export COMPOSE_PROJECT_NAME=sensable-e2e-proxy
 export SENSABLE_VERSION="${SENSABLE_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./sensable requires
 cleanup() {
-  (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-check docker compose down -v >/dev/null) || true
+  (cd "$WORK" && COMPOSE_PROFILES=dev,blue,e2e-check docker compose down -v >/dev/null) || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -27,7 +27,7 @@ trap cleanup EXIT
 git -C "$ROOT" ls-files -z | (cd "$ROOT" && xargs -0 tar -cf - --) | tar -xf - -C "$WORK"
 cd "$WORK"
 cat > .env <<ENV
-COMPOSE_PROFILES=dev
+COMPOSE_PROFILES=dev,blue
 COMPOSE_FILE=compose.yaml:compose.proxy.yaml:tests/e2e/compose.e2e.yaml:tests/e2e/compose.proxy-e2e.yaml
 SENSABLE_PROXY_NETWORK=$NET
 SENSABLE_DOMAIN=sensable.localhost
@@ -49,7 +49,7 @@ fail() { echo "FAIL: $*" >&2; dc ps -a; dc logs --tail=80; exit 1; }
 
 docker network create "$NET" >/dev/null
 # Every run builds its images from this copy, as run.sh does.
-dc build -q app simulator
+dc build -q app-blue simulator
 ./sensable setup
 # Proxy mode renders no certificates; the test nginx and mock IdP use the local CA's.
 docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" --entrypoint python \
@@ -74,7 +74,7 @@ COMPOSE_FILE=compose.yaml ./sensable up >/dev/null || fail "./sensable up failed
 [[ -z "$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
   --format '{{.Ports}}' | grep -- '->' || true)" ]] || fail "a container publishes a host port"
 echo "ok: ./sensable ignored the shell COMPOSE_FILE; no host port is published"
-dc up -d --wait app pomerium pomerium-render mosquitto simulator ||
+dc up -d --wait app-blue pomerium pomerium-render mosquitto simulator ||
   fail "stack did not become healthy"
 
 dc run --rm checker || fail "proxy checks failed"
@@ -88,7 +88,7 @@ up_healthy() {
   ./sensable up >/dev/null || fail "./sensable up failed"
   local _
   for _ in $(seq 30); do
-    [[ "$(dc ps --format '{{.Health}}' app pomerium mosquitto | grep -cx healthy)" == 3 ]] &&
+    [[ "$(dc ps --format '{{.Health}}' app-blue pomerium mosquitto | grep -cx healthy)" == 3 ]] &&
       return 0
     sleep 2
   done
@@ -112,7 +112,7 @@ up_healthy
 dc run --rm checker site "Reloaded Site" || miss "the app still serves the old config/sensable.yaml"
 
 sim_pub >/dev/null || fail "the simulator could not publish before dev was removed"
-sed -i 's/^COMPOSE_PROFILES=dev$/COMPOSE_PROFILES=/' .env
+sed -i 's/^COMPOSE_PROFILES=dev,blue$/COMPOSE_PROFILES=blue/' .env
 up_healthy
 out="$(sim_pub)" && miss "Mosquitto still accepts the simulator after dev was removed"
 [[ "$out" == *"not authori"* ]] || miss "Mosquitto: want a not-authorized refusal, got: $out"
@@ -124,7 +124,7 @@ up_healthy
 [[ "$bad" == 0 ]] || fail "config changes did not all reach the running stack"
 echo "ok: ./sensable up applied each config change to the running stack"
 
-dc stop app pomerium mosquitto simulator >/dev/null
+dc stop app-blue pomerium mosquitto simulator >/dev/null
 dc restart proxy-nginx >/dev/null
 dc run --rm checker down || fail "nginx did not serve with Sensable stopped"
 echo "proxy e2e: all checks passed"

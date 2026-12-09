@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Blue/green app upgrades** ([spec](docs/specs/blue-green-standup.md),
+  [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). Deploy a new app image
+  beside the running one and switch cleanly: `./sensable standup` brings the idle color up parked,
+  `cutover` demotes the old container, promotes the new one (running any expand-contract migration)
+  and moves traffic through a controlled nginx ingress, and `retire` removes the old one. Reads are
+  not interrupted and the authenticated session (held by Pomerium) is untouched; exactly one
+  container writes the database and broker at every instant. `./sensable status` shows each color's
+  role and the ingress upstream.
 - **Rules on controls** ([spec](docs/specs/automations.md),
   [ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Under
   **Automation rules** on a plug's page, an admin sets rules that switch it from sensor readings
