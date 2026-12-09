@@ -293,7 +293,7 @@
   </section>
   {#if status}<p role="status">{status}</p>{/if}
 
-  <section class="card">
+  <section class="card about">
     <h2>About</h2>
     <dl class="kv">
       <dt>{app.appName}</dt>
@@ -326,7 +326,7 @@
     {:else}
       <p class="small muted">No transport is enabled.</p>
     {/if}
-    <p class="small">
+    <p class="small api-link">
       <a href="/api/v1/openapi.json" target="_blank" rel="noopener">API description (OpenAPI)</a>
     </p>
   </section>
@@ -378,13 +378,25 @@
     display: grid;
     gap: 8px;
   }
+  .about h3 {
+    margin: 20px 0 10px;
+  }
+  .about :global(dl.kv) {
+    grid-template-columns: minmax(8rem, max-content) 1fr;
+  }
   .transports {
     list-style: none;
     padding: 0;
+    margin: 0;
     display: grid;
-    gap: 12px;
+    gap: 16px;
   }
   .transports h4 {
-    margin: 0 0 4px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+  .api-link {
+    margin: 20px 0 0;
   }
 </style>

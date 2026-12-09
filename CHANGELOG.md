@@ -376,6 +376,8 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- The About card under Settings spaces its **Transports** heading away from the version above it,
+  sets each transport's name a step below that heading, and lines up its values in one column.
 - On a device page, switching a control other than the first asks about that control ("Turn
   Metering only mode on for Plug 1?"), not about the device. The automation rules form lays its
   fields out in labeled rows with room between them.
