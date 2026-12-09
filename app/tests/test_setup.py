@@ -23,6 +23,8 @@ def _repo(tmp_path: Path, env: str) -> Path:
     shutil.copy(REPO / "config" / "sensable.example.yaml", tmp_path / "config" / "sensable.yaml")
     (tmp_path / "deploy" / "mosquitto").mkdir(parents=True)
     shutil.copy(REPO / "deploy/mosquitto/mosquitto.conf", tmp_path / "deploy/mosquitto")
+    (tmp_path / "deploy" / "ingress").mkdir(parents=True)
+    shutil.copy(REPO / "deploy/ingress/nginx.conf.template", tmp_path / "deploy/ingress")
     (tmp_path / ".env").write_text(env)
     return tmp_path
 
@@ -768,3 +770,26 @@ def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
     assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
         "verifier": "lan-only"
     }
+
+
+def test_setup_renders_the_ingress_for_the_default_color(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    assert (root / "data/deploy/active_color").read_text() == "blue\n"
+    conf = (root / "data/ingress/nginx.conf").read_text()
+    assert "@@COLOR@@" not in conf
+    assert "set $upstream app-blue:8000;" in conf
+    assert "worker_shutdown_timeout 30s;" in conf
+    assert "client_max_body_size 25m;" in conf
+
+
+def test_ingress_follows_active_color_and_setup_does_not_reset_it(tmp_path: Path) -> None:
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    # An operator cutover has moved the active color to green.
+    (root / "data/deploy/active_color").write_text("green\n")
+    assert run(root) == 0  # a re-run must not reset it to blue
+    assert (root / "data/deploy/active_color").read_text() == "green\n"
+    conf = (root / "data/ingress/nginx.conf").read_text()
+    assert "set $upstream app-green:8000;" in conf
+    assert "app-blue" not in conf

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Sensable ingress: Pomerium's upstream, forwarding to the active color
+# (docs/specs/blue-green-standup.md). `sensable setup` renders this into data/ingress/nginx.conf and
+# `./sensable` rewrites it on cutover, both by atomic rename so the container sees a new inode.
+# @@COLOR@@ is replaced with the active color. Do not edit the generated copy by hand.
+worker_processes auto;
+pid /tmp/nginx.pid;
+# A reload drains workers, then closes their lingering connections after this, so a held
+# /api/v1/events stream reconnects to the new color within the window.
+worker_shutdown_timeout 30s;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    access_log /dev/stdout;
+    default_type application/octet-stream;
+    # The container root is read-only, so every path nginx writes to sits on the tmpfs at /tmp.
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+
+    # Docker's embedded resolver: the active color's name re-resolves when its container is recreated,
+    # and the ingress starts before that color is in DNS instead of exiting with "host not found".
+    resolver 127.0.0.11 valid=10s;
+    # nginx defaults to 1m; Pomerium/Envoy caps nothing today, so keep well above any body the app takes.
+    client_max_body_size 25m;
+
+    server {
+        listen 8000;
+        server_name _;
+
+        # A variable target forces per-request resolution; with no URI part the request path passes
+        # through unchanged.
+        set $upstream app-@@COLOR@@:8000;
+
+        # Server-sent events: no buffering, a read timeout well over the app's 15s keepalive, and a
+        # cleared Connection header on HTTP/1.1 so the stream stays open.
+        location /api/v1/events {
+            proxy_pass http://$upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $host;
+            proxy_buffering off;
+            proxy_read_timeout 1h;
+        }
+
+        location / {
+            proxy_pass http://$upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+        }
+    }
+}

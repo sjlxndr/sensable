@@ -45,7 +45,7 @@ e2e-proxy:
 	tests/e2e/proxy.sh
 
 images:
-	docker compose build app simulator
+	docker compose build app-blue simulator
 
 clean:
 	rm -rf web/dist .pytest_cache app/.pytest_cache
