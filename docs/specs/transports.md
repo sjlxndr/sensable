@@ -326,10 +326,12 @@ How an override is held and checked (phase 2b):
 * `property_overrides` has the key (`device_id` up to 64 characters, `property` up to 128),
   `fields` JSON and `updated_at`, and, like the other per-device tables, no foreign key.
 * `GET /api/v1/devices` and `/devices/{id}` give each property `source` (`self-description`,
-  `inference` or `derived`: the layer below any override) and `override` (the stored fields, or
-  null). A field's layer is `override` when the override names it, else the property's `source`.
-  `docs/api/openapi.json` is regenerated, and the `/events` description says `catalog` also marks
-  an override change.
+  `inference` or `derived`: the layer below any override), `override` (the stored fields, or
+  null) and `below`: where an override is stored, each field it names with its value in the spec
+  below the override (`settable` as whether that spec is settable, and a field that spec lacks as
+  null), else null. A field's layer is `override` when the override names it, else the
+  property's `source`. `docs/api/openapi.json` is regenerated, and the `/events` description says
+  `catalog` also marks an override change.
 * Setting or clearing an override publishes the `catalog` live event with `count` 1. It is audited
   as `property_override.set` (the fields as the detail) and `property_override.delete` (no
   detail), with the target `<device_id>|<property>`.
@@ -340,6 +342,16 @@ How an override is held and checked (phase 2b):
   (to a value, or to none where the field allows it). **Save** sends only the fields set, and
   **Clear override** shows when an override exists. The form is keyed by device and property, so
   an edit in progress survives the `catalog` reloads.
+* The inherited value of a field the stored override names comes from `below`. `value_on` and
+  `value_off` each have a type, **Text**, **Number** or **True/false**; `values` is a list of
+  entries, each with its own value and a type of **Text** or **Number**, added with **Add value**
+  and removed one at a time. A type starts as the JSON type of the value the form opens with, or
+  Text where there is none, and each value is sent as its type: `1` as Text is the string `"1"`,
+  and a value may hold a comma. An empty Text or Number value of `value_on` or `value_off`, and a
+  list with no entries, are sent as `null`; an empty entry is sent as an empty string, for the
+  server's 422. A Number whose text is not a finite number is refused in the form, naming the
+  field, and nothing is sent. After **Add value**, focus moves to the new entry; after a removal,
+  to **Add value**.
 
 ### Writes to delayed-write devices
 
@@ -569,9 +581,10 @@ this order, on 2026-12-08.
 **Phase 2b: property overrides**
 
 * Property overrides, as under [Property specs](#property-specs): the table and its migration,
-  the routes and their refusals, the audit entries, `source` and `override` on each property in
-  the API with `docs/api/openapi.json` regenerated, the `catalog` event, and the device page's
-  Properties section with its edit form.
+  the routes and their refusals, the audit entries, `source`, `override` and `below` on each
+  property in the API with `docs/api/openapi.json` regenerated, the `catalog` event, and the
+  device page's Properties section with its edit form, whose typed value controls and inherited
+  values came in a follow-up (#220, #221).
 
 **Phase 2c: setup, Compose and the CLI**
 
@@ -760,6 +773,15 @@ criteria pass.
     first), 404 for an unknown device, 409 for a device not listed, 404 for a property the device
     does not have, 409 for a derived one, 404 for a `DELETE` with nothing stored, and a 422 for
     each kind of invalid body the list there names.
+39. On the override form, `value_on`, `value_off` and each entry of `values` reach the API as the
+    type chosen for them: `1`, `true` and a value holding a comma as Text are those strings, and
+    `1` as Number is a number. A type starts as the JSON type of the value the form opens with,
+    and a Number that is not a finite number is refused in the form with nothing sent
+    ([#220](https://github.com/sjlxndr/sensable/issues/220)).
+40. A property with an override has `below`, holding each field the override names from the spec
+    below it, and one without has `below` null; the form shows that value as **From <layer>** for
+    a field the override names and the form leaves unset
+    ([#221](https://github.com/sjlxndr/sensable/issues/221)).
 
 **Phase 2c**
 
@@ -828,10 +850,6 @@ criteria pass.
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
 * An override that creates a property the device never reports, for LoRaWAN downlink-only
   settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
-* The override form setting a string that reads as a number or boolean, or a value holding a
-  comma ([#220](https://github.com/sjlxndr/sensable/issues/220)).
-* The override form showing the inherited value of a field the stored override names, which needs
-  the spec below the override in the API ([#221](https://github.com/sjlxndr/sensable/issues/221)).
 * Tests of the phase 2b behaviors past criteria 14 and 15
   ([#222](https://github.com/sjlxndr/sensable/issues/222)).
 * Storing a device whose first event is an availability change: `Storage.set_availability` updates
@@ -1028,3 +1046,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   there or in `value_on`, `value_off` or `values`, is stored as given when it is an integer within
   ±2^53, the range a JavaScript number holds exactly; a larger integer is stored as a float, and
   one too large for a float is a 422, as a non-finite number is (phase 2b).
+* The override form's type control starts from the JSON type of the value it opens with, rather
+  than guessing from the text typed (#220).
+* A Number on the override form that is not a finite number is refused in the form, because sent
+  as text the API would accept it as a string for `value_on`, `value_off` or `values` (#220).
+* `below` gives only the fields the override names: every other field's inherited value is
+  already the resolved one (#221).
