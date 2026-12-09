@@ -234,6 +234,8 @@ and transport folder deleted.
   JSON): empty until an admin moves device settings into Sensable
   ([spec](specs/device-settings.md), [panels](specs/location-panels.md),
   [home page](specs/home-panels.md))
+- `property_overrides` (device, property, fields JSON): an admin's per-device, per-property
+  override of a property's spec ([spec](specs/transports.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

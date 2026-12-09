@@ -372,6 +372,20 @@ def test_a_quiet_output_device_is_sent_nothing(rig: Rig) -> None:
     assert rig.sets() == []
 
 
+def test_an_output_an_override_made_unwritable_is_sent_nothing(rig: Rig) -> None:
+    """docs/specs/transports.md, criterion 15."""
+    rig.rules(LOWER_ON)
+    r = rig.c.put(
+        f"/api/v1/devices/{PLUG}/properties/state/override", json={"settable": False}, headers=ADMIN
+    )
+    assert r.status_code == 200, r.text
+    rig.report(TH, {"temperature": 10.0})
+    assert rig.sets() == []
+    rig.c.delete(f"/api/v1/devices/{PLUG}/properties/state/override", headers=ADMIN)
+    rig.report(TH, {"temperature": 10.0})
+    assert rig.sets() == ["ON"]
+
+
 def test_a_hidden_output_is_listed_editable_and_sent_nothing(settings: Settings) -> None:
     with started(settings, config(greenhouse_plug={"hidden": True})) as rig:
         rig.report(PLUG, {"state": "OFF"})

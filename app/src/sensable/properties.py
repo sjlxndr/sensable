@@ -8,7 +8,7 @@ gets a spec inferred from its value.
 from __future__ import annotations
 
 import builtins
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 # The access bitmask: reported in state, settable, and gettable on request.
@@ -90,6 +90,23 @@ class DeviceInfo:
     @builtins.property
     def battery_powered(self) -> bool:
         return (self.power_source or "").lower() == "battery" or "battery" in self.properties
+
+
+# Where a property's spec comes from, below any admin override (docs/specs/transports.md).
+SELF_DESCRIPTION = "self-description"
+INFERENCE = "inference"
+DERIVED = "derived"
+
+
+def apply_override(spec: PropertySpec, fields: dict[str, Any]) -> PropertySpec:
+    """``spec`` with an admin's override merged field by field; ``settable`` sets or clears the
+    settable bit of ``access``."""
+    changes = {k: v for k, v in fields.items() if k != "settable"}
+    if "settable" in fields:
+        changes["access"] = (
+            spec.access | SETTABLE if fields["settable"] else spec.access & ~SETTABLE
+        )
+    return replace(spec, **changes)
 
 
 def infer_spec(prop: str, value: Any) -> PropertySpec | None:

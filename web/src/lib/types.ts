@@ -131,7 +131,25 @@ export interface Property {
   group?: string | null;
   /** Computed by Sensable from other properties (docs/specs/derived-humidity.md). */
   derived: boolean;
+  /** The layer the spec comes from below any override (docs/specs/transports.md). */
+  source: 'self-description' | 'inference' | 'derived';
+  /** An admin's override: the fields it names, each replacing that field of `source`. */
+  override?: Partial<Record<PropertyField, unknown>> | null;
 }
+
+/** A field an admin's property override may set. */
+export type PropertyField =
+  | 'label'
+  | 'unit'
+  | 'type'
+  | 'category'
+  | 'value_min'
+  | 'value_max'
+  | 'value_step'
+  | 'value_on'
+  | 'value_off'
+  | 'values'
+  | 'settable';
 
 export interface DeviceName {
   name: string;

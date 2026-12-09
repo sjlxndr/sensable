@@ -7,6 +7,7 @@
   import DeviceSettings from '../components/DeviceSettings.svelte';
   import PropertyName from '../components/PropertyName.svelte';
   import RemoteSettings from '../components/RemoteSettings.svelte';
+  import Properties from '../components/Properties.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import Rules from '../components/Rules.svelte';
   import TimeRange from '../components/TimeRange.svelte';
@@ -369,6 +370,8 @@
       {/if}
     </div>
   </section>
+  <!-- A fresh instance per device: an edit in progress stays with the device it was made on. -->
+  {#key device.id}<Properties {device} />{/key}
 {/if}
 
 <style>
