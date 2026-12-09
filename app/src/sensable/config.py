@@ -446,6 +446,13 @@ class Settings(BaseSettings):
 
     public_url: str = "https://sensable.localhost"
 
+    # Blue/green standup (docs/specs/blue-green-standup.md). color is this container's immutable
+    # color; with none set, blue/green is off and the app is always active. active_color_file is the
+    # host-written file (mounted read-only) naming the color that should be active.
+    color: str | None = None
+    active_color_file: Path = Path("/deploy/active_color")
+    role_poll_seconds: float = 1.0
+
     # The enabled transports, each a folder of sensable.transports (docs/specs/transports.md);
     # each reads its own settings from the environment.
     transports: list[str] = []
