@@ -5,6 +5,9 @@ date: 2026-12-03
 
 # zbui tracks what it asked a device for, until it is done
 
+Amended by [ADR-0031](0031-firmware-updates-as-a-transport-capability.md): a firmware
+update is tracked in the background from the status its transport reports, and never resent.
+
 Amended by [ADR-0029](0029-radios-as-transport-plug-ins.md): a command to a device that takes
 writes late is stored and tracked like a settings change, and sent once.
 

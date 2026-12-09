@@ -235,7 +235,8 @@ passing; 18 by the documents it names.
 * A pending line on the device page (owner, 2026-12-03).
 * Showing an interview's progress beyond pending; the Pairing card's handling of interview
   events is unchanged.
-* OTA, bindings, groups (ADR-0023, Out of scope).
+* OTA, bindings, groups (ADR-0023, Out of scope). Firmware updates are tracked under
+  [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md).
 * Raising Pomerium's route timeout: no request waits on Zigbee2MQTT any more.
 
 ### Deferred
