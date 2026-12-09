@@ -7,6 +7,8 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -30,3 +32,19 @@ def _upgrade(conn: Connection) -> None:
 async def upgrade(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(_upgrade)
+
+
+def script_head() -> str | None:
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
+
+
+def _current(conn: Connection) -> str | None:
+    return MigrationContext.configure(conn).get_current_revision()
+
+
+async def pending(engine: AsyncEngine) -> bool:
+    """Whether the database is behind the migration scripts' head. Read-only: it runs no migration,
+    so a parked color can report what a cutover would apply (docs/specs/blue-green-standup.md)."""
+    async with engine.connect() as conn:
+        current = await conn.run_sync(_current)
+    return current != script_head()

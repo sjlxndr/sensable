@@ -140,6 +140,58 @@ async def test_promotion_rebuilds_services(
         assert migrations["n"] == 2  # built on the first promotion and again on the rollback
 
 
+def test_role_probe_reports_active(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import urllib.request
+
+    from sensable.__main__ import main
+
+    class Resp:
+        status = 200
+
+        def read(self) -> bytes:
+            return b'{"role": "active", "status": "ok"}'
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Resp())
+    assert main(["role"]) == 0
+    assert capsys.readouterr().out.strip() == "role=active ready=1"
+
+
+def test_role_probe_reports_parked_on_503(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import io
+    import urllib.error
+    import urllib.request
+
+    from sensable.__main__ import main
+
+    def raise_503(*a: object, **k: object) -> object:
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1:8000/readyz", 503, "", None, io.BytesIO(b'{"role": "parked"}')
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_503)
+    assert main(["role"]) == 0
+    assert capsys.readouterr().out.strip() == "role=parked ready=0"
+
+
+def test_role_probe_reports_unreachable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import urllib.request
+
+    from sensable.__main__ import main
+
+    def boom(*a: object, **k: object) -> object:
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    assert main(["role"]) == 1
+    assert capsys.readouterr().out.strip() == "role=unreachable ready=0"
+
+
 async def test_blue_green_off_is_always_active(
     tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:
@@ -151,3 +203,17 @@ async def test_blue_green_off_is_always_active(
         assert app.state.svc is not None
         async with _client(app) as c:
             assert (await c.get("/api/v1/devices")).status_code == 200
+
+
+async def test_migration_pending_tracks_the_database(tmp_path: Path) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from sensable.storage import migrate
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/m.db")
+    try:
+        assert await migrate.pending(engine) is True  # fresh database, behind the scripts' head
+        await migrate.upgrade(engine)
+        assert await migrate.pending(engine) is False  # now at head
+    finally:
+        await engine.dispose()

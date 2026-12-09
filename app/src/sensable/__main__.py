@@ -18,6 +18,11 @@ def main(argv: list[str] | None = None) -> int:
     st = sub.add_parser("setup", help="validate config, generate secrets, render service configs")
     st.add_argument("--root", default=".", help="repository root (default: current directory)")
     sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
+    sub.add_parser("role", help="print this container's blue/green role and readiness")
+    sub.add_parser(
+        "migration-pending",
+        help="print 'pending' if the image's migrations are ahead of the database",
+    )
     rp = sub.add_parser(
         "render-pomerium",
         help="keep Pomerium's config rendered from setup's base and Sensable's users",
@@ -81,6 +86,45 @@ def main(argv: list[str] | None = None) -> int:
                 return 0 if r.status == 200 else 1
         except OSError:
             return 1
+    if args.cmd == "role":
+        # The readiness/role probe ./sensable polls through `docker compose exec` during a handoff.
+        # Prints `role=<role> ready=<0|1>`; exit 0 when the server answered, 1 when it is unreachable.
+        import json
+        import urllib.error
+        import urllib.request
+
+        try:
+            try:
+                resp = urllib.request.urlopen("http://127.0.0.1:8000/readyz", timeout=5)
+                code, body = resp.status, resp.read()
+            except urllib.error.HTTPError as exc:  # 503 while parked, or not yet ready
+                code, body = exc.code, exc.read()
+        except OSError:
+            print("role=unreachable ready=0")
+            return 1
+        try:
+            role = json.loads(body).get("role", "unknown")
+        except ValueError:
+            role = "unknown"
+        print(f"role={role} ready={1 if code == 200 else 0}")
+        return 0
+    if args.cmd == "migration-pending":
+        import asyncio
+
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from .config import Settings
+        from .storage import migrate
+
+        async def _check() -> bool:
+            engine = create_async_engine(Settings().database_url)
+            try:
+                return await migrate.pending(engine)
+            finally:
+                await engine.dispose()
+
+        print("pending" if asyncio.run(_check()) else "current")
+        return 0
 
     import uvicorn
 

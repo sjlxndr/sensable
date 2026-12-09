@@ -29,6 +29,90 @@ unset COMPOSE_FILE
 
 dc() { docker compose "$@"; }
 
+# Operator config lives in .env, not this shell (issue #150). Compose reads .env for its own
+# interpolation; these readers give the wrapper's own `docker run`/`exec` the same values.
+env_value() {  # env_value KEY [DEFAULT]: .env wins (issue #150), else the shell env, else DEFAULT
+  local key="$1" def="${2-}" line val
+  line="$(grep -E "^[[:space:]]*${key}=" .env 2>/dev/null | tail -n1 || true)"
+  [[ -n "$line" ]] || { printf '%s' "${!key-$def}"; return; }
+  val="${line#*=}"; val="${val%$'\r'}"
+  if [[ "$val" == '"'*'"' || "$val" == "'"*"'" ]]; then
+    val="${val:1:${#val}-2}"   # quoted value: keep what is between the quotes
+  else
+    val="${val%%#*}"           # unquoted value: drop an inline comment
+  fi
+  val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"  # trim
+  printf '%s' "$val"
+}
+
+image_ref() { printf '%s:%s' "$(env_value SENSABLE_IMAGE sensable)" "$(env_value SENSABLE_VERSION local)"; }
+
+# ---- blue/green (docs/specs/blue-green-standup.md) ----
+active_color() {
+  local c; c="$(tr -d '[:space:]' < data/deploy/active_color 2>/dev/null || true)"
+  case "$c" in blue|green) printf '%s' "$c" ;; *) printf 'blue' ;; esac
+}
+other_color() { [[ "${1:-}" == blue ]] && printf 'green' || printf 'blue'; }
+
+# The color baked into the generated ingress config, or empty if it is not rendered yet.
+ingress_color() {
+  sed -n 's/.*set \$upstream app-\([a-z]*\):8000;.*/\1/p' data/ingress/nginx.conf 2>/dev/null | head -1
+}
+
+# Union the operator's COMPOSE_PROFILES from .env with the colors this command needs, so blue/green
+# never clobbers zigbee, dev or timescale (Compose activates every profile in the list).
+use_profiles() {
+  local base parts p seen="" out=""
+  base="$(env_value COMPOSE_PROFILES "")"
+  parts="${base//,/ } $*"
+  for p in $parts; do [[ -n "$p" && " $seen " != *" $p "* ]] && { seen="$seen $p"; out="$out,$p"; }; done
+  export COMPOSE_PROFILES="${out#,}"
+}
+
+write_active_color() {  # atomic rename, so each app's watcher sees a new inode
+  local c="$1" tmp
+  mkdir -p data/deploy
+  tmp="$(mktemp "$PWD/data/deploy/.active_color.XXXXXX")"
+  printf '%s\n' "$c" > "$tmp"
+  mv -f "$tmp" "$PWD/data/deploy/active_color"
+  fix_owner
+}
+
+set_ingress_color() {  # rewrite the ingress config to <color> from the template, then reload nginx
+  local c="$1" tmp
+  mkdir -p data/ingress
+  tmp="$(mktemp "$PWD/data/ingress/.nginx.conf.XXXXXX")"
+  sed "s/@@COLOR@@/$c/g" deploy/ingress/nginx.conf.template > "$tmp"
+  mv -f "$tmp" "$PWD/data/ingress/nginx.conf"
+  fix_owner
+  dc exec -T ingress nginx -c /etc/nginx/ingress/nginx.conf -s reload
+}
+
+probe_role() {  # prints the app's `role=.. ready=..`, or an unreachable line if exec fails
+  dc exec -T "app-$1" sensable role 2>/dev/null || echo "role=unreachable ready=0"
+}
+role_of() { local o; o="$(probe_role "$1")"; o="${o#role=}"; printf '%s' "${o%% *}"; }
+
+wait_for_active() {  # wait_for_active <color> <timeout_s>: settled active and ready
+  local color="$1" interval="${SENSABLE_POLL_INTERVAL:-2}" out deadline=$(( SECONDS + $2 ))
+  while :; do
+    out="$(probe_role "$color")"
+    [[ "$out" == "role=active ready=1" ]] && return 0
+    (( SECONDS >= deadline )) && return 1
+    sleep "$interval"
+  done
+}
+wait_for_state() {  # wait_for_state <color> <timeout_s> <state...>: role settles to one of these
+  local color="$1" interval="${SENSABLE_POLL_INTERVAL:-2}" deadline=$(( SECONDS + $2 )) role s
+  shift 2
+  while :; do
+    role="$(role_of "$color")"
+    for s in "$@"; do [[ "$role" == "$s" ]] && return 0; done
+    (( SECONDS >= deadline )) && return 1
+    sleep "$interval"
+  done
+}
+
 ensure_files() {
   [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
   [[ -f config/sensable.yaml ]] || die "config/sensable.yaml not found: cp config/sensable.example.yaml config/sensable.yaml and edit it"
@@ -47,10 +131,10 @@ cmd_setup() {
   mkdir -p data secrets && chmod 700 secrets
   fix_owner
   # Build the app image only if it's missing (`./sensable build` forces a rebuild).
-  docker image inspect "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" >/dev/null 2>&1 || dc build app
+  docker image inspect "$(image_ref)" >/dev/null 2>&1 || dc build "app-$(active_color)"
   # Setup runs inside the app image, so the host needs nothing but Docker.
   docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" -w /work \
-    --entrypoint sensable "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" setup --root /work
+    --entrypoint sensable "$(image_ref)" setup --root /work
   fix_owner
 }
 
@@ -59,7 +143,7 @@ cmd_check() {
   dc config --quiet
   docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD/config/sensable.yaml:/config/sensable.yaml:ro" \
     -e SENSABLE_CONFIG_FILE=/config/sensable.yaml --entrypoint sensable \
-    "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" check-config
+    "$(image_ref)" check-config
 }
 
 cmd_backup() {
@@ -91,13 +175,96 @@ cmd_pair() {
   local pw; pw="$(cat secrets/mqtt_zigbee2mqtt.txt)"
   # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host).
   dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u zigbee2mqtt -P "$pw" \
-    -t "${SENSABLE_MQTT_BASE_TOPIC:-zigbee2mqtt}/bridge/request/permit_join" -m "{\"time\": $secs}"
+    -t "$(env_value SENSABLE_MQTT_BASE_TOPIC zigbee2mqtt)/bridge/request/permit_join" -m "{\"time\": $secs}"
   echo "permit join open for ${secs}s; put the device in pairing mode now"
 }
 
 cmd_sim() {
   [[ $# -gt 0 ]] || die "usage: ./sensable sim <offline|online|stale|resume|set|clear|switch> <name or IEEE address> [property value], or ./sensable sim join <address seed> <model>"
   dc exec simulator sensable_sim ctl "$@"
+}
+
+cmd_standup() {
+  local c="${1:-$(other_color "$(active_color)")}"
+  [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable standup [blue|green]"
+  ensure_files
+  use_profiles "$c"
+  dc build "app-$c"
+  dc up -d --no-deps "app-$c"   # only this color; Pomerium, the renderer and the ingress are untouched
+  wait_for_state "$c" 60 parked || die "app-$c did not come up parked (role: $(role_of "$c"))"
+  echo "app-$c is up and parked; active color is $(active_color)"
+  local pend; pend="$(dc exec -T "app-$c" sensable migration-pending 2>/dev/null || echo unknown)"
+  case "$pend" in
+    pending) echo "note: cutover to $c will run a database migration" ;;
+    current) echo "no migration pending for $c" ;;
+    *) echo "could not check migrations for $c" ;;
+  esac
+}
+
+cmd_cutover() {
+  local target="${1:-$(other_color "$(active_color)")}"
+  [[ "$target" == blue || "$target" == green ]] || die "usage: ./sensable cutover [blue|green]"
+  local old; old="$(active_color)"
+  [[ "$target" != "$old" ]] || die "$target is already the active color"
+  ensure_files
+  local timeout="${SENSABLE_CUTOVER_TIMEOUT:-300}"
+  use_profiles "$old" "$target"
+  dc ps -q "app-$target" | grep -q . || die "app-$target is not running; ./sensable standup $target first"
+
+  echo "cutover $old -> $target (phase timeout ${timeout}s)"
+  # Phase 1: demote the old active. No color writes once it settles demoted.
+  write_active_color "$target"
+  if ! wait_for_state "$old" "$timeout" demoted; then
+    echo "cutover: $old did not demote; aborting" >&2
+    abort_cutover "$old" "$target" "$timeout"; return 1
+  fi
+  # Phase 2: promote the target. It is the sole writer while it migrates.
+  if ! wait_for_active "$target" "$timeout"; then
+    echo "cutover: $target did not become active and ready; aborting" >&2
+    abort_cutover "$old" "$target" "$timeout"; return 1
+  fi
+  # Phase 3: move traffic. Held SSE streams drain to the target within worker_shutdown_timeout.
+  if ! set_ingress_color "$target"; then
+    echo "cutover: ingress reload failed; aborting" >&2
+    abort_cutover "$old" "$target" "$timeout"; return 1
+  fi
+  echo "cutover complete: ingress now serves $target. Run ./sensable retire $old when satisfied."
+}
+
+# Stand the target down to settled demoted/parked FIRST, then resettle the old color active, so two
+# colors never write at once through an abort (docs/specs/blue-green-standup.md).
+abort_cutover() {
+  local old="$1" target="$2" timeout="$3"
+  write_active_color "$old"
+  wait_for_state "$target" "$timeout" demoted parked \
+    || die "abort: $target did not stand down; recover manually (./sensable status)"
+  wait_for_active "$old" "$timeout" \
+    || die "abort: $old did not resettle active; recover manually (./sensable status)"
+  echo "aborted: active color restored to $old; ingress left on $old"
+}
+
+cmd_retire() {
+  local c="${1:-$(other_color "$(active_color)")}"
+  [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable retire [blue|green]"
+  [[ "$c" != "$(active_color)" ]] || die "refusing to retire the active color ($c)"
+  use_profiles "$c"
+  dc rm -sf "app-$c"
+  echo "retired app-$c"
+}
+
+cmd_status() {
+  use_profiles blue green
+  dc ps
+  local a ing; a="$(active_color)"; ing="$(ingress_color)"
+  echo "active_color: $a"
+  echo "ingress upstream: ${ing:-unrendered}"
+  if [[ -n "$ing" && "$ing" != "$a" ]]; then
+    echo "WARNING: the ingress serves $ing but active_color is $a; run ./sensable up or cutover"
+  fi
+  local c
+  for c in blue green; do
+    dc ps -q "app-$c" | grep -q . && echo "app-$c: $(probe_role "$c")"
+  done
 }
 
 usage() {
@@ -107,11 +274,14 @@ Usage: ./sensable <command>
   setup            validate .env + config, generate secrets, render service configs
   check            validate config without changing anything
   build [svc]      (re)build local images after updating the source
-  up               start the stack (runs setup first)
+  up               start the stack on the active color (runs setup first)
   down             stop the stack
   restart [svc]    restart everything or one service
-  status           show services and health
+  status           show services, health, active color and ingress upstream
   logs [svc]       follow logs
+  standup [color]  bring the idle color up beside the active one (parked), ready to cut over
+  cutover [color]  switch the active color: demote old, promote target, move the ingress
+  retire [color]   stop and remove the now-idle color after a cutover
   backup           archive config, secrets and data (incl. the Zigbee network key)
   restore <file>   restore a backup
   pair [seconds]   open Zigbee permit-join (default 120 s)
@@ -123,12 +293,15 @@ EOF
 case "${1:-help}" in
   setup) cmd_setup ;;
   check) cmd_check ;;
-  build) shift; dc build "$@" ;;
-  up) cmd_setup; dc up -d; dc ps ;;
-  down) dc down ;;
-  restart) shift; dc restart "$@" ;;
-  status|ps) dc ps ;;
-  logs) shift; dc logs -f --tail=200 "$@" ;;
+  build) shift; use_profiles blue green; dc build "$@" ;;
+  up) cmd_setup; use_profiles "$(active_color)"; dc up -d --remove-orphans; dc ps ;;
+  down) use_profiles blue green; dc down ;;
+  restart) shift; use_profiles blue green; dc restart "$@" ;;
+  status|ps) cmd_status ;;
+  logs) shift; use_profiles blue green; dc logs -f --tail=200 "$@" ;;
+  standup) shift; cmd_standup "$@" ;;
+  cutover) shift; cmd_cutover "$@" ;;
+  retire) shift; cmd_retire "$@" ;;
   backup) cmd_backup ;;
   restore) shift; cmd_restore "$@" ;;
   pair) shift; cmd_pair "$@" ;;
