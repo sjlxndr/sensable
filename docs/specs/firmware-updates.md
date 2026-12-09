@@ -181,15 +181,17 @@ and needs to know what offering firmware updates takes.
     per-device override of `on` and `severity`, the same gates (a hidden or unplaced device, a
     device with its alerts off, a removed device raise nothing, and an alert they cover ends as
     `offline`'s does). It sends no reminders: it notifies once when it fires, whatever the site's
-    `repeat` (owner, 2026-12-09). While on for a device, it fires when the device's held status
-    turns `available` and resolves when it is anything else or None. Every rescope, as `offline` is
-    raised by Behavior 7 of [alerts-per-device.md](alerts-per-device.md) (turning it on for the site
-    or a device, turning a device's alerts back on, unhiding a device), fires it for each device
-    whose held status is `available` then and whose alert is not firing. The settling at start
-    (Behavior 13) does the same and also resolves each alert firing for a device whose held status
-    is not `available`, since the status may have changed while Sensable was down; an alert already
-    firing for an `available` device is left alone, so a restart does not notify again. Its value is
-    null.
+    `repeat`, and once acknowledged it sends nothing more, not even when the acknowledgement's time
+    runs out, where other alerts send one reminder (owner, 2026-12-09). The device's status pill
+    (Behavior 22) keeps showing the update. While on for a device, it fires when the device's held
+    status turns `available` and resolves when it is anything else or None. Every rescope, as
+    `offline` is raised by Behavior 7 of [alerts-per-device.md](alerts-per-device.md) (turning it on
+    for the site or a device, turning a device's alerts back on, unhiding a device), fires it for
+    each device whose held status is `available` then and whose alert is not firing. The settling at
+    start (Behavior 13) does the same and also resolves each alert firing for a device whose held
+    status is not `available`, since the status may have changed while Sensable was down; an alert
+    already firing for an `available` device is left alone, so a restart does not notify again. Its
+    value is null.
 17. A device's override of it is offered only for a device whose transport has `firmware`; for
     any other, `PUT` of the override answers 409 "This device's transport has no firmware
     updates". `GET /devices/{id}/alerts` lists it after `battery-low` for such a device.
@@ -218,8 +220,7 @@ and needs to know what offering firmware updates takes.
     the release notes as plain text, and the source as a link only when it starts with `https://`,
     else as text. With none, it reads "This device has reported no firmware information." The
     section is left out for a non-admin when the device has no status. The web applies each
-    `firmware` event to the device it names, so this section and the Devices page mark (Behavior 22)
-    change without a reload.
+    `firmware` event to the device it names, so this section changes without a reload.
 21. For admins with `features.firmware` on, it holds "Check for update", and "Update firmware" while
     the status is `available`. "Update firmware" opens a confirmation dialog, leaving out "from
     <installed>" or "to <available>" where the version is null: "Update the firmware of <label> from
@@ -236,8 +237,12 @@ and needs to know what offering firmware updates takes.
     answer: the device may be asleep. Wake it and try again.", and for an update that ended
     `unknown` "No answer within 3 hours: see the status above." A failed `POST` shows the API's
     detail in an alert (`role="alert"`). Every text is text, never markup.
-22. The Devices page marks a device whose status is `available` or `updating` with "Update
-    available" or "Updating" beside its name.
+22. A status pill (`badge info`), shown to every role, reads "Update available", "Update scheduled"
+    or "Updating 37%" (without the figure while `progress` is null) for a device whose status is
+    `available`, `scheduled` or `updating`, and nothing for `current` or no status (owner,
+    2026-12-09). It sits in the device page's header beside the Online or Offline pill, and on the
+    device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
+    beside the card's other pill. It follows each `firmware` event without a reload.
 
 ### The simulator
 
@@ -274,11 +279,12 @@ Acceptance criteria:
    page's group, override and its refusal, firing, resolving, each gate, each rescope's raise, the
    settling at start (it fires for an `available` device whose alert is not firing, resolves one
    firing for a device no longer `available`, and does not notify again for one already firing), the
-   push text, and no reminder however long it fires, on SQLite and TimescaleDB.
+   push text, and no reminder however long it fires or once its acknowledgement runs out, on SQLite
+   and TimescaleDB.
 10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
-11. Behaviors 20 to 22: the device page's section with and without a status, by role, the
-    controls, the confirmation and its focus, each status line, and the Devices page mark, in
-    vitest with jsdom.
+11. Behaviors 20 to 22: the device page's section with and without a status, by role, the controls,
+    the confirmation and its focus, each status line, and the status pill on the device page and the
+    card for each state, in vitest with jsdom.
 12. Behavior 23, and one e2e test: an admin turns the flag on, checks and updates the simulated
     plug from its page and sees the progress and "Update finished"; a viewer sees the status
     and no controls.
@@ -315,7 +321,7 @@ None.
 * An ended request is held 1 h, longer than maintenance's 5 min, because an update ends long
   after the admin started it.
 * The alert sends no reminders (owner, 2026-12-09): a waiting update is not urgent, and repeated
-  notices would get it muted.
+  notices would get it muted; the status pill carries it after it is acknowledged.
 * The alert fires on `available` only: `scheduled` means an admin already acted, and `updating`
   is already underway.
 * Release notes and source are cut to 2000 characters, enough for the captured notes many times
