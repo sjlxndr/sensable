@@ -109,7 +109,12 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
             "pass_identity_headers": True,
             "policy": [allow],
         },
-        {"from": app, "to": "http://ingress:8000", "pass_identity_headers": True, "policy": [allow]},
+        {
+            "from": app,
+            "to": "http://ingress:8000",
+            "pass_identity_headers": True,
+            "policy": [allow],
+        },
     ]
     if base["z2m_route"]:
         routes.append(

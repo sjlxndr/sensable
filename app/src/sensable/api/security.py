@@ -58,6 +58,25 @@ BASE_HEADERS = {
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_HEADER = "X-Requested-With"
+# Health endpoints answer whatever the container's role: the ingress and readiness probes read
+# them to decide when a standing-up color may take traffic (docs/specs/blue-green-standup.md).
+_ROLE_OPEN = ("/healthz", "/readyz")
+
+
+def _standby(path: str) -> Response:
+    resp = problem(503, "this instance is not serving traffic", instance=path)
+    resp.headers["Retry-After"] = "5"
+    return resp
+
+
+def _role_block(role: str, method: str, path: str) -> Response | None:
+    """A parked color refuses everything but health; a demoted color refuses state changes but
+    keeps serving reads, so the database never has two writers (docs/specs/blue-green-standup.md)."""
+    if role == "parked" and path not in _ROLE_OPEN:
+        return _standby(path)
+    if role == "demoted" and path.startswith("/api/") and method in UNSAFE:
+        return _standby(path)
+    return None
 
 
 class SecurityMiddleware(BaseHTTPMiddleware):
@@ -74,6 +93,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         start = time.perf_counter()
         rid = request.headers.get("X-Request-Id") or str(uuid.uuid4())
         path = request.url.path
+        blocked = _role_block(getattr(request.app.state, "role", "active"), request.method, path)
+        if blocked is not None:
+            self._finish(blocked, rid)
+            return blocked
         if path.startswith("/api/") and request.method in UNSAFE:
             # Session cookies are the proxy's and are sent automatically, so state-changing
             # requests need proof they came from our own JS: a custom header (which forces a

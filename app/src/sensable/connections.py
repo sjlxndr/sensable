@@ -162,8 +162,6 @@ class Connection:
                                 extra={"transport": self.kind, "topic": str(msg.topic)},
                             )
             except aiomqtt.MqttError as exc:
-                self.client = None
-                self._set(False)
                 log.warning(
                     "mqtt disconnected; retrying",
                     extra={
@@ -175,6 +173,11 @@ class Connection:
                 )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
+            finally:
+                # Any exit of the attempt, a broker error or the task being cancelled on demote,
+                # leaves the connection marked down, so a demoted color reports no MQTT identity.
+                self.client = None
+                self._set(False)
 
 
 def _connected(conn: Connection) -> bool:

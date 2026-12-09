@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
-from .. import __version__
+from .. import __version__, deploy
 from ..alert_config import AlertConfig, AlertConfigAdmin
 from ..alerts import AlertEngine
 from ..auth import IdentityVerifier, build_verifier
@@ -230,6 +230,40 @@ async def _maintenance(s: Services) -> None:
         await asyncio.sleep(600)
 
 
+def _start_tasks(s: Services) -> None:
+    """Start the background workers, the only writers to the database and the broker."""
+    s.tasks = [
+        *s.transports.tasks(),
+        asyncio.create_task(s.alerts.run(), name="alerts"),
+        asyncio.create_task(_maintenance(s), name="maintenance"),
+        asyncio.create_task(s.remote.run(), name="remote-settings"),
+        asyncio.create_task(s.automations.run(), name="automations"),
+    ]
+
+
+async def _stop_tasks(s: Services) -> None:
+    """Cancel the workers and wait for them. Cancelling a transport task disconnects its broker
+    client (connections.Connection.run), so a demoted color releases its MQTT identity here."""
+    for t in s.tasks:
+        t.cancel()
+    await asyncio.gather(*s.tasks, return_exceptions=True)
+    s.tasks = []
+
+
+async def _shutdown(active: Services | None, retired: list[Services]) -> None:
+    """Close everything the process still holds, storage last. Only called at process exit."""
+    seen: set[int] = set()
+    for s in [active, *retired]:
+        if s is None or id(s) in seen:
+            continue
+        seen.add(id(s))
+        s.commands.close()
+        s.remote.close()
+        s.transports.close()
+        await _stop_tasks(s)
+        await s.storage.close()
+
+
 def _refuse_uninstalled(
     cfg: SiteConfig, kinds: list[PanelKind], types: list[DesignationType]
 ) -> None:
@@ -276,38 +310,97 @@ def create_app(
     types = designation_kinds.installed() if types is None else types
     installed = installed_transports() if transports is None else transports
     enabled = Transports(installed, settings.transports)
+    cfg_fixed = cfg  # a caller-injected config (tests); None means load from disk each promotion
     cfg = cfg or load_site_config(settings.config_file, kinds, types)
     _refuse_uninstalled(cfg, kinds, types)
 
+    def _current_cfg() -> SiteConfig:
+        # Promotion reloads site config from disk, so a new color picks up config edits; a
+        # caller-injected config is used as given.
+        if cfg_fixed is not None:
+            return cfg_fixed
+        c = load_site_config(settings.config_file, kinds, types)
+        _refuse_uninstalled(c, kinds, types)
+        return c
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        # A fresh set of connections per run, so a test can start the same app twice.
-        s = await build_services(
-            settings, cfg, kinds, types, Transports(installed, settings.transports), verifier
-        )
-        app.state.svc = s
-        if background:
-            s.tasks = [
-                *s.transports.tasks(),
-                asyncio.create_task(s.alerts.run(), name="alerts"),
-                asyncio.create_task(_maintenance(s), name="maintenance"),
-                asyncio.create_task(s.remote.run(), name="remote-settings"),
-                asyncio.create_task(s.automations.run(), name="automations"),
-            ]
-        log.info(
-            "Sensable started",
-            extra={"version": __version__, "site": s.site_name, "users": len(s.users)},
+        # Role is derived from SENSABLE_COLOR and the active_color file (docs/specs/
+        # blue-green-standup.md). A parked color builds nothing and so never opens storage or
+        # migrates; active builds and runs the workers; demoted keeps serving reads with its
+        # workers stopped and its broker identity released.
+        app.state.svc = None
+        app.state.role = "parked"
+        retired: list[Services] = []
+        lock = asyncio.Lock()
+
+        async def _promote() -> None:
+            old = app.state.svc
+            # A fresh set of connections per run, so a test can start the same app twice.
+            s = await build_services(
+                settings,
+                _current_cfg(),
+                kinds,
+                types,
+                Transports(installed, settings.transports),
+                verifier,
+            )
+            if background:
+                _start_tasks(s)
+            app.state.svc = s
+            app.state.role = "active"
+            log.info(
+                "Sensable active",
+                extra={
+                    "version": __version__,
+                    "site": s.site_name,
+                    "users": len(s.users),
+                    "color": settings.color,
+                },
+            )
+            if old is not None and old is not s:
+                await _stop_tasks(old)  # already stopped if it was demoted
+                retired.append(old)  # its storage closes at shutdown, never under a live read
+
+        async def _demote() -> None:
+            s = app.state.svc
+            if s is not None:
+                await _stop_tasks(s)  # stops the writers and releases MQTT; storage stays open
+            app.state.role = "demoted"
+            log.info("Sensable demoted; serving reads only", extra={"color": settings.color})
+
+        async def _reconcile() -> None:
+            async with lock:
+                want = deploy.is_color_active(settings.color, settings.active_color_file)
+                active = app.state.role == "active"
+                if want and not active:
+                    await _promote()
+                elif not want and active:
+                    await _demote()
+
+        app.state.reconcile = _reconcile
+
+        async def _watch() -> None:
+            while True:
+                await asyncio.sleep(settings.role_poll_seconds)
+                try:
+                    await _reconcile()
+                except Exception:
+                    log.exception("role reconciliation failed")
+
+        await _reconcile()  # settle the initial role from the file
+        watcher = (
+            asyncio.create_task(_watch(), name="role-watcher")
+            if deploy.blue_green_enabled(settings.color)
+            else None
         )
         try:
             yield
         finally:
-            s.commands.close()
-            s.remote.close()
-            s.transports.close()
-            for t in s.tasks:
-                t.cancel()
-            await asyncio.gather(*s.tasks, return_exceptions=True)
-            await s.storage.close()
+            if watcher is not None:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
+            await _shutdown(app.state.svc, retired)
 
     app = FastAPI(
         title="Sensable API",
@@ -360,11 +453,18 @@ def create_app(
 
     @app.get("/readyz", include_in_schema=False)
     async def readyz(request: Request) -> JSONResponse:
-        s: Services = request.app.state.svc
-        checks = {"database": await s.storage.ping(), "mqtt": s.transports.connected}
+        role: str = request.app.state.role
+        s: Services | None = request.app.state.svc
+        if s is None:  # parked: nothing to serve, so never ready
+            return JSONResponse({"status": "parked", "role": role}, status_code=503)
+        # A demoted color still serves reads, so its readiness is the database alone; only an
+        # active color must hold the single broker identity (docs/specs/blue-green-standup.md).
+        checks = {"database": await s.storage.ping()}
+        if role == "active":
+            checks["mqtt"] = s.transports.connected
         ok = all(checks.values())
         return JSONResponse(
-            {"status": "ok" if ok else "unavailable", "checks": checks},
+            {"status": "ok" if ok else "unavailable", "role": role, "checks": checks},
             status_code=200 if ok else 503,
         )
 
