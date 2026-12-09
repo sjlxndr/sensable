@@ -167,6 +167,20 @@ the existing readings endpoint, `/devices/{id}/properties/{prop}/readings`, unch
 - A device with only one derived property shows it as an ordinary chart with no toggle.
 - Current values lists each derived property with its label and unit, or "—" when null.
 
+### Calculated marker
+
+Requirement as stated by the owner (2026-12-09): a calculated value is marked as calculated,
+as in "**Dew point** (calculated)", the name in bold and "(calculated)" in regular weight.
+
+- Where the device page and a dashboard card name a derived property as the heading or term
+  for its value, "(calculated)" follows the label in regular weight: the History chart's
+  heading, the Current values term, and a card's reading term when the card's chosen
+  readings include one. The label keeps the weight its place gives it, which is bold in the
+  chart heading. The chart's accessible name, taken from its heading, includes the marker.
+- The humidity measure buttons keep their plain labels: the heading above them carries the
+  marker.
+- Pickers, confirmation messages and sentences that name a property are unchanged.
+
 ### Elsewhere in the UI
 
 - Dashboard cards do not show derived properties: `primaryProperties` in
@@ -229,6 +243,9 @@ Acceptance criteria:
 15. `docs/api/openapi.json` is regenerated; `CHANGELOG.md` has a line under Unreleased;
     `docs/architecture.md` lists ADR-0020 in its decision table and derived readings under
     Storage.
+16. A derived property's chart heading, Current values term and card reading term read
+    "<label> (calculated)", with "(calculated)" in regular weight; a reported property's carry
+    no marker.
 
 ### Out of scope
 
@@ -236,6 +253,7 @@ Acceptance criteria:
 - Remembering the toggle's choice across page loads or devices.
 - Derived values on dashboard cards.
 - Recomputing stored derived values if the formula changes.
+- The calculated marker in pickers, confirmation messages and sentences.
 - Devices without a catalog entry, and messages stored before a device's catalog entry arrived.
 - Reading a missing input from the device's earlier state.
 - Making a message with a non-finite value storable (#79).
@@ -265,6 +283,10 @@ None yet.
   its derived keys are absent from state and Current values leaves those rows out.
 - The two derived properties share one chart only when both are derived.
 - Panel and compare pickers offer derived properties.
+- The calculated marker sits on the display of a value, not in pickers or sentences, where
+  "(calculated)" would sit beside a unit's parentheses or read oddly mid-sentence.
+- The Current values and card terms stay in their regular muted style, so the marker is the
+  only difference there; only the chart heading is bold.
 - The backfill is an Alembic migration with its own copies of the formula, the device rule and
   the tables, run in one transaction with startup waiting on it, in batches of 10,000 pairs.
 - TimescaleDB 2.11 or later, for inserts into and deletes from compressed chunks;

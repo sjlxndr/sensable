@@ -4,6 +4,7 @@
   import { ago, cardProperties, formatValue, label, linkQuality } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
+  import PropertyName from './PropertyName.svelte';
 
   let { device }: { device: Device } = $props();
 
@@ -30,7 +31,7 @@
     <dl class="values">
       {#each shown as p (p.property)}
         <div>
-          <dt>{label(p, p.property)}</dt>
+          <dt><PropertyName name={label(p, p.property)} calculated={p.derived} /></dt>
           <dd>{formatValue(p, device.state[p.property], app.tempUnit)}</dd>
         </div>
       {/each}

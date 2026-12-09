@@ -215,6 +215,10 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Calculated values say so** ([spec](docs/specs/derived-humidity.md), Calculated marker). A
+  value Sensable calculates, such as dew point and absolute humidity, reads "Dew point
+  (calculated)" in its chart heading, under Current values and on a device's card, with
+  "(calculated)" in regular weight.
 - **Zigbee2MQTT is one transport among others** ([spec](docs/specs/transports.md), phase 2a).
   The app connects to each transport named in `SENSABLE_TRANSPORTS` (comma-separated in `.env`)
   over its own MQTT connection, and to none when it is unset. Zigbee2MQTT's pairing, re-interview,
