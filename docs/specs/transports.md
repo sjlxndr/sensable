@@ -274,31 +274,63 @@ written only with device control on and by an operator.
 
 How an override is held and checked (phase 2b):
 
-* The override replaces only the fields it names, on top of the property's spec from the lower
-  layers; `settable` sets or clears the settable bit of `access`. A field given as `null` is
-  overridden to none (a unit cleared, a category removed); a field left out comes from the layer
-  below. `PUT` replaces the property's whole override, and a body naming no field is a 422.
-* An override applies to a property the device has: one its transport described, or one inferred
-  from a report since the app started. `PUT` on a property the device does not have is a 404, and
-  on a derived property a 409; `DELETE` where no override is stored is a 404. A stored override
-  waits for its property: it applies once the property is described or inferred again, so a
-  restart loses nothing.
-* The fields are checked against the spec they produce: `value_min` at most `value_max`; a binary
-  property has `value_on` and `value_off`, and an enum `values`, from some layer. Bounds: `label`
-  up to 60 characters, `unit` up to 16, `values` up to 64 entries, each a string up to 64
-  characters or a number, and `value_on` and `value_off` each a string, number or boolean.
-* `property_overrides` has the key (`device_id`, `property`) and, like the other per-device
-  tables, no foreign key.
+* **Merging.** The override replaces only the fields it names, on top of the property's spec from
+  the lower layers; `settable` sets or clears the settable bit of `access`. `PUT` replaces the
+  property's whole override. A field left out comes from the layer below; a field given as `null`
+  is overridden to none. `label`, `unit`, `category`, `value_min`, `value_max`, `value_step`,
+  `value_on`, `value_off` and `values` may be `null`; `type` and `settable` may not.
+* **Which properties.** An override applies to a property the device has: one its transport
+  described, or one inferred from a report. A `DeviceSeen` keeps the inferred specs of properties
+  it does not describe, so a device-list message no longer drops them until the next report;
+  inferred specs are not stored, so after a restart they return with the device's first report.
+  An override cannot create a property ([#214](https://github.com/sjlxndr/sensable/issues/214)).
+  A stored override waits for its property and applies once the property is described or inferred
+  again. The override is merged into the registry's resolved specs only: never into the stored
+  `devices.properties` row, and never into `DeviceInfo`.
+* **Derived properties** are computed from the specs below the override, so an override never adds
+  or removes one (a `unit` override on `temperature` leaves `dew_point` as it was), and a derived
+  property cannot itself be overridden.
+* **Refusals**, in this order: 403 for a non-admin; 422 for a body that is invalid by itself;
+  404 for an unknown device; 409 for a device not in its transport's device list; 404 for a
+  property the device does not have, 409 for a derived one; then 422 for a check on the spec the
+  override produces. Each 422 names the field. `DELETE` where no override is stored is a 404.
+* **What is a 422**: a field name not in the list; a body naming no field; `type` other than
+  `numeric`, `binary`, `enum` or `text`; `category` other than `config`, `diagnostic` or `null`; a
+  number that is not finite; `value_step` not above zero; `label` or `unit` empty or longer than 60
+  and 16 characters; `values` empty, longer than 64 entries, or holding anything but numbers and
+  strings of 1 to 64 characters; `value_on` or `value_off` other than a string of up to 64
+  characters, a number or a boolean; and, on the spec the override produces, `value_min` above
+  `value_max`. Where the override names `type`, `value_on` or `value_off`, a binary result must
+  have both values; where it names `type` or `values`, an enum result must have values. A
+  harmless override, such as a label alone, is never refused for what the lower layers lack, and
+  a stored override is not checked again when a lower layer changes later.
+* **What changes.** Later reports are stored with the resolved spec: a binary property's
+  `value_on` and `value_off` decide its stored 1.0 and 0.0. A `unit` relabels and converts
+  nothing; the web converts a temperature only where the resolved unit is `°C`, as now.
+  `diagnostic` also follows the property's name (`battery`, `linkquality` and the like), so a
+  `category` of none does not make those non-diagnostic. Nothing saved on the device is checked
+  again: an alert rule, a panel, an automation or the card's properties keeps working by the
+  checks it already makes when it runs.
+* **Writes.** A property an override makes settable takes commands, or, with `category: config`,
+  becomes a remote setting (as `setting_type` decides), behind the same checks as any other:
+  device control on and the operator role.
+* `property_overrides` has the key (`device_id` up to 64 characters, `property` up to 128),
+  `fields` JSON and `updated_at`, and, like the other per-device tables, no foreign key.
 * `GET /api/v1/devices` and `/devices/{id}` give each property `source` (`self-description`,
   `inference` or `derived`: the layer below any override) and `override` (the stored fields, or
   null). A field's layer is `override` when the override names it, else the property's `source`.
-* Setting or clearing an override publishes the `catalog` live event, audited as
-  `property_override.set` and `property_override.delete` with the target
-  `<device_id>|<property>` and the fields as the detail.
-* The device page's **Properties** section, under Device, lists each property with its label,
-  type, unit, range or values, whether it is settable, and its layer. An admin gets **Edit** on
-  each property that is not derived: a form with a control per field, each marked with the layer
-  it now comes from, **Save** and, when an override exists, **Clear override**.
+  `docs/api/openapi.json` is regenerated, and the `/events` description says `catalog` also marks
+  an override change.
+* Setting or clearing an override publishes the `catalog` live event with `count` 1. It is audited
+  as `property_override.set` (the fields as the detail) and `property_override.delete` (no
+  detail), with the target `<device_id>|<property>`.
+* The device page's **Properties** section, under Device, lists to every user each property with
+  its label, type, unit, range or values, whether it is settable, and its layer. An admin gets
+  **Edit** on each property that is not derived, for a device in its transport's device list: a
+  form with a row per field, each either **From <layer>** (showing the inherited value) or set
+  (to a value, or to none where the field allows it). **Save** sends only the fields set, and
+  **Clear override** shows when an override exists. The form is keyed by device and property, so
+  an edit in progress survives the `catalog` reloads.
 
 ### Writes to delayed-write devices
 
@@ -527,8 +559,10 @@ this order, on 2026-12-08.
 
 **Phase 2b: property overrides**
 
-* Property overrides, as under [Property specs](#property-specs), with their migration, routes,
-  audit and the device page's edit form.
+* Property overrides, as under [Property specs](#property-specs): the table and its migration,
+  the routes and their refusals, the audit entries, `source` and `override` on each property in
+  the API with `docs/api/openapi.json` regenerated, the `catalog` event, and the device page's
+  Properties section with its edit form.
 
 **Phase 2c: setup, Compose and the CLI**
 
@@ -700,14 +734,21 @@ criteria pass.
 
 **Phase 2b**
 
-14. An admin sets and clears a property override; the device's spec shows the override's fields
-    and their layer, later reports are read with them, a non-admin gets 403, an invalid field gets
-    422, and each change is audited. A property the device does not have gets 404 and a derived
-    one 409, and a stored override applies again after a restart once its property returns.
-15. A command to a property an override made settable is refused while device control is off,
-    and refused for a viewer.
+14. An admin sets and clears a property override; the device's spec shows the override's fields,
+    `source` and `override`, and each change is audited and publishes `catalog`. After a
+    `value_on` override, the next report stores 1.0 for the new value; a `unit` override leaves
+    the derived properties as they were. A stored override applies again after a restart once its
+    property is reported, and survives a `DeviceSeen` that does not describe it.
+15. A command to a property an override made settable is accepted for an operator with device
+    control on, refused while device control is off, and refused for a viewer; with
+    `category: config` it is a remote setting instead.
 37. The device page lists each property's resolved spec and its layer to every user; an admin
-    edits and clears an override there, and a non-admin sees no **Edit**.
+    edits and clears an override there, the form sends only the fields set, and a non-admin sees
+    no **Edit**.
+38. Each refusal under [Property specs](#property-specs) has its own test: 403 for a non-admin,
+    404 for an unknown device, 409 for a device not listed, 404 for a property the device does not
+    have, 409 for a derived one, 404 for a `DELETE` with nothing stored, and a 422 for each kind of
+    invalid body the list there names.
 
 **Phase 2c**
 
@@ -774,6 +815,8 @@ criteria pass.
   ([#203](https://github.com/sjlxndr/zbui/issues/203)).
 * Forgetting a device in Sensable on a transport without `remove`, for devices a gateway created
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
+* An override that creates a property the device never reports, for LoRaWAN downlink-only
+  settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
 * Storing a device whose first event is an availability change: `Storage.set_availability` updates
   only an existing row, so on a transport without `complete_list` such a device is listed until a
   restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one
@@ -810,7 +853,8 @@ cloud service (TTN) run by a third party.
 * **Writes** remain behind device control and the operator role, and overrides behind the admin
   role (phase 2b). Marking a property settable does not bypass device control (criterion 15).
   An override's fields are admin input shown to every user: each is checked for type and bounded
-  in length and count, and anything else is a 422 (criterion 14).
+  in length and count, and anything else is a 422, each with its own test (criterion 38). The same
+  for a device's own meta message is phase 3's ([#215](https://github.com/sjlxndr/sensable/issues/215)).
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 
@@ -952,6 +996,12 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * An override's `PUT` replaces the whole override, and `null` overrides a field to none; leaving a
   field out is how it falls back to the layer below (phase 2b).
 * Overrides apply only to properties the device has, never derived ones, and the live event they
-  publish is `catalog`, which makes every page read the devices again.
-* The bounds on override fields (60, 16 and 64 characters, 64 values) follow the device label's
-  column and leave room for any real unit or enum.
+  publish is `catalog`, which makes every page read the devices again (and its panels, needlessly
+  but harmlessly).
+* An override cannot create a property; that waits for phase 4, where LoRaWAN downlink-only
+  settings need it (#214).
+* Derived properties are computed beneath the override, so relabeling a unit cannot remove them.
+* An override's label is bounded at 60 characters like the device label; 16 for a unit and 64 for
+  an enum value and the number of values are generous for any real device.
+* Editing an override needs the device in its transport's device list, like the device page's
+  other admin forms, so a provisional device's override is never stranded when it is taken over.
