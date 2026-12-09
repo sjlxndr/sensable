@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Property overrides (docs/specs/transports.md, Property specs; criteria 14, 15 and 38)."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sensable.api.app import create_app
+from sensable.config import Settings
+from sensable.storage.repo import utcnow
+
+from .conftest import HeaderVerifier, site_config
+from .test_commands import audits
+from .transports import ID, TRANSPORTS, FakeClient, devices, listed, report, seen
+
+H = {"X-Requested-With": "sensable"}
+ADMIN = {**H, "X-Test-User": "admin@example.com"}
+OP = {**H, "X-Test-User": "op@example.com"}
+VIEWER = {**H, "X-Test-User": "viewer@example.com"}
+TH = ID["greenhouse_th"]
+PLUG = ID["greenhouse_plug"]
+# A device with a read-only relay, and a writable pulse without its two values.
+P1 = "bench:p1"
+P1_SPECS = {
+    "relay": {"type": "binary", "access": 1, "value_on": "ON", "value_off": "OFF"},
+    "pulse": {"type": "binary", "access": 7},
+    "level": {"type": "numeric", "access": 1, "value_min": 0, "value_max": 100},
+}
+
+
+def url(dev: str, prop: str) -> str:
+    return f"/api/v1/devices/{dev}/properties/{prop}/override"
+
+
+def svc(c: TestClient) -> Any:
+    return c.app.state.svc  # type: ignore[attr-defined]
+
+
+def prop(c: TestClient, dev: str, name: str) -> dict[str, Any] | None:
+    r = c.get(f"/api/v1/devices/{dev}", headers=VIEWER)
+    assert r.status_code == 200, r.text
+    return next((p for p in r.json()["properties"] if p["property"] == name), None)
+
+
+def describe(c: TestClient) -> None:
+    """The test site's devices and P1, all listed."""
+    devices(c)
+    seen(c, P1, "p1", specs=P1_SPECS)
+    listed(c, [*ID.values(), P1])
+
+
+@contextmanager
+def started(settings: Settings, control: bool = True) -> Iterator[TestClient]:
+    app = create_app(
+        settings.model_copy(update={"transports": ["bench", "bench_other"]}),
+        site_config(features={"control": control, "pairing": False}),
+        verifier=HeaderVerifier(),
+        background=False,
+        transports=TRANSPORTS,
+    )
+    with TestClient(app, base_url="https://sensable.test") as c:
+        svc(c).transports.connection("bench").client = FakeClient()
+        svc(c).transports.connection("bench_other").client = FakeClient()
+        describe(c)
+        yield c
+
+
+@pytest.fixture
+def c(settings: Settings) -> Iterator[TestClient]:
+    with started(settings) as client:
+        yield client
+
+
+def events(c: TestClient) -> list[tuple[str, Any]]:
+    seen_events: list[tuple[str, Any]] = []
+    publish = svc(c).bus.publish
+
+    def spy(event: str, data: Any) -> None:
+        seen_events.append((event, data))
+        publish(event, data)
+
+    svc(c).bus.publish = spy
+    return seen_events
+
+
+def readings(c: TestClient, dev: str, name: str) -> list[float]:
+    now = utcnow()
+    points = c.portal.call(
+        svc(c).storage.readings_raw,
+        dev,
+        name,
+        now - timedelta(hours=1),
+        now + timedelta(hours=1),
+        100,
+    )
+    return [p.value for p in points]
+
+
+# ---------------------------------------------------------------- criterion 14
+
+
+def test_an_admin_sets_and_clears_an_override(c: TestClient) -> None:
+    before = prop(c, TH, "temperature")
+    assert before is not None and before["source"] == "self-description"
+    assert before["override"] is None
+    published = events(c)
+    r = c.put(url(TH, "temperature"), json={"label": "Soil", "unit": "K"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    after = prop(c, TH, "temperature")
+    assert after is not None
+    assert (after["label"], after["unit"]) == ("Soil", "K")
+    assert after["source"] == "self-description"
+    assert after["override"] == {"label": "Soil", "unit": "K"}
+    assert ("catalog", {"count": 1}) in published
+    r = c.delete(url(TH, "temperature"), headers=ADMIN)
+    assert r.status_code == 204, r.text
+    assert prop(c, TH, "temperature") == before
+    rows = [a for a in audits(c) if a["action"].startswith("property_override.")]
+    assert [(a["action"], a["target"], a["detail"]) for a in rows] == [
+        ("property_override.set", f"{TH}|temperature", {"label": "Soil", "unit": "K"}),
+        ("property_override.delete", f"{TH}|temperature", None),
+    ]
+    assert published.count(("catalog", {"count": 1})) == 2
+
+
+def test_a_put_replaces_the_whole_override(c: TestClient) -> None:
+    c.put(url(TH, "temperature"), json={"label": "Soil", "unit": "K"}, headers=ADMIN)
+    r = c.put(url(TH, "temperature"), json={"label": "Bed"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    after = prop(c, TH, "temperature")
+    assert after is not None and after["override"] == {"label": "Bed"}
+    assert after["unit"] == "°C"
+
+
+def test_null_overrides_a_field_to_none(c: TestClient) -> None:
+    r = c.put(url(TH, "temperature"), json={"unit": None}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    after = prop(c, TH, "temperature")
+    assert after is not None and "unit" not in after
+    assert after["override"] == {"unit": None}
+
+
+def test_settable_sets_and_clears_the_settable_bit(c: TestClient) -> None:
+    r = c.put(url(PLUG, "state"), json={"settable": False}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    after = prop(c, PLUG, "state")
+    assert after is not None and not after["writable"] and after["access"] == 5
+    c.put(url(P1, "relay"), json={"settable": True}, headers=ADMIN)
+    relay = prop(c, P1, "relay")
+    assert relay is not None and relay["writable"] and relay["access"] == 3
+
+
+def test_a_value_on_override_changes_the_stored_reading(c: TestClient) -> None:
+    report(c, PLUG, {"state": "1"})
+    assert readings(c, PLUG, "state") == []
+    r = c.put(url(PLUG, "state"), json={"value_on": "1", "value_off": "0"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    report(c, PLUG, {"state": "1"})
+    assert readings(c, PLUG, "state") == [1.0]
+
+
+def test_a_unit_override_leaves_the_derived_properties(c: TestClient) -> None:
+    assert prop(c, TH, "dew_point") is not None
+    for body in ({"unit": "K"}, {"unit": None}):
+        r = c.put(url(TH, "temperature"), json=body, headers=ADMIN)
+        assert r.status_code == 200, r.text
+        dew = prop(c, TH, "dew_point")
+        assert dew is not None and dew["source"] == "derived" and dew["override"] is None
+
+
+def test_an_inferred_property_reads_as_inference(c: TestClient) -> None:
+    report(c, "spare:i1", {"co2": 400})
+    co2 = prop(c, "spare:i1", "co2")
+    assert co2 is not None and co2["source"] == "inference"
+
+
+def test_an_override_on_an_inferred_property_applies_after_a_restart(settings: Settings) -> None:
+    with started(settings) as c:
+        report(c, "spare:i1", {"co2": 400})
+        r = c.put(url("spare:i1", "co2"), json={"label": "CO₂", "unit": "ppm"}, headers=ADMIN)
+        assert r.status_code == 200, r.text
+    with started(settings) as c:
+        assert prop(c, "spare:i1", "co2") is None
+        report(c, "spare:i1", {"co2": 410})
+        co2 = prop(c, "spare:i1", "co2")
+        assert co2 is not None
+        assert (co2["label"], co2["unit"], co2["source"]) == ("CO₂", "ppm", "inference")
+
+
+def test_a_device_seen_keeps_inferred_specs_and_their_override(c: TestClient) -> None:
+    report(c, TH, {"soil": 12})
+    c.put(url(TH, "soil"), json={"label": "Soil moisture"}, headers=ADMIN)
+    devices(c, ["greenhouse_th"])
+    soil = prop(c, TH, "soil")
+    assert soil is not None and soil["label"] == "Soil moisture" and soil["source"] == "inference"
+
+
+def test_a_described_override_survives_a_restart(settings: Settings) -> None:
+    with started(settings) as c:
+        c.put(url(TH, "temperature"), json={"label": "Soil"}, headers=ADMIN)
+    with started(settings) as c:
+        t = prop(c, TH, "temperature")
+        assert t is not None and t["label"] == "Soil" and t["override"] == {"label": "Soil"}
+
+
+def test_an_override_is_never_stored_in_the_device_row(c: TestClient) -> None:
+    c.put(url(TH, "temperature"), json={"label": "Soil"}, headers=ADMIN)
+    rows = {r["id"]: r for r in c.portal.call(svc(c).storage.list_devices)}
+    assert "label" not in rows[TH]["properties"]["temperature"]
+
+
+def test_a_harmless_override_is_not_refused_for_what_the_lower_layers_lack(c: TestClient) -> None:
+    r = c.put(url(P1, "pulse"), json={"label": "Pulse"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------- criterion 15
+
+
+CMD = f"/api/v1/devices/{P1}/commands"
+
+
+def test_a_command_to_a_property_made_settable_is_accepted(c: TestClient) -> None:
+    body = {"property": "relay", "value": "ON"}
+    assert c.post(CMD, json=body, headers=OP).status_code == 422
+    c.put(url(P1, "relay"), json={"settable": True}, headers=ADMIN)
+    r = c.post(CMD, json=body, headers=OP)
+    assert r.status_code == 202, r.text
+    assert c.post(CMD, json=body, headers=VIEWER).status_code == 403
+
+
+def test_a_command_to_a_property_made_settable_is_refused_with_control_off(
+    settings: Settings,
+) -> None:
+    with started(settings, control=False) as c:
+        c.put(url(P1, "relay"), json={"settable": True}, headers=ADMIN)
+        r = c.post(CMD, json={"property": "relay", "value": "ON"}, headers=OP)
+        assert r.status_code == 403, r.text
+
+
+def test_a_settable_config_override_makes_a_remote_setting(c: TestClient) -> None:
+    r = c.put(url(P1, "level"), json={"settable": True, "category": "config"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    r = c.post(CMD, json={"property": "level", "value": 10}, headers=OP)
+    assert r.status_code == 422, r.text
+    r = c.put(f"/api/v1/devices/{P1}/remote-settings/level", json={"value": 10}, headers=OP)
+    assert r.status_code == 202, r.text
+
+
+# ---------------------------------------------------------------- criterion 38: refusals
+
+
+@pytest.mark.parametrize("who", [OP, VIEWER])
+def test_a_non_admin_gets_403_before_the_body_is_checked(
+    c: TestClient, who: dict[str, str]
+) -> None:
+    assert c.put(url(TH, "temperature"), json={"bogus": 1}, headers=who).status_code == 403
+    assert c.delete(url(TH, "temperature"), headers=who).status_code == 403
+
+
+def test_an_unknown_device_is_404(c: TestClient) -> None:
+    assert c.put(url("bench:nope", "x"), json={"label": "x"}, headers=ADMIN).status_code == 404
+    assert c.delete(url("bench:nope", "x"), headers=ADMIN).status_code == 404
+
+
+def test_a_device_not_listed_is_409(c: TestClient) -> None:
+    c.put(url(P1, "relay"), json={"label": "Relay"}, headers=ADMIN)
+    listed(c, list(ID.values()))
+    r = c.put(url(P1, "relay"), json={"label": "x"}, headers=ADMIN)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == "device is not in its transport's device list"
+    assert c.delete(url(P1, "relay"), headers=ADMIN).status_code == 409
+
+
+def test_a_property_the_device_does_not_have_is_404(c: TestClient) -> None:
+    r = c.put(url(TH, "co2"), json={"label": "x"}, headers=ADMIN)
+    assert r.status_code == 404, r.text
+
+
+def test_a_derived_property_is_409(c: TestClient) -> None:
+    r = c.put(url(TH, "dew_point"), json={"label": "x"}, headers=ADMIN)
+    assert r.status_code == 409, r.text
+
+
+def test_a_delete_with_nothing_stored_is_404(c: TestClient) -> None:
+    assert c.delete(url(TH, "temperature"), headers=ADMIN).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ({"bogus": 1}, "bogus"),
+        ({}, "body"),
+        ({"label": 5}, "label"),
+        ({"type": None}, "type"),
+        ({"settable": None}, "settable"),
+        ({"type": "list"}, "type"),
+        ({"category": "other"}, "category"),
+        ({"value_min": math.nan}, "value_min"),
+        ({"value_max": math.inf}, "value_max"),
+        ({"value_step": 0}, "value_step"),
+        ({"value_step": -1}, "value_step"),
+        ({"label": ""}, "label"),
+        ({"label": "x" * 61}, "label"),
+        ({"unit": ""}, "unit"),
+        ({"unit": "x" * 17}, "unit"),
+        ({"values": []}, "values"),
+        ({"values": list(range(65))}, "values"),
+        ({"values": [True]}, "values"),
+        ({"values": [""]}, "values"),
+        ({"values": ["x" * 65]}, "values"),
+        ({"value_on": ["a"]}, "value_on"),
+        ({"value_off": "x" * 65}, "value_off"),
+    ],
+)
+def test_an_invalid_body_is_422_naming_the_field(
+    c: TestClient, body: dict[str, Any], field: str
+) -> None:
+    r = c.put(url(TH, "temperature"), json=body, headers=ADMIN)
+    assert r.status_code == 422, r.text
+    assert field in r.text
+
+
+@pytest.mark.parametrize(
+    ("dev", "name", "body", "field"),
+    [
+        (TH, "temperature", {"value_min": 10, "value_max": 5}, "value_max"),
+        (TH, "temperature", {"type": "binary"}, "type"),
+        (TH, "temperature", {"type": "enum"}, "type"),
+        (PLUG, "state", {"value_on": None}, "value_on"),
+        (TH, "temperature_units", {"values": None}, "values"),
+    ],
+)
+def test_an_override_producing_an_invalid_spec_is_422(
+    c: TestClient, dev: str, name: str, body: dict[str, Any], field: str
+) -> None:
+    r = c.put(url(dev, name), json=body, headers=ADMIN)
+    assert r.status_code == 422, r.text
+    assert field in r.text
