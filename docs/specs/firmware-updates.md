@@ -172,8 +172,11 @@ and needs to know what offering firmware updates takes.
     sets `on`, with severity `info`; `_file_settings` and the alerts switch's import (`plan_import`)
     carry it. `BUILTIN_RULE_IDS` in `config.py` gains `firmware-update`; `Kind` in `alerts.py`,
     `DeviceAlertRuleOut.kind` in the API's schemas and `DeviceAlertRule.kind` in the web's types
-    gain `firmware`; and every place that names the built-ins (`_site_on`, `rescope`'s built-in
-    branch, `device_view`, `_check_override`) treats it as one.
+    gain `firmware`; and every place that names the built-ins (`reload`'s built-in rules and
+    `_site_on` in `alerts.py`, `rescope`'s built-in branch, `_listed`, `device_view` and
+    `_check_override` in `alert_config.py`, and `render` in `push.py`) treats it as one. The alert
+    settings in the Administration page (`AlertsAdmin.svelte`) gain a "Firmware update available"
+    group with On and Severity, after Battery low.
 16. It behaves as `offline` does in every respect but what raises it: the same per-device override
     of `on` and `severity`, the same gates (a hidden or unplaced device, a device with its alerts
     off, a removed device raise nothing, and an alert they cover ends as `offline`'s does), the same
@@ -217,19 +220,21 @@ and needs to know what offering firmware updates takes.
     `firmware` event to the device it names, so this section and the Devices page mark (Behavior 22)
     change without a reload.
 21. For admins with `features.firmware` on, it holds "Check for update", and "Update firmware" while
-    the status is `available`. "Update firmware" opens a confirmation dialog: "Update the firmware
-    of <label> from <installed> to <available>? It can take up to 100 minutes. A battery device must
-    be woken just before. If the update fails, the device may need to be reflashed by hand." with
-    "Update" and "Cancel", focus on "Cancel" when it opens; on "Cancel", focus goes back to "Update
-    firmware", and on "Update", whose button is then disabled, to the status line. Both buttons are
-    disabled while a `POST` runs or a request for the device is pending. A status line
-    (`role="status"`) announces the latest held request for the device: "Checking for an update…",
-    "Updating firmware…", "Check: update available", "Check: no update", for a check that ended `ok`
-    with `update_available` null "Check finished", "Update finished", "Failed" while the error text
-    is being read, then "Failed: <error>", for a check that ended `unknown` "No answer: the device
-    may be asleep. Wake it and try again.", and for an update that ended `unknown` "No answer within
-    3 hours: see the status above." A failed `POST` shows the API's detail in an alert
-    (`role="alert"`). Every text is text, never markup.
+    the status is `available`. "Update firmware" opens a confirmation dialog, leaving out "from
+    <installed>" or "to <available>" where the version is null: "Update the firmware of <label> from
+    <installed> to <available>? It can take up to 100 minutes. A battery device must be woken just
+    before. If the update fails, the device may need to be reflashed by hand." with "Update" and
+    "Cancel", focus on "Cancel" when it opens; on "Cancel", focus goes back to "Update firmware",
+    and on "Update", whose button is then disabled, to the status line, which takes `tabindex="-1"`
+    for it; and where "Update firmware" is disabled or gone when the dialog closes, to the status
+    line too. Both buttons are disabled while a `POST` runs or a request for the device is pending.
+    A status line (`role="status"`) announces the latest held request for the device: "Checking for
+    an update…", "Updating firmware…", "Check: update available", "Check: no update", for a check
+    that ended `ok` with `update_available` null "Check finished", "Update finished", "Failed" while
+    the error text is being read, then "Failed: <error>", for a check that ended `unknown` "No
+    answer: the device may be asleep. Wake it and try again.", and for an update that ended
+    `unknown` "No answer within 3 hours: see the status above." A failed `POST` shows the API's
+    detail in an alert (`role="alert"`). Every text is text, never markup.
 22. The Devices page marks a device whose status is `available` or `updating` with "Update
     available" or "Updating" beside its name.
 
@@ -252,8 +257,9 @@ Acceptance criteria:
 
 1. Behaviors 1 to 3: the contract; the `bench` transport implements it and drives the core's
    tests; `.github/kind-removal` passes.
-2. Behavior 4: Zigbee2MQTT's mapping, from the captured payload and from each documented state,
-   with every field of a wrong type (a boolean included) read as null and long text cut.
+2. Behavior 4: Zigbee2MQTT's mapping, from the captured payload and from each documented state, with
+   every field of a wrong type (a boolean or a non-finite number included) read as null and long
+   text cut.
 3. Behavior 5: the two topics, with exactly `id` and `transaction`.
 4. Behavior 6: the ACL grant, in `test_setup.py`'s whole-grant test, renamed from
    `test_app_acl_allows_only_commands_and_five_bridge_requests` for seven.
@@ -263,9 +269,11 @@ Acceptance criteria:
 7. Behaviors 10 to 12: holding, dropping, the list, its event, and the web's merging rules.
 8. Behaviors 13 and 14: the status, the versions kept while `updating`, the `firmware` event only
    on a change, `DeviceOut.firmware`, and the status and the alert after a restart.
-9. Behaviors 15 to 18: the alert's settings, defaults, file value and import, override and its
-   refusal, firing, resolving, each gate, each rescope's raise, the raise at start, and the push
-   text, on SQLite and TimescaleDB.
+9. Behaviors 15 to 18: the alert's settings, defaults, file value and import, the Administration
+   page's group, override and its refusal, firing, resolving, each gate, each rescope's raise, the
+   settling at start (it fires for an `available` device whose alert is not firing, resolves one
+   firing for a device no longer `available`, and does not notify again for one already firing), and
+   the push text, on SQLite and TimescaleDB.
 10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
 11. Behaviors 20 to 22: the device page's section with and without a status, by role, the
     controls, the confirmation and its focus, each status line, and the Devices page mark, in
@@ -348,8 +356,8 @@ What must be refused, each with its own test:
    and no `innerHTML` (`test_web_renders_no_markup_from_strings` in the Zigbee2MQTT transport's
    `test_rename.py` already scans all of `web/src`), and a `source` not starting with
    `https://` is never a link.
-10. An `update` state whose fields have the wrong type, a boolean among them, or text past its
-    limit: read as null, or cut (criterion 2).
+10. An `update` state whose fields have the wrong type, a boolean or a non-finite number among them,
+    or text past its limit: read as null, or cut (criterion 2).
 11. `GET /firmware/requests` for a viewer, an operator or no one signed in: 403 or 401, as the
     other admin reads answer.
 12. A request's `error` text on the `firmware_request` event: left out, so it reaches only an
