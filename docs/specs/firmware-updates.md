@@ -177,10 +177,11 @@ and needs to know what offering firmware updates takes.
     `_check_override` in `alert_config.py`, and `render` in `push.py`) treats it as one. The alert
     settings in the Administration page (`AlertsAdmin.svelte`) gain a "Firmware update available"
     group with On and Severity, after Battery low.
-16. It behaves as `offline` does in every respect but what raises it: the same per-device override
-    of `on` and `severity`, the same gates (a hidden or unplaced device, a device with its alerts
-    off, a removed device raise nothing, and an alert they cover ends as `offline`'s does), the same
-    reminders on the site's `repeat`. While on for a device, it fires when the device's held status
+16. It behaves as `offline` does in every respect but what raises it and its reminders: the same
+    per-device override of `on` and `severity`, the same gates (a hidden or unplaced device, a
+    device with its alerts off, a removed device raise nothing, and an alert they cover ends as
+    `offline`'s does). It sends no reminders: it notifies once when it fires, whatever the site's
+    `repeat` (owner, 2026-12-09). While on for a device, it fires when the device's held status
     turns `available` and resolves when it is anything else or None. Every rescope, as `offline` is
     raised by Behavior 7 of [alerts-per-device.md](alerts-per-device.md) (turning it on for the site
     or a device, turning a device's alerts back on, unhiding a device), fires it for each device
@@ -272,8 +273,8 @@ Acceptance criteria:
 9. Behaviors 15 to 18: the alert's settings, defaults, file value and import, the Administration
    page's group, override and its refusal, firing, resolving, each gate, each rescope's raise, the
    settling at start (it fires for an `available` device whose alert is not firing, resolves one
-   firing for a device no longer `available`, and does not notify again for one already firing), and
-   the push text, on SQLite and TimescaleDB.
+   firing for a device no longer `available`, and does not notify again for one already firing), the
+   push text, and no reminder however long it fires, on SQLite and TimescaleDB.
 10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
 11. Behaviors 20 to 22: the device page's section with and without a status, by role, the
     controls, the confirmation and its focus, each status line, and the Devices page mark, in
@@ -313,6 +314,8 @@ None.
   ignored, its outcome then visible only in the status.
 * An ended request is held 1 h, longer than maintenance's 5 min, because an update ends long
   after the admin started it.
+* The alert sends no reminders (owner, 2026-12-09): a waiting update is not urgent, and repeated
+  notices would get it muted.
 * The alert fires on `available` only: `scheduled` means an admin already acted, and `updating`
   is already underway.
 * Release notes and source are cut to 2000 characters, enough for the captured notes many times
