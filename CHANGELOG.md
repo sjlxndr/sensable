@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Property overrides** ([spec](docs/specs/transports.md), phase 2b). A device's page lists each
+  property's label, type, unit, range or values, whether it is settable, and which layer its
+  spec comes from. An admin overrides any of those fields per device and property under
+  **Properties**, and clears the override there; later reports are read with it, and stored
+  readings are not rewritten. A property an override makes settable is still written only with
+  device control on and by an operator. `PUT` and `DELETE` on
+  `/api/v1/devices/{id}/properties/{property}/override` are audited and publish the `catalog`
+  event, and each property in the API has `source` and `override`.
 - **Rules on controls** ([spec](docs/specs/automations.md),
   [ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Under
   **Automation rules** on a plug's page, an admin sets rules that switch it from sensor readings
