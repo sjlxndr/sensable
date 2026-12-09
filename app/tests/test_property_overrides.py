@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Property overrides (docs/specs/transports.md, Property specs; criteria 14, 15 and 38)."""
+"""Property overrides (docs/specs/transports.md, Property specs; criteria 14, 15, 38 and 40)."""
 
 from __future__ import annotations
 
@@ -127,6 +127,29 @@ def test_an_admin_sets_and_clears_an_override(c: TestClient) -> None:
         ("property_override.delete", f"{TH}|temperature", None),
     ]
     assert published.count(("catalog", {"count": 1})) == 2
+
+
+# ---------------------------------------------------------------- criterion 40
+
+
+def below(c: TestClient, dev: str, name: str) -> Any:
+    p = prop(c, dev, name)
+    assert p is not None
+    return p["below"]
+
+
+def test_below_gives_each_named_field_from_the_spec_below(c: TestClient) -> None:
+    assert below(c, P1, "relay") is None
+    body = {"label": "Pump", "unit": "W", "value_on": "1", "settable": True}
+    r = c.put(url(P1, "relay"), json=body, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    expected = {"label": None, "unit": None, "value_on": "ON", "settable": False}
+    assert r.json()["below"] == expected
+    assert below(c, P1, "relay") == expected
+    c.put(url(P1, "pulse"), json={"settable": False}, headers=ADMIN)
+    assert below(c, P1, "pulse") == {"settable": True}
+    c.delete(url(P1, "relay"), headers=ADMIN)
+    assert below(c, P1, "relay") is None
 
 
 def test_a_put_replaces_the_whole_override(c: TestClient) -> None:

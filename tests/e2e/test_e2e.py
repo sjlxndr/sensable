@@ -670,6 +670,52 @@ def test_override_a_property(browser: Browser) -> None:
     assert humidity()["label"] == before["label"]
 
 
+def test_override_typed_values(browser: Browser) -> None:
+    """An admin adds an enum value that reads as a number, as text, and sees the inherited
+    values of the field the override names (docs/specs/transports.md, criteria 39 and 40).
+    Leaves no override behind."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+
+    def outdoor() -> dict:
+        devices = page.evaluate(
+            "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+        )
+        return next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    def units() -> dict:
+        return next(p for p in outdoor()["properties"] if p["property"] == "temperature_units")
+
+    before = units()
+    assert before["override"] is None
+    shown = before["label"] or before["name"]
+    page.goto(f"{BASE}/devices/{outdoor()['id']}")
+    section = page.get_by_role("region", name="Properties")
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    values = form.get_by_role("group", name="Values")
+    values.get_by_role("checkbox", name="Override").check()
+    values.get_by_role("button", name="Add value", exact=True).click()
+    added = values.get_by_role("textbox", name=f"Value {len(before['values']) + 1}", exact=True)
+    expect(added).to_be_focused()
+    added.fill("1")
+    form.get_by_role("button", name="Save", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text(f"Saved the override of {shown}.")
+    after = units()
+    assert after["override"] == {"values": [*before["values"], "1"]}
+    assert after["below"] == {"values": before["values"]}
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    values = form.get_by_role("group", name="Values")
+    values.get_by_role("checkbox", name="Override").uncheck()
+    expect(values).to_contain_text(f"From Device: {', '.join(before['values'])}")
+    form.get_by_role("button", name="Clear override", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text(f"Cleared the override of {shown}.")
+    assert units()["override"] is None
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the

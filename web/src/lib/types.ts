@@ -135,6 +135,8 @@ export interface Property {
   source: 'self-description' | 'inference' | 'derived';
   /** An admin's override: the fields it names, each replacing that field of `source`. */
   override?: Partial<Record<PropertyField, unknown>> | null;
+  /** Each field `override` names, with its value from `source`; null without an override. */
+  below?: Partial<Record<PropertyField, unknown>> | null;
 }
 
 /** A field an admin's property override may set. */
