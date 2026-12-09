@@ -14,10 +14,16 @@ a test can send the core any event, refused ones included:
   <base>/health        {"upstream"}
   <base>/ignored       anything: no event
 Anything else, or a payload that is not a JSON object, is a ``ParseError``.
+
+A device's firmware status is its reported ``firmware`` value, an object in ``FirmwareStatus``'s
+shape; a check or an update publishes ``<base>/<name>/firmware/<action>`` and hands back an answer
+the test gives through ``answer``.
 """
 
 from __future__ import annotations
 
+import asyncio
+import dataclasses
 import json
 import re
 from datetime import datetime
@@ -35,6 +41,8 @@ from sensable.transports import (
     DeviceList,
     DeviceSeen,
     Event,
+    FirmwareAnswer,
+    FirmwareStatus,
     Health,
     ParseError,
     Report,
@@ -68,6 +76,8 @@ class Bench:
         self.removed: list[tuple[str, bool]] = []
         self.refuse: int | None = None
         self.big = f"{self.base}/big"
+        # Each check or update asked for: (device ID, action, its pending answer).
+        self.asked: list[tuple[str, str, asyncio.Future[FirmwareAnswer]]] = []
 
     def subscriptions(self) -> list[Subscription]:
         return [Subscription(f"{self.base}/#")]
@@ -143,6 +153,30 @@ class Bench:
         if self.refuse is not None:
             raise TransportError(self.refuse, "refused")
         self.removed.append((device.id, force))
+
+    def firmware(self, device: Device) -> FirmwareStatus | None:
+        raw = device.state.get("firmware")
+        if not isinstance(raw, dict):
+            return None
+        return FirmwareStatus(
+            **{f.name: raw.get(f.name) for f in dataclasses.fields(FirmwareStatus)}
+        )
+
+    async def check(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        return await self._ask(device, "check")
+
+    async def update(self, device: Device) -> asyncio.Future[FirmwareAnswer]:
+        return await self._ask(device, "update")
+
+    async def _ask(self, device: Device, action: str) -> asyncio.Future[FirmwareAnswer]:
+        await self.core.publish(f"{self.base}/{device.friendly_name}/firmware/{action}", {})
+        answer: asyncio.Future[FirmwareAnswer] = asyncio.get_running_loop().create_future()
+        self.asked.append((device.id, action, answer))
+        return answer
+
+    def answer(self, index: int, answer: FirmwareAnswer) -> None:
+        """Resolve the ``index``th check or update asked for."""
+        self.asked[index][2].set_result(answer)
 
 
 def provisional(device_id: str) -> bool:
