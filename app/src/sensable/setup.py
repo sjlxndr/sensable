@@ -89,6 +89,7 @@ CORE_KEYS = frozenset(
         "VERSION",
         "VERSION_BLUE",
         "VERSION_GREEN",
+        "BUILD_REF",
         "HTTP_BIND",
         "HTTP_PORT",
         "HTTPS_BIND",
