@@ -78,4 +78,17 @@ describe('Changes', () => {
     await read;
     expect(seen).toEqual([[[item('b')], ['a']]]);
   });
+
+  test('a read that fails no longer sees changes made after it', async () => {
+    const changes = new Changes();
+    // Inspected directly: a failed read has no answer through which to show what it saw.
+    const inFlight = (changes as unknown as { inFlight: Set<Set<string>> }).inFlight;
+    const read = changes.read(
+      () => Promise.reject(new Error('down')),
+      () => undefined,
+    );
+    expect(inFlight.size).toBe(1);
+    await expect(read).rejects.toThrow('down');
+    expect(inFlight.size).toBe(0);
+  });
 });
