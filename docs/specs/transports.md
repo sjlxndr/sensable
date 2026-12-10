@@ -602,10 +602,12 @@ this order, on 2026-12-08.
   `setup` hook.
 * Compose: the app mounts `secrets/transports/`; Mosquitto and the app's dependency on it are
   unchanged.
-* Zigbee2MQTT's environment keys move under its prefix: `SENSABLE_MQTT_HOST` and
-  `SENSABLE_MQTT_PORT` become one URL, `SENSABLE_ZIGBEE2MQTT_MQTT_URL` (default
-  `mqtt://mosquitto:1883`); `SENSABLE_MQTT_USERNAME` and `SENSABLE_MQTT_BASE_TOPIC`, and
-  `SENSABLE_Z2M_*`, `SENSABLE_ZIGBEE_*` and `SENSABLE_SERIAL_GID`, become `SENSABLE_ZIGBEE2MQTT_*`
+* Zigbee2MQTT's environment keys move under its prefix. In the app's environment only (not
+  `.env` keys: Compose and setup never set them), `SENSABLE_MQTT_HOST` and `SENSABLE_MQTT_PORT`
+  become one URL, `SENSABLE_ZIGBEE2MQTT_MQTT_URL` (default `mqtt://mosquitto:1883`, the model's
+  field `mqtt_url`), and `SENSABLE_MQTT_USERNAME` becomes `SENSABLE_ZIGBEE2MQTT_USERNAME`. In
+  `.env`, `SENSABLE_MQTT_BASE_TOPIC`, and
+  `SENSABLE_Z2M_*`, `SENSABLE_ZIGBEE_*` and `SENSABLE_SERIAL_GID` become `SENSABLE_ZIGBEE2MQTT_*`
   (`SENSABLE_ZIGBEE2MQTT_CHANNEL`, `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`, and so on); the MQTT
   password moves to `secrets/transports/mosquitto.txt`. The device cap becomes settable as
   `SENSABLE_ZIGBEE2MQTT_MAX_DEVICES`.
@@ -613,6 +615,8 @@ this order, on 2026-12-08.
   setup wrote, not from the shell alone (#150), and `pair` refuses without `zigbee2mqtt` enabled.
 * Setup and `check` refuse a `SENSABLE_*` key in `.env` that nothing reads, so a key left under
   its old name fails setup rather than falling back to a default.
+* `.env.example`, README.md, docs/exposure.md, docs/hardware-day.md and `tests/e2e/proxy.sh`
+  use the new names.
 * Cutover, in the CHANGELOG entry: rename the keys above in `.env`, run `./sensable build`, then
   `./sensable up`, and delete `secrets/mqtt_sensable.txt`.
 * Bundled: docs/hardware-day.md qualifies its sentence that names must match
@@ -624,8 +628,10 @@ How setup works with transports (phase 2c):
 * **The hook.** A transport's export may carry `setup`, an object with `profile` (the Compose
   profile that runs its container, or none), `keys` (every `.env` key it, its Compose service or
   the CLI reads for it) and `plan(env)`. Setup and `check` call `plan` for each enabled
-  transport, with the parsed `.env`, the site's domain, whether the `dev` profile is on, and a way
-  to record an error naming a key. `plan` validates the transport's keys and answers its part: the
+  transport, with setup's own reader of `.env` (which, as for every key setup reads, falls back to
+  setup's process environment) limited to the transport's `keys`, so reading any other key is an
+  error; the site's domain; whether the `dev` profile is on; and a way to record an error naming a
+  key. `plan` validates the transport's keys and answers its part: the
   keys and values setup writes to `data/app.env` for the app (fields of its `settings_model`,
   under its prefix); the Mosquitto users it needs besides `sensable`, each with the password file
   `secrets/mqtt_<user>.txt`; its ACL lines by user (its own users', `sensable`'s and, with `dev`
@@ -639,8 +645,11 @@ How setup works with transports (phase 2c):
   and the values are checked by building the transport's `settings_model` from them alone.
 * **Unknown keys.** Setup's known keys are its own, the ones Compose interpolates, the CLI's, the
   pass-through settings, and every installed transport's `keys`. A `SENSABLE_*` key in `.env`
-  outside them fails setup and `check`, naming it (`SENSABLE_X is not a setting`). Keys without
-  the `SENSABLE_` prefix, such as `COMPOSE_PROFILES`, are not checked.
+  outside them fails setup and `check`, naming it (`SENSABLE_X is not a setting`). Only `.env` is
+  checked, not the process environment, and keys without the `SENSABLE_` prefix, such as
+  `COMPOSE_PROFILES`, are not checked. So `SENSABLE_ZIGBEE2MQTT_MQTT_URL` and `_USERNAME` in
+  `.env` are refused, since setup would not pass them. A key of an installed transport that is
+  not enabled is accepted and not validated.
 * **Mosquitto.** Core setup always writes the users `sensable` (password
   `secrets/transports/mosquitto.txt`) and `healthcheck`, and `simulator` with `dev` on; then each
   enabled transport's users. The ACL holds `healthcheck`'s line, `simulator`'s
@@ -661,7 +670,8 @@ How setup works with transports (phase 2c):
   `simulator`'s readwrite on `<base>/#`. Its route is today's, from
   `SENSABLE_ZIGBEE2MQTT_DOMAIN` (default `z2m.<domain>`) to the Zigbee2MQTT frontend with
   WebSockets, when `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE` is true; its certificate name is that
-  domain, route or not, as now. `render` writes `data/z2m/` as setup does now. Its setup-only
+  domain, route or not, as now. `render` writes `data/z2m/` as setup does now: `secret.yaml` each
+  run, `configuration.yaml` only when it is missing. Its setup-only
   keys, `SENSABLE_ZIGBEE2MQTT_ADAPTER` (one of `ADAPTERS`), `_SERIAL_PORT`, `_BAUDRATE` (an
   integer), `_RTSCTS`, `_CHANNEL` (11 to 26), `_PROXY_ROUTE` and `_DOMAIN`, are validated as the
   `SENSABLE_ZIGBEE_*` and `SENSABLE_Z2M_*` keys are now, only with the transport enabled, and are
@@ -676,7 +686,9 @@ How setup works with transports (phase 2c):
   naming it; an installed transport's profile in `COMPOSE_PROFILES` without that transport
   enabled fails both, naming the profile and the transport.
 * **The CLI** takes `SENSABLE_IMAGE` and `SENSABLE_VERSION` as Compose does: from its own
-  environment, else from `.env`, else `sensable` and `local` (#150). `pair` reads
+  environment, else from `.env` read as setup's `parse_env` reads it (`KEY=VALUE`, `#` comments,
+  optional matching quotes, a ` #` comment after an unquoted value), else `sensable` and `local`
+  (#150). `pair` reads
   `SENSABLE_TRANSPORTS` and `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` from `data/app.env`, which setup
   wrote from `.env`; it refuses, saying to run `./sensable setup`, when that file is missing, and
   refuses, naming the transport, when `zigbee2mqtt` is not enabled. It still refuses when
@@ -687,7 +699,8 @@ How setup works with transports (phase 2c):
   and `_FRONTEND_PORT`; the simulator reads `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` and `_CHANNEL`.
 * The core's setup tests use a throwaway transport's hook from `app/tests/transports/`, and
   Zigbee2MQTT's own setup tests move into its `tests/` folder, so they pass with every transport
-  folder deleted (`.github/kind-removal`).
+  folder deleted (`.github/kind-removal`). The test that scans the repository's files for keys
+  (criterion 43) is in that folder too, since `compose.yaml` and `.env.example` name its keys.
 
 ### Phase 3: the generic JSON transport and the simulator
 
@@ -880,27 +893,35 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
 34. A name in `SENSABLE_TRANSPORTS` that is not an installed transport fails `check` and setup
     naming it; the `zigbee` profile without the `zigbee2mqtt` transport fails `check` and setup
     naming the mismatch.
-35. With `SENSABLE_IMAGE` and `SENSABLE_VERSION` set only in `.env`, setup and `check` run that
-    image; with the base topic set only in `.env`, `pair` publishes under it (#150).
+35. With `SENSABLE_IMAGE` and `SENSABLE_VERSION` set only in `.env`, quoted or not, setup and
+    `check` run that image; with the base topic set only in `.env`, `pair` after setup publishes
+    under it (#150).
 41. Setup generates `secrets/transports/mosquitto.txt` and hashes it for `sensable`, and writes
     `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` and `_PASSWORD_FILE` to `data/app.env`; the app connects with
-    them. A non-default base topic reaches the ACL, `data/app.env`, `data/z2m/configuration.yaml`
-    and the simulator's environment. `SENSABLE_ZIGBEE2MQTT_MAX_DEVICES` sets the device cap; one
-    below 1, an adapter not in `ADAPTERS`, a channel outside 11 to 26, a baud rate that is not an
-    integer, and a base topic holding `'` each fail setup and `check` naming the key, and
-    `check` creates and writes nothing.
+    them. A non-default base topic reaches the ACL, `data/app.env`, a new
+    `data/z2m/configuration.yaml` and the simulator's environment.
+    `SENSABLE_ZIGBEE2MQTT_MAX_DEVICES` sets the device cap; one below 1, an adapter not in
+    `ADAPTERS`, a channel outside 11 to 26, a baud rate that is not an integer, and a base topic
+    holding `'` or ending in `\` each fail setup and `check` naming the key, and `check` creates and
+    writes nothing; with the transport not enabled, an invalid setup-only key is accepted. `check`
+    fails as setup does on a missing IdP client ID, and `sensable check-config` is no longer a
+    command. A transport without `setup` gets no key written to `data/app.env`.
 42. With `zigbee2mqtt` enabled and the keys renamed, setup renders what it rendered before 2c,
     pinned by tests holding the expected text: the `data/z2m/` files, the ACL lines, the Pomerium
     route (reachable by the base's admins and not by a listed non-admin) and the certificate
     names. The e2e and proxy e2e runs pass with the renamed keys.
-43. A `SENSABLE_*` key in `.env` that nothing reads, such as `SENSABLE_ZIGBEE_SERIAL_PORT`, fails
-    setup and `check` naming it, and nothing is written; a test fails when `compose.yaml`,
-    `compose.proxy.yaml`, `.env.example` or `./sensable` names a `SENSABLE_*` key setup does not
-    know.
-44. `docker compose config` with the `dev` and `zigbee` profiles shows no `mqtt_sensable` secret,
-    the app's `/run/secrets/transports` mount, and the renamed keys reaching the `zigbee2mqtt` and
-    `simulator` services. No file outside `docs/specs/`, `docs/plans/`, `docs/adr/` and
-    `CHANGELOG.md` names an old key (a textual property).
+43. A `SENSABLE_*` key in `.env` that nothing reads fails setup and `check` naming it, and
+    nothing is written. In Zigbee2MQTT's tests: a test fails when `compose.yaml` or
+    `compose.proxy.yaml` interpolates (`${SENSABLE_...}`), `./sensable` reads, or `.env.example`
+    sets, commented lines included, a `SENSABLE_*` key setup does not know; its `plan` reading a
+    key outside its `keys` is an error; and each of its `keys` is read by its `plan` or
+    interpolated by Compose.
+44. `docker compose config` with the `dev` and `zigbee` profiles shows no `mqtt_sensable` secret
+    and no `SENSABLE_MQTT_PASSWORD_FILE` in the app, the app's `/run/secrets/transports` mount, and
+    the renamed keys reaching the `zigbee2mqtt` and `simulator` services. No file outside
+    `docs/specs/`, `docs/plans/`, `docs/adr/`, `CHANGELOG.md` and the test asserting this names a
+    key matching `SENSABLE_MQTT_`, `SENSABLE_ZIGBEE_`, `SENSABLE_Z2M_` or `SENSABLE_SERIAL_GID`
+    (a textual property).
 
 **Phase 3**
 
@@ -1179,8 +1200,11 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   (2026-12-09), since 2c rewrites the same lines of `./sensable`. Whichever of the two merges
   second rebases its `./sensable` changes onto the other.
 * `./sensable up` runs setup before Compose, so the Pomerium base has its new shape before the
-  renderer reads it; the old renderer, if running, may fail once on the new base and is recreated
-  by the same `up` (phase 2c).
+  renderer reads it; the old renderer, if running, fails on the new base and restarts on its old
+  image until the same `up` recreates it, which leaves Pomerium's config as it was meanwhile
+  (phase 2c).
+* `SENSABLE_UID` and `SENSABLE_GID` stay known keys, since Compose interpolates them, though
+  `./sensable` sets them itself (phase 2c).
 * Setup refuses unknown `SENSABLE_*` keys rather than ignoring them, so a key left under its old
   name fails setup naming it, by the owner's choice (2026-12-09); the error does not name the new
   key, which the CHANGELOG's cutover lists (phase 2c).
