@@ -1,6 +1,6 @@
 # Spec: firmware updates through the transport contract
 
-Status: implemented (PR #219); the pill as a link, implemented (PR #229).
+Status: implemented (PR #219); the pill as a link, implemented (PR #229); not underlined, implemented (PR #231).
 
 Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
