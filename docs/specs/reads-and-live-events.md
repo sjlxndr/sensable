@@ -77,14 +77,17 @@ read sent before a change and answered after it puts the older state back:
    overlap or answer out of order each decide by their own send time. A note older than every
    read in flight is no longer needed and can be forgotten.
 6. The device list (`GET /devices`, every page of one read) follows Behaviors 2 and 5 by field
-   rather than by item. A `state` event notes each property it carries and the device's
+   rather than by item, from when its first page is sent until its last page's answer is applied
+   or a page fails. A `state` event notes each top-level key of its `state` and the device's
    `last_seen`; an `availability` event notes `availability`; a `firmware` event notes
    `firmware`. When a read's answer is applied, a device the read lists takes the read's copy
-   with each field noted after the read was sent, and each noted `state` property, taken from the
+   with each field noted after the read was sent, and each noted `state` key, taken from the
    page's copy. A device the read does not list is dropped, noted or not: events change only a
    device the page holds, and a `state` event for one it does not hold reads the list instead.
    Every call site follows this: load, the stream's first open, reconnect, and the reads after a
    `catalog` event, a `site` event and a `state` event for an unknown device.
+7. A read that fails, device read or list read, ends like one answered: its notes are no longer
+   kept for it.
 
 ## Scope
 
@@ -106,20 +109,22 @@ Acceptance criteria:
    `state.test.ts`).
 5. For each of the three device events, a test sends a device read, applies the event while it is
    in flight, answers the read with a copy built before the event, and finds the event's change
-   kept; each fails before the change. A test shows a noted device taking a field the event did
-   not change (its label) from the read, a test shows a noted device the read does not list
-   dropped, and a test shows a read sent after a `state` event taking the read's value.
+   kept; each fails before the change. Tests show a noted device taking from the read a field the
+   event did not change (its label) and a `state` key the event did not carry, a noted device the
+   read does not list dropped, and a read sent after a `state` event taking the read's value. A
+   test in `reads.test.ts` shows a read that fails no longer seeing changes made after it.
 6. `cd web && npm run lint && npm run check && npm run test && npm run build`, and
    `.github/kind-removal`, pass; `make e2e` passes, as a regression check: the e2e steps fail
    too rarely for green runs to show the fix, which criteria 1, 2 and 5 show.
 7. The amended specs carry an "Amended by" line; the Assumptions in command-tracking.md and
    maintenance-tracking.md about a read crossing a `POST` are superseded; `CHANGELOG.md` has a
-   line under *Unreleased*.
+   line under *Unreleased*, which cites #227 for the device list.
 
 ### Out of scope
 
 * The device written from the answer to `PUT /devices/{id}/location` (`DeviceLocation.svelte`):
-  the move publishes a `site` event, whose device read is sent after the move.
+  the move publishes a `site` event, whose device read is sent after the move and brings the new
+  location back. Only an older read answering after that one could put the old location back.
 * Remote settings: a per-device read replaces only its component's own state, and never writes or
   drops the held requests (`app.remoteRequests`).
 * The server side: no route, event or payload changes.
@@ -144,4 +149,9 @@ None.
 * A `/site` answer is applied as a `Site` that always carries `transports`; the state tests'
   fixtures without it gained an empty list.
 * The device list uses `Changes` with one key per device and field, not `applyRead`, whose unit is
-  a whole item.
+  a whole item. A key is `JSON.stringify([device, ...field])`, the field being `['availability']`,
+  `['last_seen']`, `['firmware']` or `['state', key]`, so ids and property names from devices
+  cannot collide.
+* Behavior 6 lives in `loadDevices`, which every call site calls; the tests send the read from a
+  `catalog` event. Overlapping and out-of-order reads are `Changes`' own, tested in
+  `reads.test.ts`.

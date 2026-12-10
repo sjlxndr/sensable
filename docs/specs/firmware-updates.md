@@ -225,7 +225,8 @@ and needs to know what offering firmware updates takes.
     the release notes as plain text, and the source as a link only when it starts with `https://`,
     else as text. With none, it reads "This device has reported no firmware information." The
     section is left out for a non-admin when the device has no status. The web applies each
-    `firmware` event to the device it names, so this section changes without a reload.
+    `firmware` event to the device it names, so this section changes without a reload, and a
+    device read in flight keeps it (reads-and-live-events.md, Behavior 6).
 21. For admins with `features.firmware` on, it holds "Check for update", and "Update firmware" while
     the status is `available`. "Update firmware" opens a confirmation dialog, leaving out "from
     <installed>" or "to <available>" where the version is null: "Update the firmware of <label> from
