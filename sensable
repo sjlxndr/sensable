@@ -64,7 +64,9 @@ ingress_color() {
   sed -n 's/.*set \$upstream app-\([a-z]*\):8000;.*/\1/p' data/ingress/nginx.conf 2>/dev/null | head -1
 }
 
-compose_project() { env_value COMPOSE_PROJECT_NAME "$(basename "$PWD")"; }
+# compose.yaml pins `name: sensable`, so that is the Compose project unless COMPOSE_PROJECT_NAME
+# overrides it; the directory basename never names the project here.
+compose_project() { env_value COMPOSE_PROJECT_NAME sensable; }
 
 # Remove the pre-blue/green single `app` container before a color starts (first rollout), found by its
 # Compose labels since the new compose.yaml no longer declares the `app` service. A clean blue/green
@@ -72,9 +74,10 @@ compose_project() { env_value COMPOSE_PROJECT_NAME "$(basename "$PWD")"; }
 remove_legacy_app() {
   local ids
   ids="$(docker ps -aq --filter "label=com.docker.compose.project=$(compose_project)" \
-    --filter "label=com.docker.compose.service=app" 2>/dev/null || true)"
-  [[ -n "$ids" ]] && docker rm -f $ids >/dev/null
-  return 0
+    --filter "label=com.docker.compose.service=app")"
+  [[ -n "$ids" ]] || return 0
+  docker stop $ids >/dev/null  # stop then remove, per criterion 12; a ps failure aborts up (errexit)
+  docker rm -f $ids >/dev/null
 }
 
 # Union the operator's COMPOSE_PROFILES from .env with the colors this command needs, so blue/green
@@ -97,14 +100,17 @@ write_active_color() {  # atomic rename, so each app's watcher sees a new inode
 }
 
 set_ingress_color() {  # rewrite the ingress config to <color> from the template, then reload nginx
+  # Called as `if ! set_ingress_color`, which disables errexit inside the body, so each step is checked
+  # explicitly: a failed render must not install an empty or partial config and still report success.
   local c="$1" tmp bak="$PWD/data/ingress/.nginx.conf.prev"
-  mkdir -p data/ingress
+  mkdir -p data/ingress || return 1
   # Keep the current config so a failed reload can be rolled back: the file must always match what the
   # running nginx serves, or a later ingress restart would load a config pointing at a parked color.
-  [[ -f "$PWD/data/ingress/nginx.conf" ]] && cp -f "$PWD/data/ingress/nginx.conf" "$bak"
-  tmp="$(mktemp "$PWD/data/ingress/.nginx.conf.XXXXXX")"
-  sed "s/@@COLOR@@/$c/g" deploy/ingress/nginx.conf.template > "$tmp"
-  mv -f "$tmp" "$PWD/data/ingress/nginx.conf"
+  [[ -f "$PWD/data/ingress/nginx.conf" ]] && { cp -f "$PWD/data/ingress/nginx.conf" "$bak" || return 1; }
+  tmp="$(mktemp "$PWD/data/ingress/.nginx.conf.XXXXXX")" || return 1
+  sed "s/@@COLOR@@/$c/g" deploy/ingress/nginx.conf.template > "$tmp" || { rm -f "$tmp"; return 1; }
+  [[ -s "$tmp" ]] || { rm -f "$tmp"; return 1; }  # never install an empty config
+  mv -f "$tmp" "$PWD/data/ingress/nginx.conf" || { rm -f "$tmp"; return 1; }
   fix_owner
   if ! dc exec -T ingress nginx -c /etc/nginx/ingress/nginx.conf -s reload; then
     [[ -f "$bak" ]] && { mv -f "$bak" "$PWD/data/ingress/nginx.conf"; fix_owner; }  # running nginx unchanged
