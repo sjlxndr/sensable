@@ -196,6 +196,7 @@ describe('the device list', () => {
         second.promise.then(() => page(device({ id: 'd2', friendly_name: 'd2' })));
       es.emit('catalog', {});
       await vi.advanceTimersByTimeAsync(0);
+      expect(api.calls).toContain('/devices?limit=500&cursor=c');
       es.emit('availability', { device: 'd1', state: 'offline' });
       second.resolve();
       await vi.advanceTimersByTimeAsync(0);
