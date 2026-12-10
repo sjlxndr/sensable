@@ -1,6 +1,8 @@
 # Spec: firmware updates through the transport contract
 
-Status: implemented (PR #219). Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
+Status: implemented (PR #219); the pill as a link, implemented (PR #229).
+
+Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
 first, behind a feature flag off by default, and a `firmware-update` alert off by default. Amends
 [alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md),
@@ -345,6 +347,10 @@ None.
   and a check, which no status refuses, is the way to ask again.
 * Not checked: whether Zigbee2MQTT's progress messages keep `installed_version` and
   `latest_version`; Behavior 13 keeps the last known values if they do not.
+* The pill's link is named by the pill's own text, with nothing added: it sits in the header
+  beside the device's name (criterion 22).
+* The pill links only where the Firmware section is shown (`app.can(device, 'firmware')`); a
+  firmware status from a transport without the capability leaves it plain (criterion 22).
 
 ## Threat model
 
