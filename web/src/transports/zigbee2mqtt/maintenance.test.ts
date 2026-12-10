@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // docs/specs/maintenance-tracking.md, Behavior 14 to 17.
 import { describe, expect, test } from 'vitest';
+import { applyRead } from '../../lib/reads';
 import {
   latestRequest,
   mergeRequest,
-  mergeRequests,
   outcomeLine,
   rowLine,
   type MaintenanceRequest,
@@ -51,10 +51,19 @@ describe('merging two copies of one request', () => {
     expect(mergeRequest(undefined, newer)).toBe(newer);
   });
 
-  test('a read keeps only the requests it lists', () => {
+  // docs/specs/reads-and-live-events.md, Behavior 4.
+  test("a read keeps a changed request's ending and adds the error text only it carries", () => {
+    const held = { m1: ended('error') };
+    const read = [ended('error', { error: 'Interview failed' })];
+    const out = applyRead(held, read, (r) => r.id, new Set(['m1']), mergeRequest);
+    expect(out.m1).toMatchObject({ status: 'error', error: 'Interview failed' });
+  });
+
+  test('a read with nothing changed meanwhile keeps only the requests it lists', () => {
     const held = { m1: req(), m2: req({ id: 'm2' }) };
-    expect(Object.keys(mergeRequests(held, [ended('ok')]))).toEqual(['m1']);
-    expect(mergeRequests(held, [ended('ok')]).m1!.status).toBe('ok');
+    const out = applyRead(held, [ended('ok')], (r) => r.id, new Set(), mergeRequest);
+    expect(Object.keys(out)).toEqual(['m1']);
+    expect(out.m1!.status).toBe('ok');
   });
 });
 

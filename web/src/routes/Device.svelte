@@ -15,7 +15,7 @@
   import TimeRange from '../components/TimeRange.svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { ApiError, get, send } from '../lib/api';
-  import { GRACE_MS, latestFor, mergeIntent, statusLine, type Intent } from '../lib/commands';
+  import { GRACE_MS, latestFor, statusLine, type Intent } from '../lib/commands';
   import {
     ago,
     dateTime,
@@ -151,7 +151,7 @@
         `/devices/${encodeURIComponent(id)}/commands`,
         { property: p.property, value },
       );
-      if (r.intent) app.commands[r.intent.id] = mergeIntent(app.commands[r.intent.id], r.intent);
+      if (r.intent) app.holdCommand(r.intent);
     } catch (e) {
       message = e instanceof ApiError ? e.detail : String(e);
     } finally {

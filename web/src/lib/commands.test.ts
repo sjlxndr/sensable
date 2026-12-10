@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from 'vitest';
-import { GRACE_MS, latestFor, mergeIntent, mergeList, statusLine, type Intent } from './commands';
+import { GRACE_MS, latestFor, mergeIntent, statusLine, type Intent } from './commands';
+import { applyRead } from './reads';
 import type { Property } from './types';
 
 // The app's own name (docs/specs/app-name.md).
@@ -56,12 +57,12 @@ describe('mergeIntent', () => {
   });
 });
 
-describe('mergeList', () => {
-  test('a read keeps newer held copies and drops intents the server no longer lists', () => {
+describe('a read of the list', () => {
+  test('keeps newer held copies and drops intents the server no longer lists', () => {
     const applied = intent({ status: 'applied', deadline: null, ended: 'x' });
     const held = { a: applied, gone: intent({ id: 'gone' }) };
     const read = [intent(), intent({ id: 'b' })];
-    const out = mergeList(held, read);
+    const out = applyRead(held, read, (it) => it.id, new Set(), mergeIntent);
     expect(Object.keys(out).sort()).toEqual(['a', 'b']);
     expect(out.a).toBe(applied);
   });

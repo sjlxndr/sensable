@@ -4,6 +4,9 @@ Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); 
 implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
 (PR #224).
 
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a `/site` read keeps a transport
+entry an event brought while the read was in flight.
+
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
 [ADR-0030](../adr/0030-namespaced-device-ids-and-layered-property-specs.md) (device IDs and
@@ -975,7 +978,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   without its lock.
 * `GET /api/v1/site` answers `transports`, one entry per enabled transport: `kind`, `title`,
   `experimental`, `capabilities` and its `health()`. The `transport` live event carries one such
-  entry, and replaces the `bridge` event.
+  entry, and replaces the `bridge` event. A `/site` read keeps an entry a `transport` event brought
+  while the read was in flight ([reads-and-live-events.md](reads-and-live-events.md)).
 * A message's limit is 64 KiB unless the transport's `size_limits` raise it for that topic;
   Zigbee2MQTT's retained device list and definitions take up to 8 MiB: on the owner's install
   (Zigbee2MQTT 2.14.3, 12 devices) `bridge/definitions` measured 244 KB and `bridge/devices` 70 KB.
