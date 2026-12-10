@@ -246,7 +246,10 @@ and needs to know what offering firmware updates takes.
     `available`, `scheduled` or `updating`, and nothing for `current` or no status (owner,
     2026-12-09). It sits in the device page's header beside the Online or Offline pill, and on the
     device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
-    beside the card's other pill. It follows each `firmware` event without a reload.
+    beside the card's other pill. It follows each `firmware` event without a reload. On the
+    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`),
+    which the browser follows on the same page; on the card it stays plain text, since the card
+    is itself a link to the device page (owner, 2026-12-09).
 
 ### The simulator
 
