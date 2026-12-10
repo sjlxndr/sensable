@@ -11,6 +11,9 @@ answers, their audit entries, and the controls' status line) and
 [device-adoption.md](device-adoption.md) (which devices the Set up list shows). This spec fills
 in what ADR-0023 left to it.
 
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request an event
+brought while the read was in flight (Behavior 14).
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the
@@ -124,7 +127,8 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
     every reconnect, and applies `maintenance` events as they arrive, keeping one copy of each
     request by `id`. Where two copies differ, an ended one is kept over a pending one, then one
     carrying `error` text over one without, and otherwise the newer replaces the held one. A
-    read keeps only the requests it lists. A `maintenance` event that ends a request as `error`
+    read keeps the requests it lists and any a `maintenance` event brought while it was in
+    flight ([reads-and-live-events.md](reads-and-live-events.md)). A `maintenance` event that ends a request as `error`
     makes the app read `GET /maintenance`, which carries the error text. Nobody else reads it:
     the endpoint refuses them.
 15. Each place shows the held request with the latest `created` for the device, if any.

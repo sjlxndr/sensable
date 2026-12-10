@@ -6,6 +6,9 @@ intent per command, resent when no state matches it, three sends 15 s apart, end
 applied, held in memory only (owner, 2026-12-03), and the assumptions listed there. This spec
 fills in what ADR-0023 left to it.
 
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps an intent an event
+brought while the read was in flight (Behavior 17).
+
 Amended by [remote-settings.md](remote-settings.md): the commands route refuses a property a
 transport lists as a setting of the device, which is changed and tracked as a remote setting.
 
@@ -133,7 +136,9 @@ a device page.
 17. The page reads `GET /commands` on load, when the stream first opens, and on every reconnect,
     since an event published before the stream opened is missed, and applies `command` events
     as they arrive, keeping one copy of each intent by `id`. Where a read and an event disagree,
-    an ended status wins over pending, and otherwise the copy with more `sends` wins.
+    an ended status wins over pending, and otherwise the copy with more `sends` wins. A read
+    keeps the intents it lists and any a `command` event brought while it was in flight
+    ([reads-and-live-events.md](reads-and-live-events.md)).
 18. For each pending intent, the page reads `GET /commands` once more 5 s after its `deadline`
     by the page's own clock, using a timer of its own, cancelled when the intent ends or the page
     closes. It does this at most once for each `deadline` value an intent carries. If that read
@@ -226,9 +231,9 @@ None yet.
   already carries the asked-for value, the case the republish constraint accepts.
 * The page's deadline timer trusts the server and browser clocks to agree within a few seconds;
   a larger skew makes the one extra read early or late, never repeated.
-* A `GET /commands` read sent before a command's POST and answered after it leaves that intent
-  off the page until its next event, at most `resend_after` later; the page does not hold
-  unlisted intents, so one the server dropped cannot linger.
+* Superseded by [reads-and-live-events.md](reads-and-live-events.md): a `GET /commands` read sent
+  before a command's POST and answered after it keeps the intent its event brought meanwhile. The
+  page still drops an unlisted intent no event brought during the read.
 * ADR-0023 has the page stop showing pending once the deadline passes; the page waits 5 s past
   it, so a resend the server makes on time is not shown as "No word" first.
 
