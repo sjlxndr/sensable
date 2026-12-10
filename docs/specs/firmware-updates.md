@@ -9,8 +9,8 @@ fourth built-in alert), [features-switch.md](features-switch.md) (a fourth featu
 [z2m-maintenance.md](z2m-maintenance.md) (its Threat model refusal 6 counts seven `bridge/request/`
 topics).
 
-Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request an event
-brought while the read was in flight (Behavior 12).
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request the page
+changed while the read was in flight (Behavior 12).
 
 ## Audience
 
@@ -146,7 +146,7 @@ and needs to know what offering firmware updates takes.
     and on every reconnect, and applies `firmware-request` events as they arrive, by the rules
     of maintenance-tracking.md's Behavior 14: one copy per `id`, an ended copy over a pending
     one, then one with `error` text over one without, else the newer; a read keeps what it
-    lists and what an event brought while it was in flight
+    lists and what the page changed, by event or `POST` answer, while it was in flight
     ([reads-and-live-events.md](reads-and-live-events.md)); an event that ends a request as
     `error` makes the web read the list again for the text. Nobody else reads it.
 
