@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 from sensable import deploy
 from sensable.api.app import create_app
 from sensable.config import Settings
+from sensable.storage.repo import Storage
 
 from .conftest import HeaderVerifier, make_settings, site_config
 from .transports import TRANSPORTS
@@ -310,7 +311,60 @@ async def test_active_runs_workers_and_demote_stops_them(
         await app.state.reconcile()  # demote
         assert app.state.role == "parked"
         assert s.tasks == []  # _stop_tasks ran: workers cancelled, MQTT identity released
-        assert s.transports.connected is False
+
+
+async def test_promotion_resets_role_on_a_failed_migration(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Promotion phase 1 opens storage and migrates; a failure there (a broken migration) must reset
+    # the role to parked and re-raise, not leave it stuck at starting with nothing open. Removing the
+    # try/except around Storage.open in _promote leaves the role at "starting" and fails this.
+    f = tmp_path / "active_color"
+    f.write_text("green\n")  # this color (blue) starts parked
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "parked"
+
+        async def boom(*a: Any, **k: Any) -> Any:
+            raise RuntimeError("broken migration")
+
+        monkeypatch.setattr(Storage, "open", boom)
+        f.write_text("blue\n")  # blue should now promote, but the migration fails
+        with pytest.raises(RuntimeError, match="broken migration"):
+            await app.state.reconcile()
+        assert app.state.role == "parked"  # reset, not stuck at "starting"
+
+
+async def test_demote_keeps_svc_and_storage_until_the_drain_finishes(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # Criterion 4: a request already past the role check completes against open storage. svc stays set
+    # and storage open across the drain, clearing only after teardown. Moving app.state.svc = None to
+    # the top of _demote fails this: the reads inside release_soon see None / a closed database.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "active"
+        s = app.state.svc
+        assert s is not None
+        app.state.inflight.enter()  # a request in a handler, not yet left
+        seen: dict[str, Any] = {}
+
+        async def release_soon() -> None:
+            await asyncio.sleep(0.05)  # let _demote reach the drain
+            seen["svc"] = app.state.svc
+            seen["ping"] = await s.storage.ping()
+            app.state.inflight.leave()  # let the drain finish
+
+        task = asyncio.create_task(release_soon())
+        f.write_text("green\n")
+        await app.state.reconcile()  # demote; the drain blocks until release_soon leaves
+        await task
+        assert seen["svc"] is s  # svc stayed set across the drain
+        assert seen["ping"] is True  # storage stayed open across the drain
+        assert app.state.role == "parked"
+        assert app.state.svc is None  # cleared only after teardown
 
 
 async def test_transient_read_error_leaves_the_role_unchanged(

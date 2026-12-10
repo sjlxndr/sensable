@@ -198,7 +198,7 @@ proving the old one stopped writing before the new one started. The neutral phas
 race:
 
 1. **Quiesce.** Write `active_color` to the neutral value. The old (active) color's watcher refuses
-   new requests, lets in-flight ones drain, stops its writers, closes MQTT, closes storage, and goes
+   new requests, stops its writers and closes MQTT, lets in-flight ones drain, closes storage, and goes
    `parked`; the idle color stays `parked`. `./sensable` waits (under the quiesce timeout below) until
    the old color reports settled `parked`. **No container is active, so none writes**, and this is
    proven before the next step rather than hoped.
@@ -266,7 +266,8 @@ still fails to resettle `active`, `./sensable` leaves `active_color` naming the 
 one with `docker compose up -d --no-deps app-<color>` (only that service, so Pomerium, the renderer
 and the ingress are untouched). It comes up `parked`, because `active_color` still names the other
 color, so it neither migrates nor writes. It runs the image pinned to that color's own version
-variable (below), so standing up a new tag for one color never moves the other. `standup` verifies it
+variable (below), so standing up a new tag for one color never moves the other. `standup` refuses the
+color that is already active, since there is no idle color to stand up. It verifies the container
 answers `/healthz` (the container runs on the new image) and, with a CLI probe that opens the database
 **read-only** (the parked process itself opens no storage) and classifies it with the same one
 classifier the [migration step](#migrations-and-rollback) uses, reports whether a cutover will migrate:
@@ -545,7 +546,8 @@ Each names a test shape.
    without the hook, the half-applied tables survive the rollback and the re-run fails on
    `table already exists`.)
 10. **Commands.** tests/ci (fakes of `docker`/`compose`): `standup` creates only the idle color, runs
-    no migration, and reports `pending`/`current`/`ahead` from the read-only probe; `up` starts one
+    no migration, reports `pending`/`current`/`ahead` from the read-only probe, and refuses the
+    already-active color; `up` starts one
     color with the operator's profiles preserved and does not reset the ingress upstream, and on a
     neutral `active_color` recovers the color from the ingress upstream file and writes it back (falling
     back to `blue` only when that file names nothing usable); `status`/`down` see both; `retire` removes
