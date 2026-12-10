@@ -740,6 +740,7 @@ def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.example_config
 def test_setup_renders_the_ingress_for_the_default_color(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
@@ -751,6 +752,7 @@ def test_setup_renders_the_ingress_for_the_default_color(tmp_path: Path) -> None
     assert "client_max_body_size 25m;" in conf
 
 
+@pytest.mark.example_config
 def test_ingress_follows_active_color_and_setup_does_not_reset_it(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
