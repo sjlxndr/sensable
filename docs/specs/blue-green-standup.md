@@ -101,8 +101,9 @@ would race on one database.
   serves the whole API.
 
 A container writes the database or holds the MQTT identity only while **active**, with two bounded
-exceptions during a transition: the migration itself while `starting`, and the in-flight drain's
-`last_seen_at` while `stopping`. Neither overlaps the other color, because the cutover confirms the old
+exceptions during a transition: while `starting`, opening storage and the migration (the open's own
+`PRAGMA journal_mode=WAL` and the migration's DDL), and while `stopping`, the in-flight drain's
+`last_seen_at`. Neither overlaps the other color, because the cutover confirms the old
 color settled `parked` before the target starts migrating, and `starting`, `stopping` and `parked`
 containers alike refuse every non-health route (checked before the CSRF check in `SecurityMiddleware`),
 so no new request reaches a writer except on an `active` container. That is the single-writer
@@ -112,9 +113,13 @@ long-parked color promotes on current data rather than stale memory. Demotion te
 **in order**: it first flips the role so new non-health requests `503`, then ends any held
 `/api/v1/events` stream itself (the `events` handler in `app/src/sensable/api/routes.py` otherwise
 loops until the client disconnects, up to an hour, so a demotion that waited for it would never
-settle). It ends them by a `demoting` signal the `events` loop checks each iteration and exits on,
-not a one-time close of the streams held at that instant, so a stream a request opens just after the
-flip (one already past the role check) ends too and cannot hold the drain open. Then it lets the
+settle). It ends them by a `demoting` signal that both the `events` loop re-checks and **wakes its
+wait on**: the loop blocks in `asyncio.wait_for(q.get(), timeout=15)`, so a signal only checked each
+iteration is noticed up to 15 s late, half the quiesce budget; the signal instead wakes that wait (the
+bus closes or sentinels its subscriber queues on a demotion) so the stream ends at once. Because the
+signal, not a snapshot of the streams held at that instant, is what ends them, a stream a request
+opens just after the flip (one already past the role check) ends too and cannot hold the drain open.
+Then it lets the
 remaining in-flight requests drain (an in-flight `principal` call,
 `app/src/sensable/api/deps.py`, reaches `ensure_user`, which writes `last_seen_at`), then stops the
 workers, closes MQTT, and closes storage last, leaving the container `parked` and present for a later
@@ -134,11 +139,16 @@ done; in particular a target mid-migration reports `starting`, never `parked`, s
 re-promote the old color until the target has actually stood down and closed storage. A settled
 `parked` report means no further write can land. To close the sub-poll window where a container still
 reports its previous settled role before it has observed a new `active_color`, `/readyz` also echoes
-the `active_color` value the watcher last **acted on**, and `./sensable` waits for a settled report
-whose echo equals the value it just wrote: a target that has not yet seen a neutral write (its echo
-still the target color) is never mistaken for one that stood down in response to it. A container is
-ready only when settled `active`; `active` keeps readiness's current meaning (database, and MQTT
-connected).
+the `active_color` value the watcher has **observed**. The watcher updates that echo on every
+reconcile, a no-op read included (so a parked container that reads the neutral value and stays parked
+still updates its echo to neutral), and updates it **atomically with any phase change the read
+triggers**, so there is never a moment when the container has read a new value but still echoes the
+old one. `./sensable` waits for a settled report whose echo equals the value it just wrote: a target
+that has not yet observed a neutral write still echoes the target color and is never mistaken for one
+that stood down in response to it. The neutral value `./sensable` writes is the literal `none` (an
+unrecognized string, so still neutral per [the watched file](#active-color)), chosen over an empty
+string so the echo is unambiguous. A container is ready only when settled `active`; `active` keeps
+readiness's current meaning (database, and MQTT connected).
 
 ## Role from one watched file {#active-color}
 
@@ -303,7 +313,12 @@ app version, recreating it on a new image does not change Pomerium's config.
   With it in place, when the abort's quiesce hard-stops a target still migrating
   ([the handoff](#handoff)), the database rolls back to its last stamped revision, the classifier reads
   it `behind`, and the re-promoted old color re-runs the migration from a clean schema rather than
-  failing on a half-applied one. A pre-migration backup as a second safety net is [Deferred](#deferred).
+  failing on a half-applied one. The hook lives on the storage open path, which already branches on
+  `engine.dialect.name` (`Storage.open`, `app/src/sensable/storage/repo.py`), and it wraps the
+  `migrate.upgrade` call rather than sitting inside Alembic's env. This covers an exception raised
+  during the migration; a process `SIGKILL` mid-migration relies instead on the database's own journal
+  recovery on the next open (SQLite's WAL/rollback journal), which is the engine's job, not this spec's,
+  and is not separately tested. A pre-migration backup as a second safety net is [Deferred](#deferred).
 * **Promotion upgrades only when the database is behind the image (skip-upgrade-when-ahead).** One
   classifier resolves the database's current Alembic revision against the image's own migration scripts
   into four cases, and both the migration step and `standup`'s read-only probe use it: **fresh** (no
@@ -457,8 +472,10 @@ Each names a test shape.
    `active_color` to neutral on an active container; the writers stop, MQTT disconnects, a held
    `/api/v1/events` stream is ended by the demotion (not waited on), storage closes, `GET` and
    `POST /api/...` both return `503`, and `/readyz` reports settled `parked` **without waiting out the
-   quiesce timeout** (a test that holds a stream open and asserts the demotion still settles promptly;
-   one that waits for the stream to drain would hard-stop). A non-stream request held in flight across
+   quiesce timeout** (a test that holds a stream open and asserts the demotion settles well under the
+   15 s `q.get()` keepalive timeout, proving the `demoting` signal wakes the stream's wait rather than
+   being noticed only on the next keepalive; one that waits for the stream to drain would hard-stop). A
+   non-stream request held in flight across
    the flip (one that already passed the role check) completes against open storage before it closes,
    and once `/readyz` reports `parked` no further `ensure_user`/`last_seen_at` write lands.
 5. **One writer across the handoff (orchestration).** Unit on `cutover` with `docker compose` fakes,
@@ -470,10 +487,15 @@ Each names a test shape.
    settled `parked` (or stops it), then writes the old color and waits for it to resettle `active`,
    leaving the ingress on the old color; a test where the old color is re-promoted before the target is
    confirmed parked fails, and a target still mid-migration must report `starting` (not `parked`) so the
-   wait does not pass early (a fake whose mid-migration probe returns `parked` is caught). (b) the
+   wait does not pass early (a fake whose mid-migration probe returns `parked` is caught). The echo is
+   asserted too: a fake that reports settled `parked` with a stale echo (the target color, not the
+   `none` the CLI just wrote) is **not** accepted, so the echo closes the sub-poll window the `starting`
+   guard alone leaves open (a test whose fake echoes the pre-write value fails). (b) the
    quiesce phase times out (a color never parks), so `cutover` stops `app-<color>` after the quiesce
    timeout, and an abort that had hard-stopped the old color `docker compose start`s it before
-   re-promoting (a test asserting a stopped old color is restarted, not just written to the file). (c)
+   re-promoting (a test asserting a stopped old color is restarted, not just written to the file); a
+   retried `cutover <target>` likewise `docker compose start`s a target the quiesce had hard-stopped
+   before promoting it (a test asserting the stopped target is restarted, not only the old color). (c)
    the ingress reload fails at step 3, so `cutover` restores the ingress upstream file to the old color
    before the abort quiesce, and the file matches the running config at the end.
 6. **Session survives; reads return after the pause.** e2e (mock IdP): log in, run a cutover; a read
@@ -550,8 +572,8 @@ Each names a test shape.
   acceptable and is not a lost session.
 * The role poll interval is ~1 s (the order of `pomerium-render`'s 2 s poll); the exact value is an
   implementation detail, not a criterion, except that criteria 3 and 4 are met "within a poll" and
-  criterion 7 on the app's own reconnect cadence (the ~10 s `reconnect()` loop), not within
-  `worker_shutdown_timeout`.
+  criterion 7 on the app's own retry cadence (its native `EventSource` `retry`, ~5 s, or the
+  `reconnect()` loop, ~10 s), not within `worker_shutdown_timeout`.
 * The ingress listens on `:8000`, so the only change in `config_text` is the host name.
 * Under `lan-only` (no Pomerium), `LanOnlyVerifier` sees the ingress as the client peer, an in-range
   address, the same effect the proxy has today; the lan-only topology is otherwise unchanged.
