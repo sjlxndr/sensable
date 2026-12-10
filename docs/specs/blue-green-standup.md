@@ -113,18 +113,19 @@ long-parked color promotes on current data rather than stale memory. Demotion te
 **in order**: it first flips the role so new non-health requests `503`, then ends any held
 `/api/v1/events` stream itself (the `events` handler in `app/src/sensable/api/routes.py` otherwise
 loops until the client disconnects, up to an hour, so a demotion that waited for it would never
-settle). It ends them by a `demoting` signal that both the `events` loop re-checks and **wakes its
-wait on**: the loop blocks in `asyncio.wait_for(q.get(), timeout=15)`, so a signal only checked each
-iteration is noticed up to 15 s late, half the quiesce budget; the signal instead wakes that wait (the
-bus closes or sentinels its subscriber queues on a demotion) so the stream ends at once. Because the
-signal, not a snapshot of the streams held at that instant, is what ends them, a stream a request
-opens just after the flip (one already past the role check) ends too and cannot hold the drain open.
-Then it lets the
-remaining in-flight requests drain (an in-flight `principal` call,
-`app/src/sensable/api/deps.py`, reaches `ensure_user`, which writes `last_seen_at`), then stops the
-workers, closes MQTT, and closes storage last, leaving the container `parked` and present for a later
-promotion, which is what a `cutover` back uses as a rollback. Because storage closes only after the
-drain, no write lands after the container reports settled `parked`.
+settle). It ends them by **closing the bus**, which the `events` loop both re-checks and **waits on**: rather
+than waiting on its subscriber queue alone (up to the 15 s keepalive, so a close checked only each
+iteration would be noticed up to 15 s late, half the quiesce budget), the loop waits on the queue and
+`Bus.wait_closed()` together (`asyncio.wait(..., timeout=15)`), so closing the bus returns the wait at
+once and the stream ends. Because closing the bus, not a snapshot of the streams held at that instant,
+is what ends them, a stream a request opens just after the flip (one already past the role check) sees
+the bus already closed and ends too, so it cannot hold the drain open.
+Then it stops the
+workers and closes MQTT, lets the remaining in-flight requests drain (an in-flight `principal` call,
+`app/src/sensable/api/deps.py`, reaches `ensure_user`, which writes `last_seen_at`), and closes
+storage last, leaving the container `parked` and present for a later promotion, which is what a
+`cutover` back uses as a rollback. Because storage closes only after the drain, no write lands after
+the container reports settled `parked`.
 
 The workers stop and MQTT is released **before** the drain, not after, so a demotion that cannot
 finish the drain still leaves no writer but the one in-flight request. The drain itself is bounded by
@@ -486,7 +487,7 @@ Each names a test shape.
    `/api/v1/events` stream is ended by the demotion (not waited on), storage closes, `GET` and
    `POST /api/...` both return `503`, and `/readyz` reports settled `parked` **without waiting out the
    quiesce timeout** (a test that holds a stream open and asserts the demotion settles well under the
-   15 s `q.get()` keepalive timeout, proving the `demoting` signal wakes the stream's wait rather than
+   15 s keepalive timeout, proving closing the bus wakes the stream's wait rather than
    being noticed only on the next keepalive; one that waits for the stream to drain would hard-stop). A
    non-stream request held in flight across
    the flip (one that already passed the role check) completes against open storage before it closes,
