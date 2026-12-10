@@ -63,9 +63,9 @@ read sent before a change and answered after it puts the older state back:
 4. For a noted item the read does list: a transport entry keeps the page's copy; a request or
    intent merges the read's copy with the page's by the list's own rule (unchanged), taking the
    page's copy as the newer. An item not noted merges as now, the read's copy the newer.
-5. Each read treats exactly the items noted after it was sent by Behaviors 3 and 4. Reads that overlap or answer out of
-   order each decide by their own send time. A note older than every read in flight is no longer
-   needed and can be forgotten.
+5. Each read treats exactly the items noted after it was sent by Behaviors 3 and 4. Reads that
+   overlap or answer out of order each decide by their own send time. A note older than every
+   read in flight is no longer needed and can be forgotten.
 
 ## Scope
 
