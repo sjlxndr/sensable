@@ -10,7 +10,8 @@ fourth built-in alert), [features-switch.md](features-switch.md) (a fourth featu
 topics).
 
 Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request the page
-changed while the read was in flight (Behavior 12).
+changed while the read was in flight (Behavior 12), and a device read keeps the status a
+`firmware` event set while the read was in flight (Behavior 20).
 
 ## Audience
 

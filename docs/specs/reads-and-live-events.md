@@ -1,11 +1,14 @@
 # Spec: a list read in flight never undoes a newer change
 
-Status: implemented (PR #226). Fixes [#194](https://github.com/sjlxndr/sensable/issues/194) and
+Status: implemented (PR #226); Behavior 6 in progress. Fixes
+[#194](https://github.com/sjlxndr/sensable/issues/194) and
 [#190](https://github.com/sjlxndr/sensable/issues/190). Amends
 [maintenance-tracking.md](maintenance-tracking.md) (Behavior 14 and an Assumption),
 [firmware-updates.md](firmware-updates.md) (Behavior 12),
 [command-tracking.md](command-tracking.md) (Behavior 17 and an Assumption) and
-[transports.md](transports.md) (the `transport` live event).
+[transports.md](transports.md) (the `transport` live event). The device list
+([#227](https://github.com/sjlxndr/sensable/issues/227), Behavior 6) also amends
+[firmware-updates.md](firmware-updates.md) (Behavior 20).
 
 ## Audience
 
@@ -23,6 +26,10 @@ change answers after it.
   leaves out: a request's `error` text, which the web reads the list for after an `error` event.
   Resolved: for the request lists, the two copies merge by the list's own rule with the page's
   copy taken as the newer (Behavior 4).
+* A device read sent before a `state` event and answered after it is older in what the event
+  changed, yet may be newer in everything else: the `site` or `catalog` event that sent it
+  carries a new label or location. Resolved: the page keeps only the fields an event changed
+  (Behavior 6).
 
 ## The defect
 
@@ -43,6 +50,9 @@ read sent before a change and answered after it puts the older state back:
   consistent with it.
 * Firmware requests and command intents are read and merged the same way and have the same
   defect.
+* #227: `loadDevices` replaces the whole device list, which `state`, `availability` and
+  `firmware` events change in place. A read sent before such an event and answered after it puts
+  the older reading, availability or firmware status back until the device's next event.
 
 ## Behaviors
 
@@ -66,6 +76,15 @@ read sent before a change and answered after it puts the older state back:
 5. Each read treats exactly the items noted after it was sent by Behaviors 3 and 4. Reads that
    overlap or answer out of order each decide by their own send time. A note older than every
    read in flight is no longer needed and can be forgotten.
+6. The device list (`GET /devices`, every page of one read) follows Behaviors 2 and 5 by field
+   rather than by item. A `state` event notes each property it carries and the device's
+   `last_seen`; an `availability` event notes `availability`; a `firmware` event notes
+   `firmware`. When a read's answer is applied, a device the read lists takes the read's copy
+   with each field noted after the read was sent, and each noted `state` property, taken from the
+   page's copy. A device the read does not list is dropped, noted or not: events change only a
+   device the page holds, and a `state` event for one it does not hold reads the list instead.
+   Every call site follows this: load, the stream's first open, reconnect, and the reads after a
+   `catalog` event, a `site` event and a `state` event for an unknown device.
 
 ## Scope
 
@@ -85,18 +104,22 @@ Acceptance criteria:
    existing tests that a read drops an unlisted item it was sent after still pass
    (`maintenance.test.ts`, `store.test.ts`, `firmware.test.ts`, `commands.test.ts`,
    `state.test.ts`).
-5. `cd web && npm run lint && npm run check && npm run test && npm run build`, and
+5. For each of the three device events, a test sends a device read, applies the event while it is
+   in flight, answers the read with a copy built before the event, and finds the event's change
+   kept; each fails before the change. A test shows a noted device taking a field the event did
+   not change (its label) from the read, a test shows a noted device the read does not list
+   dropped, and a test shows a read sent after a `state` event taking the read's value.
+6. `cd web && npm run lint && npm run check && npm run test && npm run build`, and
    `.github/kind-removal`, pass; `make e2e` passes, as a regression check: the e2e steps fail
-   too rarely for green runs to show the fix, which criteria 1 and 2 show.
-6. The amended specs carry an "Amended by" line; the Assumptions in command-tracking.md and
+   too rarely for green runs to show the fix, which criteria 1, 2 and 5 show.
+7. The amended specs carry an "Amended by" line; the Assumptions in command-tracking.md and
    maintenance-tracking.md about a read crossing a `POST` are superseded; `CHANGELOG.md` has a
    line under *Unreleased*.
 
 ### Out of scope
 
-* The device list (`GET /devices`), which a read replaces whole while `state`, `availability`
-  and `firmware` events change devices: the same defect, filed as
-  [#227](https://github.com/sjlxndr/sensable/issues/227).
+* The device written from the answer to `PUT /devices/{id}/location` (`DeviceLocation.svelte`):
+  the move publishes a `site` event, whose device read is sent after the move.
 * Remote settings: a per-device read replaces only its component's own state, and never writes or
   drops the held requests (`app.remoteRequests`).
 * The server side: no route, event or payload changes.
@@ -120,3 +143,5 @@ None.
   `error` event's own read also brings the text, so a page-level test cannot fail on it.
 * A `/site` answer is applied as a `Site` that always carries `transports`; the state tests'
   fixtures without it gained an empty list.
+* The device list uses `Changes` with one key per device and field, not `applyRead`, whose unit is
+  a whole item.
