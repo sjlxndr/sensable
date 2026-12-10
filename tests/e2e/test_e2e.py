@@ -1072,7 +1072,9 @@ def test_firmware_update(browser: Browser) -> None:
     for width, height in ((1280, 800), (390, 844)):
         viewer.set_viewport_size({"width": width, "height": height})
         viewer.goto(page_url)
-        viewer.get_by_role("link", name="Update available").click()
+        pill = viewer.get_by_role("link", name="Update available")
+        expect(pill).to_have_css("text-decoration-line", "none")
+        pill.click()
         expect(viewer).to_have_url(f"{page_url}#fw")
         heading = viewer.get_by_role("heading", name="Firmware")
         expect(heading).to_be_in_viewport()

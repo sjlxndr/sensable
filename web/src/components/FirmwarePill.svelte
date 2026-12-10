@@ -14,3 +14,9 @@
 {:else if text}
   <span class="badge info">{text}</span>
 {/if}
+
+<style>
+  a {
+    text-decoration: none;
+  }
+</style>
