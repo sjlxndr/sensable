@@ -89,8 +89,10 @@ problem we set out to fix.
   write by any path. A promotion re-reads `active_color` after migrating and before any side-effecting
   build step (rewriting the users file, rescoping alerts) or any writer, so an aborted cutover stands
   it back down to parked having run at most the migration and never writing application data. A
-  demotion refuses new requests and drains in-flight ones before closing storage. `readyz` reports the
-  settled role, so the handoff never acts on a half-finished transition.
+  demotion refuses new requests, ends any held `/api/v1/events` stream itself (so an hour-long stream
+  does not block the drain), drains the rest, then closes storage. `readyz` reports the container's
+  phase, a settled `active`/`parked` or a transitional `starting`/`stopping`, so `./sensable` keys only
+  on the two settled reports and the handoff never acts on a half-finished transition.
 * A cutover is a brief-pause handoff: `./sensable` stands the old color down to parked and confirms it
   before the target promotes, so the database and the broker have at most one writer at any instant,
   and never two (the pause itself has none).
@@ -104,7 +106,11 @@ problem we set out to fix.
   Alembic's "can't locate revision". A blue/green release's migration must be expand-contract
   (backward-compatible), which is what makes a `cutover` back a real rollback: the old image runs its
   old code against the newer, additively-expanded schema. A breaking release is forward-only with a
-  backup, not a blue/green deploy. The discipline is recorded in the spec and AGENTS.md.
+  backup, not a blue/green deploy. So the abort can hard-stop a target still migrating, the migration
+  is made transactional through a per-backend hook (SQLite autocommits DDL without it; Postgres and
+  TimescaleDB are transactional already), so a killed migration rolls back to its last stamped revision
+  and the re-promote re-runs it cleanly. The indirection keeps that adaptable per backend rather than
+  hard-wiring SQLite. The discipline is recorded in the spec and AGENTS.md.
 * `./sensable` grows `standup`, `cutover` and `retire`, `up` starts one color, and `status` shows
   the colors, their roles and images, and the ingress target. Renaming `app` to `app-blue`/
   `app-green` updates every caller of the service name (Compose `depends_on`, the `Makefile`, the
