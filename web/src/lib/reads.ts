@@ -3,6 +3,8 @@
 // request's answer: a read sent before a change and answered after it keeps the change
 // (docs/specs/reads-and-live-events.md).
 
+import type { Device } from './types';
+
 /** The keys of the items changed since each read in flight was sent. */
 export class Changes {
   private inFlight = new Set<Set<string>>();
@@ -58,6 +60,37 @@ export function applyRead<T>(
   for (const k of changed) {
     const h = held[k];
     if (h && !(k in out)) out[k] = h;
+  }
+  return out;
+}
+
+/** A device field's key in a `Changes`: `availability`, `last_seen`, `firmware`, or `state` and
+ * one of its keys. */
+export function deviceKey(device: string, ...field: string[]): string {
+  return JSON.stringify([device, ...field]);
+}
+
+/**
+ * A device-list read applied to what the page holds. A listed device takes the read's copy, with
+ * each field changed during the read kept from the page's; an unlisted device is dropped.
+ */
+export function applyDeviceRead(
+  held: Record<string, Device>,
+  read: Device[],
+  changed: ReadonlySet<string>,
+): Record<string, Device> {
+  const out: Record<string, Device> = {};
+  for (const r of read) {
+    const h = held[r.id];
+    const d = { ...r, state: { ...r.state } };
+    if (h) {
+      const kept = (...field: string[]) => changed.has(deviceKey(r.id, ...field));
+      if (kept('availability')) d.availability = h.availability;
+      if (kept('last_seen')) d.last_seen = h.last_seen;
+      if (kept('firmware')) d.firmware = h.firmware;
+      for (const k of Object.keys(h.state)) if (kept('state', k)) d.state[k] = h.state[k];
+    }
+    out[r.id] = d;
   }
   return out;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { defineTransport } from './transport';
-import type { Transport } from './types';
+import type { Device, Transport } from './types';
 import { FakeEventSource } from '../testing/eventSource';
 
 const open = () => FakeEventSource.all.filter((s) => s.readyState !== FakeEventSource.CLOSED);
@@ -115,6 +115,113 @@ describe('the device list', () => {
     held.resolve();
     await loading;
     expect(app.devicesLoaded).toBe(true);
+  });
+
+  // A device read sent before a live event and answered after it (#227).
+  describe('a read in flight', () => {
+    const device = (over: Partial<Device> = {}): Device => ({
+      id: 'd1',
+      transport: 'probe',
+      friendly_name: 'd1',
+      label: 'Plug',
+      location: null,
+      type: null,
+      model: null,
+      vendor: null,
+      description: null,
+      power_source: null,
+      battery_powered: false,
+      in_catalog: true,
+      availability: 'online',
+      last_seen: '2026-12-09T10:00:00Z',
+      properties: [],
+      state: { power: 5, voltage: 230 },
+      stale_after: null,
+      designation: null,
+      card_properties: null,
+      stored_label: null,
+      firmware: null,
+      ...over,
+    });
+    const page = (...items: Device[]) => ({ items, next_cursor: null });
+
+    afterEach(() => {
+      responses['/devices?limit=500'] = { items: [], next_cursor: null };
+    });
+
+    // Starts the page with `d1`, then holds a read the `catalog` event sends, which answers `answer`.
+    async function reading(answer: Device[]) {
+      responses['/devices?limit=500'] = page(device());
+      const app = await started();
+      const read = deferred();
+      pending['/devices?limit=500'] = () => read.promise.then(() => page(...answer));
+      FakeEventSource.all[0]!.emit('catalog', {});
+      return { app, es: FakeEventSource.all[0]!, read };
+    }
+
+    test('keeps the readings and last seen of a state event, and the other readings', async () => {
+      const { app, es, read } = await reading([device({ state: { power: 5, voltage: 231 } })]);
+      es.emit('state', { device: 'd1', state: { power: 40 }, ts: '2026-12-09T10:05:00Z' });
+      read.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.state).toEqual({ power: 40, voltage: 231 });
+      expect(app.devices.d1!.last_seen).toBe('2026-12-09T10:05:00Z');
+    });
+
+    test("keeps an availability event's state, and takes the read's label", async () => {
+      const { app, es, read } = await reading([device({ label: 'Kettle' })]);
+      es.emit('availability', { device: 'd1', state: 'offline' });
+      read.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.availability).toBe('offline');
+      expect(app.devices.d1!.label).toBe('Kettle');
+    });
+
+    test("keeps a firmware event's status", async () => {
+      const { app, es, read } = await reading([device()]);
+      const firmware = { status: 'available', installed: '1', available: '2' };
+      es.emit('firmware', { device: 'd1', firmware });
+      read.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.firmware).toEqual(firmware);
+    });
+
+    test('keeps an event that arrives between two pages of one read', async () => {
+      responses['/devices?limit=500'] = page(device());
+      const app = await started();
+      const es = FakeEventSource.all[0]!;
+      responses['/devices?limit=500'] = { items: [device()], next_cursor: 'c' };
+      const second = deferred();
+      pending['/devices?limit=500&cursor=c'] = () =>
+        second.promise.then(() => page(device({ id: 'd2', friendly_name: 'd2' })));
+      es.emit('catalog', {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.calls).toContain('/devices?limit=500&cursor=c');
+      es.emit('availability', { device: 'd1', state: 'offline' });
+      second.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.availability).toBe('offline');
+      expect(Object.keys(app.devices)).toEqual(['d1', 'd2']);
+    });
+
+    test('drops a device the read does not list, though an event changed it', async () => {
+      const { app, es, read } = await reading([]);
+      es.emit('availability', { device: 'd1', state: 'offline' });
+      read.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices).toEqual({});
+    });
+
+    test("a read sent after a state event takes the read's readings", async () => {
+      responses['/devices?limit=500'] = page(device());
+      const app = await started();
+      const es = FakeEventSource.all[0]!;
+      es.emit('state', { device: 'd1', state: { power: 40 }, ts: '2026-12-09T10:05:00Z' });
+      responses['/devices?limit=500'] = page(device({ state: { power: 41, voltage: 230 } }));
+      es.emit('catalog', {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.state).toEqual({ power: 41, voltage: 230 });
+    });
   });
 });
 

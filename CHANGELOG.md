@@ -420,11 +420,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - **A change shown a moment after a page loads no longer disappears**
-  ([spec](docs/specs/reads-and-live-events.md), #194, #190). A list the page reads again when its
-  live connection opens could put back what it held before a change that arrived meanwhile: a
+  ([spec](docs/specs/reads-and-live-events.md), #194, #190, #227). A list the page reads again when
+  its live connection opens could put back what it held before a change that arrived meanwhile: a
   re-interview, firmware check or command just sent vanished from the page until its next update,
-  and "Joining open" did not show until the transport's next update. A read now keeps what
-  changed while it was in flight.
+  "Joining open" did not show until the transport's next update, and a device's reading,
+  online state or firmware status went back to the older one until the device's next report. A
+  read now keeps what changed while it was in flight.
 - The About card under Settings spaces its **Transports** heading away from the version above it,
   sets each transport's name a step below that heading, and lines up its values in one column.
 - On a device page, switching a control other than the first asks about that control ("Turn

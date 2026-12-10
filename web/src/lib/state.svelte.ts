@@ -8,7 +8,7 @@ import {
 } from './firmware';
 import type { TempUnit } from './format';
 import { DEFAULT_RANGE_HOURS } from './ranges';
-import { applyRead, Changes } from './reads';
+import { applyDeviceRead, applyRead, Changes, deviceKey } from './reads';
 import { mergeRemote, requestKey, type RemoteRequest } from './remote';
 import type { TransportModule } from './transport';
 import type {
@@ -47,6 +47,7 @@ class AppState {
   /** Firmware checks and updates by id; admins only (docs/specs/firmware-updates.md, Behavior 12). */
   firmwareRequests = $state<Record<string, FirmwareRequest>>({});
   private commandChanges = new Changes();
+  private deviceChanges = new Changes();
   private firmwareChanges = new Changes();
   private transportChanges = new Changes();
   /** Bumped per device on each `automation` event; its Automation rules section reads them again
@@ -192,16 +193,25 @@ class AppState {
   }
 
   async loadDevices(): Promise<void> {
-    const all: Record<string, Device> = {};
-    let cursor: string | null = null;
-    do {
-      const q: string = cursor ? `?limit=500&cursor=${encodeURIComponent(cursor)}` : '?limit=500';
-      const page: Page<Device> = await get<Page<Device>>(`/devices${q}`);
-      for (const d of page.items) all[d.id] = d;
-      cursor = page.next_cursor;
-    } while (cursor);
-    this.devices = all;
-    this.devicesLoaded = true;
+    await this.deviceChanges.read(
+      async () => {
+        const all: Device[] = [];
+        let cursor: string | null = null;
+        do {
+          const q: string = cursor
+            ? `?limit=500&cursor=${encodeURIComponent(cursor)}`
+            : '?limit=500';
+          const page: Page<Device> = await get<Page<Device>>(`/devices${q}`);
+          all.push(...page.items);
+          cursor = page.next_cursor;
+        } while (cursor);
+        return all;
+      },
+      (all, changed) => {
+        this.devices = applyDeviceRead(this.devices, all, changed);
+        this.devicesLoaded = true;
+      },
+    );
   }
 
   /**
@@ -351,13 +361,17 @@ class AppState {
       if (!d) return void this.loadDevices();
       d.state = { ...d.state, ...m.state };
       d.last_seen = m.ts;
+      for (const k of Object.keys(m.state)) this.deviceChanges.note(deviceKey(d.id, 'state', k));
+      this.deviceChanges.note(deviceKey(d.id, 'last_seen'));
       this.lastEvent = m;
       this.tick++;
     });
     es.addEventListener('availability', (ev) => {
       const m = JSON.parse((ev as MessageEvent).data);
       const d = this.devices[m.device];
-      if (d) d.availability = m.state;
+      if (!d) return;
+      d.availability = m.state;
+      this.deviceChanges.note(deviceKey(d.id, 'availability'));
     });
     es.addEventListener('command', (ev) => {
       this.holdCommand(JSON.parse((ev as MessageEvent).data) as Intent);
@@ -373,7 +387,9 @@ class AppState {
         firmware: FirmwareStatus | null;
       };
       const d = this.devices[m.device];
-      if (d) d.firmware = m.firmware;
+      if (!d) return;
+      d.firmware = m.firmware;
+      this.deviceChanges.note(deviceKey(d.id, 'firmware'));
     });
     es.addEventListener('firmware-request', (ev) => {
       const r = JSON.parse((ev as MessageEvent).data) as FirmwareRequest;
