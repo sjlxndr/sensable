@@ -29,6 +29,17 @@ case "$*" in
   "compose ps -q app-green") echo cid-green ;;
 esac
 
+# The first-rollout query for the pre-blue/green `app` container, by its Compose labels.
+if [[ "$*" == *"--filter label=com.docker.compose.service=app"* ]]; then
+  [[ -n "${FAKE_LEGACY_APP:-}" ]] && echo "$FAKE_LEGACY_APP"
+  exit 0
+fi
+# The ingress reload; FAKE_RELOAD_FAIL makes it fail so the restore path can be tested.
+if [[ "$*" == *"ingress nginx "*"-s reload"* ]]; then
+  [[ -n "${FAKE_RELOAD_FAIL:-}" ]] && exit 1
+  exit 0
+fi
+
 # compose exec -T app-<color> sensable <role|migration-pending>
 if [[ "$1 $2 $3" == "compose exec -T" ]]; then
   svc="$4"; sub="$6"
@@ -198,6 +209,59 @@ def test_cutover_aborts_by_standing_the_target_down_first(tmp_path: Path) -> Non
     assert any(ac == "none" and "exec -T app-green sensable role" in c for ac, c in pairs), (
         "abort did not stand the target down through the neutral value before restoring the old color"
     )
+
+
+def test_up_writes_back_the_recovered_color_on_neutral(tmp_path: Path) -> None:
+    # Criterion 10: an interrupted cutover left active_color neutral; `up` recovers the color the
+    # ingress still names and writes it back, so the container does not stay parked forever.
+    work = _repo(tmp_path)
+    (work / "data" / "deploy" / "active_color").write_text("none\n")  # interrupted cutover
+    (work / "data" / "ingress" / "nginx.conf").write_text("set $upstream app-green:8000;\n")
+    r, _ = run(work, "up")
+    assert r.returncode == 0, r.stderr
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+
+
+def test_up_removes_the_legacy_app_before_starting_a_color(tmp_path: Path) -> None:
+    # Criterion 12: the one-time upgrade removes the pre-blue/green `app` container before a color
+    # starts, so the old writer is gone before the new one (no two-writer overlap).
+    work = _repo(tmp_path)
+    r, lines = run(work, "up", FAKE_LEGACY_APP="old-app-cid")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    rm_at = next(i for i, c in enumerate(cs) if "rm -f old-app-cid" in c)
+    up_at = next(i for i, c in enumerate(cs) if "compose up -d --remove-orphans" in c)
+    assert rm_at < up_at  # the old container is gone before a color starts
+
+
+def test_cutover_reload_failure_restores_the_ingress_and_aborts(tmp_path: Path) -> None:
+    # Criterion 5c: a failed ingress reload aborts, and the ingress config file is restored to the old
+    # color so it matches the still-running nginx (a later restart must not load a parked color).
+    work = _repo(tmp_path)  # active blue -> green
+    r, lines = run(work, "cutover", "green", FAKE_RELOAD_FAIL="1")
+    assert r.returncode != 0
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
+    assert "app-blue" in (work / "data" / "ingress" / "nginx.conf").read_text()  # file matches nginx
+    assert "app-green" not in (work / "data" / "ingress" / "nginx.conf").read_text()
+
+
+def test_cutover_abort_restarts_a_hard_stopped_old_color(tmp_path: Path) -> None:
+    # Criterion 5b: when the quiesce hard-stopped the old color and the target then fails to promote,
+    # the abort `docker compose start`s the old color before resettling it active.
+    work = _repo(tmp_path)  # active blue; blue will not park, green never promotes
+    r, lines = run(
+        work,
+        "cutover",
+        "green",
+        FAKE_WONT_PARK="blue",
+        FAKE_STUCK_COLOR="green",
+        SENSABLE_QUIESCE_TIMEOUT="1",
+    )
+    assert r.returncode != 0
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
+    cs = calls(lines)
+    assert any("compose stop app-blue" in c for c in cs)  # quiesce hard-stopped old
+    assert any("compose start app-blue" in c for c in cs)  # abort brought it back
 
 
 def test_cutover_hard_stops_an_old_color_that_will_not_park(tmp_path: Path) -> None:

@@ -64,6 +64,19 @@ ingress_color() {
   sed -n 's/.*set \$upstream app-\([a-z]*\):8000;.*/\1/p' data/ingress/nginx.conf 2>/dev/null | head -1
 }
 
+compose_project() { env_value COMPOSE_PROJECT_NAME "$(basename "$PWD")"; }
+
+# Remove the pre-blue/green single `app` container before a color starts (first rollout), found by its
+# Compose labels since the new compose.yaml no longer declares the `app` service. A clean blue/green
+# host has none, so this is a no-op; where it exists, the old writer is gone before a color promotes.
+remove_legacy_app() {
+  local ids
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$(compose_project)" \
+    --filter "label=com.docker.compose.service=app" 2>/dev/null || true)"
+  [[ -n "$ids" ]] && docker rm -f $ids >/dev/null
+  return 0
+}
+
 # Union the operator's COMPOSE_PROFILES from .env with the colors this command needs, so blue/green
 # never clobbers zigbee, dev or timescale (Compose activates every profile in the list).
 use_profiles() {
@@ -84,13 +97,21 @@ write_active_color() {  # atomic rename, so each app's watcher sees a new inode
 }
 
 set_ingress_color() {  # rewrite the ingress config to <color> from the template, then reload nginx
-  local c="$1" tmp
+  local c="$1" tmp bak="$PWD/data/ingress/.nginx.conf.prev"
   mkdir -p data/ingress
+  # Keep the current config so a failed reload can be rolled back: the file must always match what the
+  # running nginx serves, or a later ingress restart would load a config pointing at a parked color.
+  [[ -f "$PWD/data/ingress/nginx.conf" ]] && cp -f "$PWD/data/ingress/nginx.conf" "$bak"
   tmp="$(mktemp "$PWD/data/ingress/.nginx.conf.XXXXXX")"
   sed "s/@@COLOR@@/$c/g" deploy/ingress/nginx.conf.template > "$tmp"
   mv -f "$tmp" "$PWD/data/ingress/nginx.conf"
   fix_owner
-  dc exec -T ingress nginx -c /etc/nginx/ingress/nginx.conf -s reload
+  if ! dc exec -T ingress nginx -c /etc/nginx/ingress/nginx.conf -s reload; then
+    [[ -f "$bak" ]] && { mv -f "$bak" "$PWD/data/ingress/nginx.conf"; fix_owner; }  # running nginx unchanged
+    return 1
+  fi
+  rm -f "$bak"
+  return 0
 }
 
 probe_role() {  # prints the app's `role=.. ready=..`, or an unreachable line if exec fails
@@ -113,8 +134,15 @@ wait_line() {
 parked_line() { printf 'role=parked ready=0 echo=%s' "$1"; }
 active_line() { printf 'role=active ready=1 echo=%s' "$1"; }
 
-hard_stop() { dc stop "app-$1" >/dev/null 2>&1 || true; }  # the quiesce's hard confirm
-hard_start() { dc start "app-$1"; }  # bring a color an abort's quiesce hard-stopped back up
+# The quiesce's hard confirm. A failed stop is fatal: the cutover must never promote the target while
+# a color it could not stop might still be writing (two writers).
+hard_stop() {
+  dc stop "app-$1" \
+    || die "could not stop app-$1 (it may still be writing); recover manually (./sensable status)"
+}
+hard_start() {  # bring a color an abort's quiesce hard-stopped back up
+  dc start "app-$1" || die "could not restart app-$1; recover manually (./sensable status)"
+}
 
 ensure_files() {
   [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
@@ -187,9 +215,24 @@ cmd_sim() {
   dc exec simulator sensable_sim ctl "$@"
 }
 
+cmd_up() {
+  ensure_files
+  # Recover a neutral active_color from the ingress and write it back BEFORE setup renders the ingress
+  # from it, so setup does not first rewrite the ingress to the default and lose the recovered color,
+  # and so the color does not stay parked forever with nobody active (criterion 10).
+  local ac; ac="$(active_color)"
+  write_active_color "$ac"
+  cmd_setup
+  remove_legacy_app  # first rollout: the old single `app` is gone before app-<color> starts (crit 12)
+  use_profiles "$ac"
+  dc up -d --remove-orphans
+  dc ps
+}
+
 cmd_standup() {
   local c="${1:-$(other_color "$(active_color)")}"
   [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable standup [blue|green]"
+  [[ "$c" != "$(active_color)" ]] || die "$c is already the active color; nothing to stand up"
   ensure_files
   use_profiles "$c"
   dc build "app-$c"
@@ -253,8 +296,10 @@ abort_cutover() {
   if ! wait_line "$target" "$qto" "$(parked_line none)"; then
     hard_stop "$target"  # stays stopped until a later cutover $target, which starts it again
   fi
-  [[ "$stopped_old" == 1 ]] && hard_start "$old"  # the quiesce had hard-stopped the old color
+  # Restore the file to the old color BEFORE restarting it, so the file names old even if the restart
+  # fails; the old color, once up, reads the file and resettles active.
   write_active_color "$old"
+  [[ "$stopped_old" == 1 ]] && hard_start "$old"  # the quiesce had hard-stopped the old color
   wait_line "$old" "$cto" "$(active_line "$old")" \
     || die "abort: $old did not resettle active; recover manually (./sensable status)"
   echo "aborted: active color restored to $old; ingress left on $old"
@@ -311,7 +356,7 @@ case "${1:-help}" in
   setup) cmd_setup ;;
   check) cmd_check ;;
   build) shift; use_profiles blue green; dc build "$@" ;;
-  up) cmd_setup; use_profiles "$(active_color)"; dc up -d --remove-orphans; dc ps ;;
+  up) cmd_up ;;
   down) use_profiles blue green; dc down ;;
   restart) shift; use_profiles blue green; dc restart "$@" ;;
   status|ps) cmd_status ;;
