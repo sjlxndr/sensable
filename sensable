@@ -50,7 +50,12 @@ image_ref() { printf '%s:%s' "$(env_value SENSABLE_IMAGE sensable)" "$(env_value
 # ---- blue/green (docs/specs/blue-green-standup.md) ----
 active_color() {
   local c; c="$(tr -d '[:space:]' < data/deploy/active_color 2>/dev/null || true)"
-  case "$c" in blue|green) printf '%s' "$c" ;; *) printf 'blue' ;; esac
+  case "$c" in
+    blue|green) printf '%s' "$c" ;;
+    # Neutral (an interrupted cutover left it so): recover the color the ingress still serves, since
+    # the ingress switches last and so names the last color that fully stood up. Fall back to blue.
+    *) local ing; ing="$(ingress_color)"; case "$ing" in blue|green) printf '%s' "$ing" ;; *) printf 'blue' ;; esac ;;
+  esac
 }
 other_color() { [[ "${1:-}" == blue ]] && printf 'green' || printf 'blue'; }
 
@@ -91,27 +96,25 @@ set_ingress_color() {  # rewrite the ingress config to <color> from the template
 probe_role() {  # prints the app's `role=.. ready=..`, or an unreachable line if exec fails
   dc exec -T "app-$1" sensable role 2>/dev/null || echo "role=unreachable ready=0"
 }
-role_of() { local o; o="$(probe_role "$1")"; o="${o#role=}"; printf '%s' "${o%% *}"; }
 
-wait_for_active() {  # wait_for_active <color> <timeout_s>: settled active and ready
-  local color="$1" interval="${SENSABLE_POLL_INTERVAL:-2}" out deadline=$(( SECONDS + $2 ))
+# wait_line <color> <timeout_s> <exact `role=.. ready=.. echo=..` line>: the probe settles to exactly
+# this line. The echo field is the active_color value the container's watcher has observed, so
+# requiring it proves the container has seen the value ./sensable just wrote: a settled report left
+# over from before the write is never mistaken for a response to it (docs/specs/blue-green-standup.md).
+wait_line() {
+  local color="$1" interval="${SENSABLE_POLL_INTERVAL:-2}" deadline=$(( SECONDS + $2 )) want="$3"
   while :; do
-    out="$(probe_role "$color")"
-    [[ "$out" == "role=active ready=1" ]] && return 0
+    [[ "$(probe_role "$color")" == "$want" ]] && return 0
     (( SECONDS >= deadline )) && return 1
     sleep "$interval"
   done
 }
-wait_for_state() {  # wait_for_state <color> <timeout_s> <state...>: role settles to one of these
-  local color="$1" interval="${SENSABLE_POLL_INTERVAL:-2}" deadline=$(( SECONDS + $2 )) role s
-  shift 2
-  while :; do
-    role="$(role_of "$color")"
-    for s in "$@"; do [[ "$role" == "$s" ]] && return 0; done
-    (( SECONDS >= deadline )) && return 1
-    sleep "$interval"
-  done
-}
+# The two settled reports ./sensable waits on, with the echo it expects (the value it wrote).
+parked_line() { printf 'role=parked ready=0 echo=%s' "$1"; }
+active_line() { printf 'role=active ready=1 echo=%s' "$1"; }
+
+hard_stop() { dc stop "app-$1" >/dev/null 2>&1 || true; }  # the quiesce's hard confirm
+hard_start() { dc start "app-$1"; }  # bring a color an abort's quiesce hard-stopped back up
 
 ensure_files() {
   [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
@@ -191,12 +194,15 @@ cmd_standup() {
   use_profiles "$c"
   dc build "app-$c"
   dc up -d --no-deps "app-$c"   # only this color; Pomerium, the renderer and the ingress are untouched
-  wait_for_state "$c" 60 parked || die "app-$c did not come up parked (role: $(role_of "$c"))"
+  # It comes up parked having observed the current active color (not neutral), so that is its echo.
+  wait_line "$c" 60 "$(parked_line "$(active_color)")" \
+    || die "app-$c did not come up parked (role: $(probe_role "$c"))"
   echo "app-$c is up and parked; active color is $(active_color)"
   local pend; pend="$(dc exec -T "app-$c" sensable migration-pending 2>/dev/null || echo unknown)"
   case "$pend" in
     pending) echo "note: cutover to $c will run a database migration" ;;
     current) echo "no migration pending for $c" ;;
+    ahead)   echo "note: $c's image is older than the database; cutover will not migrate it" ;;
     *) echo "could not check migrations for $c" ;;
   esac
 }
@@ -207,38 +213,49 @@ cmd_cutover() {
   local old; old="$(active_color)"
   [[ "$target" != "$old" ]] || die "$target is already the active color"
   ensure_files
-  local timeout="${SENSABLE_CUTOVER_TIMEOUT:-300}"
+  local cto="${SENSABLE_CUTOVER_TIMEOUT:-300}" qto="${SENSABLE_QUIESCE_TIMEOUT:-30}"
   use_profiles "$old" "$target"
+  dc start "app-$target" >/dev/null 2>&1 || true  # resume a target an earlier abort hard-stopped
   dc ps -q "app-$target" | grep -q . || die "app-$target is not running; ./sensable standup $target first"
 
-  echo "cutover $old -> $target (phase timeout ${timeout}s)"
-  # Phase 1: demote the old active. No color writes once it settles demoted.
+  echo "cutover $old -> $target (quiesce ${qto}s, promote ${cto}s)"
+  # Phase 1: quiesce. Write the neutral value so the old color stands down to parked; with no color
+  # active, none writes. Hard-stop the old color if it will not report parked within the quiesce
+  # timeout, which also ends an in-flight request that held its demotion in stopping.
+  write_active_color none
+  local stopped_old=0
+  if ! wait_line "$old" "$qto" "$(parked_line none)"; then
+    echo "cutover: $old did not report parked in ${qto}s; stopping it (hard confirm)" >&2
+    hard_stop "$old"; stopped_old=1
+  fi
+  # Phase 2: promote the target. Because phase 1 was confirmed, it is the sole writer from the moment
+  # it migrates.
   write_active_color "$target"
-  if ! wait_for_state "$old" "$timeout" demoted; then
-    echo "cutover: $old did not demote; aborting" >&2
-    abort_cutover "$old" "$target" "$timeout"; return 1
-  fi
-  # Phase 2: promote the target. It is the sole writer while it migrates.
-  if ! wait_for_active "$target" "$timeout"; then
+  if ! wait_line "$target" "$cto" "$(active_line "$target")"; then
     echo "cutover: $target did not become active and ready; aborting" >&2
-    abort_cutover "$old" "$target" "$timeout"; return 1
+    abort_cutover "$old" "$target" "$qto" "$cto" "$stopped_old"; return 1
   fi
-  # Phase 3: move traffic. Held SSE streams drain to the target within worker_shutdown_timeout.
+  # Phase 3: move traffic. The old color already ended its held SSE streams at the demotion; browsers
+  # reconnect to the target on their own.
   if ! set_ingress_color "$target"; then
     echo "cutover: ingress reload failed; aborting" >&2
-    abort_cutover "$old" "$target" "$timeout"; return 1
+    abort_cutover "$old" "$target" "$qto" "$cto" "$stopped_old"; return 1
   fi
   echo "cutover complete: ingress now serves $target. Run ./sensable retire $old when satisfied."
 }
 
-# Stand the target down to settled demoted/parked FIRST, then resettle the old color active, so two
-# colors never write at once through an abort (docs/specs/blue-green-standup.md).
+# Abort symmetrically through the same quiesce: write neutral and stand the target down to parked
+# FIRST (hard-stopping it if it will not settle), then bring the old color back and resettle it
+# active, so two colors never write at once through an abort (docs/specs/blue-green-standup.md).
 abort_cutover() {
-  local old="$1" target="$2" timeout="$3"
+  local old="$1" target="$2" qto="$3" cto="$4" stopped_old="$5"
+  write_active_color none
+  if ! wait_line "$target" "$qto" "$(parked_line none)"; then
+    hard_stop "$target"  # stays stopped until a later cutover $target, which starts it again
+  fi
+  [[ "$stopped_old" == 1 ]] && hard_start "$old"  # the quiesce had hard-stopped the old color
   write_active_color "$old"
-  wait_for_state "$target" "$timeout" demoted parked \
-    || die "abort: $target did not stand down; recover manually (./sensable status)"
-  wait_for_active "$old" "$timeout" \
+  wait_line "$old" "$cto" "$(active_line "$old")" \
     || die "abort: $old did not resettle active; recover manually (./sensable status)"
   echo "aborted: active color restored to $old; ingress left on $old"
 }

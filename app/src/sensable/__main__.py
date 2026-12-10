@@ -88,7 +88,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.cmd == "role":
         # The readiness/role probe ./sensable polls through `docker compose exec` during a handoff.
-        # Prints `role=<role> ready=<0|1>`; exit 0 when the server answered, 1 when it is unreachable.
+        # Prints `role=<role> ready=<0|1> echo=<observed active_color>`; exit 0 when the server
+        # answered, 1 when it is unreachable. The echo lets ./sensable confirm the container has
+        # observed the active_color value it just wrote, closing the sub-poll stale-read window
+        # (docs/specs/blue-green-standup.md).
         import json
         import urllib.error
         import urllib.request
@@ -97,16 +100,17 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 resp = urllib.request.urlopen("http://127.0.0.1:8000/readyz", timeout=5)
                 code, body = resp.status, resp.read()
-            except urllib.error.HTTPError as exc:  # 503 while parked, or not yet ready
+            except urllib.error.HTTPError as exc:  # 503 while parked, starting, stopping, or not ready
                 code, body = exc.code, exc.read()
         except OSError:
             print("role=unreachable ready=0")
             return 1
         try:
-            role = json.loads(body).get("role", "unknown")
+            doc = json.loads(body)
+            role, ec = doc.get("role", "unknown"), doc.get("echo", "unknown")
         except ValueError:
-            role = "unknown"
-        print(f"role={role} ready={1 if code == 200 else 0}")
+            role, ec = "unknown", "unknown"
+        print(f"role={role} ready={1 if code == 200 else 0} echo={ec}")
         return 0
     if args.cmd == "migration-pending":
         import asyncio

@@ -322,11 +322,11 @@ def test_role_probe_reports_active(
         status = 200
 
         def read(self) -> bytes:
-            return b'{"role": "active", "status": "ok"}'
+            return b'{"role": "active", "status": "ok", "echo": "blue"}'
 
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Resp())
     assert main(["role"]) == 0
-    assert capsys.readouterr().out.strip() == "role=active ready=1"
+    assert capsys.readouterr().out.strip() == "role=active ready=1 echo=blue"
 
 
 def test_role_probe_reports_parked_on_503(
@@ -340,12 +340,16 @@ def test_role_probe_reports_parked_on_503(
 
     def raise_503(*a: object, **k: object) -> object:
         raise urllib.error.HTTPError(
-            "http://127.0.0.1:8000/readyz", 503, "", None, io.BytesIO(b'{"role": "parked"}')
+            "http://127.0.0.1:8000/readyz",
+            503,
+            "",
+            None,
+            io.BytesIO(b'{"role": "parked", "echo": "none"}'),
         )
 
     monkeypatch.setattr(urllib.request, "urlopen", raise_503)
     assert main(["role"]) == 0
-    assert capsys.readouterr().out.strip() == "role=parked ready=0"
+    assert capsys.readouterr().out.strip() == "role=parked ready=0 echo=none"
 
 
 def test_role_probe_reports_unreachable(

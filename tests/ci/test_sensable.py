@@ -3,9 +3,11 @@
 (docs/specs/blue-green-standup.md, acceptance criteria 5, 9, 10, 11).
 
 The fake records every `docker` call and answers `compose exec ... sensable role` from the
-active_color file, so it mimics the app watchers reacting instantly: a color is active when it is
-the active color, parked until it has ever been active, demoted once it has. FAKE_STUCK_COLOR names
-a color that never promotes, for the abort path.
+active_color file, so it mimics the app watchers reacting instantly: brief-pause has two settled
+roles, so a color is active when it is the active color and parked otherwise, and every role report
+carries the echo (the observed active_color, or `none` when it is neutral) that ./sensable matches.
+FAKE_STUCK_COLOR names a color that never promotes (stays parked), for the abort path;
+FAKE_WONT_PARK names a color that will not stand down during a quiesce, for the hard-stop path.
 """
 
 from __future__ import annotations
@@ -31,12 +33,16 @@ esac
 if [[ "$1 $2 $3" == "compose exec -T" ]]; then
   svc="$4"; sub="$6"
   color="${svc#app-}"
+  cur="$(ac)"; fecho="$cur"; case "$cur" in blue|green) ;; *) fecho=none ;; esac
   if [[ "$sub" == role ]]; then
-    if [[ "$color" == "${FAKE_STUCK_COLOR:-}" ]]; then echo "role=parked ready=0"; exit 0; fi
-    if [[ "$color" == "$(ac)" ]]; then
-      touch "$work/.fake_everactive_$color"; echo "role=active ready=1"
-    elif [[ -e "$work/.fake_everactive_$color" ]]; then echo "role=demoted ready=1"
-    else echo "role=parked ready=0"; fi
+    # A color that will not stand down during a quiesce keeps reporting a transitional stopping.
+    if [[ "$color" == "${FAKE_WONT_PARK:-}" && "$color" != "$cur" ]]; then
+      echo "role=stopping ready=0 echo=$fecho"; exit 0
+    fi
+    # A color that never promotes stays parked even when the file names it.
+    if [[ "$color" == "${FAKE_STUCK_COLOR:-}" ]]; then echo "role=parked ready=0 echo=$fecho"; exit 0; fi
+    if [[ "$color" == "$cur" ]]; then echo "role=active ready=1 echo=$fecho"
+    else echo "role=parked ready=0 echo=$fecho"; fi
   elif [[ "$sub" == migration-pending ]]; then
     echo "${FAKE_MIGRATION:-current}"
   fi
@@ -54,7 +60,6 @@ def _repo(tmp_path: Path, env: str = "COMPOSE_PROFILES=dev\n") -> Path:
     (work / "secrets" / "mqtt_zigbee2mqtt.txt").write_text("pw\n")
     (work / "data" / "deploy").mkdir(parents=True)
     (work / "data" / "deploy" / "active_color").write_text("blue\n")
-    (work / ".fake_everactive_blue").touch()  # blue is the running active color
     (work / "data" / "ingress").mkdir(parents=True)
     # the ingress template the wrapper substitutes on cutover
     tmpl = work / "deploy" / "ingress"
@@ -155,20 +160,28 @@ def test_retire_refuses_the_active_color(tmp_path: Path) -> None:
 
 
 # ---- criterion 5: cutover ordering and abort ----
-def test_cutover_demotes_then_promotes_then_switches(tmp_path: Path) -> None:
+def test_cutover_quiesces_then_promotes_then_switches(tmp_path: Path) -> None:
     work = _repo(tmp_path)  # active blue -> green
     r, lines = run(work, "cutover", "green")
     assert r.returncode == 0, r.stderr
     assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
     assert "app-green" in (work / "data" / "ingress" / "nginx.conf").read_text()
-    cs = calls(lines)
+    pairs = calls_with_ac(lines)
+    cs = [c for _, c in pairs]
     reload_at = next(i for i, c in enumerate(cs) if "ingress nginx" in c and "-s reload" in c)
-    green_active_at = next(
-        i for i, c in enumerate(cs) if "exec -T app-green sensable role" in c and i < reload_at
+    # Quiesce first: the old color is probed for parked while the file reads neutral, before anything
+    # else. Reordering (promoting the target before the old color is confirmed parked) fails this.
+    blue_parked_at = next(
+        i
+        for i, (ac, c) in enumerate(pairs)
+        if ac == "none" and "exec -T app-blue sensable role" in c
     )
-    blue_demote_at = next(i for i, c in enumerate(cs) if "exec -T app-blue sensable role" in c)
-    # the ingress only switches after old demoted and target went active (reordering would fail)
-    assert blue_demote_at < green_active_at < reload_at
+    green_active_at = next(
+        i
+        for i, (ac, c) in enumerate(pairs)
+        if ac == "green" and "exec -T app-green sensable role" in c and i < reload_at
+    )
+    assert blue_parked_at < green_active_at < reload_at
 
 
 def test_cutover_aborts_by_standing_the_target_down_first(tmp_path: Path) -> None:
@@ -178,10 +191,22 @@ def test_cutover_aborts_by_standing_the_target_down_first(tmp_path: Path) -> Non
     assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
     cs = calls(lines)
     assert not any("ingress nginx" in c and "-s reload" in c for c in cs)  # traffic never moved
-    # The abort must stand green down after it rewrites active_color back to blue: there is a green
-    # role probe taken while the file already reads blue. Skipping the stand-down removes it, so two
-    # colors could write at once (the failure criterion 5 names).
+    # The abort stands the target down THROUGH the neutral value before bringing the old color back:
+    # there is a green role probe taken while the file reads neutral. Skipping the stand-down removes
+    # it, so two colors could write at once (the failure criterion 5 names).
     pairs = calls_with_ac(lines)
-    assert any(ac == "blue" and "exec -T app-green sensable role" in c for ac, c in pairs), (
-        "abort did not stand the target down after restoring the old color"
+    assert any(ac == "none" and "exec -T app-green sensable role" in c for ac, c in pairs), (
+        "abort did not stand the target down through the neutral value before restoring the old color"
     )
+
+
+def test_cutover_hard_stops_an_old_color_that_will_not_park(tmp_path: Path) -> None:
+    # Quiesce timeout (criterion 5): a color that never reports settled parked is stopped with
+    # `docker compose stop` as the hard confirm, and the cutover then completes to the target.
+    work = _repo(tmp_path)  # active blue -> green; blue refuses to stand down
+    r, lines = run(work, "cutover", "green", FAKE_WONT_PARK="blue", SENSABLE_QUIESCE_TIMEOUT="1")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert any("compose stop app-blue" in c for c in cs)  # hard confirm
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+    assert "app-green" in (work / "data" / "ingress" / "nginx.conf").read_text()
