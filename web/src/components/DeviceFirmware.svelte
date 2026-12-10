@@ -130,6 +130,13 @@
 {/if}
 
 <style>
+  /* The header's status pill links here; below 900px nothing else keeps a scroll target clear of
+     the sticky top bar, whose height includes the top safe-area inset. */
+  @media (width < 900px) {
+    h2 {
+      scroll-margin-top: calc(64px + env(safe-area-inset-top));
+    }
+  }
   dl {
     display: grid;
     grid-template-columns: max-content 1fr;

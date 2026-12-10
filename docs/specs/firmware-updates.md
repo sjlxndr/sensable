@@ -250,8 +250,9 @@ and needs to know what offering firmware updates takes.
     device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
     beside the card's other pill. It follows each `firmware` event without a reload. On the
     device page, where the Firmware section is shown, the pill is a link to that section (`#fw`),
-    which the browser follows on the same page; on the card it stays plain text, since the card
-    is itself a link to the device page (owner, 2026-12-09).
+    which the browser follows on the same page, leaving the section's heading clear of the sticky
+    top bar at every width; on the card it stays plain text, since the card is itself a link to
+    the device page (owner, 2026-12-09).
 
 ### The simulator
 
@@ -292,11 +293,13 @@ Acceptance criteria:
    and TimescaleDB.
 10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
 11. Behaviors 20 to 22: the device page's section with and without a status, by role, the controls,
-    the confirmation and its focus, each status line, and the status pill on the device page and the
-    card for each state, in vitest with jsdom.
+    the confirmation and its focus, each status line, the status pill on the device page and the
+    card for each state, and the device page's pill as a link to the section only where the
+    section is shown, in vitest with jsdom.
 12. Behavior 23, and one e2e test: an admin turns the flag on, checks and updates the simulated
     plug from its page and sees the progress and "Update finished"; a viewer sees the status
-    and no controls.
+    and no controls, and follows the header pill to the section, whose heading ends up below the
+    top bar at a desktop's and a phone's width.
 13. `CHANGELOG.md` under *Unreleased*, with the upgrade step `./sensable build` then `./sensable up`
     so the broker allows the two new requests; `docs/api/openapi.json` and
     `config/sensable.schema.json` regenerated; `config/sensable.example.yaml`'s alert defaults and
@@ -348,9 +351,9 @@ None.
 * Not checked: whether Zigbee2MQTT's progress messages keep `installed_version` and
   `latest_version`; Behavior 13 keeps the last known values if they do not.
 * The pill's link is named by the pill's own text, with nothing added: it sits in the header
-  beside the device's name (criterion 22).
+  beside the device's name (Behavior 22).
 * The pill links only where the Firmware section is shown (`app.can(device, 'firmware')`); a
-  firmware status from a transport without the capability leaves it plain (criterion 22).
+  firmware status from a transport without the capability leaves it plain (Behavior 22).
 
 ## Threat model
 

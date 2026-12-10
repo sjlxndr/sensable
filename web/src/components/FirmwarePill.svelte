@@ -9,8 +9,8 @@
   const text = $derived(pillText(firmware ?? null));
 </script>
 
-{#if text}
-  {#if href}<a class="badge info" {href}>{text}</a>{:else}<span class="badge info">
-      {text}
-    </span>{/if}
+{#if text && href}
+  <a class="badge info" {href}>{text}</a>
+{:else if text}
+  <span class="badge info">{text}</span>
 {/if}
