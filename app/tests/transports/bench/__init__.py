@@ -18,6 +18,11 @@ Anything else, or a payload that is not a JSON object, is a ``ParseError``.
 A device's firmware status is its reported ``firmware`` value, an object in ``FirmwareStatus``'s
 shape; a check or an update publishes ``<base>/<name>/firmware/<action>`` and hands back an answer
 the test gives through ``answer``.
+
+Its setup hook, for the core's setup tests: the profile ``bench``, the Mosquitto user ``bench_gw``,
+ACL lines under its base topic, a route to ``bench.<domain>`` with ``SENSABLE_BENCH_ROUTE``, the
+certificate name ``bench.<domain>``, and ``data/bench/channel.txt`` holding
+``SENSABLE_BENCH_CHANNEL``, which must be a number.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ import dataclasses
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic_settings import SettingsConfigDict
@@ -46,6 +52,10 @@ from sensable.transports import (
     Health,
     ParseError,
     Report,
+    Route,
+    Setup,
+    SetupEnv,
+    SetupPart,
     Subscription,
     Transport,
     TransportError,
@@ -186,6 +196,50 @@ def provisional(device_id: str) -> bool:
     return device_id.split(":", 1)[1].startswith("tmp-")
 
 
+SETUP_KEYS = frozenset(
+    {
+        "SENSABLE_BENCH_BASE_TOPIC",
+        "SENSABLE_BENCH_MAX_DEVICES",
+        "SENSABLE_BENCH_CHANNEL",
+        "SENSABLE_BENCH_ROUTE",
+    }
+)
+
+
+def plan(env: SetupEnv) -> SetupPart:
+    base = env.get("SENSABLE_BENCH_BASE_TOPIC", "bench")
+    channel = env.get("SENSABLE_BENCH_CHANNEL", "1")
+    if not channel.isdigit():
+        env.error("SENSABLE_BENCH_CHANNEL must be a number")
+    app_env = {"SENSABLE_BENCH_BASE_TOPIC": base}
+    if env.get("SENSABLE_BENCH_MAX_DEVICES"):
+        app_env["SENSABLE_BENCH_MAX_DEVICES"] = env.get("SENSABLE_BENCH_MAX_DEVICES")
+    acl = {"bench_gw": [f"topic readwrite {base}/#"], "sensable": [f"topic read {base}/#"]}
+    if env.simulator:
+        acl["simulator"] = [f"topic readwrite {base}/#"]
+    host = f"bench.{env.domain}"
+    routes = (
+        [Route(host, "http://bench:80", websockets=True)]
+        if env.flag("SENSABLE_BENCH_ROUTE")
+        else []
+    )
+
+    def render(secrets: Path) -> list[str]:
+        out = env.root / "data" / "bench" / "channel.txt"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(channel + "\n")
+        return ["wrote data/bench/channel.txt"]
+
+    return SetupPart(
+        app_env=app_env,
+        users=("bench_gw",),
+        acl=acl,
+        routes=routes,
+        names=[host],
+        render=render,
+    )
+
+
 transport = Transport(
     kind="bench",
     title="Bench",
@@ -195,4 +249,5 @@ transport = Transport(
     settings_model=BenchSettings,
     build=Bench,
     provisional=provisional,
+    setup=Setup(keys=SETUP_KEYS, plan=plan, profile="bench"),
 )

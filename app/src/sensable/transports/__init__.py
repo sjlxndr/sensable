@@ -252,6 +252,64 @@ class Core:
         await self.storage.audit(actor, action, target, detail)
 
 
+# ---------------------------------------------------------------- setup
+class SetupEnv(Protocol):
+    """What a transport's setup hook reads: setup's ``.env``, limited to the hook's ``keys``."""
+
+    root: Path
+    domain: str
+    simulator: bool
+    """The ``dev`` profile is on."""
+
+    def get(self, key: str, default: str | None = None) -> str: ...
+
+    def flag(self, key: str, default: bool = False) -> bool: ...
+
+    def error(self, message: str) -> None:
+        """Fail setup and ``check`` with ``message``, which names the key."""
+
+
+@dataclass(frozen=True)
+class Route:
+    """A Pomerium route to a transport's own web page, reachable by admins only."""
+
+    host: str
+    to: str
+    websockets: bool = False
+
+
+def _renders_nothing(secrets: Path) -> list[str]:
+    return []
+
+
+@dataclass
+class SetupPart:
+    """An enabled transport's part of setup (docs/specs/transports.md, Phase 2c)."""
+
+    app_env: dict[str, str] = field(default_factory=dict)
+    """Keys of its ``settings_model`` and their values, written to ``data/app.env``."""
+    users: tuple[str, ...] = ()
+    """Mosquitto users besides ``sensable``, each with ``secrets/mqtt_<user>.txt``."""
+    acl: dict[str, list[str]] = field(default_factory=dict)
+    """Mosquitto ACL lines by user."""
+    routes: list[Route] = field(default_factory=list)
+    names: list[str] = field(default_factory=list)
+    """Names the local CA's certificate carries."""
+    render: Callable[[Path], list[str]] = _renders_nothing
+    """Writes the transport's own files, given the secrets directory; returns notes."""
+
+
+@dataclass(frozen=True)
+class Setup:
+    """How ``sensable setup`` and ``check`` prepare a transport."""
+
+    keys: frozenset[str]
+    """Every ``.env`` key the transport, its Compose service or the CLI reads for it."""
+    plan: Callable[[SetupEnv], SetupPart]
+    profile: str | None = None
+    """The Compose profile that runs the transport's container."""
+
+
 @dataclass(frozen=True)
 class Transport:
     """The export of a transport folder."""
@@ -268,6 +326,7 @@ class Transport:
     """Whether an ID stands for a device the transport has not listed yet."""
     router: APIRouter | None = None
     """Mounted under ``/api/v1/transports/<kind>/`` while the transport is enabled."""
+    setup: Setup | None = None
 
     def refusal(self, device_id: str) -> str | None:
         """Why ``device_id`` is not one of this transport's IDs, or None."""

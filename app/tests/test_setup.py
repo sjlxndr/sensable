@@ -13,9 +13,16 @@ import yaml
 from sensable import pomerium
 from sensable.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
 from sensable.config import Settings
-from sensable.setup import mosquitto_hash, parse_env, run
+from sensable.setup import mosquitto_hash, parse_env
+from sensable.setup import run as setup_run
 
 from .conftest import REPO
+from .transports import TRANSPORTS
+
+
+def run(root: Path, *, check: bool = False) -> int:
+    """Setup with the throwaway transports installed and no others."""
+    return setup_run(root, transports=TRANSPORTS, check=check)
 
 
 def _repo(tmp_path: Path, env: str) -> Path:
@@ -48,7 +55,6 @@ SENSABLE_TLS=local
 SENSABLE_IDP_PROVIDER=google
 SENSABLE_IDP_CLIENT_ID=abc
 SENSABLE_IDP_CLIENT_SECRET="s3cret # not a comment"
-SENSABLE_ZIGBEE_CHANNEL=20
 """
 
 
@@ -76,9 +82,6 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert snap == again, "second run must not change anything"
     acl = (root / "data/mosquitto/config/acl").read_text()
     assert "user simulator" in acl
-    z2m = yaml.safe_load((root / "data/z2m/configuration.yaml").read_text())
-    assert z2m["advanced"]["channel"] == 20 and z2m["serial"]["adapter"] == "ember"
-    assert z2m["mqtt"]["password"] == "!secret mqtt_password"
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
     assert pom["authenticate_service_url"] == "https://auth.sensable.localhost"
     main = pom["routes"][-1]
@@ -126,7 +129,7 @@ def test_env_files_carry_a_hash_of_start_time_inputs(tmp_path: Path) -> None:
     assert app2 != app and app2 == _inputs_sha256(root, APP_INPUTS)
     assert parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"] == mosq
 
-    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=zigbee"))
+    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES="))
     assert run(root) == 0
     mosq2 = parse_env(mosq_file)["SENSABLE_INPUTS_SHA256"]
     assert mosq2 != mosq and mosq2 == _inputs_sha256(root, MOSQUITTO_INPUTS)
@@ -150,76 +153,39 @@ def _acl_users(acl: str) -> dict[str, list[str]]:
 
 
 @pytest.mark.example_config
-def test_app_acl_allows_only_commands_and_seven_bridge_requests(tmp_path: Path) -> None:
-    """ADR-0015, ADR-0016, ADR-0022 and ADR-0031: the app may write device `/set` topics and
-    seven bridge requests (docs/specs/firmware-updates.md, Behavior 6).
-
-    Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
-    """
-    root = _repo(tmp_path, ENV)
-    run(root)
-    app_user = _acl_users((root / "data/mosquitto/config/acl").read_text())["sensable"]
-    assert app_user == [
-        "topic read zigbee2mqtt/#",
-        "topic write zigbee2mqtt/+/set",
-        "topic write zigbee2mqtt/+/+/set",
-        "topic write zigbee2mqtt/+/+/+/set",
-        "topic write zigbee2mqtt/bridge/request/permit_join",
-        "topic write zigbee2mqtt/bridge/request/device/remove",
-        "topic write zigbee2mqtt/bridge/request/device/rename",
-        "topic write zigbee2mqtt/bridge/request/device/interview",
-        "topic write zigbee2mqtt/bridge/request/device/configure",
-        "topic write zigbee2mqtt/bridge/request/device/ota_update/check",
-        "topic write zigbee2mqtt/bridge/request/device/ota_update/update",
-    ]
-
-
-@pytest.mark.example_config
 def test_simulator_acl_covers_its_traffic_and_control_topic(tmp_path: Path) -> None:
     """The simulator publishes under the base topic and listens on ``sensable-sim/control``
     (``CONTROL_TOPIC`` in simulator/src/sensable_sim/__main__.py)."""
-    root = _repo(tmp_path, ENV)
+    root = _repo(tmp_path, ENV + "SENSABLE_TRANSPORTS=bench\n")
     run(root)
     sim = _acl_users((root / "data/mosquitto/config/acl").read_text())["simulator"]
-    assert sim == ["topic readwrite zigbee2mqtt/#", "topic readwrite sensable-sim/#"]
+    assert sim == ["topic readwrite bench/#", "topic readwrite sensable-sim/#"]
 
 
 @pytest.mark.example_config
 def test_disabling_simulator_removes_its_account(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV)
     run(root)
-    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=zigbee"))
+    (root / ".env").write_text(ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES="))
     run(root)
     assert "simulator" not in (root / "data/mosquitto/config/passwd").read_text()
     assert "user simulator" not in (root / "data/mosquitto/config/acl").read_text()
 
 
 @pytest.mark.example_config
-def test_channel_change_after_network_formed_is_refused(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
-    root = _repo(tmp_path, ENV)
-    run(root)
-    (root / ".env").write_text(ENV.replace("CHANNEL=20", "CHANNEL=15"))
-    run(root)
-    assert (
-        yaml.safe_load((root / "data/z2m/configuration.yaml").read_text())["advanced"]["channel"]
-        == 20
-    )
-    assert "re-pairing" in capsys.readouterr().out
-
-
-@pytest.mark.example_config
 def test_invalid_env_fails_fast(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     root = _repo(
         tmp_path,
-        "SENSABLE_TLS=acme\nSENSABLE_DOMAIN=sensable.localhost\nSENSABLE_ZIGBEE_CHANNEL=40\n",
+        "SENSABLE_TLS=acme\nSENSABLE_DOMAIN=sensable.localhost\nSENSABLE_TRANSPORTS=bench\n"
+        "SENSABLE_BENCH_CHANNEL=x\n",
     )
     assert run(root) == 2
     err = capsys.readouterr().err
     assert "SENSABLE_IDP_CLIENT_ID is required" in err
-    assert "11-26" in err and "real public domain" in err
+    assert "SENSABLE_BENCH_CHANNEL must be a number" in err and "real public domain" in err
 
 
-PROXY_ENV = """COMPOSE_PROFILES=zigbee
+PROXY_ENV = """COMPOSE_PROFILES=
 COMPOSE_FILE=compose.yaml:compose.proxy.yaml
 SENSABLE_DOMAIN=sensable.example.org
 SENSABLE_TLS=proxy
@@ -292,7 +258,9 @@ def test_proxy_mode_without_the_overlay_is_refused(tmp_path: Path, capsys, monke
 
 # ---------------------------------------------------------------- local CA (docs/specs/local-ca-names.md)
 def _local_env(domain: str = "sensable.localhost", **extra: str) -> str:
+    """With the bench transport enabled, whose certificate name is ``bench.<domain>``."""
     env = ENV.replace("SENSABLE_DOMAIN=sensable.localhost", f"SENSABLE_DOMAIN={domain}")
+    env += "SENSABLE_TRANSPORTS=bench\n"
     return env + "".join(f"{k}={v}\n" for k, v in extra.items())
 
 
@@ -344,12 +312,12 @@ def test_domain_change_replaces_the_local_ca(tmp_path: Path, capsys) -> None:  #
     assert _permitted(root) == ["sensable.home.arpa"]
     assert _verify_every_name(root) == [
         "auth.sensable.home.arpa",
+        "bench.sensable.home.arpa",
         "sensable.home.arpa",
-        "z2m.sensable.home.arpa",
     ]
     (note,) = _ca_notes(capsys.readouterr().out)
     assert "replaced local CA" in note
-    assert "auth.sensable.home.arpa, sensable.home.arpa, z2m.sensable.home.arpa" in note
+    assert "auth.sensable.home.arpa, bench.sensable.home.arpa, sensable.home.arpa" in note
     assert "trust the new data/certs/ca.crt" in note and "./sensable restart" in note
 
 
@@ -367,7 +335,7 @@ def test_upgrade_reissues_a_leaf_signed_by_a_ca_that_does_not_cover_it(tmp_path:
     assert run(root) == 0
     old_key = serialization.load_pem_private_key((root / "secrets/local-ca.key").read_bytes(), None)
     old_ca = x509.load_pem_x509_certificate((root / "data/certs/ca.crt").read_bytes())
-    names = ["auth.sensable.home.arpa", "sensable.home.arpa", "z2m.sensable.home.arpa"]
+    names = ["auth.sensable.home.arpa", "bench.sensable.home.arpa", "sensable.home.arpa"]
     leaf_key = ec.generate_private_key(ec.SECP256R1())
     now = dt.datetime.now(dt.UTC)
     leaf = (
@@ -563,7 +531,6 @@ def _refused(tmp_path: Path, env: str, capsys, *names: str) -> None:  # type: ig
 
 @pytest.mark.example_config
 def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
-    no_sensable_env.setenv("SENSABLE_MQTT_PORT", "not-a-number")  # not setup's to check
     env = _set(
         JWT_ENV,
         AUTH_AUDIENCE="'a$HOME #x ${FOO}'",
@@ -577,7 +544,6 @@ def test_jwt_header_settings_reach_the_verifier(tmp_path: Path, no_sensable_env)
     app = _app_env(root)
     assert app["SENSABLE_AUTH_ALGORITHMS"] == '["RS256","ES256"]'
     assert app["SENSABLE_AUTH_JWKS_URL"] == "https://team.example.com/cdn-cgi/access/certs"
-    no_sensable_env.delenv("SENSABLE_MQTT_PORT")
     v = build_verifier(_load_settings(root, no_sensable_env))
     assert isinstance(v, JwtHeaderVerifier)
     assert v.header == "Cf-Access-Jwt-Assertion"
@@ -665,9 +631,9 @@ def test_general_settings_pass_through_and_unset_ones_stay_out(
 def test_enabled_transports_pass_to_the_app_as_a_json_array(
     tmp_path: Path, no_sensable_env
 ) -> None:  # type: ignore[no-untyped-def]
-    root = _repo(tmp_path, ENV + "SENSABLE_TRANSPORTS= zigbee2mqtt , ,other\n")
+    root = _repo(tmp_path, ENV + "SENSABLE_TRANSPORTS= bench , ,bench_other\n")
     assert run(root) == 0
-    assert _app_env(root)["SENSABLE_TRANSPORTS"] == '["zigbee2mqtt","other"]'
+    assert _app_env(root)["SENSABLE_TRANSPORTS"] == '["bench","bench_other"]'
 
 
 @pytest.mark.parametrize(
@@ -770,3 +736,214 @@ def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
     assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
         "verifier": "lan-only"
     }
+
+
+# ---------------------------------------------------------------- transports (docs/specs/transports.md, Phase 2c)
+BENCH_ENV = ENV + "SENSABLE_TRANSPORTS=bench\n"
+
+
+def _files(root: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.example_config
+def test_an_enabled_transport_gets_its_part(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(
+        tmp_path, _set(BENCH_ENV, BENCH_BASE_TOPIC="lab", BENCH_CHANNEL="7", BENCH_ROUTE="true")
+    )
+    assert run(root) == 0
+    passwd = (root / "data/mosquitto/config/passwd").read_text()
+    assert sorted(ln.split(":", 1)[0] for ln in passwd.splitlines()) == [
+        "bench_gw",
+        "healthcheck",
+        "sensable",
+        "simulator",
+    ]
+    assert (root / "secrets/mqtt_bench_gw.txt").read_text().strip()
+    acl = _acl_users((root / "data/mosquitto/config/acl").read_text())
+    assert acl["bench_gw"] == ["topic readwrite lab/#"]
+    assert acl["sensable"] == ["topic read lab/#"]
+    assert acl["simulator"] == ["topic readwrite lab/#", "topic readwrite sensable-sim/#"]
+    assert acl["healthcheck"] == ["topic read $SYS/broker/uptime"]
+    app = _app_env(root)
+    assert app["SENSABLE_BENCH_BASE_TOPIC"] == "lab"
+    assert "SENSABLE_BENCH_MAX_DEVICES" not in app and "SENSABLE_BENCH_CHANNEL" not in app
+    assert "'lab'" in (root / "data/app.env").read_text()
+    assert (root / "data/bench/channel.txt").read_text() == "7\n"
+    base = json.loads((root / "data/pomerium-base/base.json").read_text())
+    assert base["routes"] == [
+        {"host": "bench.sensable.localhost", "to": "http://bench:80", "websockets": True}
+    ]
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    route = next(r for r in pom["routes"] if r["from"] == "https://bench.sensable.localhost")
+    assert route["to"] == "http://bench:80" and route["allow_websockets"] is True
+    assert route["policy"] == [{"allow": {"or": [{"email": {"is": "you@example.com"}}]}}]
+    assert "bench.sensable.localhost" in _verify_every_name(root)
+
+
+@pytest.mark.example_config
+def test_a_transport_not_enabled_gets_nothing(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, _set(ENV, BENCH_ROUTE="true", BENCH_CHANNEL="x"))
+    assert run(root) == 0
+    passwd = (root / "data/mosquitto/config/passwd").read_text()
+    assert sorted(ln.split(":", 1)[0] for ln in passwd.splitlines()) == [
+        "healthcheck",
+        "sensable",
+        "simulator",
+    ]
+    acl = _acl_users((root / "data/mosquitto/config/acl").read_text())
+    assert "sensable" not in acl and "bench_gw" not in acl
+    assert acl["simulator"] == ["topic readwrite sensable-sim/#"]
+    assert not any(k.startswith("SENSABLE_BENCH_") for k in _app_env(root))
+    assert not (root / "data/bench").exists() and not (root / "data/z2m").exists()
+    assert json.loads((root / "data/pomerium-base/base.json").read_text())["routes"] == []
+    assert "bench.sensable.localhost" not in _verify_every_name(root)
+
+
+@pytest.mark.example_config
+def test_a_transport_without_a_setup_hook_gets_nothing_written(
+    tmp_path: Path, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV + "SENSABLE_TRANSPORTS=bench_other\n")
+    assert run(root) == 0
+    assert not any(k.startswith("SENSABLE_BENCH") for k in _app_env(root))
+    assert "sensable" not in _acl_users((root / "data/mosquitto/config/acl").read_text())
+
+
+@pytest.mark.example_config
+def test_the_apps_password_is_the_transports_shared_one(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, BENCH_ENV)
+    assert run(root) == 0
+    pw = (root / "secrets/transports/mosquitto.txt").read_text().strip()
+    assert pw and (root / "secrets/transports/mosquitto.txt").stat().st_mode & 0o077 == 0
+    assert not (root / "secrets/mqtt_sensable.txt").exists()
+    line = next(
+        ln
+        for ln in (root / "data/mosquitto/config/passwd").read_text().splitlines()
+        if ln.startswith("sensable:")
+    )
+    _, _, it, salt, dk = line.split(":", 1)[1].split("$")
+    expect = hashlib.pbkdf2_hmac("sha512", pw.encode(), base64.b64decode(salt), int(it), 64)
+    assert base64.b64decode(dk) == expect
+
+
+@pytest.mark.example_config
+def test_an_upgrade_rehashes_sensable_for_its_new_password(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """The same users as before 2c, with the app's password file new and newer than passwd."""
+    import time
+
+    root = _repo(tmp_path, BENCH_ENV)
+    assert run(root) == 0
+    new = root / "secrets/transports/mosquitto.txt"
+    new.unlink()
+    time.sleep(0.01)
+    assert run(root) == 0
+    _check_sensable_hash(root, new.read_text().strip())
+
+
+def _check_sensable_hash(root: Path, pw: str) -> None:
+    line = next(
+        ln
+        for ln in (root / "data/mosquitto/config/passwd").read_text().splitlines()
+        if ln.startswith("sensable:")
+    )
+    _, _, it, salt, dk = line.split(":", 1)[1].split("$")
+    expect = hashlib.pbkdf2_hmac("sha512", pw.encode(), base64.b64decode(salt), int(it), 64)
+    assert base64.b64decode(dk) == expect
+
+
+@pytest.mark.parametrize(
+    ("env", "names"),
+    [
+        (_set(ENV, TRANSPORTS="bench,nope"), ["nope"]),
+        (ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,bench"), ["bench"]),
+        (_set(BENCH_ENV, BENCH_CHANNEL="x"), ["SENSABLE_BENCH_CHANNEL"]),
+        (_set(BENCH_ENV, BENCH_BASE_TOPIC='"it\'s"'), ["SENSABLE_BENCH_BASE_TOPIC"]),
+        (_set(BENCH_ENV, BENCH_BASE_TOPIC="lab\\"), ["SENSABLE_BENCH_BASE_TOPIC"]),
+        (_set(BENCH_ENV, BENCH_MAX_DEVICES="0"), ["SENSABLE_BENCH_MAX_DEVICES"]),
+        (_set(ENV, NOT_A_SETTING="1"), ["SENSABLE_NOT_A_SETTING is not a setting"]),
+    ],
+    ids=[
+        "not-installed",
+        "profile-without-transport",
+        "hook-refuses",
+        "quote",
+        "backslash",
+        "settings-model",
+        "unknown-key",
+    ],
+)
+@pytest.mark.example_config
+def test_setup_and_check_refuse(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, env: str, names: list[str]
+) -> None:
+    (tmp_path / "setup").mkdir()
+    _refused(tmp_path / "setup", env, capsys, *names)
+    (tmp_path / "check").mkdir()
+    root = _repo(tmp_path / "check", env)
+    before = _files(root)
+    assert run(root, check=True) == 2
+    err = capsys.readouterr().err
+    for name in names:
+        assert name in err, err
+    assert _files(root) == before and not (root / "secrets").exists()
+
+
+@pytest.mark.example_config
+def test_a_profile_without_its_transport_names_both(
+    tmp_path: Path, capsys, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,bench"))
+    assert run(root) == 2
+    err = capsys.readouterr().err
+    assert "profile bench" in err and "transport bench" in err
+
+
+@pytest.mark.example_config
+def test_keys_outside_dotenv_or_the_prefix_are_not_checked(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    no_sensable_env.setenv("SENSABLE_NOT_A_SETTING", "1")
+    root = _repo(tmp_path, ENV + "NOT_SENSABLE=1\nTZ=Europe/London\n")
+    assert run(root) == 0
+
+
+@pytest.mark.example_config
+def test_check_runs_every_validation_and_writes_nothing(
+    tmp_path: Path, capsys, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, BENCH_ENV)
+    before = _files(root)
+    assert run(root, check=True) == 0
+    assert _files(root) == before
+    assert sorted(p.name for p in root.iterdir()) == [".env", "config", "deploy"]
+
+    root = _repo(_fresh(tmp_path, "noid"), ENV.replace("SENSABLE_IDP_CLIENT_ID=abc\n", ""))
+    assert run(root, check=True) == 2
+    assert "SENSABLE_IDP_CLIENT_ID is required" in capsys.readouterr().err
+
+    proxy = PROXY_ENV.replace("COMPOSE_FILE=compose.yaml:compose.proxy.yaml\n", "")
+    root = _repo(_fresh(tmp_path, "proxy"), proxy)
+    assert run(root, check=True) == 2
+    assert "compose.proxy.yaml" in capsys.readouterr().err
+
+
+def _fresh(tmp_path: Path, name: str) -> Path:
+    (tmp_path / name).mkdir()
+    return tmp_path / name
+
+
+@pytest.mark.example_config
+def test_a_hook_reading_a_key_outside_its_keys_fails(tmp_path: Path) -> None:
+    import dataclasses
+
+    from sensable.transports import Setup, SetupPart
+
+    def nosy(env):  # type: ignore[no-untyped-def]
+        env.get("SENSABLE_DOMAIN")
+        return SetupPart()
+
+    nosy_bench = dataclasses.replace(
+        TRANSPORTS[0], setup=Setup(keys=frozenset({"SENSABLE_BENCH_CHANNEL"}), plan=nosy)
+    )
+    root = _repo(tmp_path, BENCH_ENV)
+    with pytest.raises(KeyError, match="SENSABLE_DOMAIN"):
+        setup_run(root, transports=[nosy_bench], check=True)

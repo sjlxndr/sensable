@@ -2,6 +2,10 @@
 
 Status: implemented (PR #68).
 
+Amended by [transports.md](transports.md), phase 2c: the Zigbee2MQTT name is among the
+certificate's names only with the `zigbee2mqtt` transport enabled, and each enabled transport's
+setup hook adds its own names.
+
 **Audience:** whoever implements or reviews the fix for #44, and later whoever changes
 `render_local_ca` in `app/src/zbui/setup.py`. It says which names the local CA may sign for, and
 when setup replaces the CA instead of reusing it.

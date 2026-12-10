@@ -55,7 +55,8 @@ dc build -q app simulator
 docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" --entrypoint python \
   "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" -c \
   'from pathlib import Path; from sensable.setup import build_plan, render_local_ca
-render_local_ca(build_plan(Path("/work")))'
+from sensable.transports import installed
+render_local_ca(build_plan(Path("/work"), installed()))'
 
 # Refusals 1 and 2, on the shipped files alone: no host port, nothing but Pomerium on the network.
 docker compose -f compose.yaml -f compose.proxy.yaml config --format json | python3 -I -c '
@@ -101,7 +102,7 @@ sim_pub() {
 
 dc run --rm checker z2m 404 || fail "z2m route served before it was turned on"
 pom="$(dc ps -q pomerium)"
-echo SENSABLE_Z2M_PROXY_ROUTE=true >> .env
+echo SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE=true >> .env
 up_healthy
 dc run --rm checker z2m 302 || miss "Pomerium did not load the z2m route"
 [[ "$(dc ps -q pomerium)" == "$pom" ]] || miss "Pomerium was recreated to load its config"

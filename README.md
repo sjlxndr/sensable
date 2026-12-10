@@ -71,7 +71,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `./sensable logs [service]` | follow logs (`app`, `zigbee2mqtt`, `pomerium`, `mosquitto`) |
 | `./sensable pair [seconds]` | let new Zigbee devices join (default 120 s) |
 | `./sensable backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
-| `./sensable check` | validate config without changing anything |
+| `./sensable check` | run every check setup runs, without changing anything |
 | `./sensable build` | rebuild the images; run it after `git pull`, then `./sensable up` (setup runs inside the app image, so an old image rejects settings it doesn't know) |
 
 ## Configuration
@@ -111,14 +111,14 @@ restart pomerium`: an in-place switch to or from `acme` is untested
 ## Hardware
 
 Any [Zigbee2MQTT-supported coordinator](https://www.zigbee2mqtt.io/guide/adapters/) works. Set
-`SENSABLE_ZIGBEE_ADAPTER` accordingly:
+`SENSABLE_ZIGBEE2MQTT_ADAPTER` accordingly:
 
 | Coordinator | Adapter | Notes |
 |---|---|---|
 | SONOFF ZBDongle-E (EFR32MG21) | `ember` | needs EmberZNet 7.4+ firmware; see hardware-day step 2 |
 | SONOFF ZBDongle-P (CC2652P) | `zstack` | |
 | ConBee II/III, RaspBee | `deconz` | |
-| SMLIGHT SLZB-06 (network) | `zstack` or `ember` | `SENSABLE_ZIGBEE_SERIAL_PORT=tcp://<ip>:6638` |
+| SMLIGHT SLZB-06 (network) | `zstack` or `ember` | `SENSABLE_ZIGBEE2MQTT_SERIAL_PORT=tcp://<ip>:6638` |
 
 Use a **USB extension cable** and keep the stick away from USB 3 ports. If the host runs
 ModemManager, tell it to leave the stick alone ([hardware-day](docs/hardware-day.md) step 1,
