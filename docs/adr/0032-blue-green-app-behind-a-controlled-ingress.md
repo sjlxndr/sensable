@@ -106,10 +106,10 @@ problem we set out to fix.
   Alembic's "can't locate revision". A blue/green release's migration must be expand-contract
   (backward-compatible), which is what makes a `cutover` back a real rollback: the old image runs its
   old code against the newer, additively-expanded schema. A breaking release is forward-only with a
-  backup, not a blue/green deploy. So the abort can hard-stop a target still migrating, the migration
-  is made transactional through a per-backend hook (SQLite autocommits DDL without it; Postgres and
-  TimescaleDB are transactional already), so a killed migration rolls back to its last stamped revision
-  and the re-promote re-runs it cleanly. The indirection keeps that adaptable per backend rather than
+  backup, not a blue/green deploy. Because the abort can hard-stop a target still migrating, the
+  migration is made transactional through a per-backend hook (SQLite autocommits DDL without it;
+  Postgres and TimescaleDB are transactional already), so a killed migration rolls back to its last
+  stamped revision and the re-promote re-runs it cleanly. The indirection keeps that adaptable per backend rather than
   hard-wiring SQLite. The discipline is recorded in the spec and AGENTS.md.
 * `./sensable` grows `standup`, `cutover` and `retire`, `up` starts one color, and `status` shows
   the colors, their roles and images, and the ingress target. Renaming `app` to `app-blue`/
