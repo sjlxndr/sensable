@@ -186,6 +186,23 @@ describe('the device list', () => {
       expect(app.devices.d1!.firmware).toEqual(firmware);
     });
 
+    test('keeps an event that arrives between two pages of one read', async () => {
+      responses['/devices?limit=500'] = page(device());
+      const app = await started();
+      const es = FakeEventSource.all[0]!;
+      responses['/devices?limit=500'] = { items: [device()], next_cursor: 'c' };
+      const second = deferred();
+      pending['/devices?limit=500&cursor=c'] = () =>
+        second.promise.then(() => page(device({ id: 'd2', friendly_name: 'd2' })));
+      es.emit('catalog', {});
+      await vi.advanceTimersByTimeAsync(0);
+      es.emit('availability', { device: 'd1', state: 'offline' });
+      second.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.devices.d1!.availability).toBe('offline');
+      expect(Object.keys(app.devices)).toEqual(['d1', 'd2']);
+    });
+
     test('drops a device the read does not list, though an event changed it', async () => {
       const { app, es, read } = await reading([]);
       es.emit('availability', { device: 'd1', state: 'offline' });

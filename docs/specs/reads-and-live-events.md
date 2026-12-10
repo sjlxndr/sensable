@@ -1,8 +1,9 @@
 # Spec: a list read in flight never undoes a newer change
 
-Status: implemented (PR #226); Behavior 6 in progress. Fixes
-[#194](https://github.com/sjlxndr/sensable/issues/194) and
-[#190](https://github.com/sjlxndr/sensable/issues/190). Amends
+Status: implemented (PR #226, PR #228). Fixes
+[#194](https://github.com/sjlxndr/sensable/issues/194),
+[#190](https://github.com/sjlxndr/sensable/issues/190) and
+[#227](https://github.com/sjlxndr/sensable/issues/227). Amends
 [maintenance-tracking.md](maintenance-tracking.md) (Behavior 14 and an Assumption),
 [firmware-updates.md](firmware-updates.md) (Behavior 12),
 [command-tracking.md](command-tracking.md) (Behavior 17 and an Assumption) and
@@ -136,7 +137,8 @@ None.
 
 ### Assumptions
 
-* One shared helper in `web/src/lib/` serves all four lists, each keeping its own merge rule.
+* One shared helper in `web/src/lib/` serves all four lists, each keeping its own merge rule; the
+  device list shares its `Changes` (below).
 * An item noted during a read that the server dropped meanwhile stays until a read sent after its
   last change drops it.
 * The helper (`applyRead` and `Changes` in `web/src/lib/reads.ts`) replaces the three per-list
