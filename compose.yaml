@@ -240,7 +240,7 @@ services:
 
   timescale:
     <<: *hardening
-    image: timescale/timescaledb:2.32.1-pg17
+    image: timescale/timescaledb:2.32.2-pg17
     profiles: [timescale]
     read_only: false  # postgres writes outside its data dir (e.g. /var/run/postgresql)
     cap_drop: []
