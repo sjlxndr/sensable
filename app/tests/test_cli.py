@@ -106,9 +106,9 @@ def _sensable(
 def test_setup_and_check_run_the_image_dotenv_names(
     tmp_path: Path, command: str, quote: str
 ) -> None:
-    env = f"SENSABLE_IMAGE={quote}example/app{quote}\nSENSABLE_VERSION={quote}1.2{quote} # pinned\n"
-    if quote:
-        env = f"SENSABLE_IMAGE={quote}example/app{quote}\nSENSABLE_VERSION={quote}1.2{quote}\n"
+    # A trailing comment only after an unquoted value, the subset setup's parse_env reads.
+    comment = "" if quote else " # pinned"
+    env = f"SENSABLE_IMAGE={quote}example/app{quote}\nSENSABLE_VERSION={quote}1.2{quote}{comment}\n"
     root = _checkout(tmp_path, env)
     r, calls = _sensable(tmp_path, root, command)
     assert r.returncode == 0, r.stderr
@@ -165,6 +165,11 @@ def test_pair_refuses_without_setup_or_the_transport(tmp_path: Path) -> None:
     _app_env(root, '["other"]')
     r, calls = _sensable(tmp_path, root, "pair")
     assert r.returncode == 1 and "zigbee2mqtt" in r.stderr
+    assert not [c for c in calls if "mosquitto_pub" in c]
+
+    (root / "data" / "app.env").write_text("SENSABLE_TRANSPORTS='[\"zigbee2mqtt\"]'\n")
+    r, calls = _sensable(tmp_path, root, "pair")
+    assert r.returncode == 1 and "./sensable setup" in r.stderr
     assert not [c for c in calls if "mosquitto_pub" in c]
 
 

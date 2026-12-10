@@ -235,6 +235,16 @@ def test_a_bad_key_fails_setup_and_check_naming_it(  # type: ignore[no-untyped-d
     assert not (root / "data/app.env").exists()
 
 
+@pytest.mark.parametrize("key", ["MQTT_URL", "USERNAME", "PASSWORD_FILE"])
+@pytest.mark.example_config
+def test_a_key_only_the_app_reads_is_refused_in_dotenv(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, key: str
+) -> None:
+    root = _repo(tmp_path, _set(ENV, **{key: "x"}))
+    assert run(root) == 2
+    assert f"SENSABLE_ZIGBEE2MQTT_{key} is not a setting" in capsys.readouterr().err
+
+
 @pytest.mark.example_config
 def test_not_enabled_it_gets_nothing_and_its_keys_are_not_validated(
     tmp_path: Path, no_sensable_env

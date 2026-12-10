@@ -120,6 +120,7 @@ cmd_pair() {
   [[ "$(file_value data/app.env SENSABLE_TRANSPORTS)" == *'"zigbee2mqtt"'* ]] \
     || die "pair opens Zigbee2MQTT's permit join, and SENSABLE_TRANSPORTS does not enable zigbee2mqtt"
   local base; base="$(file_value data/app.env SENSABLE_ZIGBEE2MQTT_BASE_TOPIC)"
+  [[ -n "$base" ]] || die "data/app.env has no Zigbee2MQTT base topic: run ./sensable setup"
   dc exec -T mosquitto true 2>/dev/null || die "stack is not running"
   local pw; pw="$(cat secrets/mqtt_zigbee2mqtt.txt)"
   # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host).

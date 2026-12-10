@@ -148,14 +148,14 @@ Then move the dongle back to the server.
 1. Stop everything, including the simulator: `./sensable down`.
 2. Edit `.env`:
    ```bash
-   COMPOSE_PROFILES=zigbee                        # remove "dev"
-   SENSABLE_ZIGBEE2MQTT_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
+   COMPOSE_PROFILES=zigbee                                     # remove "dev"
+   SENSABLE_ZIGBEE2MQTT_SERIAL_PORT=/dev/serial/by-id/usb-...  # $DEV from step 1
    SENSABLE_ZIGBEE2MQTT_ADAPTER=ember
    SENSABLE_ZIGBEE2MQTT_BAUDRATE=115200
    SENSABLE_ZIGBEE2MQTT_RTSCTS=false
-   SENSABLE_ZIGBEE2MQTT_CHANNEL=25                         # final answer
+   SENSABLE_ZIGBEE2MQTT_CHANNEL=25                             # final answer
    SENSABLE_ZIGBEE2MQTT_SERIAL_GID=20
-   SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND=192.168.1.10            # this host's LAN IP
+   SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND=192.168.1.10             # this host's LAN IP
    ```
 3. Run `./sensable setup`. This removes the simulator's MQTT account. It won't touch an existing
    `data/z2m/configuration.yaml`; it was created with the channel from `.env`, so check it says

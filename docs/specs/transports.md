@@ -2,7 +2,7 @@
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
 implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
-(PR #224).
+(PR #224); phase 2c implemented (PR #225).
 
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and

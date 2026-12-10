@@ -827,6 +827,31 @@ def test_the_apps_password_is_the_transports_shared_one(tmp_path: Path, no_sensa
     assert base64.b64decode(dk) == expect
 
 
+@pytest.mark.example_config
+def test_an_upgrade_rehashes_sensable_for_its_new_password(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """The same users as before 2c, with the app's password file new and newer than passwd."""
+    import time
+
+    root = _repo(tmp_path, BENCH_ENV)
+    assert run(root) == 0
+    new = root / "secrets/transports/mosquitto.txt"
+    new.unlink()
+    time.sleep(0.01)
+    assert run(root) == 0
+    _check_sensable_hash(root, new.read_text().strip())
+
+
+def _check_sensable_hash(root: Path, pw: str) -> None:
+    line = next(
+        ln
+        for ln in (root / "data/mosquitto/config/passwd").read_text().splitlines()
+        if ln.startswith("sensable:")
+    )
+    _, _, it, salt, dk = line.split(":", 1)[1].split("$")
+    expect = hashlib.pbkdf2_hmac("sha512", pw.encode(), base64.b64decode(salt), int(it), 64)
+    assert base64.b64decode(dk) == expect
+
+
 @pytest.mark.parametrize(
     ("env", "names"),
     [
