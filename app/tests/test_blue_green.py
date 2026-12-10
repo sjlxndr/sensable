@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -290,6 +291,70 @@ async def test_ddl_hook_makes_a_killed_migration_roll_back(tmp_path: Path) -> No
     await _run_then_abort(bare)
     await bare.dispose()
     assert await _tables(bare_url) == ["a", "b"]
+
+
+async def test_bus_close_wakes_waiters_and_stops_publishing() -> None:
+    # A demotion ends held SSE streams by closing the bus; the stream loop waits on wait_closed()
+    # alongside its queue, so close() must wake it at once (acceptance criterion 4).
+    from sensable.bus import Bus
+
+    bus = Bus()
+    assert bus.closed is False
+    waiter = asyncio.ensure_future(bus.wait_closed())
+    await asyncio.sleep(0)
+    assert not waiter.done()  # nothing has closed it yet
+    bus.close()
+    await asyncio.wait_for(waiter, timeout=1)  # wakes immediately, not on any timeout
+    assert bus.closed is True
+    async with bus.subscribe() as q:  # publish is a no-op once closed, so no new events queue
+        bus.publish("x", {"a": 1})
+        assert q.empty()
+
+
+async def test_events_stream_ends_promptly_on_bus_close(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # The real /api/v1/events handler must end its stream when the bus closes, within the drain
+    # rather than on its 15s keepalive (acceptance criterion 4). Driven at the raw ASGI level: the
+    # httpx client buffers SSE and cannot observe an incremental end. Prove-red: the pre-wake loop
+    # blocked on q.get() and never ended on close, so the task below never completed.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "active"
+        bus = app.state.svc.bus
+        sent: list[dict[str, Any]] = []
+        connected = asyncio.Event()
+
+        async def receive() -> dict[str, Any]:
+            connected.set()
+            await bus.wait_closed()  # stay "connected" until the demotion; never disconnect first
+            await asyncio.sleep(3600)
+            return {"type": "http.disconnect"}
+
+        async def send(msg: dict[str, Any]) -> None:
+            sent.append(msg)
+
+        scope = {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "path": "/api/v1/events",
+            "raw_path": b"/api/v1/events",
+            "query_string": b"",
+            "root_path": "",
+            "scheme": "https",
+            "headers": [(b"host", b"sensable.test"), (b"x-test-user", b"admin@example.com")],
+            "server": ("sensable.test", 443),
+            "client": ("127.0.0.1", 1234),
+        }
+        task = asyncio.ensure_future(app(scope, receive, send))  # type: ignore[arg-type]
+        await asyncio.wait_for(connected.wait(), timeout=2)
+        await asyncio.sleep(0.05)  # let the stream reach its wait on the bus
+        bus.close()  # what a demotion does
+        await asyncio.wait_for(task, timeout=3)  # the handler returns well under the 15s keepalive
+        assert any(m.get("type") == "http.response.start" for m in sent)
 
 
 async def _upgrade_to(engine: object, revision: str) -> None:
