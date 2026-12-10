@@ -63,7 +63,7 @@ read sent before a change and answered after it puts the older state back:
 4. For a noted item the read does list: a transport entry keeps the page's copy; a request or
    intent merges the read's copy with the page's by the list's own rule (unchanged), taking the
    page's copy as the newer. An item not noted merges as now, the read's copy the newer.
-5. Each read keeps exactly the items noted after it was sent. Reads that overlap or answer out of
+5. Each read treats exactly the items noted after it was sent by Behaviors 3 and 4. Reads that overlap or answer out of
    order each decide by their own send time. A note older than every read in flight is no longer
    needed and can be forgotten.
 
@@ -77,9 +77,10 @@ Acceptance criteria:
    is in flight, answers the read with a copy built before the change (the item left out, or for
    a transport entry carried in its older state), and finds the change kept; each fails before
    the change.
-2. A test shows an item written from a `POST` answer while a read is in flight kept by that read.
-3. A test shows a noted request's `error` text, carried only by the read, kept with the page's
-   ended copy.
+2. For each of the three request lists, a test shows an item written from a `POST` answer while a
+   read is in flight kept by that read.
+3. A test shows a noted request the page holds ended without `error` text, read with that text:
+   the held request is ended and its `error` equals the read's.
 4. A test shows a read sent after a change, answered without the item, dropping it, and the
    existing tests that a read drops an unlisted item it was sent after still pass
    (`maintenance.test.ts`, `store.test.ts`, `firmware.test.ts`, `commands.test.ts`,
@@ -96,8 +97,8 @@ Acceptance criteria:
 * The device list (`GET /devices`), which a read replaces whole while `state`, `availability`
   and `firmware` events change devices: the same defect, filed as
   [#227](https://github.com/sjlxndr/sensable/issues/227).
-* Remote settings: a per-device read merges each request into the held map with `mergeRemote`
-  and never drops a held request.
+* Remote settings: a per-device read replaces only its component's own state, and never writes or
+  drops the held requests (`app.remoteRequests`).
 * The server side: no route, event or payload changes.
 * Lengthening e2e timeouts.
 
