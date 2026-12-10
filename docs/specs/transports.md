@@ -1208,3 +1208,11 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * Setup refuses unknown `SENSABLE_*` keys rather than ignoring them, so a key left under its old
   name fails setup naming it, by the owner's choice (2026-12-09); the error does not name the new
   key, which the CHANGELOG's cutover lists (phase 2c).
+* A hook's `plan` reading a key outside its `keys` raises `KeyError`, a defect in the transport
+  rather than in `.env`, so it is not reported as a setup error (phase 2c).
+* The ACL lists each enabled transport's own users first, then `sensable`, `healthcheck` and
+  `simulator`, so an install with Zigbee2MQTT enabled gets the same file as before (phase 2c).
+* `SENSABLE_ZIGBEE2MQTT_SERIAL_PORT` is read by Compose only, as `SENSABLE_ZIGBEE_SERIAL_PORT`
+  was: setup's configuration always names the container's `/dev/zigbee` (phase 2c).
+* `sensable setup --check` ends with `check ok` and the site's URL, not the counts `check-config`
+  printed (phase 2c).

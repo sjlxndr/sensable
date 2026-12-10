@@ -55,7 +55,8 @@ dc build -q app simulator
 docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" --entrypoint python \
   "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" -c \
   'from pathlib import Path; from sensable.setup import build_plan, render_local_ca
-render_local_ca(build_plan(Path("/work")))'
+from sensable.transports import installed
+render_local_ca(build_plan(Path("/work"), installed()))'
 
 # Refusals 1 and 2, on the shipped files alone: no host port, nothing but Pomerium on the network.
 docker compose -f compose.yaml -f compose.proxy.yaml config --format json | python3 -I -c '
