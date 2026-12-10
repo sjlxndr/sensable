@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
 ---
 

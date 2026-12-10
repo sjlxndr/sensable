@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: blue/green standup, switch cleanly without losing the session
 
-Status: draft
+Status: implemented (PR #223)
 
 ## Requirement
 
