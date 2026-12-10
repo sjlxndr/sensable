@@ -1,6 +1,6 @@
 # Spec: a list read in flight never undoes a newer change
 
-Status: draft. Fixes [#194](https://github.com/sjlxndr/sensable/issues/194) and
+Status: implemented (PR #226). Fixes [#194](https://github.com/sjlxndr/sensable/issues/194) and
 [#190](https://github.com/sjlxndr/sensable/issues/190). Amends
 [maintenance-tracking.md](maintenance-tracking.md) (Behavior 14 and an Assumption),
 [firmware-updates.md](firmware-updates.md) (Behavior 12),
