@@ -1,6 +1,6 @@
 # Spec: firmware updates through the transport contract
 
-Status: implemented (PR #219); the pill as a link, implemented (PR #229).
+Status: implemented (PR #219); the pill as a link, implemented (PR #229); not underlined, implemented (PR #231).
 
 Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
@@ -251,10 +251,10 @@ and needs to know what offering firmware updates takes.
     2026-12-09). It sits in the device page's header beside the Online or Offline pill, and on the
     device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
     beside the card's other pill. It follows each `firmware` event without a reload. On the
-    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`),
-    which the browser follows on the same page, leaving the section's heading clear of the sticky
-    top bar at every width; on the card it stays plain text, since the card is itself a link to
-    the device page (owner, 2026-12-09).
+    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`)
+    with no underline. The browser follows it on the same page, leaving the section's heading
+    clear of the sticky top bar at every width. On the card it stays plain text, since the card
+    is itself a link to the device page (owner, 2026-12-09).
 
 ### The simulator
 
