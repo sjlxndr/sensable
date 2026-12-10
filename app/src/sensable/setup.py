@@ -87,6 +87,8 @@ CORE_KEYS = frozenset(
         "GID",
         "IMAGE",
         "VERSION",
+        "VERSION_BLUE",
+        "VERSION_GREEN",
         "HTTP_BIND",
         "HTTP_PORT",
         "HTTPS_BIND",
@@ -94,6 +96,10 @@ CORE_KEYS = frozenset(
         "PROXY_NETWORK",
         "SIM_DEVICES",
         "SIM_SPEED",
+        # The blue/green cutover's timing knobs, read only by ./sensable (blue-green-standup.md).
+        "CUTOVER_TIMEOUT",
+        "POLL_INTERVAL",
+        "QUIESCE_TIMEOUT",
     )
 )
 _HOST_RE = re.compile(

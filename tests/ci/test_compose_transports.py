@@ -34,6 +34,10 @@ def _config(tmp_path: Path, env: str) -> dict:
             "dev",
             "--profile",
             "zigbee",
+            "--profile",
+            "blue",
+            "--profile",
+            "green",
             "config",
             "--format",
             "json",
@@ -50,12 +54,14 @@ def _config(tmp_path: Path, env: str) -> dict:
 def test_the_app_reads_the_transports_secrets_and_no_old_password(tmp_path: Path):
     conf = _config(tmp_path, "")
     assert "mqtt_sensable" not in conf.get("secrets", {})
-    app = conf["services"]["app"]
-    assert "SENSABLE_MQTT_PASSWORD_FILE" not in app["environment"]
-    assert "mqtt_sensable" not in [s["source"] for s in app.get("secrets", [])]
-    mount = next(v for v in app["volumes"] if v["target"] == "/run/secrets/transports")
-    assert mount["source"] == str(tmp_path / "secrets" / "transports")
-    assert mount["read_only"] is True
+    # The app runs as one of two colors (docs/specs/blue-green-standup.md); both share the anchor.
+    for name in ("app-blue", "app-green"):
+        app = conf["services"][name]
+        assert "SENSABLE_MQTT_PASSWORD_FILE" not in app["environment"]
+        assert "mqtt_sensable" not in [s["source"] for s in app.get("secrets", [])]
+        mount = next(v for v in app["volumes"] if v["target"] == "/run/secrets/transports")
+        assert mount["source"] == str(tmp_path / "secrets" / "transports")
+        assert mount["read_only"] is True
 
 
 def test_the_renamed_keys_reach_zigbee2mqtt_and_the_simulator(tmp_path: Path):

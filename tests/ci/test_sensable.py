@@ -124,8 +124,12 @@ def calls_with_ac(lines: list[str]) -> list[tuple[str, str]]:
 
 
 # ---- criterion 10: #150, config from .env ----
-def test_pair_uses_the_env_base_topic(tmp_path: Path) -> None:
-    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_MQTT_BASE_TOPIC=zt\n")
+def test_pair_uses_the_app_env_base_topic(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    # cmd_pair reads the Zigbee2MQTT base topic setup wrote to data/app.env (docs/specs/transports.md).
+    (work / "data" / "app.env").write_text(
+        'SENSABLE_TRANSPORTS=["zigbee2mqtt"]\nSENSABLE_ZIGBEE2MQTT_BASE_TOPIC=zt\n'
+    )
     r, lines = run(work, "pair", "30")
     assert r.returncode == 0, r.stderr
     assert any("zt/bridge/request/permit_join" in c for c in calls(lines))
