@@ -7,8 +7,8 @@ date: 2026-12-09
 # Blue/green app colors behind a controlled ingress
 
 Carries out [docs/specs/blue-green-standup.md](../specs/blue-green-standup.md): stand a new app
-image up beside the running one, switch to it with no visible outage, and retire the old one,
-without logging the operator out and without two instances corrupting the data while both run.
+image up beside the running one, verify it, switch to it with only a brief pause, and retire the old
+one, without logging the operator out and without two instances corrupting the data while both run.
 
 ## Audience
 
@@ -40,11 +40,12 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 
 1. **A controlled nginx ingress, plus a watched `active_color` file.** `app-blue` and `app-green`
    sit behind a new `ingress` nginx that Pomerium targets once. Each app's role derives from whether
-   its `SENSABLE_COLOR` equals `data/deploy/active_color`, which it watches. The idle color stands up
-   *parked* (no services, no migration, no writes); the active one runs everything; a color that has
-   just handed off is *demoted* (keeps serving reads, writers stopped, writes refused). A switch
-   rewrites `active_color` (a two-phase demote-then-promote handoff) and reloads the ingress upstream
-   (`nginx -s reload`).
+   its `SENSABLE_COLOR` equals `data/deploy/active_color`, which it watches: a color is *active* when
+   they match and *parked* otherwise (no services, no migration, no writes, every non-health route
+   `503`). A cutover is a brief-pause handoff driven by `./sensable`: it writes a neutral value and
+   waits for the old color to confirm `parked` (no writer), then writes the target and waits for it to
+   confirm `active`, then reloads the ingress upstream (`nginx -s reload`). Reads `503` during the
+   pause; the session is untouched.
 2. **A Pomerium upstream variable.** No new container; thread the active color through the render
    base so each cutover rewrites Pomerium's `config.yaml` and Pomerium hot-reloads. The switch
    lives in the auth-config render path and is Pomerium-only.
@@ -58,9 +59,13 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 
 Chosen: **option 1**. It is the only option that lets the new image fully come up and be checked
 before the switch while keeping the switch entirely out of the auth layer, so the session cannot be
-collateral damage. The single-writer invariant is enforced positively (a parked color has no
-services, and a demoted one refuses writes and holds no broker connection) rather than hoped for. A graceful `nginx -s reload` is a better-understood drain
-than rewriting Pomerium's config per deploy, and it works under every verifier.
+collateral damage. The single-writer invariant is enforced positively: a parked color has no
+services and no broker connection and refuses every non-health route, and the handoff stands the old
+color down to parked, confirmed, before the new one promotes, so the two never write at once. A
+graceful `nginx -s reload` is a better-understood drain than rewriting Pomerium's config per deploy,
+and it works under every verifier. The cost, a brief read and write outage during the switch, is
+accepted (the spec's Decision B); an earlier draft kept reads live across an overlapping handoff and a
+gate review found the overlap could not hold single-writer.
 
 Option 2 was rejected because every switch would rewrite the auth config file, so a switch bug
 could log everyone out or misroute, for the sake of saving one small container. Option 3 is a large
@@ -75,27 +80,30 @@ problem we set out to fix.
   stay SSE-aware for `/api/v1/events` (including `worker_shutdown_timeout` so a reload drains held
   streams), re-resolve its upstream through Docker's DNS, and pass `X-Pomerium-Jwt-Assertion`
   through unchanged.
-* The app gains a runtime role with three states (parked, active, demoted). The lifespan's
-  active-start and stop are factored so a role watcher can, without a restart, promote a parked color
-  (build services from the current database, migrate, then start ingest and the writers) and demote an
-  active one (stop them, close MQTT, keep its services for read-serving, refuse writes). A parked color
-  builds nothing and answers only health; a demoted or parked color refuses state-changing `/api/`
-  requests with `503` ahead of the CSRF check. `readyz` reports the settled role, so the handoff never
-  acts on a half-finished transition.
-* A cutover is a two-phase handoff: the old color demotes and confirms it is demoted before the target
-  promotes, so the database and the broker have exactly one writer at every instant. The cost is an
-  ingest gap and a window of retryable `503` writes lasting the target's migration and startup; reads
-  are uninterrupted but briefly stale.
+* The app gains a runtime role with two states (parked, active). The lifespan's active-start and stop
+  are factored so a role watcher can, without a restart, promote a parked color (build services from
+  the current database, migrate if the database is behind, then start ingest and the writers) and
+  demote an active one (stop them, close MQTT, close storage, go parked). A parked color builds nothing
+  and answers only health, refusing every other route with `503` ahead of the CSRF check, so it cannot
+  write by any path. A promotion re-reads `active_color` after migrating and before starting the
+  writers, so an aborted cutover stands it back down to parked without it ever becoming a second
+  writer. `readyz` reports the settled role, so the handoff never acts on a half-finished transition.
+* A cutover is a brief-pause handoff: `./sensable` stands the old color down to parked and confirms it
+  before the target promotes, so the database and the broker have exactly one writer at every instant.
+  The cost is a window, lasting the old color's teardown plus the target's migration and startup, in
+  which the ingress has no active upstream and reads and writes both `503`; the session is untouched.
 * Pomerium's rendered routes target `http://ingress:8000`. The first rollout makes that change once
   (a single Pomerium config rewrite and brief blip); after it the app target is a constant, so a
   version bump no longer rewrites Pomerium and no switch touches it.
-* Only an active container migrates, and a blue/green release's migration must be expand-contract
-  (backward-compatible) so the old color survives the overlap and a `cutover` back is a real
-  rollback; a breaking release is forward-only with a backup, not a blue/green deploy. The
-  discipline is recorded in the spec and AGENTS.md.
+* Only an active container migrates, and it upgrades only when the database is behind its own scripts:
+  a database ahead of the image (a newer image migrated it) is left as-is rather than crashing on
+  Alembic's "can't locate revision". A blue/green release's migration must be expand-contract
+  (backward-compatible), which is what makes a `cutover` back a real rollback: the old image runs its
+  old code against the newer, additively-expanded schema. A breaking release is forward-only with a
+  backup, not a blue/green deploy. The discipline is recorded in the spec and AGENTS.md.
 * `./sensable` grows `standup`, `cutover` and `retire`, `up` starts one color, and `status` shows
   the colors, their roles and images, and the ingress target. Renaming `app` to `app-blue`/
   `app-green` updates every caller of the service name (Compose `depends_on`, the `Makefile`, the
   e2e scripts).
-* SQLite stays single-writer; the demoted/parked write refusal is kept on the `timescale` profile too, where
+* SQLite stays single-writer; the parked write refusal is kept on the `timescale` profile too, where
   Postgres would tolerate more but correctness does not require relaxing it.

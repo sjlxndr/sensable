@@ -179,10 +179,12 @@ uses a database of its own on that server, named after the URL's with the worker
   runs in pre-commit and the local suite).
 - Significant design choices get an ADR in `docs/adr/` (MADR format).
 - A migration shipped in a blue/green release is expand-contract (backward compatible): it only
-  adds tables, nullable or defaulted columns, and indexes, so the old color keeps serving reads and
-  a `cutover` back is a real rollback. Destructive or renaming steps wait for a later release, after
-  the color that needed the old shape is retired; a genuinely breaking release is forward-only
-  (backup and `up` in place, no `cutover` back). See [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md).
+  adds tables, nullable or defaulted columns, and indexes. Promotion upgrades only when the database
+  is behind the image and leaves a database ahead of it alone, so a `cutover` back runs the old code
+  against the newer, additively-expanded schema as a real rollback. Destructive or renaming steps
+  wait for a later release, after the color that needed the old shape is retired; a genuinely
+  breaking release is forward-only (backup and `up` in place, no `cutover` back). See
+  [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md).
 - A spec's `Status:` line in `docs/specs/` is set to `implemented (PR #N)`, with no branch
   name, in the PR's last commit before it is attested. Nothing updates it after the merge, and
   the branch it would name is deleted then.
