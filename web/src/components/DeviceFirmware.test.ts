@@ -26,6 +26,8 @@ vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
   send: (method: string, path: string) =>
     new Promise((resolve, reject) => pending.push({ method, path, resolve, reject })),
+  get: (path: string) =>
+    new Promise((resolve, reject) => pending.push({ method: 'GET', path, resolve, reject })),
 }));
 
 const ID = 'probe:plug';
@@ -305,4 +307,19 @@ describe('the confirmation', () => {
     await settle();
     expect(document.activeElement).toBe(status());
   });
+});
+
+// docs/specs/reads-and-live-events.md, Behavior 2.
+test('a request the POST answers while a read is in flight outlives that read', async () => {
+  setup(['admin']);
+  render(DeviceFirmware, { device: device() });
+  const reading = app.loadFirmware();
+  await fireEvent.click(button('Check for update'));
+  const [read, post] = pending;
+  expect([read!.method, post!.method]).toEqual(['GET', 'POST']);
+  post!.resolve(request());
+  await settle();
+  read!.resolve([]); // built before the request existed
+  await reading;
+  expect(app.firmwareRequests.f1?.status).toBe('pending');
 });

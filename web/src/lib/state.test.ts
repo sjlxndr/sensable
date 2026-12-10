@@ -219,6 +219,37 @@ describe('transports', () => {
     expect(app.site!.transports[0]!.connected).toBe(false);
   });
 
+  test("a transport event during the open's site read outlives that read (#190)", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    const read = deferred();
+    pending['/site'] = () =>
+      read.promise.then(() => ({ transports: [entry({ details: { open: false } })] }));
+    FakeEventSource.all[0]!.onopen!();
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    read.resolve(); // the read's answer was built before the event
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
+  test("a transport event during a reconnect's load outlives it", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    const panels = deferred();
+    pending['/panels'] = () => panels.promise.then(() => []);
+    pending['/site'] = () => Promise.resolve({ transports: [entry({ details: { open: false } })] });
+    FakeEventSource.all[0]!.onopen!(); // a reconnect: load() reads /site with three others
+    await vi.advanceTimersByTimeAsync(0); // /site has answered; /panels has not
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    panels.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
   test('an enabled transport loads on load, when the stream first opens, and on each reconnect', async () => {
     responses['/site'] = { transports: [entry()] };
     await started();
@@ -452,6 +483,18 @@ describe('tracked commands', () => {
     expect(app.commands.c1?.status).toBe('applied');
   });
 
+  // docs/specs/reads-and-live-events.md, Behaviors 2 and 3.
+  test('a command event during a read outlives that read', async () => {
+    const app = await started();
+    const read = deferred();
+    pending['/commands'] = () => read.promise.then(() => []);
+    const reading = app.loadCommands();
+    FakeEventSource.all[0]!.emit('command', intent());
+    read.resolve(); // the read's answer was built before the intent existed
+    await reading;
+    expect(app.commands.c1?.status).toBe('pending');
+  });
+
   test('a read keeps an ended copy an event already brought', async () => {
     const app = await started();
     FakeEventSource.all[0]!.emit(
@@ -527,6 +570,46 @@ describe('firmware', () => {
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(Object.keys(app.firmwareRequests)).toEqual(['f1']);
+  });
+
+  // docs/specs/reads-and-live-events.md, Behaviors 2 to 4.
+  test('a request event during a read outlives that read', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    const read = deferred();
+    pending['/firmware/requests'] = () => read.promise.then(() => []);
+    const reading = app.loadFirmware();
+    FakeEventSource.all[0]!.emit('firmware-request', req());
+    read.resolve();
+    await reading;
+    expect(app.firmwareRequests.f1?.status).toBe('pending');
+  });
+
+  test("a read keeps a changed request's ending and adds the error text only it carries", async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    const ended = { status: 'error', deadline: null, ended: '2026-12-09T10:05:00Z' };
+    const read = deferred();
+    pending['/firmware/requests'] = () =>
+      read.promise.then(() => [req({ ...ended, error: 'no answer' })]);
+    const reading = app.loadFirmware();
+    FakeEventSource.all[0]!.emit('firmware-request', req(ended)); // its own read of the text waits too
+    read.resolve();
+    await reading;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.firmwareRequests.f1?.status).toBe('error');
+    expect(app.firmwareRequests.f1?.error).toBe('no answer');
+  });
+
+  test('a read sent after a change and not listing it drops it', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    FakeEventSource.all[0]!.emit('firmware-request', req());
+    await app.loadFirmware();
+    expect(app.firmwareRequests.f1).toBeUndefined();
   });
 
   test('events merge by id, and an error ending reads the list again for its text', async () => {
