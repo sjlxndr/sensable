@@ -30,7 +30,8 @@ that a second ingester would double. And the operator's login is a Pomerium cook
 ## Decision Drivers
 
 * The operator's session must survive a switch untouched.
-* Exactly one container writes the database and holds the MQTT identity at every instant.
+* At most one container writes the database and holds the MQTT identity at any instant, and never two
+  (the brief pause has zero writers by design).
 * The new image is verified to fully come up (build, migrate, ready) before any traffic moves to it.
 * A botched switch must not be able to break authentication.
 * Keep the stack minimal and hardened; add as little always-on surface as possible.
@@ -85,9 +86,11 @@ problem we set out to fix.
   the current database, migrate if the database is behind, then start ingest and the writers) and
   demote an active one (stop them, close MQTT, close storage, go parked). A parked color builds nothing
   and answers only health, refusing every other route with `503` ahead of the CSRF check, so it cannot
-  write by any path. A promotion re-reads `active_color` after migrating and before starting the
-  writers, so an aborted cutover stands it back down to parked without it ever becoming a second
-  writer. `readyz` reports the settled role, so the handoff never acts on a half-finished transition.
+  write by any path. A promotion re-reads `active_color` after migrating and before any side-effecting
+  build step (rewriting the users file, rescoping alerts) or any writer, so an aborted cutover stands
+  it back down to parked having run at most the migration and never writing application data. A
+  demotion refuses new requests and drains in-flight ones before closing storage. `readyz` reports the
+  settled role, so the handoff never acts on a half-finished transition.
 * A cutover is a brief-pause handoff: `./sensable` stands the old color down to parked and confirms it
   before the target promotes, so the database and the broker have exactly one writer at every instant.
   The cost is a window, lasting the old color's teardown plus the target's migration and startup, in
