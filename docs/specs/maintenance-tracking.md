@@ -128,9 +128,9 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
     request by `id`. Where two copies differ, an ended one is kept over a pending one, then one
     carrying `error` text over one without, and otherwise the newer replaces the held one. A
     read keeps the requests it lists and any a `maintenance` event brought while it was in
-    flight ([reads-and-live-events.md](reads-and-live-events.md)). A `maintenance` event that ends a request as `error`
-    makes the app read `GET /maintenance`, which carries the error text. Nobody else reads it:
-    the endpoint refuses them.
+    flight ([reads-and-live-events.md](reads-and-live-events.md)). A `maintenance` event that
+    ends a request as `error` makes the app read `GET /maintenance`, which carries the error
+    text. Nobody else reads it: the endpoint refuses them.
 15. Each place shows the held request with the latest `created` for the device, if any.
 16. **The Set up devices panel** lists a device in Zigbee2MQTT's device list that has a held
     request, as well as the devices it lists today, and the row shows a line under the

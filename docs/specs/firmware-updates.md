@@ -147,8 +147,8 @@ and needs to know what offering firmware updates takes.
     of maintenance-tracking.md's Behavior 14: one copy per `id`, an ended copy over a pending
     one, then one with `error` text over one without, else the newer; a read keeps what it
     lists and what an event brought while it was in flight
-    ([reads-and-live-events.md](reads-and-live-events.md)); an event that ends a request as `error` makes the web read the list again for the
-    text. Nobody else reads it.
+    ([reads-and-live-events.md](reads-and-live-events.md)); an event that ends a request as
+    `error` makes the web read the list again for the text. Nobody else reads it.
 
 ### Status
 
