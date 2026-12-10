@@ -2,6 +2,10 @@
 
 Status: implemented (PR #177).
 
+Amended by [transports.md](transports.md), phase 2c: the renderer's base holds `routes`, each
+enabled transport's admin-only routes, in place of the Zigbee2MQTT route's `z2m_route` and
+`z2m_domain`.
+
 **Audience:** whoever implements or reviews item S4 of
 [the configurability plan](../plans/configurability.md) (decision D4), and whoever later
 touches who may sign in. It says what an admin can change about other users, how the change
