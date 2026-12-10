@@ -163,7 +163,6 @@ class AppState {
       // Before the site: pages render once it is set, and a location page needs its panels.
       this.panels = panels;
       this.site = this.withChanges(site, changed);
-      this.transportChanges.end(changed);
       this.me = me;
       this.alerts = alerts;
       await this.loadDevices();
