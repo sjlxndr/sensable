@@ -139,7 +139,7 @@ async def test_promotion_rebuilds_services(
         f.write_text("blue\n")
         await app.state.reconcile()  # re-promote
         assert app.state.role == "active"
-        assert app.state.svc is not first  # a fresh Services, not the demoted one
+        assert app.state.svc is not first  # a fresh Services, not the stood-down one
         assert migrations["n"] == 2  # built on the first promotion and again on the rollback
 
 

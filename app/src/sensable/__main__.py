@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 resp = urllib.request.urlopen("http://127.0.0.1:8000/readyz", timeout=5)
                 code, body = resp.status, resp.read()
-            except urllib.error.HTTPError as exc:  # 503 while parked, starting, stopping, or not ready
+            except urllib.error.HTTPError as exc:  # 503 while not active, or not yet ready
                 code, body = exc.code, exc.read()
         except OSError:
             print("role=unreachable ready=0")
