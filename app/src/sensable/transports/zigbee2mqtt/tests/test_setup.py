@@ -186,7 +186,11 @@ def test_the_route_reaches_admins_and_not_a_listed_viewer(tmp_path: Path, no_sen
 
 @pytest.mark.example_config
 def test_the_app_reads_what_setup_writes(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
-    root = _repo(tmp_path, _set(RENAMED, MAX_DEVICES="3"))
+    root = _repo(tmp_path / "default", ENV)
+    assert run(root) == 0
+    assert "SENSABLE_ZIGBEE2MQTT_MAX_DEVICES" not in parse_env(root / "data/app.env")
+
+    root = _repo(tmp_path / "set", _set(RENAMED, MAX_DEVICES="3"))
     assert run(root) == 0
     app = parse_env(root / "data/app.env")
     assert app["SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"] == "zb"
@@ -203,10 +207,6 @@ def test_the_app_reads_what_setup_writes(tmp_path: Path, no_sensable_env) -> Non
     assert s.url == "mqtt://mosquitto:1883" and s.username == "sensable"
     assert str(s.password_file) == "/run/secrets/transports/mosquitto.txt"
     assert s.base_topic == "zb" and s.max_devices == 3
-
-    root = _repo(tmp_path / "default", ENV)
-    assert run(root) == 0
-    assert "SENSABLE_ZIGBEE2MQTT_MAX_DEVICES" not in parse_env(root / "data/app.env")
 
 
 @pytest.mark.parametrize(

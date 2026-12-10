@@ -13,10 +13,10 @@ def main(argv: list[str] | None = None) -> int:
     serve = sub.add_parser("serve", help="run the web app (default)")
     serve.add_argument("--host", default="0.0.0.0")  # noqa: S104 - inside the container network
     serve.add_argument("--port", type=int, default=8000)
-    sub.add_parser("check-config", help="validate the site config and exit")
     sub.add_parser("schema", help="print the JSON Schema for config/sensable.yaml")
     st = sub.add_parser("setup", help="validate config, generate secrets, render service configs")
     st.add_argument("--root", default=".", help="repository root (default: current directory)")
+    st.add_argument("--check", action="store_true", help="validate only, writing nothing")
     sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
     rp = sub.add_parser(
         "render-pomerium",
@@ -40,26 +40,12 @@ def main(argv: list[str] | None = None) -> int:
         schema = site_config_schema(installed_kinds(), installed_types())
         print(json.dumps(schema, indent=2))
         return 0
-    if args.cmd == "check-config":
-        from .config import Settings, load_site_config
-
-        s = Settings()
-        try:
-            cfg = load_site_config(s.config_file)
-        except Exception as exc:
-            print(f"config error: {exc}", file=sys.stderr)
-            return 1
-        print(
-            f"ok: {len(cfg.auth.users)} users, {len(cfg.locations)} locations, "
-            f"{len(cfg.alerts.rules)} rules"
-        )
-        return 0
     if args.cmd == "setup":
         from pathlib import Path
 
         from .setup import run
 
-        return run(Path(args.root).resolve())
+        return run(Path(args.root).resolve(), check=args.check)
     if args.cmd == "render-pomerium":
         import signal
         from pathlib import Path

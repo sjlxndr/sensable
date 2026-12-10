@@ -29,6 +29,34 @@ unset COMPOSE_FILE
 
 dc() { docker compose "$@"; }
 
+# The value of key $2 in the env file $1, read as setup's parse_env reads it: KEY=VALUE lines,
+# '#' comments, optional matching quotes, a ' #' comment after an unquoted value; the last wins.
+file_value() {
+  local file="$1" key="$2" line k v found=""
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    k="${line%%=*}"; k="${k%"${k##*[![:space:]]}"}"
+    [[ "$k" == "$key" ]] || continue
+    v="${line#*=}"; v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+    if (( ${#v} >= 2 )) && [[ "${v:0:1}" == "${v: -1}" && ( "${v:0:1}" == "'" || "${v:0:1}" == '"' ) ]]; then
+      v="${v:1:${#v}-2}"
+    elif [[ "$v" == *" #"* ]]; then
+      v="${v%% \#*}"; v="${v%"${v##*[![:space:]]}"}"
+    fi
+    found="$v"
+  done < "$file"
+  printf '%s' "$found"
+}
+
+# The app image, named as Compose names it: the environment, else .env, else the default.
+image() {
+  local name="${SENSABLE_IMAGE:-$(file_value .env SENSABLE_IMAGE)}"
+  local version="${SENSABLE_VERSION:-$(file_value .env SENSABLE_VERSION)}"
+  printf '%s:%s' "${name:-sensable}" "${version:-local}"
+}
+
 ensure_files() {
   [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
   [[ -f config/sensable.yaml ]] || die "config/sensable.yaml not found: cp config/sensable.example.yaml config/sensable.yaml and edit it"
@@ -47,19 +75,19 @@ cmd_setup() {
   mkdir -p data secrets && chmod 700 secrets
   fix_owner
   # Build the app image only if it's missing (`./sensable build` forces a rebuild).
-  docker image inspect "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" >/dev/null 2>&1 || dc build app
+  docker image inspect "$(image)" >/dev/null 2>&1 || dc build app
   # Setup runs inside the app image, so the host needs nothing but Docker.
   docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" -w /work \
-    --entrypoint sensable "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" setup --root /work
+    --entrypoint sensable "$(image)" setup --root /work
   fix_owner
 }
 
 cmd_check() {
   ensure_files
   dc config --quiet
-  docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD/config/sensable.yaml:/config/sensable.yaml:ro" \
-    -e SENSABLE_CONFIG_FILE=/config/sensable.yaml --entrypoint sensable \
-    "${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}" check-config
+  # Every validation setup runs, on the checkout mounted read-only.
+  docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work:ro" -w /work \
+    --entrypoint sensable "$(image)" setup --root /work --check
 }
 
 cmd_backup() {
@@ -87,11 +115,16 @@ cmd_restore() {
 
 cmd_pair() {
   local secs="${1:-120}"
+  # What setup wrote from .env, so the topic is the one Zigbee2MQTT was given.
+  [[ -f data/app.env ]] || die "data/app.env not found: run ./sensable setup"
+  [[ "$(file_value data/app.env SENSABLE_TRANSPORTS)" == *'"zigbee2mqtt"'* ]] \
+    || die "pair opens Zigbee2MQTT's permit join, and SENSABLE_TRANSPORTS does not enable zigbee2mqtt"
+  local base; base="$(file_value data/app.env SENSABLE_ZIGBEE2MQTT_BASE_TOPIC)"
   dc exec -T mosquitto true 2>/dev/null || die "stack is not running"
   local pw; pw="$(cat secrets/mqtt_zigbee2mqtt.txt)"
   # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host).
   dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u zigbee2mqtt -P "$pw" \
-    -t "${SENSABLE_MQTT_BASE_TOPIC:-zigbee2mqtt}/bridge/request/permit_join" -m "{\"time\": $secs}"
+    -t "$base/bridge/request/permit_join" -m "{\"time\": $secs}"
   echo "permit join open for ${secs}s; put the device in pairing mode now"
 }
 

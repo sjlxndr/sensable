@@ -15,7 +15,7 @@ Steps marked ⚠️ change the host or the coordinator. Read them before running
 - [ ] The stack runs with the simulator: `COMPOSE_PROFILES=dev`, `./sensable up`, the UI shows
       the simulated devices, and you can sign in from your phone.
 - [ ] You have a backup of the current state: `./sensable backup`.
-- [ ] The final Zigbee channel is chosen (`SENSABLE_ZIGBEE_CHANNEL`, default 25). Check which 2.4
+- [ ] The final Zigbee channel is chosen (`SENSABLE_ZIGBEE2MQTT_CHANNEL`, default 25). Check which 2.4
       GHz Wi-Fi channels your access points use: channel 25 sits above Wi-Fi channel 11, 15 sits
       between Wi-Fi 1 and 6, 20 between 6 and 11. **Changing it after pairing means re-pairing every
       device.**
@@ -86,7 +86,7 @@ Containers run as your user, so your user's group must be able to open the devic
 stat -c '%G %g' "$(readlink -f "$DEV")"   # usually: dialout 20
 ```
 
-Put that group id in `.env` as `SENSABLE_SERIAL_GID` (default 20). You don't need to add yourself to
+Put that group id in `.env` as `SENSABLE_ZIGBEE2MQTT_SERIAL_GID` (default 20). You don't need to add yourself to
 `dialout` on the host; only the container gets the group.
 
 ## 2. Check, and if needed flash, the coordinator firmware
@@ -122,8 +122,8 @@ docker run --rm --device "$(readlink -f "$DEV")":/dev/zigbee \
 ⚠️ **Flashing** (reversible: you can always flash another image, but don't unplug mid-flash):
 
 1. Download a Zigbee **NCP** firmware for the ZBDongle-E (EFR32MG21). Use **software flow
-   control, 115200 baud**, because that's what `SENSABLE_ZIGBEE_RTSCTS=false` and
-   `SENSABLE_ZIGBEE_BAUDRATE=115200` expect. Sources:
+   control, 115200 baud**, because that's what `SENSABLE_ZIGBEE2MQTT_RTSCTS=false` and
+   `SENSABLE_ZIGBEE2MQTT_BAUDRATE=115200` expect. Sources:
    - ITead's official repo: `github.com/itead/Sonoff_Zigbee_Dongle_Firmware` (Dongle-E → EZNet
      folder)
    - Community builds: `github.com/darkxst/silabs-firmware-builder` releases
@@ -149,13 +149,13 @@ Then move the dongle back to the server.
 2. Edit `.env`:
    ```bash
    COMPOSE_PROFILES=zigbee                        # remove "dev"
-   SENSABLE_ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
-   SENSABLE_ZIGBEE_ADAPTER=ember
-   SENSABLE_ZIGBEE_BAUDRATE=115200
-   SENSABLE_ZIGBEE_RTSCTS=false
-   SENSABLE_ZIGBEE_CHANNEL=25                         # final answer
-   SENSABLE_SERIAL_GID=20
-   SENSABLE_Z2M_FRONTEND_BIND=192.168.1.10            # this host's LAN IP
+   SENSABLE_ZIGBEE2MQTT_SERIAL_PORT=/dev/serial/by-id/usb-...   # $DEV from step 1
+   SENSABLE_ZIGBEE2MQTT_ADAPTER=ember
+   SENSABLE_ZIGBEE2MQTT_BAUDRATE=115200
+   SENSABLE_ZIGBEE2MQTT_RTSCTS=false
+   SENSABLE_ZIGBEE2MQTT_CHANNEL=25                         # final answer
+   SENSABLE_ZIGBEE2MQTT_SERIAL_GID=20
+   SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND=192.168.1.10            # this host's LAN IP
    ```
 3. Run `./sensable setup`. This removes the simulator's MQTT account. It won't touch an existing
    `data/z2m/configuration.yaml`; it was created with the channel from `.env`, so check it says
@@ -192,7 +192,7 @@ it means re-pairing everything.
 Common failures:
 | Log says | Cause / fix |
 |---|---|
-| `Error: Failed to open serial port ... Permission denied` | `SENSABLE_SERIAL_GID` doesn't match the device's group |
+| `Error: Failed to open serial port ... Permission denied` | `SENSABLE_ZIGBEE2MQTT_SERIAL_GID` doesn't match the device's group |
 | `no such file or directory` for `/dev/serial/by-id/...` | wrong path in `.env`, or brltty grabbed it (step 1) |
 | `ASH ... RSTACK timeout` / `Failed to start EZSP layer` | firmware too old or a hardware-flow-control image (step 2), or the wrong baud rate |
 | `Resource busy` | something else holds the port: `sudo lsof "$(readlink -f "$DEV")"` |
@@ -203,7 +203,7 @@ Open the Zigbee2MQTT admin page at `http://<host-LAN-IP>:8080`. It asks for the 
 `data/z2m/secret.yaml` (`frontend_auth_token`).
 
 To pair from a phone or anywhere off the LAN, turn on the admin-only route instead
-([ADR-0007](adr/0007-z2m-frontend-lan-only.md)): set `SENSABLE_Z2M_PROXY_ROUTE=true` in `.env`, add
+([ADR-0007](adr/0007-z2m-frontend-lan-only.md)): set `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE=true` in `.env`, add
 DNS for `z2m.<domain>`, then apply the change as the README's
 [Configuration](../README.md#configuration) section says. With `SENSABLE_TLS=local` or `acme`, the
 certificate covers the name without further steps. With `tunnel`, add `z2m.<domain>` as a public
@@ -250,8 +250,10 @@ to the greenhouse. Sensors pair to whatever is nearest, so they should find the 
 3. **Outdoor sensor** (`outdoor_th`): same procedure under the eave. Rename to `outdoor_th`, the
    same way.
 
-Names must match `config/sensable.yaml` for labels, locations and rules to apply. Other names still
-show up in the UI, just without your labels. Once an admin has moved locations into Sensable
+Where labels, locations and alert rules still come from `config/sensable.yaml`, names must match
+that file for them to apply; once an admin has moved them into Sensable, the file no longer sets
+them, and the name matters only to you. Other names still show up in the UI, just without your
+labels. Once an admin has moved locations into Sensable
 (**Admin → Locations**), set a new device's location under **Devices → Set up devices**, and any
 device's from its page.
 

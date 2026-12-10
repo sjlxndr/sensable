@@ -101,7 +101,7 @@ sim_pub() {
 
 dc run --rm checker z2m 404 || fail "z2m route served before it was turned on"
 pom="$(dc ps -q pomerium)"
-echo SENSABLE_Z2M_PROXY_ROUTE=true >> .env
+echo SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE=true >> .env
 up_healthy
 dc run --rm checker z2m 302 || miss "Pomerium did not load the z2m route"
 [[ "$(dc ps -q pomerium)" == "$pom" ]] || miss "Pomerium was recreated to load its config"

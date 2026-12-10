@@ -1,7 +1,7 @@
 # Putting Sensable on the Internet
 
 Pick one with `SENSABLE_TLS` (ADR-0006). The Zigbee2MQTT admin page is never on the public route
-unless you explicitly enable `SENSABLE_Z2M_PROXY_ROUTE` (admin role only).
+unless you explicitly enable `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE` (admin role only).
 
 ## Option A: port forwarding (`SENSABLE_TLS=acme`)
 
@@ -26,7 +26,7 @@ and can see the traffic. The domain must use Cloudflare DNS.
 1. Cloudflare dashboard → Zero Trust → Networks → Tunnels → create a tunnel (cloudflared type) and
    copy its **token**.
 2. Add two public hostnames to the tunnel, both with service `http://pomerium:80`:
-   `<domain>` and `auth.<domain>`. With `SENSABLE_Z2M_PROXY_ROUTE=true`, add `z2m.<domain>` the same
+   `<domain>` and `auth.<domain>`. With `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE=true`, add `z2m.<domain>` the same
    way.
 3. `.env`:
    ```bash
@@ -53,7 +53,7 @@ Needs Docker Compose 2.24 or later. The proxy must run as a container and serve 
 on 443; a proxy installed directly on the host, or on another port, is not supported.
 
 1. DNS: point `<domain>` and `auth.<domain>` at the host, as for the proxy's other sites (and
-   `z2m.<domain>` if you turn on `SENSABLE_Z2M_PROXY_ROUTE`).
+   `z2m.<domain>` if you turn on `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`).
 2. Create the shared network once. It belongs to neither stack, so `./sensable down` leaves it
    alone:
    ```bash
@@ -99,7 +99,7 @@ on 443; a proxy installed directly on the host, or on another port, is not suppo
    ```
    and recreate it (`docker compose up -d nginx`).
 5. Get certificates for `<domain>` and `auth.<domain>` (and `z2m.<domain>` with
-   `SENSABLE_Z2M_PROXY_ROUTE`) the way your proxy gets its others. With certbot's webroot, the
+   `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`) the way your proxy gets its others. With certbot's webroot, the
    challenge arrives over plain HTTP, so add and load the port-80 server block below first, on its
    own: the 443 block names certificate files that don't exist yet, and `nginx -t` fails on it.
    Then, with `-w` the directory nginx serves as `root` for `/.well-known/acme-challenge/`:
@@ -154,7 +154,7 @@ server {
 ```
 
 Add `z2m.<domain>` to both `server_name` lines (and the certificate) if you turn on
-`SENSABLE_Z2M_PROXY_ROUTE`. The same `location` block, with test certificates, runs in the local
+`SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`. The same `location` block, with test certificates, runs in the local
 suite as `tests/e2e/proxy.sh`.
 
 Anything else on the shared network can reach Pomerium without TLS, so attach only the proxy.

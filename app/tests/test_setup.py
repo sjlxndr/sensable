@@ -906,6 +906,7 @@ def _fresh(tmp_path: Path, name: str) -> Path:
     return tmp_path / name
 
 
+@pytest.mark.example_config
 def test_a_hook_reading_a_key_outside_its_keys_fails(tmp_path: Path) -> None:
     import dataclasses
 
