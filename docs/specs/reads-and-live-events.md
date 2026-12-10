@@ -55,8 +55,8 @@ read sent before a change and answered after it puts the older state back:
 2. The page notes the key of each item it changes outside a read: a request's or intent's `id`,
    or a transport entry's `kind`, whether the change came from a live event or from the answer
    to the page's own `POST`. A read is in flight from when it is sent until its answer is
-   applied; for `load()`, which applies `/site` after reading several endpoints, that is until
-   it applies `/site`.
+   applied; for `load()`, which applies `/site` after reading several endpoints, that is at least
+   until it applies `/site` (the page may go on noting after, unused).
 3. When a read's answer is applied, the page holds what the read lists, and also keeps its own
    copy of each item noted after the read was sent that the read does not list. Anything else
    the read does not list is dropped, as now.

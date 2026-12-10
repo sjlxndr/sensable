@@ -250,6 +250,20 @@ describe('transports', () => {
     expect(app.site!.transports).toEqual([opened]);
   });
 
+  test("a transport event during a site event's read outlives that read", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    const read = deferred();
+    pending['/site'] = () =>
+      read.promise.then(() => ({ transports: [entry({ details: { open: false } })] }));
+    FakeEventSource.all[0]!.emit('site', {});
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    read.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
   test('an enabled transport loads on load, when the stream first opens, and on each reconnect', async () => {
     responses['/site'] = { transports: [entry()] };
     await started();
@@ -494,6 +508,13 @@ describe('tracked commands', () => {
     read.resolve(); // the read's answer was built before the intent existed
     await reading;
     expect(app.commands.c1?.status).toBe('pending');
+  });
+
+  test('a read sent after an intent changed and not listing it drops it', async () => {
+    const app = await started();
+    FakeEventSource.all[0]!.emit('command', intent());
+    await app.loadCommands();
+    expect(app.commands.c1).toBeUndefined();
   });
 
   test('a read keeps an ended copy an event already brought', async () => {

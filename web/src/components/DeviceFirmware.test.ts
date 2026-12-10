@@ -323,3 +323,13 @@ test('a request the POST answers while a read is in flight outlives that read', 
   await reading;
   expect(app.firmwareRequests.f1?.status).toBe('pending');
 });
+
+test('a POST answered after its request ended keeps the ending', async () => {
+  setup(['admin']);
+  render(DeviceFirmware, { device: device() });
+  await fireEvent.click(button('Check for update'));
+  app.holdFirmwareRequest(request({ status: 'ok', deadline: null, ended: '2026-12-09T10:00:05Z' }));
+  pending[0]!.resolve(request());
+  await settle();
+  expect(app.firmwareRequests.f1?.status).toBe('ok');
+});
