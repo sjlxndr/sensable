@@ -23,20 +23,28 @@ vi.mock('uplot', () => {
 });
 
 // What `GET /commands` answers, and how many times the page asked.
-const server = vi.hoisted(() => ({ commands: [] as unknown[], reads: 0, posted: 0 }));
+const server = vi.hoisted(() => ({
+  commands: [] as unknown[],
+  reads: 0,
+  posted: 0,
+  // Each read is answered once this settles, with the list as it was when the read was sent.
+  held: Promise.resolve(),
+  answer: { status: 'pending', intent: null } as unknown,
+}));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
   get: (path: string) => {
     if (path === '/commands') {
       server.reads++;
-      return Promise.resolve(server.commands);
+      const list = server.commands;
+      return server.held.then(() => list);
     }
     if (path.startsWith('/alert-events')) return Promise.resolve({ items: [] });
     return new Promise(() => {});
   },
   send: () => {
     server.posted++;
-    return Promise.resolve({ status: 'pending', intent: null });
+    return Promise.resolve(server.answer);
   },
 }));
 
@@ -114,6 +122,8 @@ beforeEach(() => {
   server.commands = [];
   server.reads = 0;
   server.posted = 0;
+  server.held = Promise.resolve();
+  server.answer = { status: 'pending', intent: null };
   app.devices = { plug: plug() };
   app.commands = {};
   app.me = testMe(['operator'], { units: 'celsius' });
@@ -269,4 +279,19 @@ describe('the device transport', () => {
     render(DevicePage, { id: 'plug' });
     expect(screen.queryByRole('region', { name: 'Control' })).toBeNull();
   });
+});
+
+// docs/specs/reads-and-live-events.md, Behavior 2.
+test('an intent the POST answers while a read is in flight outlives that read', async () => {
+  vi.stubGlobal('confirm', () => true);
+  render(DevicePage, { id: 'plug' });
+  let answer!: () => void;
+  server.held = new Promise((done) => (answer = done));
+  const reading = app.loadCommands(); // built before the intent existed
+  server.answer = { status: 'pending', intent: intent() };
+  await fireEvent.click(screen.getByRole('button', { name: /State: On/ }));
+  await settle();
+  answer();
+  await reading;
+  expect(app.commands.c1?.status).toBe('pending');
 });

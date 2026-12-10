@@ -11,6 +11,9 @@ answers, their audit entries, and the controls' status line) and
 [device-adoption.md](device-adoption.md) (which devices the Set up list shows). This spec fills
 in what ADR-0023 left to it.
 
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request the page
+changed while the read was in flight (Behavior 14).
+
 ## Audience
 
 Whoever builds the change, who takes the behavior and the acceptance criteria from here, and the
@@ -124,9 +127,10 @@ gate reviewer. Operators land here to learn where a re-interview's progress and 
     every reconnect, and applies `maintenance` events as they arrive, keeping one copy of each
     request by `id`. Where two copies differ, an ended one is kept over a pending one, then one
     carrying `error` text over one without, and otherwise the newer replaces the held one. A
-    read keeps only the requests it lists. A `maintenance` event that ends a request as `error`
-    makes the app read `GET /maintenance`, which carries the error text. Nobody else reads it:
-    the endpoint refuses them.
+    read keeps the requests it lists and any the page changed, by `maintenance` event or `POST`
+    answer, while it was in flight ([reads-and-live-events.md](reads-and-live-events.md)). A
+    `maintenance` event that ends a request as `error` makes the app read `GET /maintenance`,
+    which carries the error text. Nobody else reads it: the endpoint refuses them.
 15. Each place shows the held request with the latest `created` for the device, if any.
 16. **The Set up devices panel** lists a device in Zigbee2MQTT's device list that has a held
     request, as well as the devices it lists today, and the row shows a line under the
@@ -270,8 +274,9 @@ None yet.
 * No feedback on the device page between a successful press and the outcome is the owner's
   rule (Constraints). WCAG 2.2's 4.1.3 asks that a status message shown be exposed to assistive
   technology; the outcome is, through the status line, and nothing is shown before it.
-* A `GET /maintenance` read sent before a request's `POST` and answered after its event leaves
-  that request off the page until its next event or read, as for commands.
+* Superseded by [reads-and-live-events.md](reads-and-live-events.md): a `GET /maintenance` read
+  sent before a request's `POST` and answered after it keeps the request its `POST` answer or
+  event brought meanwhile.
 * After **Done** on a set-up device with a held request, the panel announces "{label} is set
   up." as today and the row stays until the request is dropped.
 * The claims about Zigbee2MQTT (it answers once, sets no timeout, and loses the answer on a

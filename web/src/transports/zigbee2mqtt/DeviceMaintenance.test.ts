@@ -6,7 +6,9 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
+import { app } from '../../lib/state.svelte';
 import type { Device } from '../../lib/types';
+import { testMe } from '../../testing/me';
 import DeviceMaintenance from './DeviceMaintenance.svelte';
 import type { MaintenanceRequest } from './maintenance';
 import { zigbee2mqtt } from './store.svelte';
@@ -25,6 +27,8 @@ vi.mock('../../lib/api', async (actual) => ({
   ...(await actual<typeof import('../../lib/api')>()),
   send: (method: string, path: string) =>
     new Promise((resolve, reject) => pending.push({ method, path, resolve, reject })),
+  get: (path: string) =>
+    new Promise((resolve, reject) => pending.push({ method: 'GET', path, resolve, reject })),
 }));
 
 const IEEE = '0x00158d0000000001';
@@ -67,6 +71,7 @@ const hold = (...rs: MaintenanceRequest[]) => {
 beforeEach(() => {
   pending.length = 0;
   zigbee2mqtt.maintenance = {};
+  app.me = null;
 });
 
 describe('the maintenance controls', () => {
@@ -220,4 +225,20 @@ describe('the maintenance controls', () => {
     await settle();
     expect(document.activeElement).toBe(button('Re-interview'));
   });
+});
+
+// docs/specs/reads-and-live-events.md, Behavior 2.
+test('a request the POST answers while a read is in flight outlives that read', async () => {
+  app.me = testMe(['admin']);
+  render(DeviceMaintenance, { device: device() });
+  const reading = zigbee2mqtt.load();
+  await fireEvent.click(button('Re-interview'));
+  await settle();
+  const [read, post] = pending;
+  expect([read!.method, post!.method]).toEqual(['GET', 'POST']);
+  post!.resolve(request());
+  await settle();
+  read!.resolve([]); // built before the request existed
+  await reading;
+  expect(zigbee2mqtt.maintenance.m1?.status).toBe('pending');
 });

@@ -37,16 +37,6 @@ export function mergeRequest(
   return incoming;
 }
 
-/** A `GET /transports/zigbee2mqtt/maintenance` read applied to what the page holds: only the listed requests remain. */
-export function mergeRequests(
-  held: Record<string, MaintenanceRequest>,
-  read: MaintenanceRequest[],
-): Record<string, MaintenanceRequest> {
-  const out: Record<string, MaintenanceRequest> = {};
-  for (const r of read) out[r.id] = mergeRequest(held[r.id], r);
-  return out;
-}
-
 export function latestRequest(
   requests: Record<string, MaintenanceRequest>,
   device: string,

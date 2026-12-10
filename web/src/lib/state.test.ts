@@ -162,7 +162,7 @@ describe('the live stream', () => {
 
   test('stays one stream when the tab becomes visible before the first load finishes', async () => {
     const site = deferred();
-    pending['/site'] = () => site.promise.then(() => ({}));
+    pending['/site'] = () => site.promise.then(() => ({ transports: [] }));
     const { app } = await import('./state.svelte');
     app.start(transports);
     becomeVisible();
@@ -219,6 +219,51 @@ describe('transports', () => {
     expect(app.site!.transports[0]!.connected).toBe(false);
   });
 
+  test("a transport event during the open's site read outlives that read (#190)", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    const read = deferred();
+    pending['/site'] = () =>
+      read.promise.then(() => ({ transports: [entry({ details: { open: false } })] }));
+    FakeEventSource.all[0]!.onopen!();
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    read.resolve(); // the read's answer was built before the event
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
+  test("a transport event during a reconnect's load outlives it", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    const panels = deferred();
+    pending['/panels'] = () => panels.promise.then(() => []);
+    pending['/site'] = () => Promise.resolve({ transports: [entry({ details: { open: false } })] });
+    FakeEventSource.all[0]!.onopen!(); // a reconnect: load() reads /site with three others
+    await vi.advanceTimersByTimeAsync(0); // /site has answered; /panels has not
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    panels.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
+  test("a transport event during a site event's read outlives that read", async () => {
+    responses['/site'] = { transports: [entry({ details: { open: false } })] };
+    const app = await started();
+    const read = deferred();
+    pending['/site'] = () =>
+      read.promise.then(() => ({ transports: [entry({ details: { open: false } })] }));
+    FakeEventSource.all[0]!.emit('site', {});
+    const opened = entry({ details: { open: true } });
+    FakeEventSource.all[0]!.emit('transport', opened);
+    read.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.site!.transports).toEqual([opened]);
+  });
+
   test('an enabled transport loads on load, when the stream first opens, and on each reconnect', async () => {
     responses['/site'] = { transports: [entry()] };
     await started();
@@ -264,9 +309,10 @@ describe('transports', () => {
 
 describe('site events', () => {
   test('a site event reloads the site and the device list', async () => {
-    responses['/site'] = { locations_source: 'config', locations: [] };
+    responses['/site'] = { transports: [], locations_source: 'config', locations: [] };
     const app = await started();
     responses['/site'] = {
+      transports: [],
       locations_source: 'database',
       locations: [{ id: 'shed', name: 'Shed', parent: null }],
     };
@@ -278,7 +324,7 @@ describe('site events', () => {
     );
     expect(app.site!.locations_source).toBe('database');
     expect(app.site!.locations.map((l) => l.id)).toEqual(['shed']);
-    responses['/site'] = {};
+    responses['/site'] = { transports: [] };
   });
 
   test('a site event reloads /me, so new default preferences apply', async () => {
@@ -452,6 +498,25 @@ describe('tracked commands', () => {
     expect(app.commands.c1?.status).toBe('applied');
   });
 
+  // docs/specs/reads-and-live-events.md, Behaviors 2 and 3.
+  test('a command event during a read outlives that read', async () => {
+    const app = await started();
+    const read = deferred();
+    pending['/commands'] = () => read.promise.then(() => []);
+    const reading = app.loadCommands();
+    FakeEventSource.all[0]!.emit('command', intent());
+    read.resolve(); // the read's answer was built before the intent existed
+    await reading;
+    expect(app.commands.c1?.status).toBe('pending');
+  });
+
+  test('a read sent after an intent changed and not listing it drops it', async () => {
+    const app = await started();
+    FakeEventSource.all[0]!.emit('command', intent());
+    await app.loadCommands();
+    expect(app.commands.c1).toBeUndefined();
+  });
+
   test('a read keeps an ended copy an event already brought', async () => {
     const app = await started();
     FakeEventSource.all[0]!.emit(
@@ -527,6 +592,29 @@ describe('firmware', () => {
     FakeEventSource.all[0]!.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(Object.keys(app.firmwareRequests)).toEqual(['f1']);
+  });
+
+  // docs/specs/reads-and-live-events.md, Behaviors 2 to 4.
+  test('a request event during a read outlives that read', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    const read = deferred();
+    pending['/firmware/requests'] = () => read.promise.then(() => []);
+    const reading = app.loadFirmware();
+    FakeEventSource.all[0]!.emit('firmware-request', req());
+    read.resolve();
+    await reading;
+    expect(app.firmwareRequests.f1?.status).toBe('pending');
+  });
+
+  test('a read sent after a change and not listing it drops it', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    FakeEventSource.all[0]!.emit('firmware-request', req());
+    await app.loadFirmware();
+    expect(app.firmwareRequests.f1).toBeUndefined();
   });
 
   test('events merge by id, and an error ending reads the list again for its text', async () => {

@@ -30,13 +30,6 @@ export function mergeIntent(held: Intent | undefined, incoming: Intent): Intent 
   return held.sends > incoming.sends ? held : incoming;
 }
 
-/** A `GET /commands` read applied to what the page holds: only the listed intents remain. */
-export function mergeList(held: Record<string, Intent>, read: Intent[]): Record<string, Intent> {
-  const out: Record<string, Intent> = {};
-  for (const it of read) out[it.id] = mergeIntent(held[it.id], it);
-  return out;
-}
-
 export function latestFor(
   intents: Record<string, Intent>,
   device: string,

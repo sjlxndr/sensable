@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError, get, onSessionExpired, SessionExpired } from './api';
-import { mergeIntent, mergeList, type Intent } from './commands';
+import { mergeIntent, type Intent } from './commands';
 import {
   mergeRequest as mergeFirmwareRequest,
-  mergeRequests as mergeFirmware,
   type FirmwareRequest,
   type FirmwareStatus,
 } from './firmware';
 import type { TempUnit } from './format';
 import { DEFAULT_RANGE_HOURS } from './ranges';
+import { applyRead, Changes } from './reads';
 import { mergeRemote, requestKey, type RemoteRequest } from './remote';
 import type { TransportModule } from './transport';
 import type {
@@ -46,6 +46,9 @@ class AppState {
   remoteRequests = $state<Record<string, RemoteRequest>>({});
   /** Firmware checks and updates by id; admins only (docs/specs/firmware-updates.md, Behavior 12). */
   firmwareRequests = $state<Record<string, FirmwareRequest>>({});
+  private commandChanges = new Changes();
+  private firmwareChanges = new Changes();
+  private transportChanges = new Changes();
   /** Bumped per device on each `automation` event; its Automation rules section reads them again
    * (docs/specs/automations.md). */
   automationChanges = $state<Record<string, number>>({});
@@ -149,6 +152,7 @@ class AppState {
   }
 
   async load(): Promise<void> {
+    const changed = this.transportChanges.begin();
     try {
       const [site, me, alerts, panels] = await Promise.all([
         get<Site>('/site'),
@@ -158,7 +162,7 @@ class AppState {
       ]);
       // Before the site: pages render once it is set, and a location page needs its panels.
       this.panels = panels;
-      this.site = site;
+      this.site = this.withChanges(site, changed);
       this.me = me;
       this.alerts = alerts;
       await this.loadDevices();
@@ -169,7 +173,22 @@ class AppState {
     } catch (e) {
       if (e instanceof SessionExpired) return;
       this.error = e instanceof ApiError ? e.detail : String(e);
+    } finally {
+      this.transportChanges.end(changed);
     }
+  }
+
+  /** A `/site` answer, keeping the transport entries changed while it was read. */
+  private withChanges(site: Site, changed: ReadonlySet<string>): Site {
+    const held = Object.fromEntries((this.site?.transports ?? []).map((t) => [t.kind, t]));
+    const transports = applyRead(
+      held,
+      site.transports,
+      (t) => t.kind,
+      changed,
+      (_, t) => t,
+    );
+    return { ...site, transports: Object.values(transports) };
   }
 
   async loadDevices(): Promise<void> {
@@ -191,7 +210,7 @@ class AppState {
    */
   async reloadSite(): Promise<void> {
     try {
-      this.site = await get<Site>('/site');
+      await this.readSite();
       await this.loadDevices();
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
@@ -208,10 +227,17 @@ class AppState {
    * sent to no stream. Panels are left as they are, so charts do not fetch again. */
   private async loadSite(): Promise<void> {
     try {
-      this.site = await get<Site>('/site');
+      await this.readSite();
     } catch {
       /* next event or reconnect will retry */
     }
+  }
+
+  private readSite(): Promise<void> {
+    return this.transportChanges.read(
+      () => get<Site>('/site'),
+      (site, changed) => (this.site = this.withChanges(site, changed)),
+    );
   }
 
   async loadPanels(): Promise<void> {
@@ -224,7 +250,11 @@ class AppState {
 
   async loadCommands(): Promise<void> {
     try {
-      this.commands = mergeList(this.commands, await get<Intent[]>('/commands'));
+      await this.commandChanges.read(
+        () => get<Intent[]>('/commands'),
+        (list, changed) =>
+          (this.commands = applyRead(this.commands, list, (it) => it.id, changed, mergeIntent)),
+      );
     } catch {
       /* the next reconnect or deadline read will retry */
     }
@@ -234,13 +264,32 @@ class AppState {
   async loadFirmware(): Promise<void> {
     if (!this.has('admin')) return;
     try {
-      this.firmwareRequests = mergeFirmware(
-        this.firmwareRequests,
-        await get<FirmwareRequest[]>('/firmware/requests'),
+      await this.firmwareChanges.read(
+        () => get<FirmwareRequest[]>('/firmware/requests'),
+        (list, changed) =>
+          (this.firmwareRequests = applyRead(
+            this.firmwareRequests,
+            list,
+            (r) => r.id,
+            changed,
+            mergeFirmwareRequest,
+          )),
       );
     } catch {
       /* the next reconnect will retry */
     }
+  }
+
+  /** An intent from a `command` event or a command's answer. */
+  holdCommand(it: Intent): void {
+    this.commands[it.id] = mergeIntent(this.commands[it.id], it);
+    this.commandChanges.note(it.id);
+  }
+
+  /** A request from a `firmware-request` event or a check's or update's answer. */
+  holdFirmwareRequest(r: FirmwareRequest): void {
+    this.firmwareRequests[r.id] = mergeFirmwareRequest(this.firmwareRequests[r.id], r);
+    this.firmwareChanges.note(r.id);
   }
 
   /** What each enabled transport keeps for itself. */
@@ -311,8 +360,7 @@ class AppState {
       if (d) d.availability = m.state;
     });
     es.addEventListener('command', (ev) => {
-      const it = JSON.parse((ev as MessageEvent).data) as Intent;
-      this.commands[it.id] = mergeIntent(this.commands[it.id], it);
+      this.holdCommand(JSON.parse((ev as MessageEvent).data) as Intent);
     });
     es.addEventListener('remote-setting', (ev) => {
       const r = JSON.parse((ev as MessageEvent).data) as RemoteRequest;
@@ -329,7 +377,7 @@ class AppState {
     });
     es.addEventListener('firmware-request', (ev) => {
       const r = JSON.parse((ev as MessageEvent).data) as FirmwareRequest;
-      this.firmwareRequests[r.id] = mergeFirmwareRequest(this.firmwareRequests[r.id], r);
+      this.holdFirmwareRequest(r);
       // The event leaves out an error's text: read the list for it.
       if (r.status === 'error') void this.loadFirmware();
     });
@@ -349,6 +397,7 @@ class AppState {
       const i = this.site.transports.findIndex((x) => x.kind === t.kind);
       if (i >= 0) this.site.transports[i] = t;
       else this.site.transports.push(t);
+      this.transportChanges.note(t.kind);
     });
     // Every installed transport's events, each handled only while its transport is enabled: the
     // site the stream opens with may not have loaded yet.
