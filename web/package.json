@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@testing-library/svelte": "5.4.2",
     "@tsconfig/svelte": "5.0.9",
     "eslint": "10.16.0",
