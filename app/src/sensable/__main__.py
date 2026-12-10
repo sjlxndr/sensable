@@ -116,14 +116,17 @@ def main(argv: list[str] | None = None) -> int:
         from .config import Settings
         from .storage import migrate
 
-        async def _check() -> bool:
+        async def _check() -> str:
             engine = create_async_engine(Settings().database_url)
             try:
-                return await migrate.pending(engine)
+                return await migrate.classify(engine)
             finally:
                 await engine.dispose()
 
-        print("pending" if asyncio.run(_check()) else "current")
+        # fresh/behind: a cutover would upgrade; at-head: current; ahead: a newer image migrated it,
+        # so a cutover leaves the schema as-is (skip-upgrade-when-ahead).
+        report = {"fresh": "pending", "behind": "pending", "at-head": "current", "ahead": "ahead"}
+        print(report[asyncio.run(_check())])
         return 0
 
     import uvicorn

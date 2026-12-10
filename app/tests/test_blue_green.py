@@ -205,15 +205,103 @@ async def test_blue_green_off_is_always_active(
             assert (await c.get("/api/v1/devices")).status_code == 200
 
 
-async def test_migration_pending_tracks_the_database(tmp_path: Path) -> None:
+async def test_classify_the_four_cases(tmp_path: Path) -> None:
+    # The read-only classifier backs both the migration step and standup's probe
+    # (acceptance criterion 9). fresh -> behind -> at-head, plus a stamped future revision -> ahead.
+    from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from sensable.storage import migrate
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/m.db")
     try:
-        assert await migrate.pending(engine) is True  # fresh database, behind the scripts' head
+        assert await migrate.classify(engine) == "fresh"  # nothing stamped
+        await _upgrade_to(engine, "0001")
+        assert await migrate.classify(engine) == "behind"  # a known revision short of head
         await migrate.upgrade(engine)
-        assert await migrate.pending(engine) is False  # now at head
+        assert await migrate.classify(engine) == "at-head"
+        async with engine.begin() as conn:  # a revision this image's scripts cannot resolve
+            await conn.execute(text("UPDATE alembic_version SET version_num = '9999_future'"))
+        assert await migrate.classify(engine) == "ahead"
     finally:
         await engine.dispose()
+
+
+async def test_upgrade_skips_when_at_head_or_ahead(tmp_path: Path) -> None:
+    # skip-upgrade-when-ahead (acceptance criterion 9): an ahead database is left as-is and does not
+    # raise, where Alembic's own upgrade-to-head would raise "Can't locate revision".
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from sensable.storage import migrate
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/m.db")
+    try:
+        assert await migrate.upgrade(engine) == "fresh"  # fresh upgrades to head
+        assert await migrate.upgrade(engine) == "at-head"  # second run is a no-op
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE alembic_version SET version_num = '9999_future'"))
+        assert await migrate.upgrade(engine) == "ahead"  # does not raise, leaves the schema as-is
+        assert await migrate.classify(engine) == "ahead"  # still ahead: nothing was applied
+    finally:
+        await engine.dispose()
+
+
+async def test_ddl_hook_makes_a_killed_migration_roll_back(tmp_path: Path) -> None:
+    # The per-backend transactional-DDL hook (acceptance criterion 9): with it applied, DDL that is
+    # aborted before commit rolls back; without it, SQLite's pysqlite autocommits the DDL and the
+    # tables survive (the prove-red case the comment below exercises).
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from sensable.storage import migrate
+
+    async def _tables(url: str) -> list[str]:
+        eng = create_async_engine(url)
+        try:
+            async with eng.connect() as conn:
+                return list(
+                    (
+                        await conn.execute(
+                            text("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+                        )
+                    ).scalars()
+                )
+        finally:
+            await eng.dispose()
+
+    async def _run_then_abort(engine: object) -> None:
+        with pytest.raises(RuntimeError):
+            async with engine.begin() as conn:  # type: ignore[attr-defined]
+                await conn.execute(text("CREATE TABLE a (id INTEGER PRIMARY KEY)"))
+                await conn.execute(text("CREATE TABLE b (id INTEGER PRIMARY KEY)"))
+                raise RuntimeError("killed mid-migration")
+
+    hooked_url = f"sqlite+aiosqlite:///{tmp_path}/hooked.db"
+    engine = create_async_engine(hooked_url)
+    migrate.make_ddl_transactional(engine)
+    await _run_then_abort(engine)
+    await engine.dispose()
+    assert await _tables(hooked_url) == []  # the hook rolled the DDL back
+
+    # Prove red: the same abort without the hook leaves the tables behind (pysqlite autocommits DDL).
+    bare_url = f"sqlite+aiosqlite:///{tmp_path}/bare.db"
+    bare = create_async_engine(bare_url)
+    await _run_then_abort(bare)
+    await bare.dispose()
+    assert await _tables(bare_url) == ["a", "b"]
+
+
+async def _upgrade_to(engine: object, revision: str) -> None:
+    """Upgrade to a specific revision, so a test can put a database in the `behind` state."""
+    from alembic import command
+
+    from sensable.storage.migrate import alembic_config
+
+    def _run(conn: object) -> None:
+        cfg = alembic_config()
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, revision)
+
+    async with engine.begin() as conn:  # type: ignore[attr-defined]
+        await conn.run_sync(_run)
