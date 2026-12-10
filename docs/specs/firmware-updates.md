@@ -251,9 +251,9 @@ and needs to know what offering firmware updates takes.
     2026-12-09). It sits in the device page's header beside the Online or Offline pill, and on the
     device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
     beside the card's other pill. It follows each `firmware` event without a reload. On the
-    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`),
-    not underlined, which the browser follows on the same page, leaving the section's heading
-    clear of the sticky top bar at every width; on the card it stays plain text, since the card
+    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`)
+    with no underline. The browser follows it on the same page, leaving the section's heading
+    clear of the sticky top bar at every width. On the card it stays plain text, since the card
     is itself a link to the device page (owner, 2026-12-09).
 
 ### The simulator
