@@ -432,7 +432,7 @@ from `.env` (Compose unions them), so `blue`/`green` never clobber `zigbee`, `de
 2. The two states ([parked/active](#states)) and a runtime role watcher that moves between them
    without a restart: promote (open storage, migrate if behind, the cancel check in
    [the handoff](#handoff), then the side-effecting build and ingest and the four writers) and demote
-   (refuse new requests, end any held SSE stream, drain the rest, stop the workers, close MQTT, close
+   (refuse new requests, end any held SSE stream, stop the workers, close MQTT, drain the rest, close
    storage, go parked). Promote and demote in one container are serialized by a single lock the watcher
    holds, so they never interleave; the cancel check in [the handoff](#handoff) closes the window where
    an aborted promotion could become a writer. The lifespan is factored so its active-start and its
@@ -579,10 +579,12 @@ Each names a test shape.
 * Asset and API skew during a switch: a browser holding the old PWA's hashed assets or an old service
   worker precache list may request paths the new image no longer serves until it reloads. File an issue
   if it bites; the service worker and hashed assets make it self-healing on reload in the common case.
+  Filed as [#232](https://github.com/sjlxndr/sensable/issues/232).
 * A pre-migration backup as a second safety net. The backend transactional-DDL hook
   ([Migrations and rollback](#migrations-and-rollback)) already rolls back a *killed* migration; a
   snapshot taken before each migrate would additionally guard a migration that applies cleanly but is
-  itself wrong, at the cost of a backup on every cutover. File an issue if that extra guard is wanted.
+  itself wrong, at the cost of a backup on every cutover. Filed as
+  [#233](https://github.com/sjlxndr/sensable/issues/233).
 
 ## Assumptions
 
