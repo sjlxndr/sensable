@@ -356,8 +356,13 @@ def create_app(
         async def _promote() -> None:
             app.state.role = "starting"
             # Phase 1: open storage and migrate. These, and the open's WAL pragma, are the only
-            # writes before the cancel check.
-            storage = await Storage.open(settings.database_url)
+            # writes before the cancel check. A failure here (a broken migration) must not leave the
+            # role stuck at starting with nothing open, so reset to parked and re-raise.
+            try:
+                storage = await Storage.open(settings.database_url)
+            except BaseException:
+                app.state.role = "parked"
+                raise
             # Phase 2: the cancel check. Re-read active_color; if it no longer names this color, or
             # cannot be read, stand down having run at most the migration and no side-effecting
             # build step, writer or broker identity.
@@ -404,14 +409,13 @@ def create_app(
             # the drain leaves no writer but the one in-flight request.
             s = app.state.svc
             app.state.role = "stopping"
-            app.state.svc = None
             if s is not None:
                 s.bus.close()
+                # Stop the background writers and release MQTT before the drain, so even a demotion
+                # that cannot finish the drain leaves no writer but the one in-flight request. svc
+                # stays set and storage stays open across the drain, so a request already past the
+                # role check completes against them rather than hitting None or a closed database.
                 await _stop_tasks(s)
-                s.commands.close()
-                s.remote.close()
-                s.firmware.close()
-                s.transports.close()
                 if not await app.state.inflight.drain(settings.drain_grace_seconds):
                     # A request did not finish in time, so storage cannot close without tearing a
                     # live connection out from under it, and reporting parked would let the cutover
@@ -420,12 +424,18 @@ def create_app(
                     # this color while the teardown is pending, and the cutover's quiesce timeout
                     # hard-stops the container, ending the request with the process (criterion 5).
                     app.state.draining = s
+                    app.state.svc = None
                     log.warning(
                         "demotion drain timed out; holding in stopping for hard-stop",
                         extra={"color": settings.color},
                     )
                     return
+                s.commands.close()
+                s.remote.close()
+                s.firmware.close()
+                s.transports.close()
                 await s.storage.close()
+            app.state.svc = None
             app.state.role = "parked"
             log.info("Sensable parked", extra={"color": settings.color})
 

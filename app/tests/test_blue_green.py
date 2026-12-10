@@ -286,6 +286,56 @@ async def test_stuck_stopping_color_is_not_re_promoted_over_a_live_writer(
         app.state.inflight.leave()
 
 
+async def test_active_runs_workers_and_demote_stops_them(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # Criteria 3 and 4 with background=True: an active color actually runs the background writers, and
+    # a demotion stops them (releasing the MQTT identity) before it parks. The other tests run with
+    # background=False, where the workers never start, so their `tasks == []` is vacuous; this proves
+    # the stop against running workers. Deleting _stop_tasks leaves tasks non-empty and fails here.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    app = create_app(
+        _settings(tmp_path, request, "blue", f),
+        site_config(),
+        verifier=HeaderVerifier(),
+        background=True,
+        transports=TRANSPORTS,
+    )
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "active"
+        s = app.state.svc
+        assert s is not None and s.tasks  # the workers are running
+        f.write_text("green\n")
+        await app.state.reconcile()  # demote
+        assert app.state.role == "parked"
+        assert s.tasks == []  # _stop_tasks ran: workers cancelled, MQTT identity released
+        assert s.transports.connected is False
+
+
+async def test_transient_read_error_leaves_the_role_unchanged(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A transient read error (an OSError other than "not found") on active_color leaves the role
+    # unchanged rather than demoting on a flaky read (docs/specs/blue-green-standup.md). Deleting the
+    # `except OSError: return None` branch lets the error propagate and fails this.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "active"
+        orig = Path.read_text
+
+        def boom(self: Path, *a: Any, **k: Any) -> str:
+            if self == f:
+                raise OSError("transient read error")
+            return orig(self, *a, **k)
+
+        monkeypatch.setattr(Path, "read_text", boom)
+        await app.state.reconcile()
+        assert app.state.role == "active"  # unchanged, not demoted on a flaky read
+
+
 async def test_readyz_echoes_the_observed_active_color(
     tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:

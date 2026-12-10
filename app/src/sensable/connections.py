@@ -162,6 +162,10 @@ class Connection:
                                 extra={"transport": self.kind, "topic": str(msg.topic)},
                             )
             except aiomqtt.MqttError as exc:
+                # Mark down at once, before the backoff sleep, or readiness and transports.connected
+                # would report connected with a dead client for the whole retry delay.
+                self.client = None
+                self._set(False)
                 log.warning(
                     "mqtt disconnected; retrying",
                     extra={
@@ -174,9 +178,9 @@ class Connection:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
             finally:
-                # Every exit of an attempt, whether a broker error or the task being cancelled when
-                # the color stands down, marks the connection down and drops the client, so a color
-                # that is not active holds no broker identity.
+                # Also covers the task being cancelled when the color stands down (no except runs
+                # then), so a color that is not active holds no broker identity. _set is idempotent,
+                # so repeating it after the except path is harmless.
                 self.client = None
                 self._set(False)
 
