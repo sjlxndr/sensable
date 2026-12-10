@@ -111,3 +111,12 @@ None.
 * One shared helper in `web/src/lib/` serves all four lists, each keeping its own merge rule.
 * An item noted during a read that the server dropped meanwhile stays until a read sent after its
   last change drops it.
+* The helper (`applyRead` and `Changes` in `web/src/lib/reads.ts`) replaces the three per-list
+  read functions, and the per-list tests that a read drops what it does not list go through it.
+* Each list's owner has one method that holds an item and notes it (`app.holdCommand`,
+  `app.holdFirmwareRequest`, `zigbee2mqtt.hold`), used by the event and the `POST` answer alike;
+  the firmware `POST` answer now merges with the held copy rather than replacing it.
+* Criterion 3's test runs at unit level with each list's real merge rule: in the page, the
+  `error` event's own read also brings the text, so a page-level test cannot fail on it.
+* A `/site` answer is applied as a `Site` that always carries `transports`; the state tests'
+  fixtures without it gained an empty list.

@@ -39,7 +39,7 @@
     error = null;
     try {
       const r = await send<FirmwareRequest>('POST', `${path}/${action}`);
-      app.firmwareRequests[r.id] = r;
+      app.holdFirmwareRequest(r);
       return true;
     } catch (e) {
       error = e instanceof ApiError ? e.detail : String(e);

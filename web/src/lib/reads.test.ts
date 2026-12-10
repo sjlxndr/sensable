@@ -24,7 +24,9 @@ describe('applyRead', () => {
     const larger = (held: Item | undefined, next: Item) =>
       item(next.id, Math.max(held?.v ?? 0, next.v));
     expect(applyRead({ a: item('a', 5) }, [item('a', 2)], byId, new Set(), larger).a!.v).toBe(5);
-    expect(applyRead({ a: item('a', 1) }, [item('a', 4)], byId, new Set(['a']), larger).a!.v).toBe(4);
+    expect(applyRead({ a: item('a', 1) }, [item('a', 4)], byId, new Set(['a']), larger).a!.v).toBe(
+      4,
+    );
   });
 
   test('an unlisted item changed during the read stays; any other unlisted item is dropped', () => {
