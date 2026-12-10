@@ -247,7 +247,7 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
             "SENSABLE_TLS=proxy needs COMPOSE_FILE=compose.yaml:compose.proxy.yaml in .env"
         )
     app_settings = _app_settings(env, verifier)
-    parts = _transport_parts(env, transports, root, domain, simulator="dev" in profiles)
+    parts = _transport_parts(env, transports, root, domain, profiles)
     if env.errors:
         raise SetupError("invalid .env:\n  - " + "\n  - ".join(env.errors))
 
@@ -279,7 +279,7 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
 
 
 def _transport_parts(
-    env: Env, transports: list[Transport], root: Path, domain: str, *, simulator: bool
+    env: Env, transports: list[Transport], root: Path, domain: str, profiles: set[str]
 ) -> list[SetupPart]:
     """Each enabled transport's part, its app keys checked as the app will check them; problems
     go to ``env.errors``."""
@@ -288,7 +288,6 @@ def _transport_parts(
     for kind in enabled:
         if kind not in by_kind:
             env.errors.append(f"SENSABLE_TRANSPORTS names {kind}, which is not installed")
-    profiles = {p.strip() for p in env.get("COMPOSE_PROFILES", "").split(",") if p.strip()}
     for t in transports:
         if t.setup is not None and t.setup.profile in profiles and t.kind not in enabled:
             env.errors.append(
@@ -300,6 +299,7 @@ def _transport_parts(
         plugin = by_kind.get(kind)
         if plugin is None or plugin.setup is None:
             continue
+        simulator = "dev" in profiles
         part = plugin.setup.plan(TransportEnv(env, plugin.setup.keys, root, domain, simulator))
         for key, value in part.app_env.items():
             if "'" in value or value.endswith("\\"):
