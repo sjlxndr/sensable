@@ -6,6 +6,7 @@ import type { Property } from './types';
 
 const prop = (property: string, type: Property['type'], unit?: string): Property => ({
   property,
+  source: 'self-description',
   type,
   name: property,
   unit,

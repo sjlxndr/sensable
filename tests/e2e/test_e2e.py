@@ -622,6 +622,100 @@ def test_label_a_device(browser: Browser) -> None:
     relabel("Outdoor ambient", "Outdoor ambient")
 
 
+def test_override_a_property(browser: Browser) -> None:
+    """An admin overrides a property's label and clears it (docs/specs/transports.md,
+    criteria 14 and 37). Leaves no override behind."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+
+    def outdoor() -> dict:
+        devices = page.evaluate(
+            "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+        )
+        return next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    def humidity() -> dict:
+        return next(p for p in outdoor()["properties"] if p["property"] == "humidity")
+
+    before = humidity()
+    assert before["override"] is None
+    shown = before["label"] or before["name"]
+    page.goto(f"{BASE}/devices/{outdoor()['id']}")
+    section = page.get_by_role("region", name="Properties")
+
+    def row(name: str):
+        header = page.get_by_role("rowheader", name=name, exact=True)
+        return section.get_by_role("row").filter(has=header)
+
+    expect(row(shown)).to_contain_text(before["unit"])
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    expect(form.get_by_role("heading", name=f"Override {shown}", exact=True)).to_be_focused()
+    label = form.get_by_role("group", name="Label")
+    label.get_by_role("checkbox", name="Override").check()
+    label.get_by_role("textbox", name="Label").fill("Relative humidity")
+    form.get_by_role("button", name="Save", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text(f"Saved the override of {shown}.")
+    expect(row("Relative humidity")).to_contain_text("Override, over")
+    assert humidity()["override"] == {"label": "Relative humidity"}
+    assert humidity()["label"] == "Relative humidity"
+
+    section.get_by_role("button", name="Edit Relative humidity", exact=True).click()
+    form = section.get_by_role("form", name="Override Relative humidity", exact=True)
+    form.get_by_role("button", name="Clear override", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text("Cleared the override of Relative humidity.")
+    expect(row(shown)).not_to_contain_text("Override")
+    assert humidity()["override"] is None
+    assert humidity()["label"] == before["label"]
+
+
+def test_override_typed_values(browser: Browser) -> None:
+    """An admin adds an enum value that reads as a number, as text, and sees the inherited
+    values of the field the override names (docs/specs/transports.md, criteria 39 and 40).
+    Leaves no override behind."""
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+
+    def outdoor() -> dict:
+        devices = page.evaluate(
+            "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+        )
+        return next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+
+    def units() -> dict:
+        return next(p for p in outdoor()["properties"] if p["property"] == "temperature_units")
+
+    before = units()
+    assert before["override"] is None
+    shown = before["label"] or before["name"]
+    page.goto(f"{BASE}/devices/{outdoor()['id']}")
+    section = page.get_by_role("region", name="Properties")
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    values = form.get_by_role("group", name="Values")
+    values.get_by_role("checkbox", name="Override").check()
+    values.get_by_role("button", name="Add value", exact=True).click()
+    added = values.get_by_role("textbox", name=f"Value {len(before['values']) + 1}", exact=True)
+    expect(added).to_be_focused()
+    added.fill("1")
+    form.get_by_role("button", name="Save", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text(f"Saved the override of {shown}.")
+    after = units()
+    assert after["override"] == {"values": [*before["values"], "1"]}
+    assert after["below"] == {"values": before["values"]}
+
+    section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
+    form = section.get_by_role("form", name=f"Override {shown}", exact=True)
+    values = form.get_by_role("group", name="Values")
+    values.get_by_role("checkbox", name="Override").uncheck()
+    expect(values).to_contain_text(f"From Device: {', '.join(before['values'])}")
+    form.get_by_role("button", name="Clear override", exact=True).click()
+    expect(section.get_by_role("status")).to_have_text(f"Cleared the override of {shown}.")
+    assert units()["override"] is None
+
+
 def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     """site-settings.md criterion 9: an admin changes the default theme and the description; an
     open page of a user with no saved preferences takes the theme, and the manifest answers the
@@ -952,6 +1046,52 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
     assert sent == 202
     expect(row).to_contain_text("Re-interviewing…")
     expect(row).to_contain_text("Re-interviewed.", timeout=20000)
+
+
+def test_firmware_update(browser: Browser) -> None:
+    """firmware-updates.md criterion 12: an admin turns firmware updates on, checks and updates
+    the simulated plug from its page and sees the progress and "Update finished"; a viewer sees
+    the status and no controls. Moves features into Sensable, which keeps their values."""
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = admin.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    page_url = f"{BASE}/devices/{plug['id']}"
+
+    viewer = login(browser, "family@example.com")
+    viewer.goto(page_url)
+    section = viewer.get_by_role("region", name="Firmware")
+    expect(section).to_contain_text("Update available", timeout=20000)
+    expect(section).to_contain_text("1")
+    expect(section.get_by_role("button")).to_have_count(0)
+
+    admin.goto(f"{BASE}/admin")
+    features = admin.get_by_role("region", name="Features")
+    features.get_by_role("button", name="Manage features in Sensable").click()
+    admin.get_by_role("button", name="Switch").click()
+    switch = features.get_by_role("checkbox", name="Firmware updates")
+    expect(switch).not_to_be_checked(timeout=20000)
+    switch.check()
+    expect(switch).to_be_checked()
+
+    admin.goto(page_url)
+    section = admin.get_by_role("region", name="Firmware")
+    status = section.get_by_role("status")
+    section.get_by_role("button", name="Check for update").click()
+    expect(status).to_have_text("Check: update available", timeout=20000)
+
+    section.get_by_role("button", name="Update firmware").click()
+    dialog = admin.get_by_role("dialog")
+    expect(dialog).to_contain_text("Update the firmware of Greenhouse outlet from 1 to 2?")
+    dialog.get_by_role("button", name="Update").click()
+    expect(status).to_be_focused()
+    # The simulator takes 6 s, reporting its progress as it goes.
+    expect(admin.get_by_text(re.compile(r"^Updating: \d+%"))).to_be_visible(timeout=20000)
+    expect(status).to_have_text("Update finished", timeout=30000)
+    expect(section).to_contain_text("Up to date", timeout=20000)
+    expect(viewer.get_by_role("region", name="Firmware")).to_contain_text("Up to date")
 
 
 def test_navigation_stays_in_view(browser: Browser) -> None:

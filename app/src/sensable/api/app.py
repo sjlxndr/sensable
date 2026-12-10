@@ -32,6 +32,7 @@ from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..features import Features
+from ..firmware import Firmware
 from ..ingest import Ingest
 from ..kind_schemas import openapi_with_kinds
 from ..layout import Layout, Locations
@@ -104,6 +105,7 @@ class Services:
     site_settings: SiteSettings
     users: Users
     automations: Automations
+    firmware: Firmware
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
 
     @property
@@ -122,6 +124,7 @@ async def build_services(
     storage = await Storage.open(settings.database_url)
     device_settings = DeviceSettings(cfg)
     registry = Registry(cfg, device_settings)
+    registry.load_overrides(await storage.load_overrides())
     registry.load_rows(await storage.list_devices(), transports.provisional)
     bus = Bus()
     layout = Layout(cfg)
@@ -188,6 +191,11 @@ async def build_services(
     await automations.load()
     ingest.automations = automations
     await automations.tick()  # not yet connected: works out each output's status, sends nothing
+    firmware = Firmware(registry, transports, alerts, bus)
+    alerts.firmware = firmware.status
+    alerts.firmware_offered = firmware.offers
+    ingest.firmware = firmware
+    await firmware.start()
     return Services(
         settings,
         cfg,
@@ -212,6 +220,7 @@ async def build_services(
         site_settings,
         users,
         automations,
+        firmware,
     )
 
 
@@ -259,6 +268,7 @@ async def _shutdown(active: Services | None, retired: list[Services]) -> None:
         seen.add(id(s))
         s.commands.close()
         s.remote.close()
+        s.firmware.close()
         s.transports.close()
         await _stop_tasks(s)
         await s.storage.close()

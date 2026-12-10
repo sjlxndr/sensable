@@ -276,6 +276,16 @@ remote_settings = Table(
     Column("ended_at", UTCDateTime(), nullable=True),
 )
 
+# An admin's override of one property's spec, the fields it names (docs/specs/transports.md).
+property_overrides = Table(
+    "property_overrides",
+    metadata,
+    Column("device_id", String(64), primary_key=True),
+    Column("property", String(128), primary_key=True),
+    Column("fields", JSONType, nullable=False),
+    Column("updated_at", UTCDateTime(), nullable=False),
+)
+
 # Rules that set a device's on/off property from sensor readings (docs/specs/automations.md).
 automation_outputs = Table(
     "automation_outputs",

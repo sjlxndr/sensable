@@ -52,7 +52,7 @@ notes and source fields below come from a message captured from the owner's sens
   from wherever Sensable is. A feature flag, off by default (Decided), settles it the way ADR-0015
   and ADR-0010 settled the same tension for pairing and device control.
 * **The MQTT grant against z2m-maintenance's Threat model.** Refusal 6 in
-  [z2m-maintenance.md](../specs/z2m-maintenance.md) holds the app's MQTT user to five
+  [z2m-maintenance.md](../specs/z2m-maintenance.md) held the app's MQTT user to five
   `bridge/request/` topics, and `test_setup.py` asserts the whole grant. Zigbee2MQTT's OTA
   requests widen it; the spec names each topic and moves that test.
 * **One interface against one implementation.** Only Zigbee2MQTT implements the capability at
@@ -62,8 +62,8 @@ notes and source fields below come from a message captured from the owner's sens
 * **A long-running action against ADR-0023's command tracking.** Commands are resent three times
   15 s apart and tracked in memory; an update runs for minutes or longer and must not be resent.
   It is tracked the way re-interview and reconfigure are
-  ([maintenance-tracking.md](../specs/maintenance-tracking.md)): requested, then followed in the
-  background from what the transport reports.
+  ([maintenance-tracking.md](../specs/maintenance-tracking.md)): requested, then tracked in the
+  background until the transport answers, while the status shows its progress.
 * **A neutral status against "the core names no transport".** The core defines the update
   status shape and the UI draws it; each transport maps its own messages into it. Zigbee2MQTT's
   `update` property becomes that transport's input to the status, no longer only a property
@@ -85,9 +85,11 @@ The shape the spec starts from:
 * A `firmware` value in `Capability` in `app/src/sensable/transports/__init__.py`, and an
   optional interface beside `Renames` and `Removes` with two actions: check a device for an
   update, and start one.
-* A neutral update status per device, reported by the transport as events: installed version,
-  available version, and a state (up to date, available, updating with progress, failed), with
-  the available release's notes and source when the transport reports them (owner, 2026-12-09).
+* A neutral update status per device, computed by the transport from the device's stored state
+  ([firmware-updates.md](../specs/firmware-updates.md)): installed version, available version,
+  and a state (up to date, available, scheduled, updating with progress), with the available
+  release's notes and source when the transport reports them (owner, 2026-12-09). A failed
+  update is the outcome of the request Sensable sent, not a state.
   A Sonoff sensor's `update` property, captured by the owner, reads
   `{"installed_version":4101,"latest_version":4103,"state":"available","latest_release_notes":
   "...","latest_source":"https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/..."}`.
@@ -96,7 +98,7 @@ The shape the spec starts from:
   onto these, `scheduled` included, and says where `failed` comes from, since Zigbee2MQTT
   documents no such state.
 * Both actions need the `admin` role and the feature flag (Decided), are audited with the
-  principal, and are tracked in the background from the reported status, never resent.
+  principal, and are tracked in the background until the transport answers, never resent.
 * The UI shows the controls only for a device whose transport declares the capability.
 * A built-in alert, `firmware_update`, beside `offline`, `stale` and `battery_low` in
   `AlertSettings` (`app/src/sensable/alert_config.py`): raised while a device's status says an

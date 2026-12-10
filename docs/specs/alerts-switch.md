@@ -3,6 +3,9 @@
 Status: implemented (PR #159). Cites decisions D9 and D10 of the configurability plan, which
 land with PR #158.
 
+Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`,
+with its own settings (`firmware_update`) copied by the switch.
+
 **Audience:** whoever implements or reviews the first part of step 3 of
 [the configurability plan](../plans/configurability.md) (items S5, N2 and N3, the built-in
 alerts' switches of D8, and the levels of D9; ADR-0018 phase 2), and later whoever adds

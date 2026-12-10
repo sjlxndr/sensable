@@ -152,9 +152,9 @@ def _acl_users(acl: str) -> dict[str, list[str]]:
 
 
 @pytest.mark.example_config
-def test_app_acl_allows_only_commands_and_five_bridge_requests(tmp_path: Path) -> None:
-    """ADR-0015, ADR-0016 and ADR-0022: the app may write device `/set` topics and five bridge
-    requests.
+def test_app_acl_allows_only_commands_and_seven_bridge_requests(tmp_path: Path) -> None:
+    """ADR-0015, ADR-0016, ADR-0022 and ADR-0031: the app may write device `/set` topics and
+    seven bridge requests (docs/specs/firmware-updates.md, Behavior 6).
 
     Asserts the generated ACL text; what Mosquitto then allows needs a running broker.
     """
@@ -171,6 +171,8 @@ def test_app_acl_allows_only_commands_and_five_bridge_requests(tmp_path: Path) -
         "topic write zigbee2mqtt/bridge/request/device/rename",
         "topic write zigbee2mqtt/bridge/request/device/interview",
         "topic write zigbee2mqtt/bridge/request/device/configure",
+        "topic write zigbee2mqtt/bridge/request/device/ota_update/check",
+        "topic write zigbee2mqtt/bridge/request/device/ota_update/update",
     ]
 
 

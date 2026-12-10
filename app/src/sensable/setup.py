@@ -371,12 +371,14 @@ def render_mosquitto(p: Plan, sec: Path) -> None:
         f"topic write {b}/+/set",
         f"topic write {b}/+/+/set",
         f"topic write {b}/+/+/+/set",
-        # Bridge requests Sensable sends, and no others (ADR-0015, ADR-0016, ADR-0022).
+        # Bridge requests Sensable sends, and no others (ADR-0015, ADR-0016, ADR-0022, ADR-0031).
         f"topic write {b}/bridge/request/permit_join",
         f"topic write {b}/bridge/request/device/remove",
         f"topic write {b}/bridge/request/device/rename",
         f"topic write {b}/bridge/request/device/interview",
         f"topic write {b}/bridge/request/device/configure",
+        f"topic write {b}/bridge/request/device/ota_update/check",
+        f"topic write {b}/bridge/request/device/ota_update/update",
         "",
         "user healthcheck",
         "topic read $SYS/broker/uptime",

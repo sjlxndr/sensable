@@ -478,6 +478,7 @@ def test_the_site_lists_each_enabled_transport(settings: Settings) -> None:
                 [
                     "commands",
                     "complete_list",
+                    "firmware",
                     "maintenance",
                     "pairing",
                     "raw_messages",

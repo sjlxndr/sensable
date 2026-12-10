@@ -4,9 +4,12 @@
   import Chart from '../components/Chart.svelte';
   import DeviceLocation from '../components/DeviceLocation.svelte';
   import DeviceAlerts from '../components/DeviceAlerts.svelte';
+  import DeviceFirmware from '../components/DeviceFirmware.svelte';
   import DeviceSettings from '../components/DeviceSettings.svelte';
+  import FirmwarePill from '../components/FirmwarePill.svelte';
   import PropertyName from '../components/PropertyName.svelte';
   import RemoteSettings from '../components/RemoteSettings.svelte';
+  import Properties from '../components/Properties.svelte';
   import RenameDevice from '../components/RenameDevice.svelte';
   import Rules from '../components/Rules.svelte';
   import TimeRange from '../components/TimeRange.svelte';
@@ -185,8 +188,11 @@
   <p class="small"><a href="/">← Dashboard</a></p>
   <div class="row spread">
     <h1>{device.label}</h1>
-    {#if device.availability === 'offline'}<span class="badge crit">Offline</span>
-    {:else if device.availability === 'online'}<span class="badge ok">Online</span>{/if}
+    <span class="row">
+      {#if device.availability === 'offline'}<span class="badge crit">Offline</span>
+      {:else if device.availability === 'online'}<span class="badge ok">Online</span>{/if}
+      <FirmwarePill firmware={device.firmware} />
+    </span>
   </div>
   <p class="muted small">
     {[device.vendor, device.model].filter(Boolean).join(' ') || 'Unknown model'}
@@ -299,6 +305,8 @@
     {/if}
   </section>
 
+  <DeviceFirmware {device} />
+
   <section aria-labelledby="info">
     <h2 id="info">Device</h2>
     <div class="card">
@@ -369,6 +377,8 @@
       {/if}
     </div>
   </section>
+  <!-- A fresh instance per device: an edit in progress stays with the device it was made on. -->
+  {#key device.id}<Properties {device} />{/key}
 {/if}
 
 <style>

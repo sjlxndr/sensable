@@ -86,9 +86,9 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 Both examples are fully commented. Roles: **viewer** (read-only), **operator** (may switch devices
 and change the settings stored on them when device control is on), **admin** (also renames devices,
 sees raw messages and the optional Z2M route, and pairs and removes devices when pairing is on).
-Device control and pairing come from `features` in `config/sensable.yaml`, and metrics from
-`SENSABLE_METRICS_ENABLED`, until an admin moves them into Sensable under **Admin → Features**; from
-then on admins turn each on and off there ([spec](docs/specs/features-switch.md)). **Admin → Site**
+Device control, pairing and firmware updates come from `features` in `config/sensable.yaml`, and
+metrics from `SENSABLE_METRICS_ENABLED`, until an admin moves them into Sensable under **Admin →
+Features**; from then on admins turn each on and off there ([spec](docs/specs/features-switch.md)). **Admin → Site**
 sets the site's name and time zone ([spec](docs/specs/site-area.md)) and its temperature unit and
 how long raw messages and readings are kept ([spec](docs/specs/units-retention.md)), each once an
 admin moves it there from the file. It also sets the defaults for each user's notification and

@@ -437,11 +437,12 @@ def test_get_lists_built_ins_then_matching_rules_then_the_rest(c: TestClient) ->
         ("offline", True),
         ("stale", True),
         ("battery-low", True),
+        ("firmware-update", True),
         (HEAT, True),
         (COLD, True),
         ("porch-heat", False),
     ]
-    heat = body["rules"][3]
+    heat = body["rules"][4]
     assert heat["name"] == "Greenhouse heat"
     assert (heat["kind"], heat["property"], heat["direction"]) == (
         "threshold",

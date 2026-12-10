@@ -479,3 +479,83 @@ describe("the app's own name", () => {
     app.site = null;
   });
 });
+
+// docs/specs/firmware-updates.md, Behaviors 12, 20 and 22.
+describe('firmware', () => {
+  const req = (over: Record<string, unknown> = {}) => ({
+    id: 'f1',
+    device: 'd',
+    action: 'update',
+    status: 'pending',
+    created: '2026-12-09T10:00:00Z',
+    deadline: '2026-12-09T13:00:00Z',
+    ended: null,
+    update_available: null,
+    ...over,
+  });
+  const reads = () => api.calls.filter((c) => c === '/firmware/requests').length;
+  const asAdmin = () => {
+    pending['/me'] = () => Promise.resolve({ roles: ['admin'], prefs: {} });
+  };
+
+  test('an admin reads the requests on load, when the stream first opens, and on each reconnect', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([req()]);
+    const app = await started();
+    expect(reads()).toBe(1);
+    expect(app.firmwareRequests.f1?.status).toBe('pending');
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(3);
+  });
+
+  test('nobody else reads them', async () => {
+    await started();
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(0);
+  });
+
+  test('a read keeps only what it lists', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([req()]);
+    const app = await started();
+    app.firmwareRequests = { ...app.firmwareRequests, gone: req({ id: 'gone' }) as never };
+    FakeEventSource.all[0]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(app.firmwareRequests)).toEqual(['f1']);
+  });
+
+  test('events merge by id, and an error ending reads the list again for its text', async () => {
+    asAdmin();
+    pending['/firmware/requests'] = () => Promise.resolve([]);
+    const app = await started();
+    const es = FakeEventSource.all[0]!;
+    es.emit('firmware-request', req());
+    expect(app.firmwareRequests.f1?.status).toBe('pending');
+    const ended = { status: 'error', deadline: null, ended: '2026-12-09T10:05:00Z' };
+    pending['/firmware/requests'] = () => Promise.resolve([req({ ...ended, error: 'no answer' })]);
+    es.emit('firmware-request', req(ended));
+    expect(app.firmwareRequests.f1?.status).toBe('error');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
+    expect(app.firmwareRequests.f1?.error).toBe('no answer');
+    // A late pending copy does not undo the ending.
+    es.emit('firmware-request', req());
+    expect(app.firmwareRequests.f1?.status).toBe('error');
+  });
+
+  test('a firmware event changes the device it names', async () => {
+    pending['/devices?limit=500'] = () =>
+      Promise.resolve({ items: [{ id: 'd', firmware: null, state: {} }], next_cursor: null });
+    const app = await started();
+    const status = { state: 'updating', progress: 40 };
+    FakeEventSource.all[0]!.emit('firmware', { device: 'd', firmware: status });
+    expect(app.devices.d?.firmware).toEqual(status);
+    FakeEventSource.all[0]!.emit('firmware', { device: 'd', firmware: null });
+    expect(app.devices.d?.firmware).toBeNull();
+  });
+});

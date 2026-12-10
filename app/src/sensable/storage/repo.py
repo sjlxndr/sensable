@@ -31,6 +31,7 @@ from .tables import (
     locations,
     messages,
     panels,
+    property_overrides,
     push_subscriptions,
     readings,
     readings_hourly,
@@ -131,6 +132,38 @@ class Storage:
         except Exception:
             log.exception("database ping failed")
             return False
+
+    # ---------------------------------------------------------------- property overrides
+    async def load_overrides(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """Every admin override, by device ID then property."""
+        out: dict[str, dict[str, dict[str, Any]]] = {}
+        async with self.engine.connect() as conn:
+            for r in await conn.execute(select(property_overrides)):
+                out.setdefault(r.device_id, {})[r.property] = dict(r.fields)
+        return out
+
+    async def set_override(
+        self, device_id: str, prop: str, fields: dict[str, Any], now: datetime
+    ) -> None:
+        where = (property_overrides.c.device_id == device_id) & (
+            property_overrides.c.property == prop
+        )
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(property_overrides).where(where))
+            await conn.execute(
+                insert(property_overrides).values(
+                    device_id=device_id, property=prop, fields=fields, updated_at=now
+                )
+            )
+
+    async def delete_override(self, device_id: str, prop: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                delete(property_overrides).where(
+                    property_overrides.c.device_id == device_id,
+                    property_overrides.c.property == prop,
+                )
+            )
 
     # ---------------------------------------------------------------- devices
     async def list_devices(self) -> list[dict[str, Any]]:

@@ -67,6 +67,7 @@ function plug(): Device {
     properties: [
       {
         property: 'state',
+        source: 'self-description',
         type: 'binary',
         name: 'state',
         label: 'State',
@@ -83,6 +84,7 @@ function plug(): Device {
     designation: null,
     card_properties: null,
     stored_label: null,
+    firmware: null,
   } as Device;
 }
 

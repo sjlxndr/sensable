@@ -80,6 +80,7 @@ function req(over: Partial<RemoteRequest> = {}): RemoteRequest {
 function prop(property: string, over: Partial<Property> = {}): Property {
   return {
     property,
+    source: 'self-description',
     type: 'enum',
     name: property,
     access: 7,

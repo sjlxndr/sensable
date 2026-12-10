@@ -6,6 +6,7 @@ import type { Device, Property } from './types';
 function prop(property: string, extra: Partial<Property> = {}): Property {
   return {
     property,
+    source: 'self-description',
     type: 'numeric',
     name: property,
     access: 1,
