@@ -27,6 +27,10 @@ export SENSABLE_UID="$uid" SENSABLE_GID="$gid"
 # Compose files come from .env only, so Compose loads what `sensable setup` validated.
 unset COMPOSE_FILE
 
+# The checkout's version tag, else its commit, else "unknown": compose passes it as a build arg and
+# the UI stamps it in the corner (web VersionStamp.svelte). Overridable for a reproducible build.
+export SENSABLE_BUILD_REF="${SENSABLE_BUILD_REF:-$(git describe --tags --always --dirty 2>/dev/null || echo unknown)}"
+
 dc() { docker compose "$@"; }
 
 # ---- blue/green (docs/specs/blue-green-standup.md) ----

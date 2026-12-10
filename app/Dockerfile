@@ -7,6 +7,7 @@ ARG NODE_IMAGE=node:22-alpine
 
 # ---- frontend -------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
+ARG SENSABLE_BUILD_REF=unknown
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 # Optional extra CA for builds behind TLS-inspecting proxies: --secret id=build_ca,src=ca.pem
@@ -14,7 +15,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
     if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
     npm ci --no-audit --no-fund
 COPY web/ ./
-RUN npm run build
+# Vite exposes VITE_-prefixed env to import.meta.env; stamps the UI's version (VersionStamp.svelte).
+RUN VITE_BUILD_REF="$SENSABLE_BUILD_REF" npm run build
 
 # ---- python wheel ---------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS build

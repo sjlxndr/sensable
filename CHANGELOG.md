@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Version stamp in the UI.** The lower-right corner shows the deployment's version tag, or the
+  commit hash when the checkout has no matching tag, in small grey text (selectable, so it can be
+  copied for a bug report). `./sensable` computes it with `git describe` and the image build stamps
+  it into the web bundle.
 - **Blue/green app upgrades** ([spec](docs/specs/blue-green-standup.md),
   [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). Deploy a new app image
   beside the running one and switch between them, rolling back by cutting over to the old color:

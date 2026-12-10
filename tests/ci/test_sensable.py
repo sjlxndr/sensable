@@ -12,6 +12,7 @@ FAKE_WONT_PARK names a color that will not stand down during a quiesce, for the 
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,8 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 work="$FAKE_WORK"
 ac() { tr -d '[:space:]' < "$work/data/deploy/active_color" 2>/dev/null || echo blue; }
 printf 'PROFILES=%s AC=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$FAKE_DOCKER_LOG"
+# Record the build ref compose would stamp, so a test can check ./sensable computed it.
+case "$*" in *" build "*|*" build") printf 'BUILD_REF=%s\n' "${SENSABLE_BUILD_REF:-}" >> "$FAKE_DOCKER_LOG" ;; esac
 
 case "$*" in
   "compose version --short") echo 2.40.0 ;;
@@ -133,6 +136,35 @@ def test_pair_uses_the_app_env_base_topic(tmp_path: Path) -> None:
     r, lines = run(work, "pair", "30")
     assert r.returncode == 0, r.stderr
     assert any("zt/bridge/request/permit_join" in c for c in calls(lines))
+
+
+def test_build_stamps_the_checkouts_version_tag(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    # A git checkout with a tag at HEAD: ./sensable stamps that tag as the build ref, which compose
+    # then passes to the image build (web VersionStamp.svelte shows it).
+    git_env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+    subprocess.run(["git", "init", "-q"], cwd=work, env=git_env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        cwd=work,
+        env=git_env,
+        check=True,
+    )
+    subprocess.run(["git", "tag", "v3.2.1"], cwd=work, env=git_env, check=True)
+    r, lines = run(work, "build")
+    assert r.returncode == 0, r.stderr
+    assert "BUILD_REF=v3.2.1" in lines
 
 
 def test_setup_uses_the_env_image_and_version(tmp_path: Path) -> None:

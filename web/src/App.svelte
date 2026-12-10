@@ -8,6 +8,7 @@
   import { router } from './lib/router.svelte';
   import { app } from './lib/state.svelte';
   import { followTheme } from './lib/theme';
+  import VersionStamp from './components/VersionStamp.svelte';
   import Admin from './routes/Admin.svelte';
   import Alerts from './routes/Alerts.svelte';
   import Dashboard from './routes/Dashboard.svelte';
@@ -130,6 +131,8 @@
     <Dashboard />
   {/if}
 </main>
+
+<VersionStamp />
 
 <style>
   .top {
