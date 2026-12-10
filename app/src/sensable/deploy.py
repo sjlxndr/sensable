@@ -11,10 +11,7 @@ is the active one.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
-
-log = logging.getLogger(__name__)
 
 VALID_COLORS = ("blue", "green")
 
@@ -36,7 +33,7 @@ def read_active_color(path: Path) -> str | None:
     """The raw contents of the active-color file, or None when it is absent or unreadable."""
     try:
         return path.read_text()
-    except (FileNotFoundError, OSError):
+    except OSError:
         return None
 
 

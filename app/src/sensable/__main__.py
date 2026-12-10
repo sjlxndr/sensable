@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("role", help="print this container's blue/green role and readiness")
     sub.add_parser(
         "migration-pending",
-        help="print 'pending' if the image's migrations are ahead of the database",
+        help="print whether the image's migrations are 'pending', 'current' or 'ahead' of the database",
     )
     rp = sub.add_parser(
         "render-pomerium",

@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **Blue/green app upgrades** ([spec](docs/specs/blue-green-standup.md),
   [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). Deploy a new app image
-  beside the running one and switch with a verify-before-cutover and an instant rollback:
+  beside the running one and switch between them, rolling back by cutting over to the old color:
   `./sensable standup` brings the idle color up parked, `cutover` stands the old container down,
   promotes the new one (running any expand-contract migration) and moves traffic through a
   controlled nginx ingress, and `retire` removes the old one. The authenticated session (held by
