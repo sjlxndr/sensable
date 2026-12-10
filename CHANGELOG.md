@@ -19,7 +19,8 @@ All notable changes to this project are documented here. The format follows
 - **Firmware updates** ([spec](docs/specs/firmware-updates.md),
   [ADR-0031](docs/adr/0031-firmware-updates-as-a-transport-capability.md)). A device's page shows
   its firmware: the version installed, the one available, release notes and progress while it
-  updates, and a pill ("Update available", "Updating 37%") on the page and the device's card.
+  updates, and a pill ("Update available", "Updating 37%") on the page and the device's card;
+  on the page, the pill is a link to the Firmware section.
   With **Firmware updates** on under **Admin → Features** (`features.firmware`, off by default),
   an admin checks for an update and installs one, which Zigbee2MQTT finds in its own index;
   Sensable never sends a firmware file or address. A **Firmware update available** alert, off by
@@ -248,6 +249,20 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Setup prepares each enabled transport** ([spec](docs/specs/transports.md), phase 2c).
+  Zigbee2MQTT's Mosquitto user, ACL, Pomerium route, certificate name and `data/z2m/` files are
+  written only with `zigbee2mqtt` in `SENSABLE_TRANSPORTS`, and its `.env` keys are renamed
+  under its own prefix: `SENSABLE_MQTT_BASE_TOPIC`, every `SENSABLE_ZIGBEE_*` and
+  `SENSABLE_Z2M_*` key, and `SENSABLE_SERIAL_GID` become `SENSABLE_ZIGBEE2MQTT_*` (for example
+  `SENSABLE_ZIGBEE2MQTT_CHANNEL`, `SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE`,
+  `SENSABLE_ZIGBEE2MQTT_SERIAL_GID`), and `SENSABLE_ZIGBEE2MQTT_MAX_DEVICES` sets the device cap.
+  Setup and `./sensable check` now refuse a `SENSABLE_*` key in `.env` that nothing reads, a
+  transport that is not installed, and the `zigbee` profile without `zigbee2mqtt` enabled.
+  `./sensable check` runs every validation setup runs and writes nothing; `sensable
+  check-config` is gone. `./sensable` takes `SENSABLE_IMAGE` and `SENSABLE_VERSION` from `.env`
+  as Compose does, and `./sensable pair` uses the base topic setup wrote (#150). The app's MQTT
+  password moves to `secrets/transports/mosquitto.txt`. To upgrade: rename the keys above in
+  `.env`, run `./sensable build`, then `./sensable up`, and delete `secrets/mqtt_sensable.txt`.
 - **Calculated values say so** ([spec](docs/specs/derived-humidity.md), Calculated marker). A
   value Sensable calculates, such as dew point and absolute humidity, reads "Dew point
   (calculated)" in its chart heading, under Current values and on a device's card when chosen
@@ -413,6 +428,13 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **A change shown a moment after a page loads no longer disappears**
+  ([spec](docs/specs/reads-and-live-events.md), #194, #190, #227). A list the page reads again when
+  its live connection opens could put back what it held before a change that arrived meanwhile: a
+  re-interview, firmware check or command just sent vanished from the page until its next update,
+  "Joining open" did not show until the transport's next update, and a device's reading,
+  online state or firmware status went back to the older one until the device's next report. A
+  read now keeps what changed while it was in flight.
 - The About card under Settings spaces its **Transports** heading away from the version above it,
   sets each transport's name a step below that heading, and lines up its values in one column.
 - On a device page, switching a control other than the first asks about that control ("Turn

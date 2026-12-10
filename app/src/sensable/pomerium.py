@@ -84,7 +84,7 @@ def read_list(path: Path) -> list[dict[str, str]] | None:
 
 def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> str:
     """Pomerium's config.yaml. With no list, the base's users; with one, the base's admins and
-    the listed users. Only the base's admins reach the Zigbee2MQTT route."""
+    the listed users. Only the base's admins reach the transports' routes."""
     admins = [u["email"] for u in base["users"] if u["role"] == "admin"]
     if listed is None:
         everyone = [u["email"] for u in base["users"]]
@@ -116,12 +116,12 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
             "policy": [allow],
         },
     ]
-    if base["z2m_route"]:
+    for r in base["routes"]:
         routes.append(
             {
-                "from": f"https://{base['z2m_domain']}",
-                "to": "http://zigbee2mqtt:8080",
-                "allow_websockets": True,
+                "from": f"https://{r['host']}",
+                "to": r["to"],
+                "allow_websockets": r["websockets"],
                 "policy": [only_admins],
             }
         )

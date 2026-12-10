@@ -179,6 +179,18 @@ describe('maintenance requests', () => {
     expect(reads()).toBe(before);
   });
 
+  test('a request an event brings while a read is in flight outlives that read', async () => {
+    asAdmin();
+    const { es, store } = await started();
+    let answer: (v: unknown) => void = () => {};
+    responses[MAINTENANCE] = new Promise((done) => (answer = done));
+    const read = store.load();
+    es.emit('maintenance', event(request({ id: 'm2' })));
+    answer([]); // built before m2 existed
+    await read;
+    expect(store.maintenance.m2?.status).toBe('pending');
+  });
+
   test('a read keeps only the requests it lists', async () => {
     asAdmin();
     const { es, store } = await started();

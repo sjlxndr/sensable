@@ -302,7 +302,8 @@ def test_a_state_message_for_a_removed_device_does_not_list_it_again(client: Tes
 def test_one_device_list_past_the_cap_creates_only_up_to_it(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("sensable.transports.zigbee2mqtt.settings.MAX_DEVICES", 2)
+    conn = client.app.state.svc.transports.connection("zigbee2mqtt")  # type: ignore[attr-defined]
+    monkeypatch.setattr(conn.settings, "max_devices", 2)
     before = _dropped("cap")
     addresses = [f"0x00000000000000b{i}" for i in range(4)]
     feed(client, f"{T}/bridge/devices", [listed(a, f"cap_{a[-2:]}") for a in addresses])

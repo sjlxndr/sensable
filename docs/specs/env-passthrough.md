@@ -3,7 +3,9 @@
 Status: implemented (PR #151).
 
 Amended by [transports.md](transports.md) (proposed): the allow-list also passes
-`SENSABLE_TRANSPORTS` and each enabled transport's own `SENSABLE_<KIND>_*` settings.
+`SENSABLE_TRANSPORTS` and each enabled transport's own `SENSABLE_<KIND>_*` settings, which its
+setup hook names and its settings model checks (phase 2c); and setup refuses a `SENSABLE_*` key it
+does not know.
 
 Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
 `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` join the variables allowed with any verifier.

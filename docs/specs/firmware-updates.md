@@ -1,6 +1,8 @@
 # Spec: firmware updates through the transport contract
 
-Status: implemented (PR #219). Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
+Status: implemented (PR #219); the pill as a link, implemented (PR #229); not underlined, implemented (PR #231).
+
+Implements [ADR-0031](../adr/0031-firmware-updates-as-a-transport-capability.md):
 firmware updates as an optional transport capability with one update status shape, Zigbee2MQTT
 first, behind a feature flag off by default, and a `firmware-update` alert off by default. Amends
 [alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md),
@@ -8,6 +10,10 @@ first, behind a feature flag off by default, and a `firmware-update` alert off b
 fourth built-in alert), [features-switch.md](features-switch.md) (a fourth feature) and
 [z2m-maintenance.md](z2m-maintenance.md) (its Threat model refusal 6 counts seven `bridge/request/`
 topics).
+
+Amended by [reads-and-live-events.md](reads-and-live-events.md): a read keeps a request the page
+changed while the read was in flight (Behavior 12), and a device read keeps the status a
+`firmware` event set while the read was in flight (Behavior 20).
 
 ## Audience
 
@@ -142,9 +148,10 @@ and needs to know what offering firmware updates takes.
 12. For an admin, the web reads `GET /firmware/requests` on load, when the stream first opens,
     and on every reconnect, and applies `firmware-request` events as they arrive, by the rules
     of maintenance-tracking.md's Behavior 14: one copy per `id`, an ended copy over a pending
-    one, then one with `error` text over one without, else the newer; a read keeps only what it
-    lists; an event that ends a request as `error` makes the web read the list again for the
-    text. Nobody else reads it.
+    one, then one with `error` text over one without, else the newer; a read keeps what it
+    lists and what the page changed, by event or `POST` answer, while it was in flight
+    ([reads-and-live-events.md](reads-and-live-events.md)); an event that ends a request as
+    `error` makes the web read the list again for the text. Nobody else reads it.
 
 ### Status
 
@@ -220,7 +227,8 @@ and needs to know what offering firmware updates takes.
     the release notes as plain text, and the source as a link only when it starts with `https://`,
     else as text. With none, it reads "This device has reported no firmware information." The
     section is left out for a non-admin when the device has no status. The web applies each
-    `firmware` event to the device it names, so this section changes without a reload.
+    `firmware` event to the device it names, so this section changes without a reload, and a
+    device read in flight keeps it (reads-and-live-events.md, Behavior 6).
 21. For admins with `features.firmware` on, it holds "Check for update", and "Update firmware" while
     the status is `available`. "Update firmware" opens a confirmation dialog, leaving out "from
     <installed>" or "to <available>" where the version is null: "Update the firmware of <label> from
@@ -242,7 +250,11 @@ and needs to know what offering firmware updates takes.
     `available`, `scheduled` or `updating`, and nothing for `current` or no status (owner,
     2026-12-09). It sits in the device page's header beside the Online or Offline pill, and on the
     device's card (`DeviceCard.svelte`, on the Devices page, the Dashboard and location pages)
-    beside the card's other pill. It follows each `firmware` event without a reload.
+    beside the card's other pill. It follows each `firmware` event without a reload. On the
+    device page, where the Firmware section is shown, the pill is a link to that section (`#fw`)
+    with no underline. The browser follows it on the same page, leaving the section's heading
+    clear of the sticky top bar at every width. On the card it stays plain text, since the card
+    is itself a link to the device page (owner, 2026-12-09).
 
 ### The simulator
 
@@ -283,11 +295,13 @@ Acceptance criteria:
    and TimescaleDB.
 10. Behavior 19: the flag, its default, a stored value without it, and the switch's visibility.
 11. Behaviors 20 to 22: the device page's section with and without a status, by role, the controls,
-    the confirmation and its focus, each status line, and the status pill on the device page and the
-    card for each state, in vitest with jsdom.
+    the confirmation and its focus, each status line, the status pill on the device page and the
+    card for each state, and the device page's pill as a link to the section only where the
+    section is shown, in vitest with jsdom.
 12. Behavior 23, and one e2e test: an admin turns the flag on, checks and updates the simulated
     plug from its page and sees the progress and "Update finished"; a viewer sees the status
-    and no controls.
+    and no controls, and follows the header pill to the section, whose heading ends up below the
+    top bar at a desktop's and a phone's width.
 13. `CHANGELOG.md` under *Unreleased*, with the upgrade step `./sensable build` then `./sensable up`
     so the broker allows the two new requests; `docs/api/openapi.json` and
     `config/sensable.schema.json` regenerated; `config/sensable.example.yaml`'s alert defaults and
@@ -338,6 +352,10 @@ None.
   and a check, which no status refuses, is the way to ask again.
 * Not checked: whether Zigbee2MQTT's progress messages keep `installed_version` and
   `latest_version`; Behavior 13 keeps the last known values if they do not.
+* The pill's link is named by the pill's own text, with nothing added: it sits in the header
+  beside the device's name (Behavior 22).
+* The pill links only where the Firmware section is shown (`app.can(device, 'firmware')`); a
+  firmware status from a transport without the capability leaves it plain (Behavior 22).
 
 ## Threat model
 

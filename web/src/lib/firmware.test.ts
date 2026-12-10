@@ -2,11 +2,11 @@
 // docs/specs/firmware-updates.md, Behaviors 12, 20, 21 and 22: what the web keeps of each
 // request, and the texts it shows.
 import { describe, expect, test } from 'vitest';
+import { applyRead } from './reads';
 import {
   confirmText,
   latestRequest,
   mergeRequest,
-  mergeRequests,
   pillText,
   stateText,
   statusLine,
@@ -56,9 +56,16 @@ describe('merging, as maintenance-tracking.md Behavior 14 has it', () => {
     expect(mergeRequest(a, b).update_available).toBe(false);
     expect(mergeRequest(undefined, a)).toBe(a);
   });
-  test('a read keeps only what it lists', () => {
+  // docs/specs/reads-and-live-events.md, Behavior 4.
+  test("a read keeps a changed request's ending and adds the error text only it carries", () => {
+    const held = { f1: ended('error') };
+    const read = [ended('error', { error: 'no answer' })];
+    const out = applyRead(held, read, (r) => r.id, new Set(['f1']), mergeRequest);
+    expect(out.f1).toMatchObject({ status: 'error', error: 'no answer' });
+  });
+  test('a read with nothing changed meanwhile keeps only what it lists', () => {
     const held = { f1: request(), f2: request({ id: 'f2' }) };
-    const out = mergeRequests(held, [ended('ok')]);
+    const out = applyRead(held, [ended('ok')], (r) => r.id, new Set(), mergeRequest);
     expect(Object.keys(out)).toEqual(['f1']);
     expect(out.f1!.status).toBe('ok');
   });

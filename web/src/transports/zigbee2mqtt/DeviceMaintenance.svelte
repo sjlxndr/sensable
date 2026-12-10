@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import { ApiError, send } from '../../lib/api';
   import type { Device } from '../../lib/types';
-  import { latestRequest, mergeRequest, outcomeLine, type MaintenanceRequest } from './maintenance';
+  import { latestRequest, outcomeLine, type MaintenanceRequest } from './maintenance';
   import { zigbee2mqtt } from './store.svelte';
 
   // `outcome`: false where something else shows how the request ended (the Set up devices row).
@@ -30,7 +30,7 @@
     busy = action;
     try {
       const r = await send<MaintenanceRequest>('POST', url);
-      zigbee2mqtt.maintenance[r.id] = mergeRequest(zigbee2mqtt.maintenance[r.id], r);
+      zigbee2mqtt.hold(r);
     } catch (e) {
       error = e instanceof ApiError ? e.detail : String(e);
     }

@@ -31,8 +31,7 @@ BASE: dict[str, Any] = {
     "cookie_expire": "12h",
     "tls": "local",
     "acme_email": None,
-    "z2m_route": True,
-    "z2m_domain": "z2m.sensable.test",
+    "routes": [{"host": "z2m.sensable.test", "to": "http://zigbee2mqtt:8080", "websockets": True}],
     "users": [
         {"email": ADMIN, "role": "admin"},
         {"email": FILE_VIEWER, "role": "viewer"},

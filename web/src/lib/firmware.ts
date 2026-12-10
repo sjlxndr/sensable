@@ -44,16 +44,6 @@ export function mergeRequest(
   return incoming;
 }
 
-/** A `GET /firmware/requests` read applied to what the page holds: only the listed remain. */
-export function mergeRequests(
-  held: Record<string, FirmwareRequest>,
-  read: FirmwareRequest[],
-): Record<string, FirmwareRequest> {
-  const out: Record<string, FirmwareRequest> = {};
-  for (const r of read) out[r.id] = mergeRequest(held[r.id], r);
-  return out;
-}
-
 export function latestRequest(
   requests: Record<string, FirmwareRequest>,
   device: string,

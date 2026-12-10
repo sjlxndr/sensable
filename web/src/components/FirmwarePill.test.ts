@@ -32,3 +32,17 @@ test.each([[fw({ state: 'current' })], [null]])('nothing for %o', (firmware) => 
   const { container } = render(FirmwarePill, { firmware });
   expect(container.querySelector('.badge')).toBeNull();
 });
+
+test('with href it is a link to that place, named by its text', () => {
+  const { getByRole } = render(FirmwarePill, { firmware: fw(), href: '#fw' });
+  const link = getByRole('link', { name: 'Update available' });
+  expect(link.getAttribute('href')).toBe('#fw');
+  expect(link.classList.contains('badge')).toBe(true);
+  expect(link.classList.contains('info')).toBe(true);
+});
+
+test('without href it is plain text, so it can sit inside a card that is a link', () => {
+  const { container, queryByRole } = render(FirmwarePill, { firmware: fw() });
+  expect(queryByRole('link')).toBeNull();
+  expect(container.querySelector('span.badge.info')).not.toBeNull();
+});

@@ -10,6 +10,7 @@ from .bridge import KIND, Zigbee2MQTT
 from .catalog import is_placeholder
 from .router import router
 from .settings import Zigbee2MQTTSettings
+from .setup import SETUP
 
 transport = Transport(
     kind=KIND,
@@ -21,4 +22,5 @@ transport = Transport(
     build=Zigbee2MQTT,
     provisional=is_placeholder,
     router=router,
+    setup=SETUP,
 )
