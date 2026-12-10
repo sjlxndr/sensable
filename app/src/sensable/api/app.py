@@ -333,6 +333,9 @@ def create_app(
         app.state.role = "parked"
         app.state.echo = "none"  # the active_color value the watcher last observed
         app.state.inflight = Inflight()
+        # Set to a Services whose drain timed out: its storage is still open for an in-flight
+        # request, so it is held for teardown and the watcher refuses to promote over it.
+        app.state.draining = None
         lock = asyncio.Lock()
 
         def _read_role() -> tuple[bool, str] | None:
@@ -395,29 +398,33 @@ def create_app(
 
         async def _demote() -> None:
             # Tear down in order (docs/specs/blue-green-standup.md): flip the role so new non-health
-            # requests 503, end held SSE streams at once, let the remaining in-flight requests drain
-            # against open storage, stop the workers, release MQTT, close storage last.
+            # requests 503, end held SSE streams at once, stop the background writers and release
+            # MQTT, let the remaining in-flight requests drain against open storage, close storage
+            # last. The workers stop regardless of the drain, so even a demotion that cannot finish
+            # the drain leaves no writer but the one in-flight request.
             s = app.state.svc
             app.state.role = "stopping"
             app.state.svc = None
             if s is not None:
                 s.bus.close()
-                if not await app.state.inflight.drain(settings.drain_grace_seconds):
-                    # A request did not finish in time. Closing storage now could tear a live
-                    # connection out from under it, and reporting parked would let the cutover
-                    # promote the target while this color might still write: two writers. So hold in
-                    # stopping instead, leaving the cutover's quiesce timeout to hard-stop this
-                    # container, which ends the request with the process (acceptance criterion 5).
-                    log.warning(
-                        "demotion drain timed out; holding in stopping for hard-stop",
-                        extra={"color": settings.color},
-                    )
-                    return
                 await _stop_tasks(s)
                 s.commands.close()
                 s.remote.close()
                 s.firmware.close()
                 s.transports.close()
+                if not await app.state.inflight.drain(settings.drain_grace_seconds):
+                    # A request did not finish in time, so storage cannot close without tearing a
+                    # live connection out from under it, and reporting parked would let the cutover
+                    # promote the target while this request might still write: two writers. Retain
+                    # the services and hold in stopping instead. The watcher refuses to re-promote
+                    # this color while the teardown is pending, and the cutover's quiesce timeout
+                    # hard-stops the container, ending the request with the process (criterion 5).
+                    app.state.draining = s
+                    log.warning(
+                        "demotion drain timed out; holding in stopping for hard-stop",
+                        extra={"color": settings.color},
+                    )
+                    return
                 await s.storage.close()
             app.state.role = "parked"
             log.info("Sensable parked", extra={"color": settings.color})
@@ -431,6 +438,11 @@ def create_app(
                 # Updated every reconcile, no-ops included, and atomically with any phase change the
                 # read triggers, so the echo never lags the value the watcher has acted on.
                 app.state.echo = echo
+                if app.state.draining is not None:
+                    # A demotion is holding in stopping with storage still open for an in-flight
+                    # request. Never promote over it: that would run a second writer in this
+                    # container. The cutover's quiesce timeout hard-stops it instead.
+                    return
                 if want and app.state.role != "active":
                     await _promote()
                 elif not want and app.state.role == "active":
@@ -460,6 +472,10 @@ def create_app(
                 await asyncio.gather(watcher, return_exceptions=True)
             if app.state.svc is not None:
                 await _demote()  # full teardown, storage last
+            if app.state.draining is not None:
+                # A demotion held in stopping; the process is going down, so force the storage close
+                # the drain would not wait for.
+                await app.state.draining.storage.close()
 
     app = FastAPI(
         title="Sensable API",

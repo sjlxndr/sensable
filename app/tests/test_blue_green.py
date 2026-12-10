@@ -254,8 +254,36 @@ async def test_demote_holds_in_stopping_when_in_flight_will_not_drain(
         await app.state.reconcile()
         assert app.state.role == "stopping"  # not parked: it never claims a clean stand-down
         assert app.state.svc is None
+        assert app.state.draining is was  # retained for teardown, not orphaned
+        assert was.tasks == []  # workers stopped regardless of the drain, so MQTT is released
         assert await was.storage.ping() is True  # storage stays open, not torn out from under it
         app.state.inflight.leave()  # let the lifespan shut down cleanly
+
+
+async def test_stuck_stopping_color_is_not_re_promoted_over_a_live_writer(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # Single-writer protection (acceptance criterion 4): while a demotion is held in stopping with a
+    # request still live against open storage, the watcher must not promote the same color back to
+    # active, which would open a second storage and run a second set of writers in one container.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    settings = _settings(tmp_path, request, "blue", f).model_copy(
+        update={"drain_grace_seconds": 0.1}
+    )
+    app = _app(settings)
+    async with app.router.lifespan_context(app):
+        was = app.state.svc
+        app.state.inflight.enter()  # a request that does not drain
+        f.write_text("green\n")
+        await app.state.reconcile()
+        assert app.state.role == "stopping"
+        assert app.state.draining is was
+        f.write_text("blue\n")  # the cutover (or an abort) names this color active again
+        await app.state.reconcile()
+        assert app.state.role == "stopping"  # refused: still holding the teardown, not re-promoted
+        assert app.state.svc is None  # no new Services built over the live writer
+        app.state.inflight.leave()
 
 
 async def test_readyz_echoes_the_observed_active_color(

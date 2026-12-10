@@ -126,14 +126,18 @@ workers, closes MQTT, and closes storage last, leaving the container `parked` an
 promotion, which is what a `cutover` back uses as a rollback. Because storage closes only after the
 drain, no write lands after the container reports settled `parked`.
 
-The drain is bounded by `SENSABLE_DRAIN_GRACE` (`drain_grace_seconds`, default 10 s, shorter than the
-quiesce timeout below). If a request does not finish within it, the demotion does **not** close
-storage and does **not** report `parked`: a request still holding a database connection could write
-after storage was reported closed, and a reported `parked` would let the cutover promote the target
-while this color might still write, which is two writers. It holds in `stopping` instead, and the
-cutover's quiesce timeout hard-stops the container, which ends the stuck request with the process.
-So the single-writer guarantee never rests on the drain finishing in time; it rests on `parked` being
-reported only after storage is closed.
+The workers stop and MQTT is released **before** the drain, not after, so a demotion that cannot
+finish the drain still leaves no writer but the one in-flight request. The drain itself is bounded by
+`SENSABLE_DRAIN_GRACE` (`drain_grace_seconds`, default 10 s, shorter than the quiesce timeout below).
+If a request does not finish within it, the demotion does **not** close storage and does **not**
+report `parked`: a request still holding a database connection could write after storage was reported
+closed, and a reported `parked` would let the cutover promote the target while this request might
+still write, which is two writers. It retains the services and holds in `stopping` instead. While a
+teardown is held this way the watcher **refuses to promote the same color back to active** (that would
+open a second storage and run a second set of writers in one container), so the only resolution is the
+cutover's quiesce timeout hard-stopping the container, which ends the stuck request with the process.
+The single-writer guarantee therefore never rests on the drain finishing in time; it rests on `parked`
+being reported only after storage is closed, and on no promotion running over a held teardown.
 
 There is deliberately no third "serve stale reads while handing off" state. Reads are not kept live
 across the switch (Decision B); the container is either serving everything (active) or serving only
