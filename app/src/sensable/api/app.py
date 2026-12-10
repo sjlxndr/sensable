@@ -402,7 +402,17 @@ def create_app(
             app.state.svc = None
             if s is not None:
                 s.bus.close()
-                await app.state.inflight.drain(settings.drain_grace_seconds)
+                if not await app.state.inflight.drain(settings.drain_grace_seconds):
+                    # A request did not finish in time. Closing storage now could tear a live
+                    # connection out from under it, and reporting parked would let the cutover
+                    # promote the target while this color might still write: two writers. So hold in
+                    # stopping instead, leaving the cutover's quiesce timeout to hard-stop this
+                    # container, which ends the request with the process (acceptance criterion 5).
+                    log.warning(
+                        "demotion drain timed out; holding in stopping for hard-stop",
+                        extra={"color": settings.color},
+                    )
+                    return
                 await _stop_tasks(s)
                 s.commands.close()
                 s.remote.close()

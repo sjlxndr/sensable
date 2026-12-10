@@ -91,7 +91,10 @@ problem we set out to fix.
   build step (rewriting the users file, rescoping alerts) or any writer, so an aborted cutover stands
   it back down to parked having run at most the migration and never writing application data. A
   demotion refuses new requests, ends any held `/api/v1/events` stream itself (so an hour-long stream
-  does not block the drain), drains the rest, then closes storage. `readyz` reports the container's
+  does not block the drain), drains the rest within a bounded grace, then closes storage. If the
+  drain does not finish in that grace it holds in `stopping` rather than closing storage and reporting
+  `parked`, since a request still holding a connection could write after a reported stand-down; the
+  cutover's quiesce timeout then hard-stops the container. `readyz` reports the container's
   phase, a settled `active`/`parked` or a transitional `starting`/`stopping`, so `./sensable` keys only
   on the two settled reports and the handoff never acts on a half-finished transition.
 * A cutover is a brief-pause handoff: `./sensable` stands the old color down to parked and confirms it

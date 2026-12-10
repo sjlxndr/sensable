@@ -233,6 +233,31 @@ async def test_readyz_reports_phases_and_demote_drains_before_closing(
         assert app.state.svc is None
 
 
+async def test_demote_holds_in_stopping_when_in_flight_will_not_drain(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # Single-writer protection (acceptance criteria 4 and 5): if an in-flight request does not finish
+    # within the drain grace, the demotion must not report parked (which would let the cutover
+    # promote the target and create two writers). It holds in stopping with storage still open,
+    # leaving the cutover's quiesce timeout to hard-stop the container.
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    settings = _settings(tmp_path, request, "blue", f).model_copy(
+        update={"drain_grace_seconds": 0.1}
+    )
+    app = _app(settings)
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "active"
+        was = app.state.svc
+        app.state.inflight.enter()  # a request that does not leave within the grace
+        f.write_text("green\n")
+        await app.state.reconcile()
+        assert app.state.role == "stopping"  # not parked: it never claims a clean stand-down
+        assert app.state.svc is None
+        assert await was.storage.ping() is True  # storage stays open, not torn out from under it
+        app.state.inflight.leave()  # let the lifespan shut down cleanly
+
+
 async def test_readyz_echoes_the_observed_active_color(
     tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:
