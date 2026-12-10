@@ -1049,9 +1049,10 @@ def test_reinterview_and_reconfigure(browser: Browser) -> None:
 
 
 def test_firmware_update(browser: Browser) -> None:
-    """firmware-updates.md criterion 12: an admin turns firmware updates on, checks and updates
-    the simulated plug from its page and sees the progress and "Update finished"; a viewer sees
-    the status and no controls. Moves features into Sensable, which keeps their values."""
+    """firmware-updates.md criterion 12 (Behaviors 22 and 23): an admin turns firmware updates
+    on, checks and updates the simulated plug from its page and sees the progress and "Update
+    finished"; a viewer sees the status and no controls, and the header pill takes them to the
+    Firmware section. Moves features into Sensable, which keeps their values."""
     admin = login(browser, "you@example.com")
     expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
     devices = admin.evaluate(
@@ -1066,6 +1067,18 @@ def test_firmware_update(browser: Browser) -> None:
     expect(section).to_contain_text("Update available", timeout=20000)
     expect(section).to_contain_text("1")
     expect(section.get_by_role("button")).to_have_count(0)
+    # Behavior 22: the header pill links to the section, whose heading the sticky top bar does
+    # not cover, at a desktop's width and a phone's.
+    for width, height in ((1280, 800), (390, 844)):
+        viewer.set_viewport_size({"width": width, "height": height})
+        viewer.goto(page_url)
+        viewer.get_by_role("link", name="Update available").click()
+        expect(viewer).to_have_url(f"{page_url}#fw")
+        heading = viewer.get_by_role("heading", name="Firmware")
+        expect(heading).to_be_in_viewport()
+        top = heading.evaluate("h => h.getBoundingClientRect().top")
+        bar = viewer.evaluate("document.querySelector('.top').getBoundingClientRect().bottom")
+        assert top >= bar, f"at {width}px the heading's top {top} is under the bar's bottom {bar}"
 
     admin.goto(f"{BASE}/admin")
     features = admin.get_by_role("region", name="Features")

@@ -10,7 +10,8 @@ All notable changes to this project are documented here. The format follows
 - **Firmware updates** ([spec](docs/specs/firmware-updates.md),
   [ADR-0031](docs/adr/0031-firmware-updates-as-a-transport-capability.md)). A device's page shows
   its firmware: the version installed, the one available, release notes and progress while it
-  updates, and a pill ("Update available", "Updating 37%") on the page and the device's card.
+  updates, and a pill ("Update available", "Updating 37%") on the page and the device's card;
+  on the page, the pill is a link to the Firmware section.
   With **Firmware updates** on under **Admin → Features** (`features.firmware`, off by default),
   an admin checks for an update and installs one, which Zigbee2MQTT finds in its own index;
   Sensable never sends a firmware file or address. A **Firmware update available** alert, off by

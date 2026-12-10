@@ -191,7 +191,10 @@
     <span class="row">
       {#if device.availability === 'offline'}<span class="badge crit">Offline</span>
       {:else if device.availability === 'online'}<span class="badge ok">Online</span>{/if}
-      <FirmwarePill firmware={device.firmware} />
+      <FirmwarePill
+        firmware={device.firmware}
+        href={app.can(device, 'firmware') ? '#fw' : undefined}
+      />
     </span>
   </div>
   <p class="muted small">
