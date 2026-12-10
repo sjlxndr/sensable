@@ -51,6 +51,9 @@ def test_the_build_ref_defaults_to_unknown(tmp_path: Path):
 
 
 def test_dockerfile_web_stage_hands_the_ref_to_vite():
+    # Textual: the property is the wiring in the Dockerfile. Building the web stage to prove the ref
+    # reaches the bundle needs Docker and an npm ci (minutes), and the env-to-bundle step is Vite's,
+    # exercised by every real image build; this pins that the Dockerfile declares and forwards the arg.
     web = (ROOT / "app" / "Dockerfile").read_text().split("AS web", 1)[1].split("AS build", 1)[0]
     assert "ARG SENSABLE_BUILD_REF" in web
     assert 'VITE_BUILD_REF="$SENSABLE_BUILD_REF" npm run build' in web
