@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Blue/green lifespan state machine: parked, active and demoted
+"""Blue/green lifespan state machine: the settled parked and active roles, the transitional
+starting and stopping phases, and the brief-pause cutover's handoff
 (docs/specs/blue-green-standup.md, acceptance criteria 2 to 4)."""
 
 from __future__ import annotations
@@ -41,9 +42,9 @@ def _count_migrations(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     calls = {"n": 0}
     real = mig.upgrade
 
-    async def counting(engine: Any) -> None:
+    async def counting(engine: Any) -> Any:
         calls["n"] += 1
-        await real(engine)
+        return await real(engine)
 
     monkeypatch.setattr(mig, "upgrade", counting)
     return calls
@@ -93,32 +94,33 @@ async def test_promote_from_parked_builds_and_serves(
             assert (await c.get("/readyz")).json()["role"] == "active"
 
 
-async def test_demote_keeps_reads_but_refuses_writes(
+async def test_demote_parks_and_refuses_all_traffic(
     tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:
+    # Brief-pause (acceptance criterion 4): a demotion fully stands the color down. It ends held SSE
+    # streams through the bus, stops the workers, releases MQTT and closes storage, then parks, so
+    # the database has no second writer and no second reader either. Reads 503 like everything else.
     f = tmp_path / "active_color"
     f.write_text("blue\n")
     app = _app(_settings(tmp_path, request, "blue", f))
     async with app.router.lifespan_context(app):
         assert app.state.role == "active"
+        was = app.state.svc
         f.write_text("green\n")  # the other color is active now
         await app.state.reconcile()
-        assert app.state.role == "demoted"
-        assert app.state.svc is not None  # still serving reads
-        assert app.state.svc.tasks == []  # workers stopped, so no writers and no broker identity
-        assert app.state.svc.transports.connected is False
+        assert app.state.role == "parked"
+        assert app.state.svc is None
+        assert was.bus.closed is True  # held SSE streams were ended, not waited on
+        assert was.tasks == []  # workers stopped, so MQTT identity released
         async with _client(app) as c:
-            assert (await c.get("/api/v1/devices")).status_code == 200
             readyz = await c.get("/readyz")
-            assert readyz.status_code == 200  # demoted readiness is the database alone
-            assert readyz.json() == {
-                "status": "ok",
-                "role": "demoted",
-                "checks": {"database": True},
-            }
+            assert readyz.status_code == 503
+            assert readyz.json() == {"status": "parked", "role": "parked", "echo": "green"}
+            read = await c.get("/api/v1/devices")
+            assert read.status_code == 503  # a parked color serves no reads either
+            assert read.headers["Retry-After"] == "5"
             write = await c.post("/api/v1/panels", json={})
             assert write.status_code == 503
-            assert write.headers["Retry-After"] == "5"
 
 
 async def test_promotion_rebuilds_services(
@@ -139,6 +141,121 @@ async def test_promotion_rebuilds_services(
         assert app.state.role == "active"
         assert app.state.svc is not first  # a fresh Services, not the demoted one
         assert migrations["n"] == 2  # built on the first promotion and again on the rollback
+
+
+async def test_promotion_cancel_check_skips_build_when_color_moves_on(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Phase-2 cancel check (acceptance criterion 3): a promotion opens storage and migrates, then
+    # re-reads active_color; if the cutover has moved on, it closes storage and stays parked having
+    # run no build step, writer or broker identity. Here Storage.open flips the file as its side
+    # effect, standing in for the cutover writing a different color while this color migrated.
+    import sensable.api.app as app_mod
+
+    migrations = _count_migrations(monkeypatch)
+    built = {"n": 0}
+    real_build = app_mod.build_services
+
+    async def spy_build(*a: Any, **k: Any) -> Any:
+        built["n"] += 1
+        return await real_build(*a, **k)
+
+    monkeypatch.setattr(app_mod, "build_services", spy_build)
+
+    f = tmp_path / "active_color"
+    f.write_text("blue\n")
+    real_open = app_mod.Storage.open
+
+    async def flipping_open(url: str) -> Any:
+        store = await real_open(url)
+        f.write_text("green\n")  # the cutover moved on while we migrated
+        return store
+
+    monkeypatch.setattr(app_mod.Storage, "open", staticmethod(flipping_open))
+
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "parked"  # stood down at the cancel check
+        assert app.state.svc is None
+        assert migrations["n"] == 1  # storage was opened and migrated in phase 1
+        assert built["n"] == 0  # but no service was built and no writer ran: phase 3 was skipped
+
+
+async def test_readyz_reports_phases_and_demote_drains_before_closing(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # readyz reports the transitional phases (acceptance criteria 2 and 5), and a demotion lets an
+    # in-flight request finish against open storage before it closes it (criterion 4). A gate inside
+    # Storage.open holds the promotion in `starting`; a counted in-flight request holds the
+    # demotion in `stopping` with storage still open.
+    import sensable.api.app as app_mod
+
+    gate = asyncio.Event()
+    real_open = app_mod.Storage.open
+
+    async def gated_open(url: str) -> Any:
+        await gate.wait()
+        return await real_open(url)
+
+    monkeypatch.setattr(app_mod.Storage, "open", staticmethod(gated_open))
+
+    f = tmp_path / "active_color"  # missing: parked, so the lifespan's initial reconcile is a no-op
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.role == "parked"
+        # starting: a promotion blocked in Storage.open reports `starting`, not `parked` or `active`.
+        f.write_text("blue\n")
+        promote = asyncio.ensure_future(app.state.reconcile())
+        await asyncio.sleep(0.05)
+        assert app.state.role == "starting"
+        async with _client(app) as c:
+            r = await c.get("/readyz")
+            assert r.status_code == 503 and r.json()["role"] == "starting"
+        gate.set()
+        await asyncio.wait_for(promote, timeout=3)
+        assert app.state.role == "active"
+        was = app.state.svc
+
+        # stopping: a demotion with a counted request in flight reports `stopping`, and storage
+        # stays open until that request leaves.
+        app.state.inflight.enter()  # stand in for a request already past the role check
+        f.write_text("green\n")
+        demote = asyncio.ensure_future(app.state.reconcile())
+        await asyncio.sleep(0.05)
+        assert app.state.role == "stopping"
+        assert await was.storage.ping() is True  # the drain is waiting on the in-flight request
+        async with _client(app) as c:
+            r = await c.get("/readyz")
+            assert r.status_code == 503 and r.json()["role"] == "stopping"
+        app.state.inflight.leave()  # the request finishes
+        await asyncio.wait_for(demote, timeout=3)
+        assert app.state.role == "parked"
+        assert app.state.svc is None
+
+
+async def test_readyz_echoes_the_observed_active_color(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # readyz echoes the active_color value the watcher last observed (docs/specs/
+    # blue-green-standup.md), updated on every reconcile including no-ops, so the cutover can wait
+    # for a settled report it knows this container has already acted on.
+    f = tmp_path / "active_color"  # missing: neutral
+    app = _app(_settings(tmp_path, request, "blue", f))
+    async with app.router.lifespan_context(app):
+        assert app.state.echo == "none"
+        async with _client(app) as c:
+            assert (await c.get("/readyz")).json()["echo"] == "none"
+        f.write_text("green\n")  # names the other color: this one stays parked
+        await app.state.reconcile()
+        assert app.state.role == "parked"
+        # echo tracked the file even though the role did not change
+        assert app.state.echo == "green"
+        f.write_text("blue\n")
+        await app.state.reconcile()
+        assert app.state.role == "active"
+        assert app.state.echo == "blue"
+        async with _client(app) as c:
+            assert (await c.get("/readyz")).json()["echo"] == "blue"
 
 
 def test_role_probe_reports_active(

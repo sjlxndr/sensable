@@ -174,8 +174,9 @@ class Connection:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
             finally:
-                # Any exit of the attempt, a broker error or the task being cancelled on demote,
-                # leaves the connection marked down, so a demoted color reports no MQTT identity.
+                # Every exit of an attempt, whether a broker error or the task being cancelled when
+                # the color stands down, marks the connection down and drops the client, so a color
+                # that is not active holds no broker identity.
                 self.client = None
                 self._set(False)
 

@@ -3,9 +3,10 @@
 
 A container's role is derived, not stored: it is *active* when its immutable ``SENSABLE_COLOR``
 equals the color named in ``data/deploy/active_color``, and not-active otherwise. A missing, empty
-or unrecognized value in that file leaves nobody active, which is the safe failure. The in-memory
-distinction between *parked* and *demoted* lives in the app's lifespan, not here; this module only
-answers which color the file asks for and whether a given color is the active one.
+or unrecognized value in that file leaves nobody active, which is the safe failure. The settled
+*parked* and *active* roles and the transitional *starting* and *stopping* phases live in the app's
+lifespan, not here; this module only answers which color the file asks for and whether a given color
+is the active one.
 """
 
 from __future__ import annotations

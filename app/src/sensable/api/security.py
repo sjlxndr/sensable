@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -69,14 +70,45 @@ def _standby(path: str) -> Response:
     return resp
 
 
-def _role_block(role: str, method: str, path: str) -> Response | None:
-    """A parked color refuses everything but health; a demoted color refuses state changes but
-    keeps serving reads, so the database never has two writers (docs/specs/blue-green-standup.md)."""
-    if role == "parked" and path not in _ROLE_OPEN:
-        return _standby(path)
-    if role == "demoted" and path.startswith("/api/") and method in UNSAFE:
+def _role_block(role: str, path: str) -> Response | None:
+    """Only a settled-``active`` container serves app traffic. ``parked``, and the transitional
+    ``starting`` and ``stopping``, all refuse every non-health route, ahead of the CSRF check, so no
+    request reaches ``ensure_user`` or any writer except on an ``active`` container. That is the
+    single-writer guarantee by construction (docs/specs/blue-green-standup.md)."""
+    if role != "active" and path not in _ROLE_OPEN:
         return _standby(path)
     return None
+
+
+class Inflight:
+    """Counts requests inside a handler so a demotion can wait for the ones already past the role
+    check to finish against open storage before it closes storage, rather than erroring them
+    (docs/specs/blue-green-standup.md, acceptance criterion 4). SSE streams are not counted here;
+    a demotion ends them through the bus."""
+
+    def __init__(self) -> None:
+        self._n = 0
+        self._zero = asyncio.Event()
+        self._zero.set()
+
+    def enter(self) -> None:
+        self._n += 1
+        self._zero.clear()
+
+    def leave(self) -> None:
+        self._n -= 1
+        if self._n <= 0:
+            self._n = 0
+            self._zero.set()
+
+    async def drain(self, timeout_s: float) -> bool:
+        """Wait until no request is in a handler, or ``timeout_s`` elapses. Returns whether it
+        reached zero."""
+        try:
+            await asyncio.wait_for(self._zero.wait(), timeout_s)
+            return True
+        except TimeoutError:
+            return False
 
 
 class SecurityMiddleware(BaseHTTPMiddleware):
@@ -93,7 +125,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         start = time.perf_counter()
         rid = request.headers.get("X-Request-Id") or str(uuid.uuid4())
         path = request.url.path
-        blocked = _role_block(getattr(request.app.state, "role", "active"), request.method, path)
+        blocked = _role_block(getattr(request.app.state, "role", "active"), path)
         if blocked is not None:
             self._finish(blocked, rid)
             return blocked
@@ -108,7 +140,17 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 resp: Response = problem(403, "CSRF check failed", instance=path)
                 self._finish(resp, rid)
                 return resp
-        resp = await call_next(request)
+        # Count this request so a demotion can drain it before closing storage; the long-lived SSE
+        # stream is excluded (a demotion ends it through the bus, not by waiting on it).
+        gauge: Inflight | None = getattr(request.app.state, "inflight", None)
+        counted = gauge if path != "/api/v1/events" else None
+        if counted is not None:
+            counted.enter()
+        try:
+            resp = await call_next(request)
+        finally:
+            if counted is not None:
+                counted.leave()
         self._finish(resp, rid)
         if path.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-store")

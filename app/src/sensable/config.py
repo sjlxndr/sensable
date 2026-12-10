@@ -460,6 +460,10 @@ class Settings(BaseSettings):
     color: str | None = None
     active_color_file: Path = Path("/deploy/active_color")
     role_poll_seconds: float = 1.0
+    # How long a demotion waits for in-flight requests to finish against open storage before it
+    # closes storage anyway. Bounded so the container settles parked well within the cutover's own
+    # quiesce timeout (docs/specs/blue-green-standup.md).
+    drain_grace_seconds: float = 10.0
 
     # The enabled transports, each a folder of sensable.transports (docs/specs/transports.md);
     # each reads its own settings from the environment.

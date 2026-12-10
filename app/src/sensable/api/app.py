@@ -52,7 +52,7 @@ from .deps import require
 from .problems import PROBLEM_RESPONSES, ApiError
 from .routes import router
 from .schemas import DeviceSettingsIn, PanelIn, PanelPutIn
-from .security import DOCS_CSP, SecurityMiddleware
+from .security import DOCS_CSP, Inflight, SecurityMiddleware
 
 log = logging.getLogger(__name__)
 
@@ -119,9 +119,12 @@ async def build_services(
     kinds: list[PanelKind],
     types: list[DesignationType],
     transports: Transports,
+    storage: Storage,
     verifier: IdentityVerifier | None = None,
 ) -> Services:
-    storage = await Storage.open(settings.database_url)
+    """Build the services on an already-open ``storage``. A promotion opens storage and migrates
+    first, runs its cancel check, and only then calls this, so an aborted promotion never reaches
+    any of the side-effecting ``start`` calls below (docs/specs/blue-green-standup.md)."""
     device_settings = DeviceSettings(cfg)
     registry = Registry(cfg, device_settings)
     registry.load_overrides(await storage.load_overrides())
@@ -252,26 +255,12 @@ def _start_tasks(s: Services) -> None:
 
 async def _stop_tasks(s: Services) -> None:
     """Cancel the workers and wait for them. Cancelling a transport task disconnects its broker
-    client (connections.Connection.run), so a demoted color releases its MQTT identity here."""
+    client (connections.Connection.run), so stopping the workers releases this color's MQTT
+    identity, leaving it free for the color standing up."""
     for t in s.tasks:
         t.cancel()
     await asyncio.gather(*s.tasks, return_exceptions=True)
     s.tasks = []
-
-
-async def _shutdown(active: Services | None, retired: list[Services]) -> None:
-    """Close everything the process still holds, storage last. Only called at process exit."""
-    seen: set[int] = set()
-    for s in [active, *retired]:
-        if s is None or id(s) in seen:
-            continue
-        seen.add(id(s))
-        s.commands.close()
-        s.remote.close()
-        s.firmware.close()
-        s.transports.close()
-        await _stop_tasks(s)
-        await s.storage.close()
 
 
 def _refuse_uninstalled(
@@ -336,25 +325,60 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Role is derived from SENSABLE_COLOR and the active_color file (docs/specs/
-        # blue-green-standup.md). A parked color builds nothing and so never opens storage or
-        # migrates; active builds and runs the workers; demoted keeps serving reads with its
-        # workers stopped and its broker identity released.
+        # blue-green-standup.md). The two settled roles are parked (builds nothing, opens no
+        # storage, refuses every non-health route) and active (fully built, the sole writer). A
+        # promotion and a demotion each pass through a transitional starting/stopping that readyz
+        # reports, so the cutover never mistakes a half-finished transition for a settled one.
         app.state.svc = None
         app.state.role = "parked"
-        retired: list[Services] = []
+        app.state.echo = "none"  # the active_color value the watcher last observed
+        app.state.inflight = Inflight()
         lock = asyncio.Lock()
 
+        def _read_role() -> tuple[bool, str] | None:
+            """``(should_be_active, echo)`` from the active-color file, or None on a *transient*
+            read error so the watcher leaves the role unchanged rather than demoting on a flaky
+            read. An absent file is neutral (nobody active), not an error."""
+            if not deploy.blue_green_enabled(settings.color):
+                return True, "none"
+            try:
+                text: str | None = settings.active_color_file.read_text()
+            except FileNotFoundError:
+                text = None
+            except OSError:
+                return None
+            desired = deploy.desired_active(text)
+            return desired == settings.color, desired or "none"
+
         async def _promote() -> None:
-            old = app.state.svc
-            # A fresh set of connections per run, so a test can start the same app twice.
-            s = await build_services(
-                settings,
-                _current_cfg(),
-                kinds,
-                types,
-                Transports(installed, settings.transports),
-                verifier,
-            )
+            app.state.role = "starting"
+            # Phase 1: open storage and migrate. These, and the open's WAL pragma, are the only
+            # writes before the cancel check.
+            storage = await Storage.open(settings.database_url)
+            # Phase 2: the cancel check. Re-read active_color; if it no longer names this color, or
+            # cannot be read, stand down having run at most the migration and no side-effecting
+            # build step, writer or broker identity.
+            if not deploy.is_color_active(settings.color, settings.active_color_file):
+                await storage.close()
+                app.state.role = "parked"
+                log.info("promotion cancelled before build", extra={"color": settings.color})
+                return
+            # Phase 3: build the services and start the writers. A fresh set of connections per run,
+            # so a re-promoted color rebuilds from the database rather than reusing stale memory.
+            try:
+                s = await build_services(
+                    settings,
+                    _current_cfg(),
+                    kinds,
+                    types,
+                    Transports(installed, settings.transports),
+                    storage,
+                    verifier,
+                )
+            except BaseException:
+                await storage.close()
+                app.state.role = "parked"
+                raise
             if background:
                 _start_tasks(s)
             app.state.svc = s
@@ -368,24 +392,38 @@ def create_app(
                     "color": settings.color,
                 },
             )
-            if old is not None and old is not s:
-                await _stop_tasks(old)  # already stopped if it was demoted
-                retired.append(old)  # its storage closes at shutdown, never under a live read
 
         async def _demote() -> None:
+            # Tear down in order (docs/specs/blue-green-standup.md): flip the role so new non-health
+            # requests 503, end held SSE streams at once, let the remaining in-flight requests drain
+            # against open storage, stop the workers, release MQTT, close storage last.
             s = app.state.svc
+            app.state.role = "stopping"
+            app.state.svc = None
             if s is not None:
-                await _stop_tasks(s)  # stops the writers and releases MQTT; storage stays open
-            app.state.role = "demoted"
-            log.info("Sensable demoted; serving reads only", extra={"color": settings.color})
+                s.bus.close()
+                await app.state.inflight.drain(settings.drain_grace_seconds)
+                await _stop_tasks(s)
+                s.commands.close()
+                s.remote.close()
+                s.firmware.close()
+                s.transports.close()
+                await s.storage.close()
+            app.state.role = "parked"
+            log.info("Sensable parked", extra={"color": settings.color})
 
         async def _reconcile() -> None:
             async with lock:
-                want = deploy.is_color_active(settings.color, settings.active_color_file)
-                active = app.state.role == "active"
-                if want and not active:
+                role = _read_role()
+                if role is None:
+                    return  # transient read error: leave the role and echo unchanged
+                want, echo = role
+                # Updated every reconcile, no-ops included, and atomically with any phase change the
+                # read triggers, so the echo never lags the value the watcher has acted on.
+                app.state.echo = echo
+                if want and app.state.role != "active":
                     await _promote()
-                elif not want and active:
+                elif not want and app.state.role == "active":
                     await _demote()
 
         app.state.reconcile = _reconcile
@@ -410,7 +448,8 @@ def create_app(
             if watcher is not None:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
-            await _shutdown(app.state.svc, retired)
+            if app.state.svc is not None:
+                await _demote()  # full teardown, storage last
 
     app = FastAPI(
         title="Sensable API",
@@ -463,18 +502,20 @@ def create_app(
 
     @app.get("/readyz", include_in_schema=False)
     async def readyz(request: Request) -> JSONResponse:
+        # Reports the phase (docs/specs/blue-green-standup.md): one of the settled roles, parked or
+        # active, or a transitional starting/stopping, so the cutover never reads a half-done
+        # transition as settled. It also echoes the active_color value the watcher last observed, so
+        # the cutover can wait for a report it knows this container has already acted on.
         role: str = request.app.state.role
+        echo: str = request.app.state.echo
         s: Services | None = request.app.state.svc
-        if s is None:  # parked: nothing to serve, so never ready
-            return JSONResponse({"status": "parked", "role": role}, status_code=503)
-        # A demoted color still serves reads, so its readiness is the database alone; only an
-        # active color must hold the single broker identity (docs/specs/blue-green-standup.md).
-        checks = {"database": await s.storage.ping()}
-        if role == "active":
-            checks["mqtt"] = s.transports.connected
+        if role != "active" or s is None:
+            # parked, starting or stopping: not serving traffic, so not ready.
+            return JSONResponse({"status": role, "role": role, "echo": echo}, status_code=503)
+        checks = {"database": await s.storage.ping(), "mqtt": s.transports.connected}
         ok = all(checks.values())
         return JSONResponse(
-            {"status": "ok" if ok else "unavailable", "role": role, "checks": checks},
+            {"status": "ok" if ok else "unavailable", "role": role, "echo": echo, "checks": checks},
             status_code=200 if ok else 503,
         )
 
