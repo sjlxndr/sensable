@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The `./sensable` blue/green verbs, driven against a fake `docker`
+(docs/specs/blue-green-standup.md, acceptance criteria 5, 9, 10, 11).
+
+The fake records every `docker` call and answers `compose exec ... sensable role` from the
+active_color file, so it mimics the app watchers reacting instantly: brief-pause has two settled
+roles, so a color is active when it is the active color and parked otherwise, and every role report
+carries the echo (the observed active_color, or `none` when it is neutral) that ./sensable matches.
+FAKE_STUCK_COLOR names a color that never promotes (stays parked), for the abort path;
+FAKE_WONT_PARK names a color that will not stand down during a quiesce, for the hard-stop path.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+FAKE_DOCKER = r"""#!/usr/bin/env bash
+work="$FAKE_WORK"
+ac() { tr -d '[:space:]' < "$work/data/deploy/active_color" 2>/dev/null || echo blue; }
+printf 'PROFILES=%s AC=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$FAKE_DOCKER_LOG"
+
+case "$*" in
+  "compose version --short") echo 2.40.0 ;;
+  "compose config --quiet") ;;
+  "compose ps -q app-blue") echo cid-blue ;;
+  "compose ps -q app-green") echo cid-green ;;
+esac
+
+# The first-rollout query for the pre-blue/green `app` container, by its Compose labels. Anchored at
+# the end so service=app does not also match service=app-blue / service=app-green, and the project
+# must be sensable (compose.yaml's `name:`), so a wrong compose_project default matches nothing here.
+if [[ "$*" == *"--filter label=com.docker.compose.service=app" ]]; then
+  [[ "$*" == *"project=sensable "* && -n "${FAKE_LEGACY_APP:-}" ]] && echo "$FAKE_LEGACY_APP"
+  exit 0
+fi
+# The ingress reload; FAKE_RELOAD_FAIL makes it fail so the restore path can be tested.
+if [[ "$*" == *"ingress nginx "*"-s reload"* ]]; then
+  [[ -n "${FAKE_RELOAD_FAIL:-}" ]] && exit 1
+  exit 0
+fi
+
+# compose exec -T app-<color> sensable <role|migration-pending>
+if [[ "$1 $2 $3" == "compose exec -T" ]]; then
+  svc="$4"; sub="$6"
+  color="${svc#app-}"
+  cur="$(ac)"; fecho="$cur"; case "$cur" in blue|green) ;; *) fecho=none ;; esac
+  if [[ "$sub" == role ]]; then
+    # A color that will not stand down during a quiesce keeps reporting a transitional stopping.
+    if [[ "$color" == "${FAKE_WONT_PARK:-}" && "$color" != "$cur" ]]; then
+      echo "role=stopping ready=0 echo=$fecho"; exit 0
+    fi
+    # A color that never promotes stays parked even when the file names it.
+    if [[ "$color" == "${FAKE_STUCK_COLOR:-}" ]]; then echo "role=parked ready=0 echo=$fecho"; exit 0; fi
+    if [[ "$color" == "$cur" ]]; then echo "role=active ready=1 echo=$fecho"
+    else echo "role=parked ready=0 echo=$fecho"; fi
+  elif [[ "$sub" == migration-pending ]]; then
+    echo "${FAKE_MIGRATION:-current}"
+  fi
+fi
+exit 0
+"""
+
+
+def _repo(tmp_path: Path, env: str = "COMPOSE_PROFILES=dev\n") -> Path:
+    work = tmp_path / "work"
+    (work / "config").mkdir(parents=True)
+    (work / "config" / "sensable.yaml").write_text("site:\n  name: t\n")
+    (work / ".env").write_text(env)
+    (work / "secrets").mkdir()
+    (work / "secrets" / "mqtt_zigbee2mqtt.txt").write_text("pw\n")
+    (work / "data" / "deploy").mkdir(parents=True)
+    (work / "data" / "deploy" / "active_color").write_text("blue\n")
+    (work / "data" / "ingress").mkdir(parents=True)
+    # the ingress template the wrapper substitutes on cutover
+    tmpl = work / "deploy" / "ingress"
+    tmpl.mkdir(parents=True)
+    (tmpl / "nginx.conf.template").write_text(
+        (ROOT / "deploy" / "ingress" / "nginx.conf.template").read_text()
+    )
+    (work / "data" / "ingress" / "nginx.conf").write_text("set $upstream app-blue:8000;\n")
+    return work
+
+
+def run(work: Path, *args: str, **extra: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    bin_dir = work / "fakebin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "docker").write_text(FAKE_DOCKER)
+    (bin_dir / "docker").chmod(0o755)
+    log = work / "docker.log"
+    log.write_text("")
+    # ./sensable cd's to its own dir; copy it into the work tree so it operates there.
+    script = work / "sensable"
+    if not script.exists():
+        script.write_text((ROOT / "sensable").read_text())
+        script.chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "FAKE_DOCKER_LOG": str(log),
+        "FAKE_WORK": str(work),
+        "SENSABLE_CUTOVER_TIMEOUT": "2",
+        "SENSABLE_POLL_INTERVAL": "0.1",
+        **extra,
+    }
+    r = subprocess.run(
+        [str(script), *args], cwd=work, env=env, capture_output=True, text=True, check=False
+    )
+    return r, log.read_text().splitlines()
+
+
+def calls(lines: list[str]) -> list[str]:
+    return [ln.split("ARGS=", 1)[1] for ln in lines if "ARGS=" in ln]
+
+
+def calls_with_ac(lines: list[str]) -> list[tuple[str, str]]:
+    out = []
+    for ln in lines:
+        if "ARGS=" in ln:
+            ac = ln.split("AC=", 1)[1].split(" ARGS=", 1)[0]
+            out.append((ac, ln.split("ARGS=", 1)[1]))
+    return out
+
+
+# ---- criterion 10: #150, config from .env ----
+def test_pair_uses_the_app_env_base_topic(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    # cmd_pair reads the Zigbee2MQTT base topic setup wrote to data/app.env (docs/specs/transports.md).
+    (work / "data" / "app.env").write_text(
+        'SENSABLE_TRANSPORTS=["zigbee2mqtt"]\nSENSABLE_ZIGBEE2MQTT_BASE_TOPIC=zt\n'
+    )
+    r, lines = run(work, "pair", "30")
+    assert r.returncode == 0, r.stderr
+    assert any("zt/bridge/request/permit_join" in c for c in calls(lines))
+
+
+def test_setup_uses_the_env_image_and_version(tmp_path: Path) -> None:
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\nSENSABLE_VERSION=v9\n")
+    r, lines = run(work, "check")  # check runs the image, nothing destructive
+    assert r.returncode == 0, r.stderr
+    assert any("myimg:v9" in c for c in calls(lines))
+
+
+# ---- criterion 9/11: up preserves profiles and removes orphans ----
+def test_up_preserves_operator_profiles_and_removes_orphans(tmp_path: Path) -> None:
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev,timescale\n")
+    r, lines = run(work, "up")
+    assert r.returncode == 0, r.stderr
+    up = next(ln for ln in lines if "ARGS=compose up -d --remove-orphans" in ln)
+    profiles = up.split("PROFILES=", 1)[1].split(" AC=", 1)[0].split(",")
+    assert {"dev", "timescale", "blue"} <= set(profiles)
+
+
+# ---- criterion 9: standup, retire, status ----
+def test_standup_brings_up_only_the_idle_color_and_reports_migration(tmp_path: Path) -> None:
+    work = _repo(tmp_path)  # active blue
+    r, lines = run(work, "standup", "green", FAKE_MIGRATION="pending")
+    assert r.returncode == 0, r.stderr
+    assert any("compose up -d --no-deps app-green" in c for c in calls(lines))
+    assert not any("app-blue" in c and "up -d" in c for c in calls(lines))
+    assert "migration" in r.stdout.lower()
+
+
+def test_retire_removes_the_idle_color_only(tmp_path: Path) -> None:
+    work = _repo(tmp_path)  # active blue
+    r, lines = run(work, "retire", "green")
+    assert r.returncode == 0, r.stderr
+    assert any("compose rm -sf app-green" in c for c in calls(lines))
+
+
+def test_retire_refuses_the_active_color(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    r, _ = run(work, "retire", "blue")
+    assert r.returncode != 0
+    assert "active" in r.stderr.lower()
+
+
+# ---- criterion 5: cutover ordering and abort ----
+def test_cutover_quiesces_then_promotes_then_switches(tmp_path: Path) -> None:
+    work = _repo(tmp_path)  # active blue -> green
+    r, lines = run(work, "cutover", "green")
+    assert r.returncode == 0, r.stderr
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+    assert "app-green" in (work / "data" / "ingress" / "nginx.conf").read_text()
+    pairs = calls_with_ac(lines)
+    cs = [c for _, c in pairs]
+    reload_at = next(i for i, c in enumerate(cs) if "ingress nginx" in c and "-s reload" in c)
+    # Quiesce first: the old color is probed for parked while the file reads neutral, before anything
+    # else. Reordering (promoting the target before the old color is confirmed parked) fails this.
+    blue_parked_at = next(
+        i
+        for i, (ac, c) in enumerate(pairs)
+        if ac == "none" and "exec -T app-blue sensable role" in c
+    )
+    green_active_at = next(
+        i
+        for i, (ac, c) in enumerate(pairs)
+        if ac == "green" and "exec -T app-green sensable role" in c and i < reload_at
+    )
+    assert blue_parked_at < green_active_at < reload_at
+
+
+def test_cutover_aborts_by_standing_the_target_down_first(tmp_path: Path) -> None:
+    work = _repo(tmp_path)  # active blue; green never promotes
+    r, lines = run(work, "cutover", "green", FAKE_STUCK_COLOR="green")
+    assert r.returncode != 0
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
+    cs = calls(lines)
+    assert not any("ingress nginx" in c and "-s reload" in c for c in cs)  # traffic never moved
+    # The abort stands the target down THROUGH the neutral value before bringing the old color back:
+    # there is a green role probe taken while the file reads neutral. Skipping the stand-down removes
+    # it, so two colors could write at once (the failure criterion 5 names).
+    pairs = calls_with_ac(lines)
+    assert any(ac == "none" and "exec -T app-green sensable role" in c for ac, c in pairs), (
+        "abort did not stand the target down through the neutral value before restoring the old color"
+    )
+
+
+def test_standup_refuses_the_already_active_color(tmp_path: Path) -> None:
+    # Criterion 10: standup refuses the active color, since there is no idle color to stand up.
+    work = _repo(tmp_path)  # active blue
+    r, _ = run(work, "standup", "blue")
+    assert r.returncode != 0
+    assert "already the active color" in (r.stderr + r.stdout)
+
+
+def test_up_writes_back_the_recovered_color_on_neutral(tmp_path: Path) -> None:
+    # Criterion 10: an interrupted cutover left active_color neutral; `up` recovers the color the
+    # ingress still names and writes it back, so the container does not stay parked forever.
+    work = _repo(tmp_path)
+    (work / "data" / "deploy" / "active_color").write_text("none\n")  # interrupted cutover
+    (work / "data" / "ingress" / "nginx.conf").write_text("set $upstream app-green:8000;\n")
+    r, _ = run(work, "up")
+    assert r.returncode == 0, r.stderr
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+
+
+def test_up_removes_the_legacy_app_before_starting_a_color(tmp_path: Path) -> None:
+    # Criterion 12: the one-time upgrade removes the pre-blue/green `app` container before a color
+    # starts, so the old writer is gone before the new one (no two-writer overlap).
+    work = _repo(tmp_path)
+    r, lines = run(work, "up", FAKE_LEGACY_APP="old-app-cid")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    stop_at = next(i for i, c in enumerate(cs) if "stop old-app-cid" in c)
+    rm_at = next(i for i, c in enumerate(cs) if "rm -f old-app-cid" in c)
+    up_at = next(i for i, c in enumerate(cs) if "compose up -d --remove-orphans" in c)
+    assert stop_at < rm_at < up_at  # the old container is stopped and removed before a color starts
+
+
+def test_cutover_reload_failure_restores_the_ingress_and_aborts(tmp_path: Path) -> None:
+    # Criterion 5c: a failed ingress reload aborts, and the ingress config file is restored to the old
+    # color so it matches the still-running nginx (a later restart must not load a parked color).
+    work = _repo(tmp_path)  # active blue -> green
+    r, _ = run(work, "cutover", "green", FAKE_RELOAD_FAIL="1")
+    assert r.returncode != 0
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
+    ingress = (work / "data" / "ingress" / "nginx.conf").read_text()
+    assert "app-blue" in ingress and "app-green" not in ingress  # file matches the running nginx
+
+
+def test_cutover_fails_loudly_when_the_ingress_template_is_missing(tmp_path: Path) -> None:
+    # set_ingress_color runs with errexit disabled (called as `if ! set_ingress_color`); a failed
+    # render must abort the cutover, not report success and leave an empty ingress config.
+    work = _repo(tmp_path)
+    (work / "deploy" / "ingress" / "nginx.conf.template").unlink()
+    r, _ = run(work, "cutover", "green")
+    assert r.returncode != 0
+    cfg = work / "data" / "ingress" / "nginx.conf"
+    assert (not cfg.exists()) or cfg.read_text().strip()  # never clobbered to empty
+
+
+def test_cutover_abort_restarts_a_hard_stopped_old_color(tmp_path: Path) -> None:
+    # Criterion 5b: when the quiesce hard-stopped the old color and the target then fails to promote,
+    # the abort `docker compose start`s the old color before resettling it active.
+    work = _repo(tmp_path)  # active blue; blue will not park, green never promotes
+    r, lines = run(
+        work,
+        "cutover",
+        "green",
+        FAKE_WONT_PARK="blue",
+        FAKE_STUCK_COLOR="green",
+        SENSABLE_QUIESCE_TIMEOUT="1",
+    )
+    assert r.returncode != 0
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"  # restored
+    cs = calls(lines)
+    assert any("compose stop app-blue" in c for c in cs)  # quiesce hard-stopped old
+    assert any("compose start app-blue" in c for c in cs)  # abort brought it back
+
+
+def test_cutover_hard_stops_an_old_color_that_will_not_park(tmp_path: Path) -> None:
+    # Quiesce timeout (criterion 5): a color that never reports settled parked is stopped with
+    # `docker compose stop` as the hard confirm, and the cutover then completes to the target.
+    work = _repo(tmp_path)  # active blue -> green; blue refuses to stand down
+    r, lines = run(work, "cutover", "green", FAKE_WONT_PARK="blue", SENSABLE_QUIESCE_TIMEOUT="1")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert any("compose stop app-blue" in c for c in cs)  # hard confirm
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+    assert "app-green" in (work / "data" / "ingress" / "nginx.conf").read_text()

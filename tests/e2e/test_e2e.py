@@ -31,6 +31,15 @@ def sim(*args: str) -> None:
     )
 
 
+def sensable(*args: str) -> None:
+    # Drive the operator CLI on the host against the running e2e stack (standup, cutover).
+    r = subprocess.run(["./sensable", *args], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        raise AssertionError(
+            f"./sensable {' '.join(args)} failed ({r.returncode})\n{r.stdout}\n{r.stderr}"
+        )
+
+
 @pytest.fixture(scope="session")
 def browser() -> Browser:
     with sync_playwright() as p:
@@ -1372,3 +1381,64 @@ def test_manage_users_last(browser: Browser) -> None:
         viewer.wait_for_timeout(1000)
     else:
         pytest.fail(f"Pomerium still let {new} in 30 s after the removal")
+
+
+def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
+    """docs/specs/blue-green-standup.md criteria 6 and 7, through the real ingress.
+
+    6: a logged-in session survives a cutover; a read issued after the cutover returns 2xx on the
+    same `_sensable` cookie that was set before it (reads may 503 during the brief pause). 7: a held
+    `/api/v1/events` stream ends when the old color demotes and then resumes with live events from the
+    new color on the client's own retry. The clean-end-not-503 nuance is a unit concern (the app ends
+    the stream through the bus; security 503s non-events), and from the browser both surface as an
+    EventSource error, so this asserts the observable end-then-resume. Runs last and cuts back to blue
+    so the Pomerium reload checks in run.sh run on blue as before.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    me = page.evaluate(
+        "fetch('/api/v1/me',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    assert me["email"] == "you@example.com"  # authenticated on the cookie set before the cutover
+
+    # An independent SSE probe on the same authenticated origin, tracking opens, errors and messages.
+    # The stream sends named events (event: state, availability, ...; see api/routes.py events and
+    # web/src/lib/state.svelte.ts), so onmessage never fires; listen for the named types instead.
+    page.evaluate(
+        """() => {
+            window.__sse = {opened: 0, errors: 0, messages: 0, mark: 0};
+            const es = new EventSource('/api/v1/events');
+            window.__es = es;
+            es.onopen = () => { window.__sse.opened++; };
+            es.onerror = () => { window.__sse.errors++; };
+            for (const t of ['state', 'availability', 'command', 'remote-setting']) {
+                es.addEventListener(t, () => { window.__sse.messages++; });
+            }
+        }"""
+    )
+    page.wait_for_function(
+        "() => window.__sse.opened >= 1 && window.__sse.messages >= 1", timeout=30000
+    )
+
+    # Stand up the idle color and cut over to it. sensable() blocks until the switch completes.
+    sensable("standup", "green")
+    sensable("cutover", "green")
+
+    # Criterion 6: the session survives; a read returns 200 on the same cookie once the pause ends.
+    page.wait_for_function(
+        """async () => {
+            const r = await fetch('/api/v1/me', {headers: {Accept: 'application/json'}});
+            if (r.status !== 200) return false;
+            return (await r.json()).email === 'you@example.com';
+        }""",
+        timeout=30000,
+    )
+
+    # Criterion 7: the held stream ended (old color demoted), then resumed with fresh live events from
+    # the new color. Mark the message count at the first error, then require more after it.
+    page.wait_for_function("() => window.__sse.errors >= 1", timeout=40000)
+    page.evaluate("() => { window.__sse.mark = window.__sse.messages; }")
+    page.wait_for_function("() => window.__sse.messages > window.__sse.mark", timeout=60000)
+
+    page.evaluate("() => window.__es && window.__es.close()")
+    sensable("cutover", "blue")  # restore for the Pomerium checks that follow in run.sh

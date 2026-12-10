@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Blue/green app upgrades** ([spec](docs/specs/blue-green-standup.md),
+  [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). Deploy a new app image
+  beside the running one and switch between them, rolling back by cutting over to the old color:
+  `./sensable standup` brings the idle color up parked, `cutover` stands the old container down,
+  promotes the new one (running any expand-contract migration) and moves traffic through a
+  controlled nginx ingress, and `retire` removes the old one. The authenticated session (held by
+  Pomerium) is untouched; a brief read and write pause covers the switch, and exactly one container
+  writes the database and broker at every instant. `./sensable status` shows each color's role and
+  the ingress upstream.
 - **Firmware updates** ([spec](docs/specs/firmware-updates.md),
   [ADR-0031](docs/adr/0031-firmware-updates-as-a-transport-capability.md)). A device's page shows
   its firmware: the version installed, the one available, release notes and progress while it

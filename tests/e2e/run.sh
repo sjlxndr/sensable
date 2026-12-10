@@ -19,7 +19,7 @@ export COMPOSE_PROJECT_NAME=sensable-e2e
 export SENSABLE_VERSION="${SENSABLE_VERSION:-e2e}"
 unset COMPOSE_FILE  # .env names the files, as ./sensable requires
 cleanup() {
-  (cd "$WORK" && COMPOSE_PROFILES=dev,e2e-reload,e2e-check,e2e-browser docker compose down -v \
+  (cd "$WORK" && COMPOSE_PROFILES=dev,blue,green,e2e-reload,e2e-check,e2e-browser docker compose down -v \
     >/dev/null 2>&1) || true
   rm -rf "$WORK"
 }
@@ -29,7 +29,7 @@ trap cleanup EXIT
 git -C "$ROOT" ls-files -z | (cd "$ROOT" && xargs -0 tar -cf - --) | tar -xf - -C "$WORK"
 cd "$WORK"
 cat > .env <<ENV
-COMPOSE_PROFILES=dev,e2e-reload
+COMPOSE_PROFILES=dev,blue,e2e-reload
 COMPOSE_FILE=compose.yaml:tests/e2e/compose.e2e.yaml
 SENSABLE_DOMAIN=sensable.localhost
 SENSABLE_TLS=local
@@ -61,9 +61,9 @@ dc() { docker compose "$@"; }
 # Every run builds its images from this copy: `./sensable setup` and `dc up` build only a missing tag,
 # so an earlier run's image would otherwise be tested in place of the working tree. The browser's
 # tag names only the Playwright version.
-dc build -q app simulator browser
+dc build -q app-blue app-green simulator browser  # app-green for the cutover test (criteria 6, 7)
 ./sensable setup
-if ! dc up -d --wait app pomerium pomerium-render mosquitto simulator mock-idp mock-idp2 \
+if ! dc up -d --wait app-blue pomerium pomerium-render mosquitto simulator mock-idp mock-idp2 \
   browser; then
   dc ps -a; dc logs --tail=50; exit 1
 fi

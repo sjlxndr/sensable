@@ -19,5 +19,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: "`./sensable logs app` (remove emails, domains and tokens)"
+      description: "`./sensable logs app-blue` (or `app-green` if that is the active color; remove emails, domains and tokens)"
       render: text

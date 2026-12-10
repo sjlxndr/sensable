@@ -1,0 +1,123 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+---
+status: accepted
+date: 2026-12-09
+---
+
+# Blue/green app colors behind a controlled ingress
+
+Carries out [docs/specs/blue-green-standup.md](../specs/blue-green-standup.md): stand a new app
+image up beside the running one, verify it, switch to it with only a brief pause, and retire the old
+one, without logging the operator out and without two instances corrupting the data while both run.
+
+## Audience
+
+Whoever changes how the stack is upgraded or how traffic reaches the app, and operators reading
+`compose.yaml` who find two `app-*` services and an `ingress` service and want to know why. It
+assumes [ADR-0005](0005-auth-pomerium-pluggable-idp.md) (the app verifies identity, it holds no
+session) and [ADR-0025](0025-pomerium-config-rendered-by-its-own-container.md).
+
+## Context and Problem Statement
+
+Upgrading the app today is `./sensable up`, which recreates the one `app` service on the new
+image: a brief outage, and no way to check that the new image comes up before it is the only
+one. Two facts make a naive "just run two" unsafe. The app is not only a web server: one container
+holds the single MQTT identity `sensable-<kind>` (`connections.py`) and is the single writer to a
+SQLite database both colors would mount (`data/app`), with readings rolled up into `readings_hourly`
+that a second ingester would double. And the operator's login is a Pomerium cookie, not app state
+(ADR-0005), so the switch must leave Pomerium alone to be safe.
+
+## Decision Drivers
+
+* The operator's session must survive a switch untouched.
+* At most one container writes the database and holds the MQTT identity at any instant, and never two
+  (the brief pause has zero writers by design).
+* The new image is verified to fully come up (build, migrate, ready) before any traffic moves to it.
+* A botched switch must not be able to break authentication.
+* Keep the stack minimal and hardened; add as little always-on surface as possible.
+* Hold for all three verifiers (`pomerium`, `lan-only`, generic `jwt-header`), not Pomerium only.
+
+## Considered Options
+
+1. **A controlled nginx ingress, plus a watched `active_color` file.** `app-blue` and `app-green`
+   sit behind a new `ingress` nginx that Pomerium targets once. Each app's role derives from whether
+   its `SENSABLE_COLOR` equals `data/deploy/active_color`, which it watches: a color is *active* when
+   they match and *parked* otherwise (no services, no migration, no writes, every non-health route
+   `503`). A cutover is a brief-pause handoff driven by `./sensable`: it writes a neutral value and
+   waits for the old color to confirm `parked` (no writer), then writes the target and waits for it to
+   confirm `active`, then reloads the ingress upstream (`nginx -s reload`). Reads `503` during the
+   pause; the session is untouched.
+2. **A Pomerium upstream variable.** No new container; thread the active color through the render
+   base so each cutover rewrites Pomerium's `config.yaml` and Pomerium hot-reloads. The switch
+   lives in the auth-config render path and is Pomerium-only.
+3. **Split web and ingest into separate services.** Ingest becomes a never-swapped singleton; only
+   a web tier is blue/green. A real refactor, and the web tier still writes, so it does not make
+   SQLite multi-writer-safe anyway.
+4. **In-place recreate (status quo).** Keep one `app`; recreate on the new image. Pomerium keeps
+   the session, but there is an outage and no verify-before-switch.
+
+## Decision Outcome
+
+Chosen: **option 1**. It is the only option that lets the new image fully come up and be checked
+before the switch while keeping the switch entirely out of the auth layer, so the session cannot be
+collateral damage. The single-writer invariant is enforced positively: a parked color has no
+services and no broker connection and refuses every non-health route, and the handoff stands the old
+color down to parked, confirmed, before the new one promotes, so the two never write at once. A
+graceful `nginx -s reload` is a better-understood drain than rewriting Pomerium's config per deploy,
+and it works under every verifier. The cost, a brief read and write outage during the switch, is
+accepted (the spec's Decision B); an earlier draft kept reads live across an overlapping handoff and a
+gate review found the overlap could not hold single-writer.
+
+Option 2 was rejected because every switch would rewrite the auth config file, so a switch bug
+could log everyone out or misroute, for the sake of saving one small container. Option 3 is a large
+refactor that does not even solve the SQLite writer problem for the web tier. Option 4 is the
+problem we set out to fix.
+
+## Consequences
+
+* One always-on `ingress` container is added (nginx), publishing no host port. Its exposure equals
+  the `app` service's today: it is reachable from inside the `edge` network, which also holds
+  `zigbee2mqtt` and `cloudflared`, not only from Pomerium. Its config is generated by setup, must
+  stay SSE-aware for `/api/v1/events` (including `worker_shutdown_timeout` as a backstop: the app ends
+  held streams itself when a color demotes, and the timeout only closes any connection the app did not,
+  after which the app's own reconnect loop reopens it on the new color), re-resolve its upstream
+  through Docker's DNS, and pass `X-Pomerium-Jwt-Assertion` through unchanged.
+* The app gains a runtime role with two states (parked, active). The lifespan's active-start and stop
+  are factored so a role watcher can, without a restart, promote a parked color (build services from
+  the current database, migrate if the database is behind, then start ingest and the writers) and
+  demote an active one (stop them, close MQTT, close storage, go parked). A parked color builds nothing
+  and answers only health, refusing every other route with `503` ahead of the CSRF check, so it cannot
+  write by any path. A promotion re-reads `active_color` after migrating and before any side-effecting
+  build step (rewriting the users file, rescoping alerts) or any writer, so an aborted cutover stands
+  it back down to parked having run at most the migration and never writing application data. A
+  demotion refuses new requests, ends any held `/api/v1/events` stream itself (so an hour-long stream
+  does not block the drain), drains the rest within a bounded grace, then closes storage. If the
+  drain does not finish in that grace it holds in `stopping` rather than closing storage and reporting
+  `parked`, since a request still holding a connection could write after a reported stand-down; the
+  cutover's quiesce timeout then hard-stops the container. `readyz` reports the container's
+  phase, a settled `active`/`parked` or a transitional `starting`/`stopping`, so `./sensable` keys only
+  on the two settled reports and the handoff never acts on a half-finished transition.
+* A cutover is a brief-pause handoff: `./sensable` stands the old color down to parked and confirms it
+  before the target promotes, so the database and the broker have at most one writer at any instant,
+  and never two (the pause itself has none).
+  The cost is a window, lasting the old color's teardown plus the target's migration and startup, in
+  which the ingress has no active upstream and reads and writes both `503`; the session is untouched.
+* Pomerium's rendered routes target `http://ingress:8000`. The first rollout makes that change once
+  (a single Pomerium config rewrite and brief blip); after it the app target is a constant, so a
+  version bump no longer rewrites Pomerium and no switch touches it.
+* Only an active container migrates, and it upgrades only when the database is behind its own scripts:
+  a database ahead of the image (a newer image migrated it) is left as-is rather than crashing on
+  Alembic's "can't locate revision". A blue/green release's migration must be expand-contract
+  (backward-compatible), which is what makes a `cutover` back a real rollback: the old image runs its
+  old code against the newer, additively-expanded schema. A breaking release is forward-only with a
+  backup, not a blue/green deploy. Because the abort can hard-stop a target still migrating, the
+  migration is made transactional through a per-backend hook (SQLite autocommits DDL without it;
+  Postgres and TimescaleDB are transactional already), so a killed migration rolls back to its last
+  stamped revision and the re-promote re-runs it cleanly. The indirection keeps that adaptable per backend rather than
+  hard-wiring SQLite. The discipline is recorded in the spec and AGENTS.md.
+* `./sensable` grows `standup`, `cutover` and `retire`, `up` starts one color, and `status` shows
+  the colors, their roles and images, and the ingress target. Renaming `app` to `app-blue`/
+  `app-green` updates every caller of the service name (Compose `depends_on`, the `Makefile`, the
+  e2e scripts).
+* SQLite stays single-writer; the parked write refusal is kept on the `timescale` profile too, where
+  Postgres would tolerate more but correctness does not require relaxing it.

@@ -159,7 +159,7 @@ images() {
   (
     exec 9>"$XDG_RUNTIME_DIR/sensable-e2e.lock"
     flock -n 9 || { echo "local-suite: waiting for another e2e run to finish" >&2; flock 9; }
-    docker compose build app simulator
+    docker compose build app-blue simulator
   )
   docker save -o "$archive" "$SENSABLE_IMAGE:$SENSABLE_VERSION"
   docker run --rm -v "$archive:/image.tar:ro" -v sensable-suite-grype:/db -e GRYPE_DB_CACHE_DIR=/db \

@@ -18,6 +18,11 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--root", default=".", help="repository root (default: current directory)")
     st.add_argument("--check", action="store_true", help="validate only, writing nothing")
     sub.add_parser("healthcheck", help="exit 0 if /healthz answers (for container health checks)")
+    sub.add_parser("role", help="print this container's blue/green role and readiness")
+    sub.add_parser(
+        "migration-pending",
+        help="print whether the image's migrations are 'pending', 'current' or 'ahead' of the database",
+    )
     rp = sub.add_parser(
         "render-pomerium",
         help="keep Pomerium's config rendered from setup's base and Sensable's users",
@@ -67,6 +72,52 @@ def main(argv: list[str] | None = None) -> int:
                 return 0 if r.status == 200 else 1
         except OSError:
             return 1
+    if args.cmd == "role":
+        # The readiness/role probe ./sensable polls through `docker compose exec` during a handoff.
+        # Prints `role=<role> ready=<0|1> echo=<observed active_color>`; exit 0 when the server
+        # answered, 1 when it is unreachable. The echo lets ./sensable confirm the container has
+        # observed the active_color value it just wrote, closing the sub-poll stale-read window
+        # (docs/specs/blue-green-standup.md).
+        import json
+        import urllib.error
+        import urllib.request
+
+        try:
+            try:
+                resp = urllib.request.urlopen("http://127.0.0.1:8000/readyz", timeout=5)
+                code, body = resp.status, resp.read()
+            except urllib.error.HTTPError as exc:  # 503 while not active, or not yet ready
+                code, body = exc.code, exc.read()
+        except OSError:
+            print("role=unreachable ready=0")
+            return 1
+        try:
+            doc = json.loads(body)
+            role, ec = doc.get("role", "unknown"), doc.get("echo", "unknown")
+        except ValueError:
+            role, ec = "unknown", "unknown"
+        print(f"role={role} ready={1 if code == 200 else 0} echo={ec}")
+        return 0
+    if args.cmd == "migration-pending":
+        import asyncio
+
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from .config import Settings
+        from .storage import migrate
+
+        async def _check() -> str:
+            engine = create_async_engine(Settings().database_url)
+            try:
+                return await migrate.classify(engine)
+            finally:
+                await engine.dispose()
+
+        # fresh/behind: a cutover would upgrade; at-head: current; ahead: a newer image migrated it,
+        # so a cutover leaves the schema as-is (skip-upgrade-when-ahead).
+        report = {"fresh": "pending", "behind": "pending", "at-head": "current", "ahead": "ahead"}
+        print(report[asyncio.run(_check())])
+        return 0
 
     import uvicorn
 

@@ -124,6 +124,9 @@ def _repo(tmp_path: Path, env: str) -> Path:
     shutil.copy(REPO / "config" / "sensable.example.yaml", tmp_path / "config" / "sensable.yaml")
     (tmp_path / "deploy" / "mosquitto").mkdir(parents=True)
     shutil.copy(REPO / "deploy/mosquitto/mosquitto.conf", tmp_path / "deploy/mosquitto")
+    # setup renders the blue/green ingress from this template (docs/specs/blue-green-standup.md).
+    (tmp_path / "deploy" / "ingress").mkdir(parents=True)
+    shutil.copy(REPO / "deploy/ingress/nginx.conf.template", tmp_path / "deploy/ingress")
     (tmp_path / ".env").write_text(env)
     return tmp_path
 

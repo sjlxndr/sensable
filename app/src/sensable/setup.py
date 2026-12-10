@@ -28,6 +28,10 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from . import pomerium
 from .config import Settings, load_site_config
+from .deploy import VALID_COLORS
+
+ADAPTERS = {"ember", "zstack", "deconz", "zigate", "zboss", "ezsp", "zoh"}
+INGRESS_COLOR_MARK = "@@COLOR@@"
 
 if TYPE_CHECKING:
     from .transports import SetupPart, Transport
@@ -83,6 +87,8 @@ CORE_KEYS = frozenset(
         "GID",
         "IMAGE",
         "VERSION",
+        "VERSION_BLUE",
+        "VERSION_GREEN",
         "HTTP_BIND",
         "HTTP_PORT",
         "HTTPS_BIND",
@@ -90,6 +96,10 @@ CORE_KEYS = frozenset(
         "PROXY_NETWORK",
         "SIM_DEVICES",
         "SIM_SPEED",
+        # The blue/green cutover's timing knobs, read only by ./sensable (blue-green-standup.md).
+        "CUTOVER_TIMEOUT",
+        "POLL_INTERVAL",
+        "QUIESCE_TIMEOUT",
     )
 )
 _HOST_RE = re.compile(
@@ -543,6 +553,33 @@ def render_pomerium(p: Plan, sec: Path) -> None:
     (out / "autocert").mkdir(parents=True, exist_ok=True)
 
 
+def active_color(root: Path) -> str:
+    """The color data/deploy/active_color names, defaulting to blue when absent or unrecognized."""
+    f = root / "data" / "deploy" / "active_color"
+    if f.exists():
+        c = f.read_text().strip()
+        if c in VALID_COLORS:
+            return c
+    return "blue"
+
+
+def render_ingress(p: Plan) -> None:
+    """Create data/deploy/active_color once (default blue; ./sensable rewrites it on cutover) and
+    render the ingress nginx.conf from it (docs/specs/blue-green-standup.md)."""
+    deploy = p.root / "data" / "deploy"
+    deploy.mkdir(parents=True, exist_ok=True)
+    marker = deploy / "active_color"
+    if not marker.exists():
+        pomerium.write_atomic(marker, "blue\n")
+    template = (p.root / "deploy" / "ingress" / "nginx.conf.template").read_text()
+    text = template.replace(INGRESS_COLOR_MARK, active_color(p.root))
+    out = p.root / "data" / "ingress"
+    conf = out / "nginx.conf"
+    if not conf.exists() or conf.read_text() != text:
+        out.mkdir(parents=True, exist_ok=True)
+        pomerium.write_atomic(conf, text)
+
+
 def _under(name: str, subtree: str) -> bool:
     """RFC 5280 dNSName constraint: the subtree itself and every name below it."""
     return name == subtree or name.endswith("." + subtree)
@@ -753,6 +790,7 @@ def run(root: Path, *, transports: list[Transport] | None = None, check: bool = 
     for part in plan.parts:
         notes += part.render(sec)
     render_renderer_inputs(plan)
+    render_ingress(plan)
     if plan.verifier == "pomerium":
         render_pomerium(plan, sec)
     if plan.tls == "local":

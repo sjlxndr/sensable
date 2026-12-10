@@ -1906,15 +1906,28 @@ async def events(p: Viewer, request: Request, s: Annotated[Any, Depends(svc)]) -
         async with s.bus.subscribe() as q:
             yield b"retry: 5000\n\n"
             while not await request.is_disconnected():
+                if s.bus.closed or not allowed():
+                    return  # the color is demoting, or the user was removed
+                get = asyncio.ensure_future(q.get())
+                closing = asyncio.ensure_future(s.bus.wait_closed())
                 try:
-                    msg = await asyncio.wait_for(q.get(), timeout=15)
-                except TimeoutError:
+                    done, _ = await asyncio.wait(
+                        {get, closing}, timeout=15, return_when=asyncio.FIRST_COMPLETED
+                    )
+                finally:
+                    for t in (get, closing):
+                        if not t.done():
+                            t.cancel()
+                if closing in done or s.bus.closed:
+                    return  # a demotion ended the stream at once, not on the next keepalive
+                if get not in done:
                     if not allowed():
                         return
                     yield b": keepalive\n\n"
                     continue
                 if not allowed():
                     return
+                msg = get.result()
                 data = json.dumps(msg["data"], default=str)
                 yield f"event: {msg['event']}\ndata: {data}\n\n".encode()
 

@@ -96,6 +96,16 @@ class Storage:
     # ---------------------------------------------------------------- lifecycle
     @classmethod
     async def open(cls, url: str) -> Storage:
+        # Migrate on a dedicated engine with the per-backend transactional-DDL hook applied, so a
+        # hard-stopped migration rolls back; dispose it before opening the runtime engine, which
+        # keeps its normal transaction behavior (docs/specs/blue-green-standup.md).
+        mig_engine = create_async_engine(url)
+        migrate.make_ddl_transactional(mig_engine)
+        try:
+            await migrate.upgrade(mig_engine)
+        finally:
+            await mig_engine.dispose()
+
         engine = create_async_engine(url, pool_pre_ping=True)
         if engine.dialect.name == "sqlite":
 
@@ -109,7 +119,6 @@ class Storage:
                 cur.close()
 
         store = cls(engine)
-        await migrate.upgrade(engine)
         if store.dialect == "postgresql":
             async with engine.connect() as conn:
                 row = (

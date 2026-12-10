@@ -55,12 +55,12 @@ because their Compose definitions change. When Mosquitto is recreated, its clien
 Zigbee2MQTT, the simulator) reconnect.
 
 The docs that told operators to restart services after a config change (the README's
-Configuration section, with `./zbui restart pomerium app`, and `mosquitto` after a base-topic or
+Configuration section, with `./zbui restart pomerium app-blue`, and `mosquitto` after a base-topic or
 `dev` profile change; `docs/idp/README.md`; `docs/local-tls.md`) say `./zbui up` is enough. The
 exception is a `ZBUI_TLS` change, after which they keep `./zbui restart pomerium` until an
 in-place switch to or from `acme` is shown to work (#69). An IdP change (#48) and a renewed leaf
 certificate (#49) apply in place. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule
-change instead of `./zbui restart app`.
+change instead of `./zbui restart app-blue`.
 
 ## Scope
 

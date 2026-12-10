@@ -30,8 +30,9 @@ links to them rather than repeating them.
 | `app/src/sensable/panels/kinds/`, `app/src/sensable/designations/types/`, `web/src/panels/kinds/`, `web/src/designations/types/` | Panel kinds and designation types, one folder each on both sides, found by discovery and `import.meta.glob`; a kind's tests sit in its folder ([spec](docs/specs/kind-add-ons.md)). Core code names no kind (the migrations and `app/tests/test_migrations.py` name the historical ones); core tests use the throwaway kinds in `app/tests/kinds/` and `web/src/testing/` |
 | `simulator/` | Dev-only MQTT publisher with fault injection (`./sensable sim ...`) |
 | `deploy/mosquitto/` | Static broker config; `./sensable setup` generates the password and ACL files under `data/` |
+| `deploy/ingress/nginx.conf.template` | The ingress nginx config, one `@@COLOR@@` marker; `setup` and `./sensable` cutover render it to `data/ingress/nginx.conf`. The app runs as `app-blue`/`app-green` behind this ingress ([ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md), [spec](docs/specs/blue-green-standup.md)) |
 | `config/` | `sensable.example.yaml` and its JSON Schema `sensable.schema.json`. `config/sensable.yaml` is site config and is never committed |
-| `sensable` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, ...) |
+| `sensable` | Operator CLI (`setup`, `up`, `down`, `backup`, `pair`, `sim`, and the blue/green verbs `standup`/`cutover`/`retire`/`status`, ...) |
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in Sensable (ADR-0025) |
 | `compose.proxy.yaml` | Overlay for `SENSABLE_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
 | `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `parallel` (`run_parallel`, which runs the suite's independent steps at once), `kind-removal` (the core's tests with every kind, type and transport folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
@@ -177,6 +178,13 @@ uses a database of its own on that server, named after the URL's with the worker
   or email addresses in code, config or tests (an item on the PR template's checklist; gitleaks
   runs in pre-commit and the local suite).
 - Significant design choices get an ADR in `docs/adr/` (MADR format).
+- A migration shipped in a blue/green release is expand-contract (backward compatible): it only
+  adds tables, nullable or defaulted columns, and indexes. Promotion upgrades only when the database
+  is behind the image and leaves a database ahead of it alone, so a `cutover` back runs the old code
+  against the newer, additively-expanded schema as a real rollback. Destructive or renaming steps
+  wait for a later release, after the color that needed the old shape is retired; a genuinely
+  breaking release is forward-only (backup and `up` in place, no `cutover` back). See
+  [ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md).
 - A spec's `Status:` line in `docs/specs/` is set to `implemented (PR #N)`, with no branch
   name, in the PR's last commit before it is attested. Nothing updates it after the merge, and
   the branch it would name is deleted then.

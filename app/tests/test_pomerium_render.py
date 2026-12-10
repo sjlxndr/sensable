@@ -89,6 +89,16 @@ def test_with_a_list_the_files_admins_and_the_listed_users(dirs: tuple[Path, Pat
     assert len(protected) == 2 and all(r["policy"] == protected[0]["policy"] for r in protected)
 
 
+def test_app_routes_target_the_ingress() -> None:
+    # Blue/green: Pomerium targets the controlled ingress, never an app service directly
+    # (docs/specs/blue-green-standup.md, in-scope item 5).
+    c = yaml.safe_load(pomerium.config_text(BASE, None))
+    app_routes = [r for r in c["routes"] if r["from"] == "https://sensable.test"]
+    assert app_routes
+    assert all(r["to"] == "http://ingress:8000" for r in app_routes)
+    assert not any(r.get("to") == "http://app:8000" for r in c["routes"])
+
+
 @pytest.mark.parametrize(
     "body",
     [
