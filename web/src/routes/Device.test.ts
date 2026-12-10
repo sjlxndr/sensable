@@ -668,6 +668,25 @@ describe('firmware', () => {
     expect(pills).toEqual(['Online', 'Update available']);
   });
 
+  test('the header pill links to the Firmware section', () => {
+    app.me = testMe(['viewer'], { units: 'celsius' });
+    app.site = site();
+    app.devices = { a: { ...device('a'), firmware: available } };
+    render(DevicePage, { id: 'a' });
+    const link = screen.getByRole('link', { name: 'Update available' });
+    expect(link.getAttribute('href')).toBe('#fw');
+    expect(document.getElementById('fw')?.textContent).toBe('Firmware');
+  });
+
+  test('with no Firmware section the header pill is not a link', () => {
+    app.me = testMe(['viewer'], { units: 'celsius' });
+    app.site = site(['commands']);
+    app.devices = { a: { ...device('a'), firmware: available } };
+    render(DevicePage, { id: 'a' });
+    expect(screen.getByText('Update available')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Update available' })).toBeNull();
+  });
+
   test('the page holds a Firmware section for a transport with firmware only', () => {
     app.me = testMe(['viewer'], { units: 'celsius' });
     app.site = site();
