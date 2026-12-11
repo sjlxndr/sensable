@@ -26,9 +26,20 @@ TIMESCALE_IMAGE = "timescale/timescaledb:2.32.1-pg17"
 TMPFS = ["/tmp"]  # noqa: S108 (the containers' own tmpfs, as compose.yaml mounts it)
 # What the stand-in copies from compose.yaml, per service: mounts, and PGDATA for timescale.
 STANDIN = {
-    "app-blue": {"mounts": {"./data/app": "/data"}, "read_only": True, "tmpfs": TMPFS},
-    "zigbee2mqtt": {"mounts": {"./data/z2m": "/app/data"}, "read_only": True, "tmpfs": TMPFS},
+    "app-blue": {
+        "profiles": ["blue"],
+        "mounts": {"./data/app": "/data"},
+        "read_only": True,
+        "tmpfs": TMPFS,
+    },
+    "zigbee2mqtt": {
+        "profiles": ["zigbee"],
+        "mounts": {"./data/z2m": "/app/data"},
+        "read_only": True,
+        "tmpfs": TMPFS,
+    },
     "timescale": {
+        "profiles": ["timescale"],
         "mounts": {"./data/postgres": "/var/lib/postgresql/data"},
         "read_only": False,
         "pgdata": "/var/lib/postgresql/data/pgdata",
@@ -56,12 +67,12 @@ while True:
 
 
 def _compose_yaml(project: str) -> str:
-    def svc(name: str, image: str, profile: str, extra: str) -> str:
+    def svc(name: str, image: str, extra: str) -> str:
         s = STANDIN[name]
         vols = "".join(f"\n      - {h}:{c}" for h, c in s["mounts"].items())
         tmpfs = f"\n    tmpfs: {json.dumps(s['tmpfs'])}" if "tmpfs" in s else ""
         return (
-            f"  {name}:\n    image: {image}\n    profiles: [{profile}]\n"
+            f"  {name}:\n    image: {image}\n    profiles: {json.dumps(s['profiles'])}\n"
             f'    user: "${{SENSABLE_UID:-1000}}:${{SENSABLE_GID:-1000}}"\n'
             f"    read_only: {str(s['read_only']).lower()}{tmpfs}\n"
             f"    init: true\n    network_mode: none\n    volumes:{vols}\n{extra}"
@@ -70,12 +81,11 @@ def _compose_yaml(project: str) -> str:
     writer = json.dumps(SQLITE_WRITER)
     return (
         f"name: {project}\nservices:\n"
-        + svc("app-blue", "python:3.13-slim", "blue", f"    command: [python, -c, {writer}]\n")
-        + svc("zigbee2mqtt", "python:3.13-slim", "zigbee", "    command: [sleep, infinity]\n")
+        + svc("app-blue", "python:3.13-slim", f"    command: [python, -c, {writer}]\n")
+        + svc("zigbee2mqtt", "python:3.13-slim", "    command: [sleep, infinity]\n")
         + svc(
             "timescale",
             TIMESCALE_IMAGE,
-            "timescale",
             "    environment:\n      POSTGRES_USER: sensable\n      POSTGRES_DB: sensable\n"
             "      POSTGRES_PASSWORD: sensable\n"
             f"      PGDATA: {STANDIN['timescale']['pgdata']}\n",
@@ -213,6 +223,8 @@ def test_sqlite_round_trip(tmp_path: Path) -> None:
 
         r = sensable(work, env, "backup")
         assert r.returncode == 0, r.stdout + r.stderr
+        # Nothing on stderr when it works, so a cron job that discards stdout mails only errors.
+        assert r.stderr == ""
 
         # Zigbee2MQTT was stopped and started again, and is running.
         assert started_at(work, env, "zigbee2mqtt") != z2m_before
@@ -353,6 +365,7 @@ def test_the_standin_matches_compose_yaml(tmp_path: Path) -> None:
         }
         for host, target in want["mounts"].items():
             assert mounts.get(host.removeprefix("./")) == target, (name, host)
+        assert svc["profiles"] == want["profiles"], name
         assert svc["user"] == "4321:4321", name
         assert bool(svc.get("read_only")) is want["read_only"], name
         if "tmpfs" in want:

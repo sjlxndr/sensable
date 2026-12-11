@@ -312,10 +312,10 @@ re-pairing.
 `./sensable restore` checks the archive before it changes anything, and refuses one holding
 anything outside those four paths, a link, a device or a setuid, setgid or sticky bit, or missing
 one of the four. It then stops the stack, moves the current `.env`, `config/sensable.yaml`,
-`secrets/` and `data/` to `backups/restore-previous-<timestamp>/`, and extracts the archive with no
-owner or mode taken from it; `data/pomerium/autocert` stays as it was. If the restore fails or is
-interrupted, the previous files are put back. Once the restored stack works, delete the
-`restore-previous-` directory: it holds secrets too.
+`secrets/` and `data/` to `backups/restore-previous-<timestamp>/`, and extracts the archive as
+files owned by the stack's user and readable by that user only; `data/pomerium/autocert` stays as
+it was. If the restore fails or is interrupted, the previous files are put back. Once the restored
+stack works, delete the `restore-previous-` directory (no sudo needed): it holds secrets too.
 
 An archive's `.env` chooses the stack's images and Compose files, so restore only an archive you
 trust as much as your own `.env`.

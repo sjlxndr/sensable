@@ -3,9 +3,11 @@
 (docs/specs/backup-restore.md, acceptance criteria 4 to 11).
 
 The fake records every `docker` call. `compose ps --services --status running` lists the services
-named in FAKE_RUNNING, so a test chooses what is running; FAKE_FAIL_EXEC makes every `compose exec` fail,
-and FAKE_SLOW_EXEC makes it hang, so a test can interrupt a backup mid-copy. The round trips
-against real Docker are in test_backup_roundtrip.py.
+named in FAKE_RUNNING, so a test chooses what is running. FAKE_FAIL_EXEC makes every
+`compose exec` fail; FAKE_SLOW_EXEC makes it leave the SQLite snapshot behind and hang, and
+FAKE_SLOW_STOP makes `compose stop` hang, so a test can interrupt a backup there. `_tar_shim` does
+the same for one `tar` invocation. The round trips against real Docker are in
+test_backup_roundtrip.py.
 """
 
 from __future__ import annotations
@@ -35,7 +37,10 @@ if [[ "$*" == "compose ps --services --status running" ]]; then
 fi
 if [[ "$1 $2" == "compose exec" && -n "${FAKE_FAIL_EXEC:-}" ]]; then exit 1; fi
 if [[ "$1 $2" == "compose exec" && -n "${FAKE_SLOW_EXEC:-}" ]]; then
-  : > "$FAKE_SLOW_EXEC"; exec sleep 30
+  : > data/app/.sensable-backup.db; : > "$FAKE_SLOW_EXEC"; exec sleep 30
+fi
+if [[ "$1 $2" == "compose stop" && -n "${FAKE_SLOW_STOP:-}" ]]; then
+  : > "$FAKE_SLOW_STOP"; exec sleep 30
 fi
 exit 0
 """
@@ -149,6 +154,18 @@ def _restore(work: Path, archive: Path, **extra: str):
     return run(work, "restore", str(archive), stdin="restore\n", **extra)
 
 
+def _tar_shim(work: Path, first_arg: str, then: str) -> None:
+    """A `tar` that runs the real one, then runs `then` when its first argument is `first_arg`."""
+    real = shutil.which("tar")
+    bin_dir = work / "fakebin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "tar").write_text(
+        f'#!/usr/bin/env bash\nif [[ "$1" == {first_arg} ]]; then {real} "$@"; {then}; fi\n'
+        f'exec {real} "$@"\n'
+    )
+    (bin_dir / "tar").chmod(0o755)
+
+
 # ---- criterion 6: refusals change nothing and call no docker after the version check ----
 REFUSED: dict[str, list[dict]] = {
     "outside: sensable": [{"name": "sensable", "data": b"#!/bin/sh\n"}],
@@ -173,9 +190,10 @@ def test_restore_refuses_and_changes_nothing(tmp_path: Path, case: str) -> None:
     members = [{**m, "name": m["name"].replace("{tmp}", str(tmp_path))} for m in REFUSED[case]]
     archive = _archive(tmp_path / "a.tar.gz", members)
     before = _tree(work)
-    r, lines = _restore(work, archive)
+    # No answer to the prompt: only the archive check can name the refusal.
+    r, lines = run(work, "restore", str(archive))
     assert r.returncode != 0, r.stdout
-    assert "Type 'restore'" not in r.stdout + r.stderr  # refused before the prompt
+    assert "refusing" in r.stderr
     assert calls(lines) == ["compose version --short"]
     assert _tree(work) == before
     assert not (work / "backups").exists()
@@ -255,19 +273,16 @@ def test_restore_replaces_the_tree_and_keeps_the_previous_one(tmp_path: Path) ->
 
 
 # ---- criterion 8: a failed extraction puts the previous tree back ----
-def test_restore_puts_the_previous_tree_back_when_extraction_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("had_secrets", [True, False], ids=["all present", "no secrets before"])
+def test_restore_puts_the_previous_tree_back_when_extraction_fails(
+    tmp_path: Path, had_secrets: bool
+) -> None:
     work = _repo(tmp_path)
+    if not had_secrets:
+        shutil.rmtree(work / "secrets")
     before = _tree(work)
     archive = _archive(tmp_path / "a.tar.gz")
-    # A tar that lists the archive but fails to extract it.
-    real_tar = shutil.which("tar")
-    bin_dir = work / "fakebin"
-    bin_dir.mkdir()
-    (bin_dir / "tar").write_text(
-        f'#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" == -x* ]] && {{ '
-        f'{real_tar} "$@"; exit 2; }}; done\nexec {real_tar} "$@"\n'
-    )
-    (bin_dir / "tar").chmod(0o755)
+    _tar_shim(work, "-xzf", "exit 2")  # extracts, then fails
     r, _ = _restore(work, archive)
     assert r.returncode != 0
     assert str(archive) in r.stderr
@@ -313,15 +328,31 @@ def test_backup_is_private_to_its_owner(tmp_path: Path) -> None:
     assert sorted(p.name for p in (work / "backups").iterdir()) == [archive.name]
 
 
-def test_a_failed_backup_leaves_no_archive_and_restarts_zigbee2mqtt(tmp_path: Path) -> None:
+def test_a_failed_database_copy_leaves_no_archive(tmp_path: Path) -> None:
     work = _repo(tmp_path)
-    # Running TimescaleDB whose pg_basebackup fails, after Zigbee2MQTT was stopped and copied.
-    r, lines = run(work, "backup", FAKE_RUNNING="zigbee2mqtt timescale", FAKE_FAIL_EXEC="1")
+    r, _ = run(work, "backup", FAKE_RUNNING="timescale", FAKE_FAIL_EXEC="1")
     assert r.returncode != 0
     assert list((work / "backups").iterdir()) == []
-    assert not (work / "data" / "app" / ".sensable-backup.db").exists()
-    c = calls(lines)
-    assert c.count("compose stop zigbee2mqtt") == c.count("compose start zigbee2mqtt")
+
+
+def test_a_failed_archive_write_leaves_no_partial(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    _tar_shim(work, "-czf", "exit 2")  # writes the .partial, then fails
+    r, _ = run(work, "backup")
+    assert r.returncode != 0
+    assert list((work / "backups").iterdir()) == []
+
+
+@pytest.mark.parametrize("status,ok", [(1, True), (2, False)], ids=["changed", "fatal"])
+def test_a_file_changing_during_the_copy_is_not_a_failure(
+    tmp_path: Path, status: int, ok: bool
+) -> None:
+    work = _repo(tmp_path)
+    # GNU tar exits 1 when a file changed as it was read, and 2 on a fatal error.
+    _tar_shim(work, "-cf", f"exit {status}")
+    r, _ = run(work, "backup")
+    assert (r.returncode == 0) is ok, r.stderr
+    assert len(list((work / "backups").glob("sensable-*.tar.gz"))) == int(ok)
 
 
 def test_zigbee2mqtt_is_restarted_when_its_copy_fails(tmp_path: Path) -> None:
@@ -373,20 +404,29 @@ def _wait_for(path: Path, timeout: float = 10) -> None:
         time.sleep(0.05)
 
 
-def test_a_terminated_backup_cleans_up_and_restarts_zigbee2mqtt(tmp_path: Path) -> None:
+def test_a_terminated_sqlite_copy_leaves_no_snapshot(tmp_path: Path) -> None:
     work = _repo(tmp_path)
     marker = tmp_path / "in-exec"
-    # Zigbee2MQTT running, and the database copy hangs inside the container.
-    p = _popen(
-        work, "backup", FAKE_RUNNING="zigbee2mqtt app-blue timescale", FAKE_SLOW_EXEC=str(marker)
-    )
+    # The snapshot is half written in data/app when the backup is stopped.
+    p = _popen(work, "backup", FAKE_RUNNING="app-blue", FAKE_SLOW_EXEC=str(marker))
     _wait_for(marker)
+    assert (work / "data" / "app" / ".sensable-backup.db").exists()
     _terminate(p)
     assert p.returncode != 0
     assert list((work / "backups").iterdir()) == []
     assert not (work / "data" / "app" / ".sensable-backup.db").exists()
+
+
+def test_a_terminated_backup_starts_zigbee2mqtt_again(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    marker = tmp_path / "in-stop"
+    p = _popen(work, "backup", FAKE_RUNNING="zigbee2mqtt", FAKE_SLOW_STOP=str(marker))
+    _wait_for(marker)
+    _terminate(p)
+    assert p.returncode != 0
+    assert list((work / "backups").iterdir()) == []
     c = calls((work / "docker.log").read_text().splitlines())
-    assert c.count("compose stop zigbee2mqtt") == c.count("compose start zigbee2mqtt")
+    assert c.index("compose start zigbee2mqtt") > c.index("compose stop zigbee2mqtt")
 
 
 def test_a_terminated_restore_puts_the_previous_tree_back(tmp_path: Path) -> None:
@@ -394,15 +434,7 @@ def test_a_terminated_restore_puts_the_previous_tree_back(tmp_path: Path) -> Non
     before = _tree(work)
     archive = _archive(tmp_path / "a.tar.gz")
     marker = tmp_path / "in-extract"
-    real_tar = shutil.which("tar")
-    bin_dir = work / "fakebin"
-    bin_dir.mkdir()
-    # A tar that lists normally but hangs once it starts extracting.
-    (bin_dir / "tar").write_text(
-        f'#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" == -x* ]] && {{ '
-        f'{real_tar} "$@"; : > {marker}; exec sleep 30; }}; done\nexec {real_tar} "$@"\n'
-    )
-    (bin_dir / "tar").chmod(0o755)
+    _tar_shim(work, "-xzf", f": > {marker}; exec sleep 30")  # extracts, then hangs
     p = _popen(work, "restore", str(archive))
     assert p.stdin is not None
     p.stdin.write("restore\n")
@@ -413,7 +445,7 @@ def test_a_terminated_restore_puts_the_previous_tree_back(tmp_path: Path) -> Non
     assert _tree(work) == before
 
 
-# ---- criterion 10: run as root, no mode comes from the archive ----
+# ---- criterion 10: run as root, no mode comes from the archive, and the user owns the result ----
 def test_restore_as_root_takes_no_owner_or_mode_from_the_archive(tmp_path: Path) -> None:
     work = _repo(tmp_path)
     _archive(work / "a.tar.gz", [{"name": "data/wide", "mode": 0o777, "uid": 4242, "gid": 4242}])
@@ -426,6 +458,8 @@ def test_restore_as_root_takes_no_owner_or_mode_from_the_archive(tmp_path: Path)
         f"PATH=/work/fakebin:$PATH FAKE_DOCKER_LOG=/work/docker.log SENSABLE_UID=4321 "
         f"SENSABLE_GID=4321 ./sensable restore a.tar.gz <<< restore; rc=$?; "
         f"stat -c '%u %a' data/wide > /work/wide.stat; "
+        f"stat -c '%u' backups backups/restore-previous-* backups/restore-previous-*/config "
+        f"> /work/backups.stat; "
         f"chown -R {uid}:{gid} /work; exit $rc"
     )
     r = subprocess.run(
@@ -452,3 +486,5 @@ def test_restore_as_root_takes_no_owner_or_mode_from_the_archive(tmp_path: Path)
     owner, mode = (work / "wide.stat").read_text().split()
     assert owner == "4321"
     assert int(mode, 8) & 0o077 == 0
+    # The stack's user can back up again and delete the previous tree without sudo.
+    assert (work / "backups.stat").read_text().split() == ["4321", "4321", "4321"]

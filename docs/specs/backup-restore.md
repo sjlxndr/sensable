@@ -11,8 +11,8 @@ Issues #245 and #246: step 1 of the release-readiness list
 
 `./sensable backup` must produce an archive that restores to a working stack even when it was
 taken while the stack was running and writing. `./sensable restore` must put back exactly what a
-backup holds: nothing outside the paths a backup writes, no links, no owners or special modes from
-the archive, and no stale files left beside the restored ones.
+backup holds: nothing outside the paths a backup writes, no links, no owners, special modes or
+group and other permissions from the archive, and no stale files left beside the restored ones.
 
 ## Audience
 
@@ -55,7 +55,11 @@ either.
 2. Assembles the archive's tree in a staging directory, `backups/.staging-<random>`. An exit
    trap, which also fires on `INT` and `TERM`, removes the staging directory and any `.partial`,
    and starts Zigbee2MQTT again if this run stopped it. Everything but the three pieces below, and
-   `data/pomerium/autocert` as today, is copied as files.
+   `data/pomerium/autocert` as today, is copied as files. The stack writes those files whole, by
+   rename, so one that changes while it is read is copied as either version: GNU tar's exit
+   status 1 ("file changed as we read it") does not fail the backup; its status 2 does.
+   Compose's progress lines for stopping and starting Zigbee2MQTT go to standard output, so a
+   successful backup writes nothing to standard error.
 3. **SQLite** (`data/app/sensable.db`, present when the stack does not use TimescaleDB): if an app
    color is running (the active color, else the other), the copy is made inside it with SQLite's
    online backup API (`sqlite3.Connection.backup`, all pages in one step), which reads one
@@ -106,10 +110,15 @@ either.
    tree is.
 4. The archive is extracted under `umask 077` with `--no-same-owner --no-same-permissions
    --no-overwrite-dir`, so every file belongs to the user running the command (then handed to the
-   stack's user under sudo, as today) and no mode comes from the archive.
-5. `data/pomerium/autocert`, which no backup holds, is moved back from the moved-aside tree, so a
-   restore keeps the host's ACME account and certificates as today's restore does.
-6. If step 4 or 5 fails, or the run is interrupted (`INT`, `TERM`) after step 3, whatever it wrote
+   stack's user under sudo, as today) and keeps no group or other permission, setuid, setgid or
+   sticky bit from the archive; only the owner's own bits are read from it. Under sudo, `backups/`
+   and the moved-aside tree are handed to the stack's user too, so that user's next `backup` can
+   write there and can delete the moved-aside tree.
+5. `data/pomerium/autocert`, which no backup holds, is moved back from the moved-aside tree unless
+   the archive put one in its place, so a restore keeps the host's ACME account and certificates
+   as today's restore does. The restore has succeeded by then: if this move fails, the directory
+   stays in the moved-aside tree.
+6. If step 4 fails, or the run is interrupted (`INT`, `TERM`) after step 3, whatever it wrote
    to those four paths is removed and the moved-aside copies are put back, and the command fails
    naming the archive. If it succeeds, the command prints the moved-aside directory and says to
    delete it once the restored stack is confirmed.
@@ -125,7 +134,9 @@ either.
   `compose.yaml` or source); a path escaping the checkout; a link, which could point an extracted
   path outside the checkout; a device, FIFO or other special type; a setuid, setgid or sticky bit;
   an archive that would leave one of the four paths missing; an unreadable archive; and an owner or
-  mode taken from the archive. Criteria 6 and 10 are these refusals, each with a test.
+  group or other permission taken from the archive. Criteria 6 and 10 are these refusals, each
+  with a test; the owner half of criterion 10 holds through `fix_owner`'s chown as well as
+  `--no-same-owner`, so its test shows the result rather than which of the two produced it.
 - **Accepted residual risk:** the allowed paths are themselves configuration. `.env` chooses the
   Compose files (`./sensable` takes them from `.env` only), profiles and images, and
   `config/sensable.yaml` and `data/` feed every service. An archive is therefore exactly as trusted
@@ -152,7 +163,9 @@ Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (bel
 4. With nothing running, `backup` copies the database files as they are.
 5. The archive, the staging directory and a newly created `backups/` are never readable by other
    users; a failed backup leaves neither an archive nor a `.partial`, nor the SQLite snapshot in
-   `data/app/`; and the staging directory is gone afterwards.
+   `data/app/`; and the staging directory is gone afterwards. A file that changes while it is
+   copied (tar's status 1) does not fail the backup; a fatal tar error (status 2) does. A
+   successful backup of a running stack writes nothing to standard error.
 6. `restore` refuses, changing nothing and making no `docker` call after the version check, an
    archive holding: a member outside the allowed paths (`sensable`, `compose.yaml`,
    `config/other.yaml`, a bare `config` directory entry); a `..` component; an absolute path; a
@@ -167,11 +180,12 @@ Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (bel
 10. Run as root, as under sudo, `restore` extracts no mode from the archive: a member stored
     `0777` comes back with no group or other permission bits. It ends up owned by the stack's user
     whatever uid the archive names, which `fix_owner` already ensures, so only the mode half can
-    fail without `--no-same-permissions`. This test runs the command as root inside a container,
-    with the fake `docker` the other restore tests use, since a non-root run cannot tell the flags
-    apart.
-11. Interrupted by `TERM`: a `backup` leaves no staging directory, `.partial` or snapshot and has
-    started Zigbee2MQTT again; a `restore` during extraction puts the previous tree back.
+    fail without `--no-same-permissions`. `backups/` and the moved-aside tree belong to the stack's
+    user. This test runs the command as root inside a container, with the fake `docker` the other
+    restore tests use, since a non-root run cannot tell the flags apart.
+11. Interrupted by `TERM` (sent to the command's process group, as Ctrl-C or a service manager
+    sends it): a `backup` leaves no staging directory, `.partial` or snapshot and has started
+    Zigbee2MQTT again; a `restore` during extraction puts the previous tree back.
 12. Docs: [hardware-day.md](../hardware-day.md) section 8 says what the archive holds, how much
     room a backup needs, what `restore` refuses and where the previous tree goes, and its cron line
     keeps the command's errors (only its standard output is discarded); the `./sensable` usage
