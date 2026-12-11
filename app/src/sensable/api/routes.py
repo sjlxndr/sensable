@@ -27,7 +27,7 @@ from ..firmware import status_out
 from ..layout import LocationError
 from ..naming import name_refs
 from ..properties import apply_override
-from ..push import merged_prefs, patched_prefs
+from ..push import merged_prefs, patched_prefs, push_service
 from ..registry import Device
 from ..remote import RemoteError
 from ..site_settings import SiteSettingsError
@@ -1827,11 +1827,12 @@ async def add_sub(
 ) -> PushSubscriptionOut:
     if not s.notifier.enabled:
         raise ApiError(409, "push is not configured on this server (no VAPID key)")
-    if urlparse(str(body.endpoint)).scheme != "https":
-        raise ApiError(422, "push endpoint must be https")
+    endpoint = str(body.endpoint)
+    if not push_service(endpoint):
+        raise ApiError(422, "push endpoint is not a known browser push service")
     row = await s.storage.add_push_subscription(
         request.state.user["id"],
-        str(body.endpoint),
+        endpoint,
         body.keys.p256dh,
         body.keys.auth,
         (request.headers.get("User-Agent") or "")[:512] or None,

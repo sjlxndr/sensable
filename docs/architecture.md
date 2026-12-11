@@ -269,8 +269,11 @@ level ([spec](specs/alerts-switch.md)).
   resolve, not on easing to a lower one; re-notify at most every `repeat`; global per-user
   cap (e.g. 10/hour) with a digest when exceeded.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
-  location (a location includes the locations inside it). Push endpoints returning 404/410 are
-  deleted.
+  location (a location includes the locations inside it). A subscription's endpoint must be on
+  a browser push service (FCM, Mozilla, Apple or WNS), checked when it is added and before each
+  send, which follows no redirect; each user keeps their 10 newest. Subscriptions whose endpoint
+  returns 404/410, or is not on a push service, are deleted
+  ([spec](specs/push-endpoints.md)).
 - **Acknowledging:** an operator acknowledges a firing alert for the whole site, until it
   clears or for a time: no reminders, and no push for an escalation below critical, until it
   escalates to critical, ends or the time runs out, which sends one reminder. Until then it is

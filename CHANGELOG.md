@@ -439,6 +439,12 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **Push subscriptions reach only the browser push services**
+  ([spec](docs/specs/push-endpoints.md)). A subscription's endpoint must be on FCM, Mozilla's,
+  Apple's or Microsoft's push service, checked when it is added (422 otherwise) and again before
+  each send, which no longer follows a redirect. Any signed-in user could before register any
+  `https` URL and have the app POST to it, reaching hosts on its networks. A stored subscription
+  elsewhere is deleted at its next send, and each user keeps their 10 newest subscriptions.
 - **lan-only no longer admits every request that reaches the stack**
   ([spec](docs/specs/lan-only-stack.md),
   [ADR-0033](docs/adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)). Under lan-only, setup now
