@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE_FILES = [
     ".env",
     "web/.env",
+    "web/.env.local",
     "secrets/vapid_private.pem",
     "config/sensable.yaml",
     "data/sensable.db",
