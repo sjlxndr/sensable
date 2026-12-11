@@ -90,7 +90,7 @@ services:
 
   zigbee2mqtt:
     <<: *hardening
-    image: koenkk/zigbee2mqtt:2.14.3
+    image: koenkk/zigbee2mqtt:2.14.4
     profiles: [zigbee]
     tmpfs: [/tmp]
     group_add: ["${SENSABLE_ZIGBEE2MQTT_SERIAL_GID:-20}"]  # host group owning the serial device (dialout = 20 on Debian/Ubuntu)
