@@ -17,14 +17,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 SITE_FILES = [
     ".env",
+    "web/.env",
     "secrets/vapid_private.pem",
     "config/sensable.yaml",
     "data/sensable.db",
     "data/z2m/coordinator_backup.json",
     "backups/sensable-20261210-000000.tar.gz",
 ]
-# Tracked files the build uses must still arrive.
-BUILD_FILES = ["app/pyproject.toml", "web/package.json", "config/sensable.example.yaml"]
+# Files the build copies, and the examples beside the excluded files, must still arrive.
+BUILD_FILES = [
+    "app/pyproject.toml",
+    "web/package.json",
+    ".env.example",
+    "config/sensable.example.yaml",
+]
 
 
 def test_site_files_never_reach_the_build(tmp_path: Path) -> None:

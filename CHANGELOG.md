@@ -439,7 +439,7 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
-- **Builds no longer send the site's secrets to Docker.** `.dockerignore` leaves out `.env`,
+- **Builds no longer send the site's secrets to Docker.** `.dockerignore` leaves out any `.env`,
   `secrets/`, `config/sensable.yaml`, `data/` and `backups/`, so building the app image no longer
   copies them to the Docker daemon or a remote builder. The Dockerfile copies none of them, so the
   image is unchanged.
