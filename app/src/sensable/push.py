@@ -12,8 +12,9 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
+import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from prometheus_client import Counter
@@ -33,6 +34,34 @@ log = logging.getLogger(__name__)
 PUSH_SENT = Counter("sensable_push_total", "Web Push deliveries", ["result"])
 
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
+
+# The browser push services a subscription may point at (docs/specs/push-endpoints.md): exact
+# hosts, and domains any subdomain of which is allowed.
+PUSH_HOSTS = frozenset({"fcm.googleapis.com", "updates.push.services.mozilla.com"})
+PUSH_DOMAINS = frozenset({"push.apple.com", "notify.windows.com"})
+
+
+def push_service(endpoint: str) -> bool:
+    """Whether ``endpoint``, as normalized, stored and sent, is on a browser push service."""
+    url = urlsplit(endpoint)
+    if url.scheme != "https" or "@" in url.netloc or url.port not in (None, 443):
+        return False
+    host = url.hostname or ""
+    if host in PUSH_HOSTS:
+        return True
+    for domain in PUSH_DOMAINS:
+        sub = host.removesuffix("." + domain)
+        if sub != host and all(sub.split(".")):
+            return True
+    return False
+
+
+def push_session() -> requests.Session:
+    """A session for one send, which a push service's answer cannot redirect elsewhere."""
+    session = requests.Session()
+    session.max_redirects = 0
+    return session
+
 
 DEFAULT_PREFS: dict[str, Any] = {
     "units": None,  # None → site default
@@ -209,18 +238,16 @@ class Notifier:
         self, sub: dict[str, Any], message: dict[str, Any], urgency: str = "normal"
     ) -> bool:
         assert self.private_pem is not None
+        if not push_service(sub["endpoint"]):
+            PUSH_SENT.labels("error").inc()
+            await self.storage.delete_push_subscription(sub["id"])
+            log.warning(
+                "push endpoint is not a browser push service; removed", extra={"sub": sub["id"]}
+            )
+            return False
         info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
         try:
-            await asyncio.to_thread(
-                webpush,
-                subscription_info=info,
-                data=json.dumps(message),
-                vapid_private_key=self.vapid,
-                vapid_claims={"sub": self.subject},
-                ttl=24 * 3600,
-                headers={"Urgency": urgency},
-                timeout=10,
-            )
+            await asyncio.to_thread(self._post, info, json.dumps(message), urgency)
         except WebPushException as exc:
             status = getattr(exc.response, "status_code", None)
             if status in (404, 410):  # RFC 8030 §7.3: subscription gone
@@ -238,3 +265,19 @@ class Notifier:
         PUSH_SENT.labels("ok").inc()
         await self.storage.touch_push_subscription(sub["id"])
         return True
+
+    def _post(self, info: dict[str, Any], data: str, urgency: str) -> None:
+        session = push_session()
+        try:
+            webpush(
+                subscription_info=info,
+                data=data,
+                vapid_private_key=self.vapid,
+                vapid_claims={"sub": self.subject},
+                ttl=24 * 3600,
+                headers={"Urgency": urgency},
+                timeout=10,
+                requests_session=session,
+            )
+        finally:
+            session.close()

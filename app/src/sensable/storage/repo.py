@@ -70,6 +70,9 @@ Audit = tuple[str, str, str | None, dict[str, Any] | None]
 """An audit row: actor, action, target and detail."""
 
 
+PUSH_SUBS_PER_USER = 10  # docs/specs/push-endpoints.md
+
+
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -683,6 +686,19 @@ class Storage:
                 "created_at": utcnow(),
             }
             await conn.execute(insert(push_subscriptions).values(**row))
+            # A user keeps the new subscription and their newest others, up to PUSH_SUBS_PER_USER.
+            c = push_subscriptions.c
+            keep = (
+                select(c.id)
+                .where(c.user_id == user_id, c.id != row["id"])
+                .order_by(c.created_at.desc(), c.id.desc())
+                .limit(PUSH_SUBS_PER_USER - 1)
+            )
+            await conn.execute(
+                delete(push_subscriptions).where(
+                    c.user_id == user_id, c.id != row["id"], c.id.not_in(keep.scalar_subquery())
+                )
+            )
         return row
 
     async def list_push_subscriptions(self, user_id: str | None = None) -> list[dict[str, Any]]:
