@@ -441,8 +441,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - **Builds no longer send the site's secrets to Docker.** `.dockerignore` leaves out any `.env`,
   `secrets/`, `config/sensable.yaml`, `data/` and `backups/`, so building the app image no longer
-  copies them to the Docker daemon or a remote builder. The Dockerfile copies none of them, so the
-  image is unchanged.
+  copies them to the Docker daemon or a remote builder. The Dockerfile copies none of the root
+  ones; a `web/.env` no longer reaches the web build that `COPY web/` runs.
 - **lan-only no longer admits every request that reaches the stack**
   ([spec](docs/specs/lan-only-stack.md),
   [ADR-0033](docs/adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)). Under lan-only, setup now
