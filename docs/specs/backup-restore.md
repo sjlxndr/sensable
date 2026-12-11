@@ -5,8 +5,9 @@ Status: draft
 
 ## Requirement
 
-Issues #245 and #246: step 1 of the release-readiness list (#266), both under its heading "Must
-fix before going public".
+Issues #245 and #246: step 1 of the release-readiness list
+([release-readiness.md](../release-readiness.md), tracking issue #266), both under its heading
+"Must fix before going public".
 
 `./sensable backup` must produce an archive that restores to a working stack even when it was
 taken while the stack was running and writing. `./sensable restore` must put back exactly what a
@@ -27,61 +28,91 @@ and what `restore` refuses. Operators read the result in
   database through its own running container (below), and pausing only Zigbee2MQTT, only while
   `data/z2m` is copied.
 - *A safe restore* versus *a restore needs nothing but Docker*: the host has `tar` and Docker, not
-  Python, so the archive is checked with `tar`'s own listing, not a parser of our own.
-- *Keep the current data until the restore succeeds* versus *disk space*: the moved-aside copy is
-  kept after success too, and the command names it so the operator deletes it once satisfied.
+  Python, so the archive is checked by reading GNU tar's own verbose listing in a fixed form
+  (Restore step 1), which keeps that reading to one field per line rather than a parser of the
+  tar format.
+- *Keep the current data until the restore succeeds* versus *disk space*: a backup needs room for
+  a staged copy of `data/` beside the archive (about twice `data/` at its peak), and a restore
+  keeps the moved-aside tree after success too, named so the operator deletes it once satisfied.
   Deleting it automatically would remove the only copy of the pre-restore state.
 
 ## Current behavior (main at 8d51625)
 
-`cmd_backup` in `./sensable` stops `zigbee2mqtt`, tars `.env`, `config/sensable.yaml`, `secrets`
-and `data` (less `data/pomerium/autocert`) while the app colors and `timescale` keep writing, then
-`chmod 600`s the archive. `cmd_restore` asks for confirmation, runs `dc down` without the color
-profiles, and runs `tar -xzf` in the checkout. No test covers either.
+`cmd_backup` in `./sensable` stops `zigbee2mqtt` (found without the operator's profiles active),
+tars `.env`, `config/sensable.yaml`, `secrets` and `data` (less `data/pomerium/autocert`) while the
+app colors and `timescale` keep writing, then `chmod 600`s the archive. `cmd_restore` asks for
+confirmation, runs `dc down` without the color profiles, and runs `tar -xzf` in the checkout,
+which leaves `data/pomerium/autocert` in place because the archive never holds it. No test covers
+either.
 
 ## Design
 
 ### Backup
 
-1. Runs under `umask 077`; the archive is written to `<name>.partial` beside its final name and
+1. Runs under `umask 077`, so the archive, the staging directory and a new `backups/` are readable
+   by their owner only. The archive is written to `<name>.partial` beside its final name and
    renamed only once complete, so a failed backup leaves no archive that looks whole.
-2. Assembles the archive's tree in a staging directory under `backups/`, removed on exit whatever
-   the outcome. Everything but the three pieces below is copied as files, as today.
+2. Assembles the archive's tree in a staging directory under `backups/`. An exit trap, which also
+   fires on `INT` and `TERM`, removes the staging directory and any `.partial`, and starts
+   Zigbee2MQTT again if this run stopped it. Everything but the three pieces below, and
+   `data/pomerium/autocert` as today, is copied as files.
 3. **SQLite** (`data/app/sensable.db`, present when the stack does not use TimescaleDB): if an app
-   color is running, the copy is made through it with SQLite's online backup API
-   (`sqlite3.Connection.backup`), which reads one consistent snapshot while the app keeps writing
-   in WAL mode. The archive then holds a single `sensable.db` and no `-wal` or `-shm`. If no color
-   is running, nothing writes, and the files are copied as they are.
+   color is running (the active color, else the other), the copy is made inside it with SQLite's
+   online backup API (`sqlite3.Connection.backup`, all pages in one step), which reads one
+   consistent snapshot while the app keeps writing in WAL mode. The app containers' root file
+   system is read-only, so the snapshot is written to `/data/.sensable-backup.db` (the host's
+   `data/app/`), moved from there into the staging tree by the host, and removed by the exit trap
+   if the run fails first. The archive then holds a single `data/app/sensable.db`, and the file
+   copy skips `sensable.db`, `sensable.db-wal`, `sensable.db-shm` and the snapshot. If no color is
+   running, nothing writes, and the files are copied as they are.
 4. **TimescaleDB** (`data/postgres`): if `timescale` is running, the copy is
-   `pg_basebackup -Ft -D - -X fetch` through `docker compose exec`, which streams a consistent
-   physical copy of the data directory, WAL included, while the server keeps running. It is
-   unpacked as `data/postgres/pgdata`, so a restore is still a plain file restore and starts with
-   crash recovery from the copied WAL. If `timescale` is not running, the files are copied as they
-   are. A physical copy, not `pg_dump`, so the archive restores on the same image without a
-   separate load step.
+   `pg_basebackup -U <role> -c fast -Ft -D - -X fetch` through `docker compose exec -T`, with the
+   role read as `compose.yaml` reads it (`SENSABLE_POSTGRES_USER`, default `sensable`). It streams a
+   consistent physical copy of the data directory, WAL included, while the server keeps running;
+   `-c fast` starts it with an immediate checkpoint rather than waiting for the next one. It is
+   unpacked with `--no-same-owner` as `data/postgres/pgdata`, so a restore is still a plain file
+   restore: the server starts by recovering from the copy's `backup_label` and WAL. If `timescale`
+   is not running, the files are copied as they are. A physical copy, not `pg_dump`, so the
+   archive restores on the same image without a separate load step.
 5. **Zigbee2MQTT** (`data/z2m`): if it is running it is stopped, `data/z2m` alone is copied, and it
-   is started again, also when the copy fails.
+   is started again, also when the copy fails or the run is interrupted (step 2).
 6. Which services are running is read with the color profiles and the operator's profiles active,
    as `down` does, so `app-blue`, `app-green`, `timescale` and `zigbee2mqtt` are all seen.
 
 ### Restore
 
-1. **Check before changing anything.** The archive is listed with `tar`. Every member must be
-   `.env`, `config/sensable.yaml`, `config`, `secrets`, `data`, or a path under `secrets/` or
-   `data/`; no member may hold a `..` component or start with `/`; every member must be a regular
-   file or a directory (no symbolic or hard links, devices or FIFOs); and no member may carry a
-   setuid, setgid or sticky bit. A listing that fails (not a gzip tar, truncated) also refuses. A
-   refusal names the first offending member and changes nothing: no prompt, no `down`.
+1. **Check before changing anything.** The archive is listed twice with GNU tar and
+   `--quoting-style=escape`, which prints every member on one line: `tar -tzf` for the names and
+   `tar -tvzf` for the type and mode, which are the first field of each verbose line, matched to
+   the names by line number. It is refused when:
+   - a member is anything but `.env`, `config/sensable.yaml`, `secrets`, `data`, or a path under
+     `secrets/` or `data/`;
+   - a name holds a `..` component, starts with `/`, or holds a backslash (an escaped character,
+     which no archive `backup` writes contains);
+   - a member is anything but a regular file or a directory (type `-` or `d`): symbolic and hard
+     links, devices, FIFOs and GNU extension types are refused;
+   - a member carries a setuid, setgid or sticky bit;
+   - the archive lacks any of `.env`, `config/sensable.yaml`, `secrets/` or `data/`, so a restore
+     never leaves the checkout without one of them;
+   - the listing fails (not a gzip tar, truncated).
+
+   A refusal names the reason and the first offending member, and changes nothing: no prompt, and
+   no `docker` call after the version check every command makes.
 2. The existing confirmation prompt, then `down` with the color profiles active, as the `down`
    verb does.
 3. The current `.env`, `config/sensable.yaml`, `secrets/` and `data/`, those that exist, are moved
-   into `backups/restore-previous-<timestamp>/`.
-4. The archive is extracted under `umask 077` with `--no-same-owner --no-same-permissions`, so
-   every file belongs to the user running the command (then handed to the stack's user under sudo,
-   as today) and no mode comes from the archive.
-5. If extraction fails, whatever it wrote to those four paths is removed and the moved-aside copies
-   are put back, and the command fails naming the archive. If it succeeds, the command prints the
-   moved-aside directory and says to delete it once the restored stack is confirmed.
+   into `backups/restore-previous-<timestamp>/` (mode `0700`), and its path is printed before the
+   first move, so an operator whose restore was cut off by a power loss knows where the previous
+   tree is.
+4. The archive is extracted under `umask 077` with `--no-same-owner --no-same-permissions
+   --no-overwrite-dir`, so every file belongs to the user running the command (then handed to the
+   stack's user under sudo, as today) and no mode comes from the archive.
+5. `data/pomerium/autocert`, which no backup holds, is moved back from the moved-aside tree, so a
+   restore keeps the host's ACME account and certificates as today's restore does.
+6. If extraction fails, or the run is interrupted (`INT`, `TERM`) after step 3, whatever it wrote
+   to those four paths is removed and the moved-aside copies are put back, and the command fails
+   naming the archive. If it succeeds, the command prints the moved-aside directory and says to
+   delete it once the restored stack is confirmed.
 
 ## Threat model
 
@@ -90,10 +121,16 @@ profiles, and runs `tar -xzf` in the checkout. No test covers either.
   `restore` is written to run under sudo, so whatever it extracts lands as root.
 - **Who controls it:** whoever could write to the place the archive was kept.
 - **What must be refused:** a member outside `.env`, `config/sensable.yaml`, `secrets/` and
-  `data/` and those directories' own entries (it could replace `./sensable`, `compose.yaml` or
-  source); a path escaping the checkout; a link, which could point an extracted path outside the
-  checkout; a device or FIFO; a setuid, setgid or sticky bit; and an owner or mode taken from the
-  archive. Criteria 6 and 10 are these refusals, each with a test.
+  `data/` and the `secrets` and `data` directories' own entries (it could replace `./sensable`,
+  `compose.yaml` or source); a path escaping the checkout; a link, which could point an extracted
+  path outside the checkout; a device, FIFO or other special type; a setuid, setgid or sticky bit;
+  an archive that would leave one of the four paths missing; an unreadable archive; and an owner or
+  mode taken from the archive. Criteria 6 and 10 are these refusals, each with a test.
+- **Accepted residual risk:** the allowed paths are themselves configuration. `.env` chooses the
+  Compose files (`./sensable` takes them from `.env` only), profiles and images, and
+  `config/sensable.yaml` and `data/` feed every service. An archive is therefore exactly as trusted
+  as the operator's own `.env`: `restore` keeps it from reaching outside those paths or planting
+  owners, modes and links, not from configuring the stack it restores.
 - Dependency and secret scanning: the repository has no pull request CI; the local suite, which
   attests every merge, runs gitleaks, `pip-audit`, `npm audit` and grype. Nothing to file.
 
@@ -101,48 +138,65 @@ profiles, and runs `tar -xzf` in the checkout. No test covers either.
 
 Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (below).
 
-1. **Round trip on SQLite**: with an app color running and writing in WAL mode, and Zigbee2MQTT
-   running, `backup` writes an archive; after `data/` is wiped and `restore` run, the restored
-   `sensable.db` passes `PRAGMA integrity_check` and holds every row written before the backup
-   began, and `data/z2m` holds the network key.
-2. **Round trip on TimescaleDB**: the same with `timescale` running and writing; after restore the
-   server starts on the restored `data/postgres` and holds every row written before the backup
-   began.
+1. **Round trip on SQLite**: with an app color running and holding rows committed to the WAL but
+   not yet checkpointed into `sensable.db` (automatic checkpoints off), and Zigbee2MQTT running,
+   `backup` writes an archive whose `data/app/` holds `sensable.db` and no `-wal` or `-shm`; after
+   `data/` is wiped and `restore` run, that `sensable.db` passes `PRAGMA integrity_check` and holds
+   every row committed before the backup began, and `data/z2m` holds the network key.
+2. **Round trip on TimescaleDB**: with `timescale` running and holding rows committed after its
+   last checkpoint, `backup` writes an archive whose `data/postgres/pgdata` holds a `backup_label`;
+   after `data/` is wiped and `restore` run, the server starts on the restored `data/postgres` and
+   holds every row committed before the backup began.
 3. Zigbee2MQTT is stopped only around the copy of `data/z2m` and is running again when `backup`
    ends, including when the copy fails.
 4. With nothing running, `backup` copies the database files as they are.
-5. The archive and the staging directory are never readable by other users, a failed backup
-   leaves neither an archive nor a `.partial`, and the staging directory is gone afterwards.
-6. `restore` refuses, changing nothing and running no `docker` command, an archive holding: a
-   member outside the allowed paths (`sensable`, `compose.yaml`, `config/other.yaml`); a `..`
-   component; an absolute path; a symbolic link; a hard link; a character device; a FIFO; a
-   setuid file; a sticky directory; and a file that is not a gzip tar.
-7. A successful `restore` leaves no file in `data/` that the archive does not hold, keeps the
-   previous tree in `backups/restore-previous-<timestamp>/`, and names it.
+5. The archive, the staging directory and a newly created `backups/` are never readable by other
+   users; a failed backup leaves neither an archive nor a `.partial`, nor the SQLite snapshot in
+   `data/app/`; and the staging directory is gone afterwards.
+6. `restore` refuses, changing nothing and making no `docker` call after the version check, an
+   archive holding: a member outside the allowed paths (`sensable`, `compose.yaml`,
+   `config/other.yaml`, a bare `config` directory entry); a `..` component; an absolute path; a
+   backslash in a name; a symbolic link; a hard link; a character device; a FIFO; a setuid file; a
+   setgid file; a sticky directory; no `.env` (or no `config/sensable.yaml`, `secrets/` or
+   `data/`); a file that is not a gzip tar; and a truncated archive.
+7. A successful `restore` leaves no file in `data/` that the archive does not hold, other than
+   `data/pomerium/autocert` carried over from the previous tree, keeps the previous tree in
+   `backups/restore-previous-<timestamp>/`, and names it.
 8. A `restore` whose extraction fails puts the previous tree back unchanged.
 9. `restore` runs `down` with the color profiles active.
-10. The extracted files carry no owner or mode from the archive: a member stored `0777`, or
-    owned by another uid, comes back with no group or other permission bits, owned by the user
-    running the command.
+10. Run as root, as under sudo, `restore` extracts no owner or mode from the archive: a member
+    stored `0777` and owned by another uid comes back with no group or other permission bits,
+    owned by the stack's user. This test runs the command as root inside a container, since a
+    non-root run cannot tell the flags apart.
+11. Docs: [hardware-day.md](../hardware-day.md) section 8 says what the archive holds, how much
+    room a backup needs, what `restore` refuses and where the previous tree goes, and its cron line
+    keeps the command's errors (only its standard output is discarded); the `./sensable` usage
+    text; a `CHANGELOG.md` line; the `tests/ci/` row in AGENTS.md's Layout table, which today says
+    the tests there run only against fakes; and #245 and #246 ticked in
+    [release-readiness.md](../release-readiness.md).
 
-The round-trip tests live in `tests/ci/`, which the local suite runs, and run `./sensable` against
-real Docker on a small Compose file whose services carry the real ones' names, profiles, mount
-points and user: the app colors and Zigbee2MQTT are stood in by `python:3.13-slim` (the app
-image's base), and `timescale` is the image `compose.yaml` ships. A companion test reads the real
-`compose.yaml` and asserts the mounts and `PGDATA` the stand-in copies, so the two cannot drift
-apart unnoticed.
+The round-trip tests live in `tests/ci/`, which the local suite runs. They run `./sensable`
+against real Docker on a small Compose file whose services carry the real ones' names, profiles,
+mount points, `user`, `read_only` and `tmpfs`: the app colors and Zigbee2MQTT are stood in by
+`python:3.13-slim` (the app image's base), and `timescale` is the image `compose.yaml` ships. Each
+test uses its own Compose project name and publishes no host port, so it shares nothing with the
+suite's other parallel steps. A companion test reads the real `compose.yaml` and asserts what the
+stand-in copies (those mounts, `PGDATA`, `user`, `read_only`, `tmpfs`), so the two cannot drift
+apart unnoticed. What the stand-ins cannot prove: that the app image itself has `python` on its
+path (it inherits it from the same base), and how the real Zigbee2MQTT behaves when stopped.
 
 ## Out of scope
 
 - Encrypting the archive, or moving it off the host: the operator's tool does that
   (hardware-day.md).
-- A backup taken during a `cutover` (`active_color` neutral): either color's copy is consistent,
-  and nothing here changes the cutover.
+- A backup taken during a `cutover` (`active_color` neutral): nothing here changes the cutover.
 - Backing up as part of `cutover` (#233).
-- Keeping `backups/` out of the Docker build context (#253).
+- Keeping `backups/` out of the Docker build context (#253). Until it lands, a `./sensable build`
+  sends `backups/`, staging directories included, to the Docker daemon, as it does today.
 - Restoring across a TimescaleDB major-version change: a physical copy restores on the image that
   made it.
 - Pruning old archives or old `restore-previous-*` directories.
+- Who owns an archive written under sudo (root, as today).
 
 ## Deferred
 
@@ -154,7 +208,12 @@ apart unnoticed.
   the host needs no SQLite or Python.
 - `pg_basebackup` connects over the container's local socket as the configured role, which the
   image's `pg_hba.conf` trusts for replication (checked against
-  `timescale/timescaledb:2.32.1-pg17`).
+  `timescale/timescaledb:2.32.1-pg17`, whose initialization writes it; an operator who edited
+  `data/postgres/pgdata/pg_hba.conf` would see the backup fail, not a wrong copy).
 - The host's `tar` is GNU tar. The README asks for a Linux host; the Debian-family systems that
   covers, Raspberry Pi OS included, ship it.
 - Archives made before this change hold the same member paths, so `restore` accepts them.
+- `backups/` sits on the same file system as `data/`, so the move-aside is a rename; where it does
+  not, the move is a copy, slower but still correct.
+- Every service in `compose.yaml` runs as the stack's user, so `0700`/`0600` files after a restore
+  are readable by everything that reads them.
