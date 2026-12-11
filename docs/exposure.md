@@ -183,7 +183,7 @@ What setup cannot check, and you must:
 - Never forward the port from your router.
 - Set those values in `.env`, not in your shell: Compose lets an exported `SENSABLE_HTTPS_BIND`,
   `SENSABLE_HTTP_BIND` or `COMPOSE_PROFILES` win over `.env`, and setup reads `.env` alone.
-- Use Docker Engine 28.0 or later. Older engines let other machines on the same network segment
+- Use Docker Engine 28.3.3 or later. Older engines let other machines on the same network segment
   reach a port published on `127.0.0.1` (moby/moby#45610), and 28.2.0 to 28.3.2 did so again after
   a firewalld reload (CVE-2025-54388).
 - A Compose overlay of your own (`compose.override.yaml`, or a file in `COMPOSE_FILE`) can publish

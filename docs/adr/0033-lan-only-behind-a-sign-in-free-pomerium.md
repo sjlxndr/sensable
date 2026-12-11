@@ -42,4 +42,4 @@ later.
   `SECURITY.md` and `docs/exposure.md` say so.
 * `SENSABLE_AUTH_LAN_CIDRS` leaves `.env`; the app setting stays for `sensable serve`.
 * Setup cannot see a router's port forward, a value exported in the shell, an operator's own
-  Compose overlay, or a Docker Engine older than 28.0; the documentation names each.
+  Compose overlay, or a Docker Engine older than 28.3.3; the documentation names each.

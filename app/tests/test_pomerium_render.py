@@ -190,10 +190,17 @@ def test_a_missing_or_unreadable_base_writes_nothing(dirs: tuple[Path, Path, Pat
     assert not (out / "config.yaml").exists()
 
 
-@pytest.mark.parametrize("verifier", ["jwt-header", "lan-only"])
-def test_another_verifier_exits(dirs: tuple[Path, Path, Path], verifier: str) -> None:
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"verifier": "jwt-header"},
+        # As setup writes it for lan-only (docs/specs/lan-only-stack.md, design item 5).
+        {"verifier": "lan-only", "domain": "sensable.test", "tls": "local", "routes": []},
+    ],
+)
+def test_another_verifier_exits(dirs: tuple[Path, Path, Path], written: dict[str, Any]) -> None:
     base, users, out = dirs
-    (base / "base.json").write_text(json.dumps({"verifier": verifier}))
+    (base / "base.json").write_text(json.dumps(written))
     assert pomerium.run(base, users, out, interval=0, polls=3) == 0
     assert list(out.iterdir()) == []
 

@@ -766,7 +766,9 @@ def test_the_lan_networks_are_not_a_setting(tmp_path: Path, capsys, no_sensable_
 def test_lan_only_pomerium_serves_every_route_without_sign_in(  # type: ignore[no-untyped-def]
     tmp_path: Path, no_sensable_env
 ) -> None:
-    root = _repo(tmp_path, LAN_ENV + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
+    # An IdP secret left in .env from an earlier sign-in setup does not reach Pomerium.
+    env = _set(LAN_ENV, IDP_CLIENT_SECRET="left-over")
+    root = _repo(tmp_path, env + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
     assert run(root) == 0
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
     assert not {"authenticate_service_url", "idp_provider", "idp_client_id"} & pom.keys()
@@ -798,6 +800,8 @@ def test_lan_only_replaces_an_earlier_sign_in_config(tmp_path: Path, no_sensable
     root = _repo(tmp_path, ENV)
     assert run(root) == 0
     assert "idp_provider" in (root / "data/pomerium/config.yaml").read_text()
+    # A users list Pomerium's renderer would refuse plays no part under lan-only.
+    (root / "data/app/users/users.json").write_text("{not json")
     (root / ".env").write_text(LAN_ENV)
     assert run(root) == 0
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())

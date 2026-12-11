@@ -446,7 +446,8 @@ All notable changes to this project are documented here. The format follows
   lan-only unless `SENSABLE_TLS=local`, both `SENSABLE_HTTPS_BIND` and `SENSABLE_HTTP_BIND` are a
   loopback or private address, and neither the `tunnel` profile nor the proxy overlay is in use.
   `SENSABLE_AUTH_LAN_CIDRS` is no longer accepted in `.env`: in the stack the app sees only the
-  ingress, so the list could not narrow who is admitted.
+  ingress, so the list could not narrow who is admitted. lan-only needs Docker Engine 28.3.3 or
+  later ([docs/exposure.md](docs/exposure.md)).
 - **Quick start:** the clone line names the repository, the example time zone is `UTC`, and
   `.env.example` and README agree that `./sensable up` runs setup.
 - **`./sensable backup` copies a running stack consistently, and `restore` puts back only what a

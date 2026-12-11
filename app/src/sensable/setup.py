@@ -840,6 +840,7 @@ def run(root: Path, *, transports: list[Transport] | None = None, check: bool = 
         print(f"• {n}")
     print(
         f"setup ok: https://{plan.domain} (tls={plan.tls}, "
-        f"auth={plan.verifier}/{plan.idp_provider}, simulator={'on' if plan.simulator else 'off'})"
+        f"auth={plan.verifier}{'/' + plan.idp_provider if plan.verifier == 'pomerium' else ''}, "
+        f"simulator={'on' if plan.simulator else 'off'})"
     )
     return 0

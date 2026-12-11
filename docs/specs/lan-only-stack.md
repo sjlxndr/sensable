@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: lan-only as a stack mode bounded by its bind address, and a demo that needs no sign-in
 
-Status: draft
+Status: implemented (PR #271)
 
 Issues: [#248](https://github.com/sjlxndr/sensable/issues/248) (lan-only trusts every request that
 reaches the stack), [#247](https://github.com/sjlxndr/sensable/issues/247) (a demo that needs no
@@ -145,8 +145,8 @@ Each error names the setting and says why: lan-only has no sign-in.
     documentation says to set them in `.env` only.
   - A port published on `127.0.0.1` is reachable from other hosts on the same network segment on
     Docker Engine before 28.0, and on 28.2.0 to 28.3.2 after a firewalld reload (moby/moby#45610,
-    CVE-2025-54388; from their published descriptions, not reproduced here). The documentation
-    names Docker Engine 28.0 or later for lan-only.
+    CVE-2025-54388, fixed in 28.3.3; from their published descriptions, not reproduced here). The
+    documentation names Docker Engine 28.3.3 or later for lan-only.
   - An operator's own Compose overlay (`compose.override.yaml`, which Compose loads when
     `COMPOSE_FILE` is unset, or another file in `COMPOSE_FILE`) can publish anything. It is the
     operator's configuration, as `.env` is.
@@ -180,7 +180,7 @@ Each error names the setting and says why: lan-only has no sign-in.
    was checked recorded in the PR.
 9. #262's three fixes are made, and README, `.env.example`, `SECURITY.md`, `docs/exposure.md`,
    ADR-0033 and `CHANGELOG.md` describe lan-only as above, including the residual risks the
-   operator controls (shell overrides, Docker Engine 28.0 or later, never forwarding the port).
+   operator controls (shell overrides, Docker Engine 28.3.3 or later, never forwarding the port).
    `docs/specs/https-port.md` and `docs/specs/blue-green-standup.md`, which describe lan-only
    without Pomerium, carry a note that this spec amends them.
 

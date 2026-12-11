@@ -39,7 +39,9 @@ def _free_port() -> int:
 
 
 def _docker(*args: str) -> str:
-    return subprocess.run(["docker", *args], check=True, capture_output=True, text=True).stdout
+    r = subprocess.run(["docker", *args], capture_output=True, text=True)
+    assert r.returncode == 0, f"docker {args[0]} failed: {r.stderr}"
+    return r.stdout
 
 
 def _curl(port: int, path: str, scheme: str = "https") -> tuple[int, str, str]:

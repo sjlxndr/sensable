@@ -67,8 +67,8 @@ EOF
 and open <https://sensable.localhost>, after trusting `data/certs/ca.crt` as
 [docs/local-tls.md](docs/local-tls.md) says (or accepting the browser's warning). lan-only has no
 sign-in: whoever can reach the address it is published on is the admin, so here that is this
-machine's loopback address, and setup refuses a public one. It needs Docker Engine 28.0 or later,
-which keeps a loopback port off the rest of your network ([docs/exposure.md](docs/exposure.md)).
+machine's loopback address, and setup refuses a public one. It needs Docker Engine 28.3.3 or
+later, which keeps a loopback port off the rest of your network ([docs/exposure.md](docs/exposure.md)).
 To go live, remove the three appended lines and set up sign-in as above.
 
 **Before the hardware arrives:** keep `COMPOSE_PROFILES=dev` in `.env`. A simulator then
