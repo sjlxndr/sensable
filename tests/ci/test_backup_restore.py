@@ -2,8 +2,8 @@
 """`./sensable backup` and `./sensable restore` against a fake `docker`
 (docs/specs/backup-restore.md, acceptance criteria 4 to 11).
 
-The fake records every `docker` call. `compose ps -q <service>` answers only for the services named
-in FAKE_RUNNING, so a test chooses what is running; FAKE_FAIL_EXEC makes every `compose exec` fail,
+The fake records every `docker` call. `compose ps --services --status running` lists the services
+named in FAKE_RUNNING, so a test chooses what is running; FAKE_FAIL_EXEC makes every `compose exec` fail,
 and FAKE_SLOW_EXEC makes it hang, so a test can interrupt a backup mid-copy. The round trips
 against real Docker are in test_backup_roundtrip.py.
 """
@@ -29,8 +29,8 @@ printf 'PROFILES=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$*" >> "$FAKE_DOCKER_LOG
 case "$*" in
   "compose version --short") echo 2.40.0; exit 0 ;;
 esac
-if [[ "$1 $2 $3" == "compose ps -q" ]]; then
-  [[ " ${FAKE_RUNNING:-} " == *" $4 "* ]] && echo "cid-$4"
+if [[ "$*" == "compose ps --services --status running" ]]; then
+  for s in ${FAKE_RUNNING:-}; do echo "$s"; done
   exit 0
 fi
 if [[ "$1 $2" == "compose exec" && -n "${FAKE_FAIL_EXEC:-}" ]]; then exit 1; fi

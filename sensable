@@ -200,27 +200,181 @@ cmd_check() {
     --entrypoint sensable "$(image)" setup --root /work --check
 }
 
+# ---- backup and restore (docs/specs/backup-restore.md) ----
+# What a backup holds and a restore puts back. data/pomerium/autocert is never in a backup.
+RESTORED=(.env config/sensable.yaml secrets data)
+
+# Exit traps read these globals: the traps fire after the command's function has returned.
+bk_staging=""; bk_partial=""; bk_snapshot=""; bk_z2m_stopped=0
+
+backup_cleanup() {
+  [[ -n "$bk_staging" ]] && rm -rf "$bk_staging"
+  [[ -n "$bk_partial" ]] && rm -f "$bk_partial"
+  [[ -n "$bk_snapshot" ]] && rm -f "$bk_snapshot"
+  if [[ "$bk_z2m_stopped" == 1 ]]; then
+    dc start zigbee2mqtt || echo "sensable: could not start zigbee2mqtt again; run ./sensable up" >&2
+  fi
+}
+
 cmd_backup() {
-  local out="backups/sensable-$(date +%Y%m%d-%H%M%S).tar.gz"
+  umask 077
+  use_profiles blue green
+  local out running color sqlite_online=0 pg_online=0
+  out="backups/sensable-$(date +%Y%m%d-%H%M%S).tar.gz"
+  # Fails loudly if Docker does not answer: a stack thought stopped would be copied as files.
+  running=" $(dc ps --services --status running | tr '\n' ' ') "
+  color="$(active_color)"
+  [[ "$running" == *" app-$color "* ]] || color="$(other_color "$color")"
+  [[ "$running" == *" app-$color "* ]] || color=""
+  [[ -f data/app/sensable.db && -n "$color" ]] && sqlite_online=1
+  [[ -d data/postgres && "$running" == *" timescale "* ]] && pg_online=1
+
   mkdir -p backups
+  trap 'rc=$?; backup_cleanup; exit $rc' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  bk_staging="$(mktemp -d "$PWD/backups/.staging-XXXXXX")"
+
+  # Everything but the databases and data/z2m, copied as files.
+  local excl=(--exclude=data/pomerium/autocert --exclude=data/z2m
+    --exclude=data/app/.sensable-backup.db)
+  (( sqlite_online )) && excl+=(--exclude=data/app/sensable.db --exclude=data/app/sensable.db-wal
+    --exclude=data/app/sensable.db-shm)
+  (( pg_online )) && excl+=(--exclude=data/postgres)
+  tar -cf - --anchored "${excl[@]}" "${RESTORED[@]}" | tar -xf - -C "$bk_staging"
+
+  if (( sqlite_online )); then
+    # One consistent snapshot through the running app, which keeps writing in WAL mode. Its root
+    # file system is read-only, so the snapshot lands in its /data, the host's data/app.
+    bk_snapshot="$PWD/data/app/.sensable-backup.db"
+    dc exec -T "app-$color" python -c 'import sqlite3
+src = sqlite3.connect("/data/sensable.db")
+dst = sqlite3.connect("/data/.sensable-backup.db")
+src.backup(dst)
+dst.close()
+src.close()'
+    mv "$bk_snapshot" "$bk_staging/data/app/sensable.db"
+    bk_snapshot=""
+  fi
+  if (( pg_online )); then
+    # A consistent physical copy of the running server, WAL included, restored as plain files.
+    local role="${SENSABLE_POSTGRES_USER:-$(file_value .env SENSABLE_POSTGRES_USER)}"
+    mkdir -p "$bk_staging/data/postgres/pgdata"
+    dc exec -T timescale pg_basebackup -U "${role:-sensable}" -c fast -Ft -D - -X fetch \
+      | tar -xf - --no-same-owner -C "$bk_staging/data/postgres/pgdata"
+  fi
   # data/z2m holds the Zigbee network key and device database: losing it means re-pairing.
-  # Stop Z2M briefly so its database is consistent.
-  local z2m_running; z2m_running="$(dc ps -q zigbee2mqtt 2>/dev/null || true)"
-  [[ -n "$z2m_running" ]] && dc stop zigbee2mqtt
-  tar -czf "$out" --exclude='data/pomerium/autocert' .env config/sensable.yaml secrets data
-  [[ -n "$z2m_running" ]] && dc start zigbee2mqtt
-  chmod 600 "$out"
+  # Zigbee2MQTT is stopped only while it is copied.
+  if [[ -d data/z2m ]]; then
+    if [[ "$running" == *" zigbee2mqtt "* ]]; then
+      bk_z2m_stopped=1
+      dc stop zigbee2mqtt
+    fi
+    cp -a data/z2m "$bk_staging/data/z2m"
+    if [[ "$bk_z2m_stopped" == 1 ]]; then
+      dc start zigbee2mqtt
+      bk_z2m_stopped=0
+    fi
+  fi
+
+  bk_partial="$PWD/$out.partial"
+  tar -czf "$bk_partial" -C "$bk_staging" "${RESTORED[@]}"
+  mv "$bk_partial" "$PWD/$out"
+  bk_partial=""
   echo "backup written to $out (contains secrets: store it encrypted, off this machine)"
+}
+
+# Refuse an archive unless every member is a regular file or directory under the restored paths,
+# with no special mode bits, and it holds all four. GNU tar prints one member per line with any
+# unprintable byte escaped; an escape never stands for '/' or '.'.
+check_archive() {
+  local f="$1" i name mode listing verbose
+  local -a names modes
+  local -A seen=()
+  listing="$(LC_ALL=C tar -tzf "$f" -P --quoting-style=escape 2>/dev/null)" \
+    || die "refusing $f: not a readable gzip tar archive"
+  verbose="$(LC_ALL=C tar -tvzf "$f" -P --quoting-style=escape 2>/dev/null)" \
+    || die "refusing $f: not a readable gzip tar archive"
+  mapfile -t names <<< "$listing"
+  mapfile -t modes < <(cut -d' ' -f1 <<< "$verbose")
+  (( ${#names[@]} == ${#modes[@]} )) || die "refusing $f: its listing could not be read"
+  for i in "${!names[@]}"; do
+    name="${names[$i]%/}"; mode="${modes[$i]}"
+    case "$name" in
+      .env|config/sensable.yaml) seen[$name]=1 ;;
+      secrets|secrets/*) seen[secrets]=1 ;;
+      data|data/*) seen[data]=1 ;;
+      *) die "refusing $f: $name is outside .env, config/sensable.yaml, secrets/ and data/" ;;
+    esac
+    [[ "/$name/" != */../* ]] || die "refusing $f: $name holds a '..' component"
+    [[ "${mode:0:1}" == - || "${mode:0:1}" == d ]] \
+      || die "refusing $f: $name is not a regular file or a directory"
+    [[ "${mode:1:9}" != *[sStT]* ]] || die "refusing $f: $name has a setuid, setgid or sticky bit"
+  done
+  local p
+  for p in "${RESTORED[@]}"; do
+    [[ -n "${seen[$p]:-}" ]] || die "refusing $f: it holds no $p"
+  done
+}
+
+# Where each restored path stood: moved (its previous copy is in rs_prev) or absent (there was
+# none). A path with no entry was not touched yet.
+rs_prev=""; rs_archive=""; rs_done=0
+declare -A rs_state=()
+
+restore_rollback() {
+  [[ -n "$rs_prev" && "$rs_done" == 0 ]] || return 0
+  if [[ -e "$PWD/data/pomerium/autocert" && -d "$rs_prev/data" \
+    && ! -e "$rs_prev/data/pomerium/autocert" ]]; then
+    mkdir -p "$rs_prev/data/pomerium"
+    mv "$PWD/data/pomerium/autocert" "$rs_prev/data/pomerium/autocert"
+  fi
+  local p
+  for p in "${RESTORED[@]}"; do
+    case "${rs_state[$p]:-}" in
+      moved) rm -rf "${PWD:?}/$p"; mv "$rs_prev/$p" "$PWD/$p" ;;
+      absent) rm -rf "${PWD:?}/$p" ;;
+    esac
+  done
+  find "$rs_prev" -depth -type d -empty -delete
+  echo "sensable: restore from $rs_archive failed; the previous files are back in place" >&2
 }
 
 cmd_restore() {
   local f="${1:-}"; [[ -f "$f" ]] || die "usage: ./sensable restore <backup.tar.gz>"
+  check_archive "$f"
   read -r -p "Restore $f over the current data/, secrets/ and config? Type 'restore': " ok
   [[ "$ok" == restore ]] || die "aborted"
+  use_profiles blue green
   dc down
-  tar -xzf "$f"
+  umask 077
+  local prev; prev="backups/restore-previous-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p backups
+  mkdir "$prev"
+  rs_prev="$PWD/$prev"; rs_archive="$f"
+  echo "moving the current .env, config/sensable.yaml, secrets/ and data/ to $prev"
+  trap 'rc=$?; restore_rollback; exit $rc' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  local p
+  for p in "${RESTORED[@]}"; do
+    if [[ -e "$p" ]]; then
+      mkdir -p "$rs_prev/$(dirname "$p")"
+      mv "$p" "$rs_prev/$p"
+      rs_state[$p]=moved
+    else
+      rs_state[$p]=absent
+    fi
+  done
+  tar -xzf "$f" --no-same-owner --no-same-permissions --no-overwrite-dir
+  if [[ -d "$rs_prev/data/pomerium/autocert" ]]; then
+    mkdir -p data/pomerium
+    mv "$rs_prev/data/pomerium/autocert" data/pomerium/autocert
+  fi
+  rs_done=1
   fix_owner
-  echo "restored; run ./sensable up"
+  echo "restored from $f. The previous files are in $prev: delete it once the restored stack is"
+  echo "confirmed. Run ./sensable up"
 }
 
 cmd_pair() {
