@@ -41,7 +41,7 @@ suite and gitleaks.
 ### Should fix for the first release
 
 - [ ] [#252](https://github.com/sjlxndr/sensable/issues/252) fix(push): push subscriptions let a viewer reach internal hosts (SSRF)
-- [ ] [#253](https://github.com/sjlxndr/sensable/issues/253) chore: keep secrets, data and backups out of the Docker build context
+- [x] [#253](https://github.com/sjlxndr/sensable/issues/253) chore: keep secrets, data and backups out of the Docker build context
 - [ ] [#254](https://github.com/sjlxndr/sensable/issues/254) build: lock Python dependencies and pin images by digest
 - [ ] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
 - [ ] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits
