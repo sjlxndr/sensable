@@ -77,8 +77,8 @@ Each error names the setting and says why: lan-only has no sign-in.
      timeouts), each with `allow_public_unauthenticated_access` and no policy.
    - Each enabled transport's routes, public in the same way.
    - No `authenticate_service_url`, `idp_*` or identity headers.
-6. `secrets/pomerium.env` is written as today: the shared and cookie secrets, and an empty
-   `IDP_CLIENT_SECRET`.
+6. `secrets/pomerium.env` is written as it is for `pomerium`: the shared and cookie secrets, and
+   an empty `IDP_CLIENT_SECRET`.
 7. `pomerium-render` is unchanged: under lan-only it exits 0 without rendering, so setup's config
    stands. A later switch back to `pomerium` is rendered by setup and the renderer as today.
 8. The app is unchanged. `LanOnlyVerifier` keeps checking the peer, which in the stack is the
