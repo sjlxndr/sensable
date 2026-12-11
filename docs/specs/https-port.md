@@ -2,6 +2,10 @@
 
 Status: implemented (PR #120).
 
+Amended by [lan-only-stack.md](lan-only-stack.md): under lan-only, setup now renders a Pomerium
+config with public routes to the ingress, and refuses lan-only unless TLS is `local` and both bind
+addresses are loopback or private.
+
 **Audience:** whoever implements or reviews the fix for #82, and later whoever changes how
 `./zbui setup` derives zbui's public URL (`build_plan` and `render_app` in
 `app/src/zbui/setup.py`).
