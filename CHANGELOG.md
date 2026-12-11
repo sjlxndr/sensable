@@ -260,6 +260,9 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **The README says the first start builds the app image**, which takes longer than later
+  starts, and lists Docker Engine 23 or later (BuildKit) among the requirements. No prebuilt
+  image is published yet ([#255](https://github.com/sjlxndr/sensable/issues/255)).
 - **Setup prepares each enabled transport** ([spec](docs/specs/transports.md), phase 2c).
   Zigbee2MQTT's Mosquitto user, ACL, Pomerium route, certificate name and `data/z2m/` files are
   written only with `zigbee2mqtt` in `SENSABLE_TRANSPORTS`, and its `.env` keys are renamed
