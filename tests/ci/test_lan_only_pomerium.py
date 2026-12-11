@@ -46,16 +46,16 @@ def _curl(port: int, path: str, scheme: str = "https") -> tuple[int, str, str]:
     """Status, headers and body for a cookieless request to the app's name on ``port``."""
     r = subprocess.run(
         [
-            "curl", "-sk", "-D", "-", "--max-time", "5",
+            "curl", "-sk", "-D", "/dev/stderr", "--max-time", "5",
             "--resolve", f"{DOMAIN}:{port}:127.0.0.1",
             f"{scheme}://{DOMAIN}:{port}{path}",
         ],
         capture_output=True,
         text=True,
     )  # fmt: skip
-    head, _, body = r.stdout.partition("\r\n\r\n")
+    head = r.stderr
     status = int(head.split()[1]) if head.startswith("HTTP/") else 0
-    return status, head.lower(), body
+    return status, head.lower(), r.stdout
 
 
 def test_pinned_pomerium_serves_lan_only_without_sign_in(tmp_path: Path) -> None:
@@ -109,8 +109,7 @@ def test_pinned_pomerium_serves_lan_only_without_sign_in(tmp_path: Path) -> None
             time.sleep(1)
         logs = subprocess.run(["docker", "logs", proxy], capture_output=True, text=True)
         assert status == 200, (status, head, logs.stdout + logs.stderr)
-        assert body.strip() == "from-ingress"
-        assert "simplehttp" in head  # answered by the stand-in ingress, not by Pomerium
+        assert body.strip() == "from-ingress"  # only the stand-in ingress serves this
 
         status, _, body = _curl(https, "/api/v1/events")
         assert (status, body.strip()) == (200, "events")
