@@ -36,7 +36,7 @@ suite and gitleaks.
 - [x] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
 - [ ] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
 - [ ] [#250](https://github.com/sjlxndr/sensable/issues/250) chore: working private vulnerability reporting
-- [ ] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
+- [x] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
 
 ### Should fix for the first release
 
@@ -226,6 +226,13 @@ Run `gitleaks git` over the full history of a fresh mirror clone, including
 
 ##### Done when
 The scan is clean (or findings are rotated and removed) and the result is noted here.
+
+##### Result (2026-12-10)
+Clean. gitleaks v8.24.0, the image `.github/local-suite` pins, ran `gitleaks git --redact` with
+`--log-opts="--all --diff-merges=first-parent"` over a fresh `--mirror` clone: 38 branches and 162
+`refs/pull/*`, 1077 commits, of which 1073 have a diff and were scanned (merge commits included,
+against their first parent). No leaks found. The three minor items above are kept: rewriting
+history could not remove them, since GitHub's `refs/pull/*` keep the old commits reachable.
 
 ### Should fix for the first release
 
