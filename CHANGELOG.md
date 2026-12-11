@@ -439,6 +439,10 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **Builds no longer send the site's secrets to Docker.** `.dockerignore` leaves out `.env`,
+  `secrets/`, `config/sensable.yaml`, `data/` and `backups/`, so building the app image no longer
+  copies them to the Docker daemon or a remote builder. The Dockerfile copies none of them, so the
+  image is unchanged.
 - **lan-only no longer admits every request that reaches the stack**
   ([spec](docs/specs/lan-only-stack.md),
   [ADR-0033](docs/adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)). Under lan-only, setup now
