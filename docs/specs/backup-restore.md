@@ -116,9 +116,9 @@ either.
    write there and can delete the moved-aside tree.
 5. `data/pomerium/autocert`, which no backup holds, is moved back from the moved-aside tree unless
    the archive put one in its place, so a restore keeps the host's ACME account and certificates
-   as today's restore does. It runs after the restored files are handed to the stack's user, and
-   the restore has succeeded by then: if this move fails, the directory stays in the moved-aside
-   tree and the command says so.
+   as today's restore does. The restore has succeeded by then: if this move fails, the directory
+   stays in the moved-aside tree, the command says so and carries on handing the files to the
+   stack's user.
 6. If step 4 fails, or the run is interrupted (`INT`, `TERM`) after step 3, whatever it wrote
    to those four paths is removed and the moved-aside copies are put back, and the command fails
    naming the archive. If it succeeds, the command prints the moved-aside directory and says to

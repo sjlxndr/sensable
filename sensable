@@ -235,9 +235,9 @@ cmd_backup() {
   trap 'rc=$?; backup_cleanup; exit $rc' EXIT
   bk_staging="$(mktemp -d "$PWD/backups/.staging-XXXXXX")"
 
-  # Everything but the databases and data/z2m, copied as files, as before the databases were copied
-  # through their containers. A file that changes while it is read is copied mid-change: GNU tar's
-  # exit status 1 ("file changed as we read it") is not a failure here, its 2 is.
+  # Everything but the databases and data/z2m, copied as files. A file that changes while it is read
+  # is copied mid-change: GNU tar's exit status 1 ("file changed as we read it") is not a failure
+  # here, its 2 is.
   local excl=(--exclude=data/pomerium/autocert --exclude=data/z2m
     '--exclude=data/app/.sensable-backup.db*')
   (( sqlite_online )) && excl+=(--exclude=data/app/sensable.db --exclude=data/app/sensable.db-wal
@@ -372,14 +372,14 @@ cmd_restore() {
   done
   tar -xzf "$f" --no-same-owner --no-same-permissions --no-overwrite-dir
   rs_done=1
-  fix_owner
-  if [[ "$(id -u)" == 0 ]]; then chown -R "$SENSABLE_UID:$SENSABLE_GID" "$prev"; fi
-  # The host's ACME state, which no backup holds, already owned by the stack's user.
+  # The host's ACME state, which no backup holds. A failure here leaves it in $prev, and the
+  # restore stands.
   if [[ -d "$rs_prev/data/pomerium/autocert" && ! -e data/pomerium/autocert ]]; then
-    mkdir -p data/pomerium
-    mv "$rs_prev/data/pomerium/autocert" data/pomerium/autocert \
+    { mkdir -p data/pomerium && mv "$rs_prev/data/pomerium/autocert" data/pomerium/autocert; } \
       || echo "sensable: data/pomerium/autocert was left in $prev; move it back by hand" >&2
   fi
+  fix_owner
+  if [[ "$(id -u)" == 0 ]]; then chown -R "$SENSABLE_UID:$SENSABLE_GID" "$prev"; fi
   echo "restored from $f. The previous files are in $prev: delete it once the restored stack is"
   echo "confirmed. Run ./sensable up"
 }
