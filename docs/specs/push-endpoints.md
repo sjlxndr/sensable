@@ -26,27 +26,36 @@ and each user's subscriptions are capped.
 
 ## Design
 
-1. `push.py` holds the allowlist, `PUSH_SERVICES`, and a check, `push_service(endpoint) -> bool`,
-   that is true only when the URL's scheme is `https`, its port is absent or 443, and its host
-   name, lowercased, is one of:
-   - `fcm.googleapis.com` (Chrome, Chromium-based browsers, Android);
-   - `updates.push.services.mozilla.com` (Firefox);
-   - `web.push.apple.com` (Safari on macOS and iOS);
-   - a name ending in `.notify.windows.com` (Microsoft WNS, which Edge uses).
-   The first three are exact names; only WNS, whose endpoints name a regional host, is matched by
-   suffix, and then only as a whole label (`x.notify.windows.com`, never `xnotify.windows.com`).
-2. `add_sub` refuses an endpoint `push_service` rejects with 422, "push endpoint is not a known
-   browser push service", before anything is stored.
+1. `push.py` holds the allowlist as two sets, `PUSH_HOSTS` (exact host names) and
+   `PUSH_DOMAINS` (domains whose subdomains are allowed), and a check,
+   `push_service(endpoint) -> bool`. It parses the endpoint with `urllib.parse.urlsplit` and is
+   true only when the scheme is `https`, there is no user information (`user@`), the port is
+   absent or 443, and the host name, lowercased, either is in `PUSH_HOSTS` or is
+   `<label>.<domain>` for a domain in `PUSH_DOMAINS`, with a non-empty first label and no trailing
+   dot:
+   - `PUSH_HOSTS`: `fcm.googleapis.com` (Chrome and Chromium-based browsers),
+     `updates.push.services.mozilla.com` (Firefox);
+   - `PUSH_DOMAINS`: `push.apple.com` (Safari; Apple documents its endpoints as any subdomain
+     of it), `notify.windows.com` (Microsoft WNS, which Edge uses, on regional hosts).
+   A domain matches only as whole labels: `web.push.apple.com` and `x.notify.windows.com` pass,
+   `xnotify.windows.com`, `.notify.windows.com` and `notify.windows.com` itself do not.
+2. `add_sub` keeps its order: 409 when push is not configured, then the endpoint check. It
+   checks `str(body.endpoint)`, the normalized string it stores and the send uses, never the raw
+   request field (URL parsers disagree on some raw strings, such as a backslash before `@`), and
+   refuses one `push_service` rejects with 422, "push endpoint is not a known browser push
+   service", before anything is stored.
 3. `Notifier.send` checks the stored endpoint first. One that `push_service` rejects is not sent
    to: the subscription is deleted, as a 404 or 410 from the service deletes one today, the send
    counts as `error` in `PUSH_SENT`, a warning is logged, and `send` returns False (so `test_sub`
    answers 502 as for any failed send). This removes subscriptions stored before this change.
-4. `Notifier.send` passes `pywebpush` a `requests` session with redirects turned off
-   (`max_redirects = 0`), so a push service's answer cannot send the request elsewhere. A
-   redirect fails the send as an error; the subscription is kept.
-5. A user holds at most 10 subscriptions. `add_push_subscription` deletes the user's oldest
-   (by `created_at`) beyond the newest 10 after adding, in the same transaction, so a new browser
-   always subscribes and the count never exceeds the cap.
+4. `Notifier.send` passes `pywebpush` a fresh `requests` session for each send, from
+   `push_session()`, with redirects turned off (`max_redirects = 0`), and closes it afterwards. A
+   push service's answer cannot send the request elsewhere: `requests` raises `TooManyRedirects`,
+   the send fails as an error, and the subscription is kept.
+5. A user holds at most 10 subscriptions. `add_push_subscription`, in the transaction that adds
+   one, deletes the user's subscriptions beyond the newest 10 (by `created_at`, then `id`), so a
+   new browser always subscribes. Two adds racing for one user can leave 11 until that user's next
+   add trims them; the cap bounds growth, not an instant.
 
 ## Threat model
 
@@ -56,8 +65,9 @@ and each user's subscriptions are capped.
 - **What must be refused**, each an acceptance criterion with its own test:
   - An endpoint on any host outside the allowlist: a private or loopback IP literal, `localhost`,
     a Docker service name, an unknown public host, a look-alike (`fcm.googleapis.com.evil.test`,
-    `evilfcm.googleapis.com`, `xnotify.windows.com`), a non-`https` scheme, a port other than
-    443. (criterion 1)
+    `evilfcm.googleapis.com`, `xnotify.windows.com`, `push.apple.com.evil.test`), a trailing dot
+    (`fcm.googleapis.com.`), an empty first label (`.notify.windows.com`), user information
+    (`evil@fcm.googleapis.com`), a non-`https` scheme, a port other than 443. (criterion 1)
   - A stored endpoint outside the allowlist at send time. (criterion 2)
   - A redirect from the push service. (criterion 3)
   - More than 10 subscriptions per user. (criterion 4)
@@ -69,17 +79,24 @@ and each user's subscriptions are capped.
 ## In scope (acceptance criteria)
 
 1. `POST /api/v1/me/push-subscriptions` answers 422 and stores nothing for each refused endpoint
-   above, and 201 for one endpoint on each of the four services.
+   above, and 201 for an endpoint on each of the four services (`web.push.apple.com` and a
+   regional WNS host for the two domains). With push not configured it still answers 409 first.
 2. `Notifier.send` with a stored endpoint outside the allowlist makes no request, deletes the
    subscription and returns False.
 3. `Notifier.send` against a service that answers with a redirect does not follow it, returns
-   False, and keeps the subscription.
+   False, and keeps the subscription. The test runs a local HTTP server that answers 307 and
+   counts requests, and allows its address by patching `push_service` for that test only, so the
+   real `pywebpush` call and the real `push_session()` are exercised; the redirect target is
+   never requested.
 4. An 11th subscription for a user leaves 10, the oldest gone; another user's are untouched.
-5. `CHANGELOG.md` and `docs/release-readiness.md` record the change.
+5. `CHANGELOG.md`, `docs/release-readiness.md` and the Delivery bullet in
+   `docs/architecture.md` (which names the 404 and 410 deletions) record the change.
 
 ## Out of scope
 
-- Making the allowlist configurable, or adding push services beyond the four.
+- Making the allowlist configurable, or adding push services beyond the four, including
+  Chrome's legacy `android.googleapis.com` endpoints, which Chrome stopped issuing in version 74
+  (2019); a stored one is deleted at its next send like any other outside the list.
 - Push services' own delivery, and the browser side of subscribing.
 
 ## Deferred
@@ -88,9 +105,10 @@ None.
 
 ## Assumptions
 
-- The four host names are where today's browsers' push subscriptions point: Chrome and other
-  Chromium browsers on FCM, Firefox on Mozilla's autopush, Safari on Apple's web push service,
-  Edge on WNS.
+- The four services are where today's browsers' push subscriptions point: Chrome and other
+  Chromium browsers on FCM, Firefox on Mozilla's autopush, Safari on Apple's web push service
+  (documented by Apple as `*.push.apple.com`), Edge on WNS (`*.notify.windows.com`). Samsung
+  Internet is assumed to use FCM, as other Chromium browsers do; no source confirmed it.
 - The cap is 10 per user, with the oldest evicted rather than the new one refused, so subscribing
   from a new browser never fails.
 - A redirect from a push service is treated as a failed send rather than a gone subscription, since
