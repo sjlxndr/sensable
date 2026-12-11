@@ -35,16 +35,17 @@ suite and gitleaks.
 - [x] [#246](https://github.com/sjlxndr/sensable/issues/246) fix(cli): `./sensable restore` extracts over existing data and accepts any path
 - [x] [#247](https://github.com/sjlxndr/sensable/issues/247) feat: a demo mode that needs no sign-in provider
 - [x] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
-- [ ] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
+- [x] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
 - [ ] [#250](https://github.com/sjlxndr/sensable/issues/250) chore: working private vulnerability reporting
-- [ ] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
+- [x] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
 
 ### Should fix for the first release
 
 - [x] [#252](https://github.com/sjlxndr/sensable/issues/252) fix(push): push subscriptions let a viewer reach internal hosts (SSRF)
-- [ ] [#253](https://github.com/sjlxndr/sensable/issues/253) chore: keep secrets, data and backups out of the Docker build context
+- [x] [#253](https://github.com/sjlxndr/sensable/issues/253) chore: keep secrets, data and backups out of the Docker build context
 - [ ] [#254](https://github.com/sjlxndr/sensable/issues/254) build: lock Python dependencies and pin images by digest
-- [ ] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
+- [x] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
+  (decided: a README note for v0.1.0; publishing is [#279](https://github.com/sjlxndr/sensable/issues/279))
 - [ ] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits
 - [ ] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
 - [ ] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
@@ -227,6 +228,13 @@ Run `gitleaks git` over the full history of a fresh mirror clone, including
 
 ##### Done when
 The scan is clean (or findings are rotated and removed) and the result is noted here.
+
+##### Result (2026-12-10)
+Clean. gitleaks v8.24.0, the image `.github/local-suite` pins, ran `gitleaks git --redact` with
+`--log-opts="--all --diff-merges=first-parent"` over a fresh `--mirror` clone: 38 branches and 162
+`refs/pull/*`, 1077 commits, of which 1073 have a diff and were scanned (merge commits included,
+against their first parent). No leaks found. The three minor items above are kept: rewriting
+history could not remove them, since GitHub's `refs/pull/*` keep the old commits reachable.
 
 ### Should fix for the first release
 

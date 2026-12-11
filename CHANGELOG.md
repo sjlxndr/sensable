@@ -260,6 +260,9 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **The README says the first start builds the app image**, which takes longer than later
+  starts, and lists Docker Engine 23 or later (BuildKit) among the requirements. No prebuilt
+  image is published yet ([#255](https://github.com/sjlxndr/sensable/issues/255)).
 - **Setup prepares each enabled transport** ([spec](docs/specs/transports.md), phase 2c).
   Zigbee2MQTT's Mosquitto user, ACL, Pomerium route, certificate name and `data/z2m/` files are
   written only with `zigbee2mqtt` in `SENSABLE_TRANSPORTS`, and its `.env` keys are renamed
@@ -445,6 +448,11 @@ All notable changes to this project are documented here. The format follows
   each send, which no longer follows a redirect. Before, any signed-in user could register any
   `https` URL and have the app POST to it, reaching hosts on its networks. A stored subscription
   elsewhere is deleted at its next send, and each user keeps their 10 newest subscriptions.
+- **Builds no longer send the site's secrets to Docker.** `.dockerignore` leaves out any `.env`
+  or `.env.*` file but the examples, `secrets/`, `config/sensable.yaml`, `data/` and `backups/`,
+  so building the app image no longer copies them to the Docker daemon or a remote builder. The
+  Dockerfile copies none of the root ones; a `web/.env` or `web/.env.*` no longer reaches the web
+  build that `COPY web/` runs.
 - **lan-only no longer admits every request that reaches the stack**
   ([spec](docs/specs/lan-only-stack.md),
   [ADR-0033](docs/adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)). Under lan-only, setup now
