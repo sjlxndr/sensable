@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -60,10 +61,9 @@ PASS_THROUGH: dict[str, str | None] = {
     "SENSABLE_AUTH_JWT_HEADER": "jwt-header",
     "SENSABLE_AUTH_EMAIL_CLAIM": "jwt-header",
     "SENSABLE_AUTH_ALGORITHMS": "jwt-header",
-    "SENSABLE_AUTH_LAN_CIDRS": "lan-only",
     "SENSABLE_AUTH_LAN_EMAIL": "lan-only",
 }
-LIST_SETTINGS = {"SENSABLE_AUTH_ALGORITHMS", "SENSABLE_AUTH_LAN_CIDRS", "SENSABLE_TRANSPORTS"}
+LIST_SETTINGS = {"SENSABLE_AUTH_ALGORITHMS", "SENSABLE_TRANSPORTS"}
 # The .env keys besides PASS_THROUGH and the transports' own: setup's, and those Compose or
 # ./sensable read.
 CORE_KEYS = frozenset(
@@ -250,9 +250,12 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
     if tls == "tunnel":
         env.get("SENSABLE_CLOUDFLARE_TUNNEL_TOKEN", required=True)
     # .env alone, not the process environment: ./sensable hands Compose the COMPOSE_FILE from .env.
-    if tls == "proxy" and "compose.proxy.yaml" not in {
+    overlay = "compose.proxy.yaml" in {
         Path(f).name for f in env.raw.get("COMPOSE_FILE", "").split(":")
-    }:
+    }
+    if verifier == "lan-only":
+        _refuse_lan_only_beyond_its_bind(env, tls, profiles, overlay)
+    if tls == "proxy" and not overlay:
         # Without the overlay, Compose publishes the plain-HTTP listener on 0.0.0.0:80.
         env.errors.append(
             "SENSABLE_TLS=proxy needs COMPOSE_FILE=compose.yaml:compose.proxy.yaml in .env"
@@ -356,6 +359,35 @@ class _CheckedSettings(Settings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return (init_settings,)
+
+
+def _refuse_lan_only_beyond_its_bind(env: Env, tls: str, profiles: set[str], overlay: bool) -> None:
+    """lan-only has no sign-in, so whoever reaches the published ports is the admin: refuse
+    anything that would carry it past the bind addresses (docs/specs/lan-only-stack.md)."""
+    why = "lan-only has no sign-in"
+    if tls != "local":
+        env.errors.append(f"SENSABLE_TLS={tls} is for the Internet; lan-only needs local ({why})")
+    for key in ("SENSABLE_HTTPS_BIND", "SENSABLE_HTTP_BIND"):
+        value = env.get(key)
+        try:
+            ip = ipaddress.ip_address(value)
+        except ValueError:
+            ip = None
+        if ip is None or ip.is_unspecified or not ip.is_private:
+            shown = value or "unset, which publishes on every address"
+            env.errors.append(
+                f"{key} must be a loopback or private address under lan-only, not {shown} ({why})"
+            )
+    if profiles & {"tunnel", "*"}:
+        env.errors.append(
+            f"COMPOSE_PROFILES starts cloudflared (tunnel), which would carry the Internet to "
+            f"lan-only ({why})"
+        )
+    if overlay:
+        env.errors.append(
+            f"COMPOSE_FILE loads compose.proxy.yaml, which puts Pomerium behind another proxy; "
+            f"lan-only cannot use it ({why})"
+        )
 
 
 def _app_settings(env: Env, verifier: str) -> dict[str, str]:
@@ -498,6 +530,13 @@ def _stale(target: Path, sources: list[Path]) -> bool:
 def pomerium_base(p: Plan) -> dict[str, Any]:
     """What the Pomerium renderer builds the config from: no secret (docs/specs/users-in-zbui.md,
     Behavior 11)."""
+    routes = [
+        {"host": r.host, "to": r.to, "websockets": r.websockets}
+        for part in p.parts
+        for r in part.routes
+    ]
+    if p.verifier == "lan-only":
+        return {"verifier": p.verifier, "domain": p.domain, "tls": p.tls, "routes": routes}
     if p.verifier != "pomerium":
         return {"verifier": p.verifier}
     return {
@@ -510,11 +549,7 @@ def pomerium_base(p: Plan) -> dict[str, Any]:
         "cookie_expire": p.cookie_expire,
         "tls": p.tls,
         "acme_email": p.acme_email,
-        "routes": [
-            {"host": r.host, "to": r.to, "websockets": r.websockets}
-            for part in p.parts
-            for r in part.routes
-        ],
+        "routes": routes,
         "users": p.users,
     }
 
@@ -536,13 +571,17 @@ def render_pomerium(p: Plan, sec: Path) -> None:
     env = [
         f"SHARED_SECRET={shared}",
         f"COOKIE_SECRET={cookie}",
-        f"IDP_CLIENT_SECRET={p.idp_client_secret}",
+        f"IDP_CLIENT_SECRET={p.idp_client_secret if p.verifier == 'pomerium' else ''}",
     ]
     write(sec / "pomerium.env", "\n".join(env) + "\n", 0o600)
 
     base = pomerium_base(p)
     try:
-        listed = pomerium.read_list(p.root / "data" / "app" / "users" / pomerium.LIST_FILE)
+        listed = (
+            None
+            if p.verifier == "lan-only"
+            else pomerium.read_list(p.root / "data" / "app" / "users" / pomerium.LIST_FILE)
+        )
     except pomerium.ListError as exc:
         print(f"• Pomerium's config left as it is: {exc}", file=sys.stderr)
     else:
@@ -792,7 +831,7 @@ def run(root: Path, *, transports: list[Transport] | None = None, check: bool = 
         notes += part.render(sec)
     render_renderer_inputs(plan)
     render_ingress(plan)
-    if plan.verifier == "pomerium":
+    if plan.verifier in ("pomerium", "lan-only"):
         render_pomerium(plan, sec)
     if plan.tls == "local":
         notes += render_local_ca(plan)
@@ -801,6 +840,7 @@ def run(root: Path, *, transports: list[Transport] | None = None, check: bool = 
         print(f"• {n}")
     print(
         f"setup ok: https://{plan.domain} (tls={plan.tls}, "
-        f"auth={plan.verifier}/{plan.idp_provider}, simulator={'on' if plan.simulator else 'off'})"
+        f"auth={plan.verifier}{'/' + plan.idp_provider if plan.verifier == 'pomerium' else ''}, "
+        f"simulator={'on' if plan.simulator else 'off'})"
     )
     return 0

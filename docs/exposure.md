@@ -161,6 +161,34 @@ Anything else on the shared network can reach Pomerium without TLS, so attach on
 Pomerium still requires sign-in for every route except the public PWA files and its own signing
 keys (`/.well-known/pomerium/jwks.json`).
 
+## Not on the Internet: lan-only (no sign-in)
+
+`SENSABLE_AUTH_VERIFIER=lan-only` turns sign-in off. Pomerium still serves the app over HTTPS from
+the local CA, with every route open, so **whoever can reach the address it is published on is the
+admin**, and so is any container on the stack's `edge` network. Use it for the README's demo on
+loopback, or on a home network where everyone on it may change everything.
+[ADR-0033](adr/0033-lan-only-behind-a-sign-in-free-pomerium.md) records why.
+
+Setup refuses lan-only unless all of these hold:
+
+- `SENSABLE_TLS=local`;
+- `SENSABLE_HTTPS_BIND` and `SENSABLE_HTTP_BIND` are set in `.env` to a loopback address
+  (`127.0.0.1`) or a private address of this host (`192.168.1.10`), never left unset, which
+  publishes on every address;
+- `COMPOSE_PROFILES` holds neither `tunnel` nor `*`, and `COMPOSE_FILE` does not load
+  `compose.proxy.yaml`.
+
+What setup cannot check, and you must:
+
+- Never forward the port from your router.
+- Set those values in `.env`, not in your shell: Compose lets an exported `SENSABLE_HTTPS_BIND`,
+  `SENSABLE_HTTP_BIND` or `COMPOSE_PROFILES` win over `.env`, and setup reads `.env` alone.
+- Use Docker Engine 28.3.3 or later. Older engines let other machines on the same network segment
+  reach a port published on `127.0.0.1` (moby/moby#45610), and 28.2.0 to 28.3.2 did so again after
+  a firewalld reload (CVE-2025-54388).
+- A Compose overlay of your own (`compose.override.yaml`, or a file in `COMPOSE_FILE`) can publish
+  more; keep it from publishing the stack.
+
 ## Not supported: Tailscale Funnel
 
 Funnel only serves `*.ts.net` names, not your own domain. Plain Tailscale (no Funnel) works fine for

@@ -117,7 +117,7 @@ z2m OTA if enabled) and `edge` (proxy, app, z2m frontend). MQTT is never publish
 app_name: "Garden Sense"       # the app's own name in the UI, stored at start (specs/app-name.md)
 site:                          # until an admin moves them into Sensable (specs/site-area.md)
   name: "My Garden"            # shown in UI title / notifications
-  timezone: America/Chicago    # all displayed times; storage and API are UTC
+  timezone: UTC                # or a zone name; all displayed times; storage and API are UTC
 units: { temperature: celsius } # default display unit, until moved into Sensable (specs/units-retention.md)
 
 auth:

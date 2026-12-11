@@ -7,6 +7,10 @@ Amended by [transports.md](transports.md) (proposed): the allow-list also passes
 setup hook names and its settings model checks (phase 2c); and setup refuses a `SENSABLE_*` key it
 does not know.
 
+Amended by [lan-only-stack.md](lan-only-stack.md): `SENSABLE_AUTH_LAN_CIDRS` is no longer passed
+through from `.env`, since in the stack the app sees only the ingress and the list cannot narrow
+who is admitted. It stays an app setting for `sensable serve`.
+
 Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
 `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` join the variables allowed with any verifier.
 

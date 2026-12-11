@@ -3,6 +3,10 @@
 
 Status: implemented (PR #223)
 
+Amended by [lan-only-stack.md](lan-only-stack.md): under lan-only, setup now renders a Pomerium
+config with public routes to the ingress, and refuses lan-only unless TLS is `local` and both bind
+addresses are loopback or private.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old

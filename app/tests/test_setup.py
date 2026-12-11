@@ -481,9 +481,12 @@ SENSABLE_AUTH_VERIFIER=jwt-header
 SENSABLE_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
 SENSABLE_AUTH_AUDIENCE=aud-tag
 """
-LAN_ENV = """SENSABLE_DOMAIN=sensable.localhost
+LAN_ENV = """COMPOSE_PROFILES=dev
+SENSABLE_DOMAIN=sensable.localhost
 SENSABLE_TLS=local
 SENSABLE_AUTH_VERIFIER=lan-only
+SENSABLE_HTTPS_BIND=127.0.0.1
+SENSABLE_HTTP_BIND=127.0.0.1
 """
 GENERAL = {
     "SENSABLE_LOG_LEVEL": "debug",
@@ -583,7 +586,6 @@ def test_jwt_header_needs_an_https_key_set_and_an_audience(  # type: ignore[no-u
             "jwt-header",
         ),
         (ENV, {"AUTH_ALGORITHMS": "RS256"}, "SENSABLE_AUTH_ALGORITHMS", "jwt-header"),
-        (JWT_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/8"}, "SENSABLE_AUTH_LAN_CIDRS", "lan-only"),
         (JWT_ENV, {"AUTH_LAN_EMAIL": "me@lan.invalid"}, "SENSABLE_AUTH_LAN_EMAIL", "lan-only"),
     ],
 )
@@ -651,11 +653,6 @@ def test_enabled_transports_pass_to_the_app_as_a_json_array(
         (JWT_ENV, {"AUTH_ALGORITHMS": ","}, "SENSABLE_AUTH_ALGORITHMS"),
         (JWT_ENV, {"AUTH_AUDIENCE": '"it\'s"'}, "SENSABLE_AUTH_AUDIENCE"),
         (JWT_ENV, {"AUTH_AUDIENCE": "aud\\"}, "SENSABLE_AUTH_AUDIENCE"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.0/33"}, "SENSABLE_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "0.0.0.0/0"}, "SENSABLE_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "8.8.8.0/24"}, "SENSABLE_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": "10.0.0.1/8"}, "SENSABLE_AUTH_LAN_CIDRS"),
-        (LAN_ENV, {"AUTH_LAN_CIDRS": ","}, "SENSABLE_AUTH_LAN_CIDRS"),
     ],
 )
 @pytest.mark.example_config
@@ -667,13 +664,149 @@ def test_a_value_the_app_would_refuse_fails_setup(  # type: ignore[no-untyped-de
 
 @pytest.mark.example_config
 def test_lan_only_settings_reach_the_verifier(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
-    env = _set(LAN_ENV, AUTH_LAN_CIDRS="192.168.1.0/24, fd00::/8", AUTH_LAN_EMAIL="me@lan.invalid")
-    root = _repo(tmp_path, env)
+    root = _repo(tmp_path, _set(LAN_ENV, AUTH_LAN_EMAIL="me@lan.invalid"))
     assert run(root) == 0
     v = build_verifier(_load_settings(root, no_sensable_env))
     assert isinstance(v, LanOnlyVerifier)
-    assert v.nets == [ipaddress.ip_network("192.168.1.0/24"), ipaddress.ip_network("fd00::/8")]
+    assert v.nets == [ipaddress.ip_network(c) for c in Settings().auth_lan_cidrs]
     assert v.email == "me@lan.invalid"
+
+
+# ---------------------------------------------------------------- lan-only in the stack (docs/specs/lan-only-stack.md)
+def _refused_for_lan_only(tmp_path: Path, env: str, capsys, name: str) -> None:  # type: ignore[no-untyped-def]
+    """Refused with an error that names ``name`` and lan-only, and only that error."""
+    root = _repo(tmp_path, env)
+    assert run(root) == 2
+    errors = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("  - ")]
+    assert len(errors) == 1, errors
+    assert name in errors[0] and "lan-only" in errors[0], errors
+    assert not (root / "data/app.env").exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"TLS": "acme", "DOMAIN": "sensable.example.com"},
+        {"TLS": "tunnel", "CLOUDFLARE_TUNNEL_TOKEN": "t0ken"},
+    ],
+)
+@pytest.mark.example_config
+def test_lan_only_refuses_a_tls_mode_for_the_internet(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, change: dict[str, str]
+) -> None:
+    _refused_for_lan_only(tmp_path, _set(LAN_ENV, **change), capsys, "SENSABLE_TLS")
+
+
+@pytest.mark.example_config
+def test_lan_only_refuses_the_proxy_tls_mode(tmp_path: Path, capsys, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    env = _set(LAN_ENV, TLS="proxy") + "COMPOSE_FILE=compose.yaml:compose.proxy.yaml\n"
+    root = _repo(tmp_path, env)
+    assert run(root) == 2
+    err = capsys.readouterr().err
+    assert "SENSABLE_TLS" in err and "COMPOSE_FILE" in err and "lan-only" in err, err
+
+
+@pytest.mark.parametrize("name", ["SENSABLE_HTTPS_BIND", "SENSABLE_HTTP_BIND"])
+@pytest.mark.parametrize(
+    "value",
+    [None, "", "0.0.0.0", "::", "8.8.8.8", "sensable.example", "[::1]"],  # noqa: S104 (refused binds)
+)
+@pytest.mark.example_config
+def test_lan_only_refuses_a_bind_that_is_not_loopback_or_private(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, name: str, value: str | None
+) -> None:
+    lines = [ln for ln in LAN_ENV.splitlines() if not ln.startswith(name + "=")]
+    if value is not None:
+        lines.append(f"{name}={value}")
+    _refused_for_lan_only(tmp_path, "\n".join(lines) + "\n", capsys, name)
+
+
+@pytest.mark.parametrize("value", ["127.0.0.1", "192.168.1.10", "::1", "fd00::5"])
+@pytest.mark.example_config
+def test_lan_only_accepts_a_loopback_or_private_bind(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env, value: str
+) -> None:
+    root = _repo(tmp_path, _set(LAN_ENV, HTTPS_BIND=value, HTTP_BIND=value))
+    assert run(root) == 0
+
+
+@pytest.mark.parametrize("profiles", ["dev,tunnel", "*"])
+@pytest.mark.example_config
+def test_lan_only_refuses_the_tunnel_profile(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, profiles: str
+) -> None:
+    env = LAN_ENV.replace("COMPOSE_PROFILES=dev", f"COMPOSE_PROFILES={profiles}")
+    _refused_for_lan_only(tmp_path, env, capsys, "COMPOSE_PROFILES")
+
+
+@pytest.mark.example_config
+def test_lan_only_refuses_the_proxy_overlay(tmp_path: Path, capsys, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    env = LAN_ENV + "COMPOSE_FILE=compose.yaml:compose.proxy.yaml\n"
+    _refused_for_lan_only(tmp_path, env, capsys, "COMPOSE_FILE")
+
+
+@pytest.mark.example_config
+def test_a_public_bind_is_still_fine_for_pomerium(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    every = "0.0.0.0"  # noqa: S104 (the bind under test)
+    root = _repo(tmp_path, _set(ENV, HTTPS_BIND=every, HTTP_BIND=every))
+    assert run(root) == 0
+
+
+@pytest.mark.example_config
+def test_the_lan_networks_are_not_a_setting(tmp_path: Path, capsys, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    _refused(
+        tmp_path,
+        _set(LAN_ENV, AUTH_LAN_CIDRS="10.0.0.0/8"),
+        capsys,
+        "SENSABLE_AUTH_LAN_CIDRS is not a setting",
+    )
+
+
+@pytest.mark.example_config
+def test_lan_only_pomerium_serves_every_route_without_sign_in(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env
+) -> None:
+    # An IdP secret left in .env from an earlier sign-in setup does not reach Pomerium.
+    env = _set(LAN_ENV, IDP_CLIENT_SECRET="left-over")
+    root = _repo(tmp_path, env + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
+    assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert not {"authenticate_service_url", "idp_provider", "idp_client_id"} & pom.keys()
+    assert pom["address"] == ":443" and pom["http_redirect_addr"] == ":80"
+    assert pom["certificates"] == [{"cert": "/certs/server.crt", "key": "/certs/server.key"}]
+    routes = pom["routes"]
+    assert all(r.get("allow_public_unauthenticated_access") is True for r in routes)
+    assert not any("policy" in r or "pass_identity_headers" in r for r in routes)
+    targets = {(r["from"], r["to"]) for r in routes}
+    assert targets == {
+        ("https://sensable.localhost", "http://ingress:8000"),
+        ("https://bench.sensable.localhost", "http://bench:80"),
+    }
+    events = next(r for r in routes if r.get("path") == "/api/v1/events")
+    assert events["timeout"] == "0s" and events["idle_timeout"] == "0s"
+    assert parse_env(root / "secrets/pomerium.env")["IDP_CLIENT_SECRET"] == ""
+    assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
+        "verifier": "lan-only",
+        "domain": "sensable.localhost",
+        "tls": "local",
+        "routes": [
+            {"host": "bench.sensable.localhost", "to": "http://bench:80", "websockets": True}
+        ],
+    }
+
+
+@pytest.mark.example_config
+def test_lan_only_replaces_an_earlier_sign_in_config(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    assert "idp_provider" in (root / "data/pomerium/config.yaml").read_text()
+    # A users list Pomerium's renderer would refuse plays no part under lan-only.
+    (root / "data/app/users/users.json").write_text("{not json")
+    (root / ".env").write_text(LAN_ENV)
+    assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert "idp_provider" not in pom
+    assert all(r.get("allow_public_unauthenticated_access") is True for r in pom["routes"])
 
 
 @pytest.mark.example_config
@@ -733,10 +866,10 @@ def test_setup_renders_what_the_renderer_does(tmp_path: Path) -> None:
 
 @pytest.mark.example_config
 def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
-    root = _repo(tmp_path, LAN_ENV)
+    root = _repo(tmp_path, JWT_ENV)
     assert run(root) == 0
     assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
-        "verifier": "lan-only"
+        "verifier": "jwt-header"
     }
 
 

@@ -32,8 +32,8 @@ suite and gitleaks.
 
 - [x] [#245](https://github.com/sjlxndr/sensable/issues/245) fix(cli): `./sensable backup` copies live database files
 - [x] [#246](https://github.com/sjlxndr/sensable/issues/246) fix(cli): `./sensable restore` extracts over existing data and accepts any path
-- [ ] [#247](https://github.com/sjlxndr/sensable/issues/247) feat: a demo mode that needs no sign-in provider
-- [ ] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
+- [x] [#247](https://github.com/sjlxndr/sensable/issues/247) feat: a demo mode that needs no sign-in provider
+- [x] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
 - [ ] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
 - [ ] [#250](https://github.com/sjlxndr/sensable/issues/250) chore: working private vulnerability reporting
 - [ ] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
@@ -53,7 +53,7 @@ suite and gitleaks.
 
 ### Polish
 
-- [ ] [#262](https://github.com/sjlxndr/sensable/issues/262) docs: quick start fixes (clone URL, time zone, setup step)
+- [x] [#262](https://github.com/sjlxndr/sensable/issues/262) docs: quick start fixes (clone URL, time zone, setup step)
 - [ ] [#263](https://github.com/sjlxndr/sensable/issues/263) docs: README presentation and repository metadata
 - [ ] [#264](https://github.com/sjlxndr/sensable/issues/264) docs: a docs index for newcomers, and fix broken heading anchors
 - [ ] [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items

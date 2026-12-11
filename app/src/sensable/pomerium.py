@@ -84,7 +84,10 @@ def read_list(path: Path) -> list[dict[str, str]] | None:
 
 def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> str:
     """Pomerium's config.yaml. With no list, the base's users; with one, the base's admins and
-    the listed users. Only the base's admins reach the transports' routes."""
+    the listed users. Only the base's admins reach the transports' routes. Under lan-only, every
+    route is public and the list plays no part (docs/specs/lan-only-stack.md)."""
+    if base["verifier"] == "lan-only":
+        return _lan_only_text(base)
     admins = [u["email"] for u in base["users"] if u["role"] == "admin"]
     if listed is None:
         everyone = [u["email"] for u in base["users"]]
@@ -138,6 +141,39 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
     }
     if base["idp_url"]:
         conf["idp_provider_url"] = base["idp_url"]
+    conf.update(_listen(base))
+    return HEADER + yaml.safe_dump(conf, sort_keys=False)
+
+
+def _lan_only_text(base: dict[str, Any]) -> str:
+    """No sign-in: whoever reaches Pomerium's published ports reaches every route."""
+    app = f"https://{base['domain']}"
+    public = {"allow_public_unauthenticated_access": True}
+    routes: list[dict[str, Any]] = [
+        # Server-Sent Events: no request timeout; the app sends keepalives every 15 s.
+        {
+            "from": app,
+            "path": "/api/v1/events",
+            "to": "http://ingress:8000",
+            "timeout": "0s",
+            "idle_timeout": "0s",
+            **public,
+        },
+        {"from": app, "to": "http://ingress:8000", **public},
+    ]
+    for r in base["routes"]:
+        routes.append(
+            {"from": f"https://{r['host']}", "to": r["to"], "allow_websockets": r["websockets"]}
+            | public
+        )
+    conf: dict[str, Any] = {"log_level": "info", "routes": routes}
+    conf.update(_listen(base))
+    return HEADER + yaml.safe_dump(conf, sort_keys=False)
+
+
+def _listen(base: dict[str, Any]) -> dict[str, Any]:
+    """Where Pomerium listens, and its TLS, for the base's TLS mode."""
+    conf: dict[str, Any] = {}
     if base["tls"] == "acme":
         conf.update(
             address=":443",
@@ -155,7 +191,7 @@ def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> st
         )
     else:  # tunnel, proxy: TLS ends in front of Pomerium; plain HTTP on Docker networks only
         conf.update(address=":80", insecure_server=True)
-    return HEADER + yaml.safe_dump(conf, sort_keys=False)
+    return conf
 
 
 def _base(base_dir: Path) -> dict[str, Any] | None:

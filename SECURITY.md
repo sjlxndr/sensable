@@ -22,5 +22,7 @@ include, among others:
 The review checklist is OWASP ASVS 5.0 Level 2. Security-relevant decisions are recorded in
 `docs/adr/` and summarized in `docs/architecture.md` §7 and §9.
 
-Out of scope: the test-only mock IdP in `tests/e2e/` (never deployed), and lan-only mode exposed
-to the Internet against the documentation.
+Out of scope: the test-only mock IdP in `tests/e2e/` (never deployed), and lan-only mode's lack of
+sign-in: by design, whoever can reach the address it is published on is the admin
+([docs/exposure.md](docs/exposure.md)). A way to run lan-only on an address or in a mode that setup
+should refuse is in scope.
