@@ -13,7 +13,8 @@ suite and gitleaks.
 
 > **Before the repository goes public:** [#248](https://github.com/sjlxndr/sensable/issues/248)
 > and [#252](https://github.com/sjlxndr/sensable/issues/252) describe exploitable weaknesses, and
-> this file repeats them. Fix them first, or remove their details here and in the issues.
+> this file repeats them. Both are fixed, #248 by PR #271 and #252 by PR #275, so what they
+> describe no longer works against `main`.
 
 ## Suggested order
 
@@ -40,7 +41,7 @@ suite and gitleaks.
 
 ### Should fix for the first release
 
-- [ ] [#252](https://github.com/sjlxndr/sensable/issues/252) fix(push): push subscriptions let a viewer reach internal hosts (SSRF)
+- [x] [#252](https://github.com/sjlxndr/sensable/issues/252) fix(push): push subscriptions let a viewer reach internal hosts (SSRF)
 - [x] [#253](https://github.com/sjlxndr/sensable/issues/253) chore: keep secrets, data and backups out of the Docker build context
 - [ ] [#254](https://github.com/sjlxndr/sensable/issues/254) build: lock Python dependencies and pin images by digest
 - [x] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
