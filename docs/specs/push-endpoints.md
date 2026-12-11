@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: push subscriptions reach only the browser push services
 
-Status: draft
+Status: implemented (PR #275)
 
 Issue: [#252](https://github.com/sjlxndr/sensable/issues/252).
 

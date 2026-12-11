@@ -14,6 +14,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 
 from sensable import push
 from sensable.api.app import create_app
@@ -114,21 +115,29 @@ def add(c: TestClient, email: str, endpoint: str) -> dict[str, Any]:
     svc = c.app.state.svc  # type: ignore[attr-defined]
     user = c.portal.call(svc.storage.ensure_user, email, None)  # type: ignore[union-attr]
     k = keys()
-    return c.portal.call(  # type: ignore[union-attr,no-any-return]
+    return c.portal.call(  # type: ignore[union-attr]
         svc.storage.add_push_subscription, user["id"], endpoint, k["p256dh"], k["auth"], None
     )
 
 
+def errors() -> float:
+    return REGISTRY.get_sample_value("sensable_push_total", {"result": "error"}) or 0.0
+
+
 def test_send_refuses_a_stored_endpoint_off_the_list(
-    vapid: TestClient, monkeypatch: pytest.MonkeyPatch
+    vapid: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     calls: list[Any] = []
     monkeypatch.setattr(push, "webpush", lambda **kw: calls.append(kw))
     sub = add(vapid, "admin@example.com", "https://10.0.0.5/x")
     n = vapid.app.state.svc.notifier  # type: ignore[attr-defined]
-    assert vapid.portal.call(n.send, sub, {"title": "t"}) is False  # type: ignore[union-attr]
+    before = errors()
+    with caplog.at_level("WARNING", logger="sensable.push"):
+        assert vapid.portal.call(n.send, sub, {"title": "t"}) is False  # type: ignore[union-attr]
     assert calls == []
     assert stored(vapid) == []
+    assert errors() == before + 1
+    assert "not a browser push service" in caplog.text
 
 
 class Redirecting(BaseHTTPRequestHandler):
@@ -153,6 +162,21 @@ def test_send_does_not_follow_a_redirect(
     vapid: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     Redirecting.hits = []
+    closed: list[bool] = []
+    real_session = push.push_session
+
+    def tracked() -> Any:
+        session = real_session()
+        close = session.close
+
+        def tracked_close() -> None:
+            closed.append(True)
+            close()
+
+        session.close = tracked_close
+        return session
+
+    monkeypatch.setattr(push, "push_session", tracked)
     server = HTTPServer(("127.0.0.1", 0), Redirecting)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -164,6 +188,7 @@ def test_send_does_not_follow_a_redirect(
         server.shutdown()
         server.server_close()
     assert Redirecting.hits == ["/r"]
+    assert closed == [True]
     assert [s["id"] for s in stored(vapid)] == [sub["id"]]
 
 
@@ -182,5 +207,5 @@ def test_a_user_keeps_at_most_ten_subscriptions(
     assert set(other) <= left
     assert mine[-1] in left
     assert len(left & set(mine)) == 10
-    if step:
-        assert mine[0] not in left
+    # Oldest first; among rows of one instant, the lowest id.
+    assert (mine[0] if step else min(mine[:-1])) not in left
