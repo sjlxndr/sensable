@@ -29,8 +29,9 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 
 ## Requirements
 
-- A Linux host (x86-64 or Raspberry Pi 4/5, 64-bit) with **Docker Engine + Compose v2.24** or
-  later.
+- A Linux host (x86-64 or Raspberry Pi 4/5, 64-bit) with **Docker Engine 23** or later and
+  **Compose v2.24** or later. The app image is built on your machine with BuildKit, which Docker
+  Engine uses by default from version 23.
 - A Zigbee coordinator supported by Zigbee2MQTT (see [Hardware](#hardware)).
 - To reach it from outside your home: a domain name, plus one of: the ability to forward ports
   80/443, a free Cloudflare account, or a reverse proxy container already serving 80/443 on the
@@ -50,6 +51,11 @@ $EDITOR .env config/sensable.yaml
 
 `./sensable up` refuses to start with a clear message if something is missing (no allowed users, no
 IdP client ID, an invalid channel, …).
+
+The first `./sensable up` also builds the app image from this checkout: it downloads the base
+images, builds the web app, updates the OS packages and installs the Python ones, so the first
+start takes longer than later ones, most of all on a Raspberry Pi. No prebuilt image is published
+yet.
 
 **Try it first, on this machine, with no sign-in provider:** in a fresh clone, run
 

@@ -10,3 +10,12 @@
 **/__pycache__
 **/*.py[cod]
 web/dist
+# The site's secrets, config and state, and any .env file anywhere but the examples (Vite reads
+# .env and .env.* in web/): a build never sends them to the Docker daemon or a remote builder
+**/.env
+**/.env.*
+!**/.env.example
+secrets/
+config/sensable.yaml
+data/
+backups/

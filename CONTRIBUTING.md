@@ -4,11 +4,11 @@ Thanks for helping! The short version:
 
 1. Open an issue first for anything bigger than a bug fix, so we can agree on the approach.
    Significant design choices get an ADR in `docs/adr/` (MADR format).
-2. Work on a short-lived branch and open a PR. `.github/local-suite` must pass on its head (lint,
-   types, tests, scans, image build; gitleaks only on a docs-only head); there is no pull
-   request CI ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)).
-3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …)
-   and add a line to `CHANGELOG.md` under *Unreleased*.
+2. Work on a short-lived branch and open a PR. Run `make lint test` before you push; see
+   [How your pull request is checked](#how-your-pull-request-is-checked).
+3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …).
+   Add a line to `CHANGELOG.md` under *Unreleased* for anything a user or operator would notice;
+   a dependency bump or a change to CI or tests alone needs none.
 4. Every source file starts with `SPDX-License-Identifier: Apache-2.0`.
 
 ## Development setup
@@ -33,6 +33,24 @@ cd web && npm run dev
 development only: the page loads its script and stylesheet from cdn.jsdelivr.net, so that one
 route gets a CSP allowing them and an inline script. Swagger's "Try it out" does not send the
 `X-Requested-With: sensable` header, so writes through it fail the CSRF check.
+
+## How your pull request is checked
+
+There is no pull request CI ([ADR-0019](docs/adr/0019-local-suite-attested-before-merge.md)), so
+nothing runs on your PR when you open it.
+
+- **You run** `make lint test` (ruff, mypy, pytest, and the web checks: eslint, prettier,
+  svelte-check, vitest and the build). If you changed the API or the config model, run
+  `make openapi schema` and commit what it writes. `make e2e` runs the full stack in Docker; run
+  it if you changed Compose, the Dockerfiles, authentication or the proxy wiring.
+- **The maintainer** reads your PR, then runs the project's full suite on it before merging
+  (`.github/local-suite`: the above plus the storage tests on TimescaleDB, dependency and secret
+  scans, the image builds and the end-to-end tests; on a head that changes only Markdown outside
+  `web/`, the secret scans alone). You don't need to run that suite: it needs Docker, the GitHub
+  CLI and several gigabytes of images, and only the maintainer's run is recorded on the PR. If
+  it fails, the maintainer says what failed on your PR.
+- The maintainer may merge your commits through a branch of this repository rather than from
+  your fork; GitHub then shows your PR as merged.
 
 ## Adding support for a device type
 
