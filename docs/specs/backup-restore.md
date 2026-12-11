@@ -5,8 +5,8 @@ Status: draft
 
 ## Requirement
 
-Issues #245 and #246, step 1 of the release-readiness list (#266), both "must fix before going
-public".
+Issues #245 and #246: step 1 of the release-readiness list (#266), both under its heading "Must
+fix before going public".
 
 `./sensable backup` must produce an archive that restores to a working stack even when it was
 taken while the stack was running and writing. `./sensable restore` must put back exactly what a
@@ -90,9 +90,10 @@ profiles, and runs `tar -xzf` in the checkout. No test covers either.
   `restore` is written to run under sudo, so whatever it extracts lands as root.
 - **Who controls it:** whoever could write to the place the archive was kept.
 - **What must be refused:** a member outside `.env`, `config/sensable.yaml`, `secrets/` and
-  `data/` (it could replace `./sensable`, `compose.yaml` or source); a path escaping the checkout;
-  a link, which could point an extracted path outside the checkout; a device or FIFO; a setuid,
-  setgid or sticky bit; and an owner or mode taken from the archive. Criteria 6 and 10 are these
+  `data/` and those directories' own entries (it could replace `./sensable`, `compose.yaml` or
+  source); a path escaping the checkout; a link, which could point an extracted path outside the
+  checkout; a device or FIFO; a setuid, setgid or sticky bit; and an owner or mode taken from the
+  archive. Criteria 6 and 10 are these
   refusals, each with a test.
 - Dependency and secret scanning: the repository has no pull request CI; the local suite, which
   attests every merge, runs gitleaks, `pip-audit`, `npm audit` and grype. Nothing to file.
@@ -115,8 +116,8 @@ Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (bel
    leaves neither an archive nor a `.partial`, and the staging directory is gone afterwards.
 6. `restore` refuses, changing nothing and running no `docker` command, an archive holding: a
    member outside the allowed paths (`sensable`, `compose.yaml`, `config/other.yaml`); a `..`
-   component; an absolute path; a symbolic link; a hard link; a setuid file; and a file that is not
-   a gzip tar.
+   component; an absolute path; a symbolic link; a hard link; a character device; a FIFO; a
+   setuid file; a sticky directory; and a file that is not a gzip tar.
 7. A successful `restore` leaves no file in `data/` that the archive does not hold, keeps the
    previous tree in `backups/restore-previous-<timestamp>/`, and names it.
 8. A `restore` whose extraction fails puts the previous tree back unchanged.
