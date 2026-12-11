@@ -323,7 +323,8 @@ Docs:
     the local suite instead. Where these say the suite runs every check, they also say that a
     docs-only head runs gitleaks and nothing after it (In scope, item 6): AGENTS.md (the Layout
     row for `.github/`, "Which checks prove a change", and Dependencies on `pip-audit`),
-    CONTRIBUTING.md (step 2) and `docs/architecture.md` (the image scan and dependency audits).
+    CONTRIBUTING.md (How your pull request is checked) and `docs/architecture.md` (the image
+    scan and dependency audits).
 
 Acceptance:
 

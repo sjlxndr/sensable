@@ -14,9 +14,6 @@ links to them rather than repeating them.
 - `make test` runs the storage tests on SQLite only. `.github/local-suite` also runs them on
   TimescaleDB, so a green `make test` does not mean the suite will pass. See
   [Storage tests on TimescaleDB](#storage-tests-on-timescaledb).
-- CONTRIBUTING asks for a `CHANGELOG.md` line under *Unreleased* on every change. Dependency
-  bumps and CI-only changes have so far gone in without one. Add a line for anything a user
-  or operator would notice.
 
 ## Layout
 
@@ -89,7 +86,11 @@ the login in the `ATTESTED_BY` repository variable and has the merge's tree. The
 and `check-attested` are copies of claude-config's local-CI template (spec: claude-config's
 `docs/local-ci.md`; [ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
 A session attests its own PR ahead of the owner's merge with `merge-queue -R sjlxndr/sensable
---attest-only <PR>` after its last push. The table lists the narrower checks to run while
+--attest-only <PR>` after its last push. `merge-queue` runs nothing on a head branch in a fork,
+so an outside contributor's PR is merged by pushing its head, once read, to a branch of this
+repository and merging that with `merge-queue -R sjlxndr/sensable --admit <login> <PR>`, the
+owner's line as for a Dependabot bundle; GitHub then marks the fork's PR merged. CONTRIBUTING
+tells contributors what they run. The table lists the narrower checks to run while
 working.
 
 | You changed | Run | Notes |
