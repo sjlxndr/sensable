@@ -45,9 +45,10 @@ nothing runs on your PR when you open it.
   it if you changed Compose, the Dockerfiles, authentication or the proxy wiring.
 - **The maintainer** reads your PR, then runs the project's full suite on it before merging
   (`.github/local-suite`: the above plus the storage tests on TimescaleDB, dependency and secret
-  scans, the image builds and the end-to-end tests). You don't need to run that suite: it needs
-  Docker, the GitHub CLI and several gigabytes of images, and only the maintainer's run is
-  recorded on the PR. If it fails, the maintainer says what failed on your PR.
+  scans, the image builds and the end-to-end tests; on a head that changes only Markdown outside
+  `web/`, the secret scan alone). You don't need to run that suite: it needs Docker, the GitHub
+  CLI and several gigabytes of images, and only the maintainer's run is recorded on the PR. If
+  it fails, the maintainer says what failed on your PR.
 - The maintainer may merge your commits through a branch of this repository rather than from
   your fork; GitHub then shows your PR as merged.
 
