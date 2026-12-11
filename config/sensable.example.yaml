@@ -18,7 +18,7 @@ version: 1
 
 site:                           # seeds a fresh install; Admin -> Site sets these once switched
   name: My Garden               # shown in the UI title and in notifications
-  timezone: America/Chicago     # UTC or a zone name like this one, for display (storage is UTC)
+  timezone: UTC                 # or a zone name such as America/Chicago, for display (storage is UTC)
 
 units:                          # seeds a fresh install; Admin -> Site sets these once switched
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)

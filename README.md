@@ -35,12 +35,13 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 - To reach it from outside your home: a domain name, plus one of: the ability to forward ports
   80/443, a free Cloudflare account, or a reverse proxy container already serving 80/443 on the
   host. See [docs/exposure.md](docs/exposure.md).
-- A Google, GitHub or Microsoft account (or your own OIDC provider) for sign-in.
+- A Google, GitHub or Microsoft account (or your own OIDC provider) for sign-in. The demo below
+  needs none.
 
 ## Quick start
 
 ```bash
-git clone <this repo> sensable && cd sensable
+git clone https://github.com/sjlxndr/sensable.git sensable && cd sensable
 cp .env.example .env                       # deployment settings
 cp config/sensable.example.yaml config/sensable.yaml   # your users; locations and alert rules to start
 $EDITOR .env config/sensable.yaml
@@ -50,7 +51,27 @@ $EDITOR .env config/sensable.yaml
 `./sensable up` refuses to start with a clear message if something is missing (no allowed users, no
 IdP client ID, an invalid channel, …).
 
-**Try it before the hardware arrives:** keep `COMPOSE_PROFILES=dev` in `.env`. A simulator then
+**Try it first, on this machine, with no sign-in provider:** in a fresh clone, run
+
+```bash
+cp .env.example .env
+cp config/sensable.example.yaml config/sensable.yaml
+cat >> .env <<'EOF'
+SENSABLE_AUTH_VERIFIER=lan-only
+SENSABLE_HTTPS_BIND=127.0.0.1
+SENSABLE_HTTP_BIND=127.0.0.1
+EOF
+./sensable up
+```
+
+and open <https://sensable.localhost>, after trusting `data/certs/ca.crt` as
+[docs/local-tls.md](docs/local-tls.md) says (or accepting the browser's warning). lan-only has no
+sign-in: whoever can reach the address it is published on is the admin, so here that is this
+machine's loopback address, and setup refuses a public one. It needs Docker Engine 28.0 or later,
+which keeps a loopback port off the rest of your network ([docs/exposure.md](docs/exposure.md)).
+To go live, remove the three appended lines and set up sign-in as above.
+
+**Before the hardware arrives:** keep `COMPOSE_PROFILES=dev` in `.env`. A simulator then
 publishes realistic Zigbee2MQTT traffic for three devices, and you can inject problems:
 
 ```bash

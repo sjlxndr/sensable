@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A demo with no sign-in provider** ([spec](docs/specs/lan-only-stack.md)). README's "Try it
+  first" block runs the simulator demo on this machine's loopback address under lan-only, so a
+  fresh clone reaches a working dashboard without an OAuth app or a real domain.
 - **The web UI reloads itself after a deploy.** When a new app image installs its service worker
   and takes control, a tab left open across the deploy reloads once on its own and picks up the new
   version, so no manual refresh is needed. A first visit does not reload.
@@ -436,6 +439,16 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **lan-only no longer admits every request that reaches the stack**
+  ([spec](docs/specs/lan-only-stack.md),
+  [ADR-0033](docs/adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)). Under lan-only, setup now
+  renders a Pomerium config with no sign-in, replacing any earlier sign-in config, and refuses
+  lan-only unless `SENSABLE_TLS=local`, both `SENSABLE_HTTPS_BIND` and `SENSABLE_HTTP_BIND` are a
+  loopback or private address, and neither the `tunnel` profile nor the proxy overlay is in use.
+  `SENSABLE_AUTH_LAN_CIDRS` is no longer accepted in `.env`: in the stack the app sees only the
+  ingress, so the list could not narrow who is admitted.
+- **Quick start:** the clone line names the repository, the example time zone is `UTC`, and
+  `.env.example` and README agree that `./sensable up` runs setup.
 - **`./sensable backup` copies a running stack consistently, and `restore` puts back only what a
   backup holds** ([spec](docs/specs/backup-restore.md), #245, #246). A backup copies the SQLite
   database through the running app with SQLite's online backup, and TimescaleDB through the running
