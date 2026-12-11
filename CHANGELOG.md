@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The web UI reloads itself after a deploy.** When a new app image installs its service worker
+  and takes control, a tab left open across the deploy reloads once on its own and picks up the new
+  version, so no manual refresh is needed. A first visit does not reload.
 - **Version stamp in the UI.** The lower-right corner shows the running build's reference, which
   `./sensable` computes with `git describe --tags --always --dirty`: the version tag on a tagged
   release, the short commit hash when there is no tag, and the tag-with-commit-count form in
