@@ -286,16 +286,36 @@ device's from its page.
 
 ## 8. Backups
 
-`./sensable backup` writes `backups/sensable-<timestamp>.tar.gz` with `.env`, `config/`, `secrets/`
-and `data/`. It contains secrets, so store it **encrypted and off this machine**.
+`./sensable backup` writes `backups/sensable-<timestamp>.tar.gz` with `.env`,
+`config/sensable.yaml`, `secrets/` and `data/` (less `data/pomerium/autocert`, Pomerium's
+certificate store). It contains secrets, so store it **encrypted and off this machine**. It is
+readable by its owner only.
 
-Schedule it nightly (crontab of the user who runs the stack):
+The stack keeps running while it is taken. The database is copied through its running container
+(SQLite through the app, TimescaleDB through `pg_basebackup`), so the copy is consistent while
+readings keep arriving (with the stack stopped, the files are copied as they are); Zigbee2MQTT
+stops only while `data/z2m` is copied. It needs free space for a staged copy of `data/` beside the
+archive, about twice the size of `data/` at its peak, removed when it finishes.
+
+Schedule it nightly (crontab of the user who runs the stack). Only the command's normal output is
+discarded, so cron mails you its errors:
 
 ```cron
-17 3 * * * cd /path/to/sensable && ./sensable backup >/dev/null 2>&1 && find backups -name 'sensable-*.tar.gz' -mtime +14 -delete
+17 3 * * * cd /path/to/sensable && ./sensable backup >/dev/null && find backups -name 'sensable-*.tar.gz' -mtime +14 -delete
 ```
 
 Then copy `backups/` off the host with your usual tool (restic, rclone to encrypted storage, …).
 Test a restore once on a spare machine: `./sensable restore backups/sensable-….tar.gz && ./sensable
 up`. The network key in `data/z2m` lets a new host with the **same coordinator** take over without
 re-pairing.
+
+`./sensable restore` checks the archive before it changes anything, and refuses one holding
+anything outside those four paths, a link, a device or a setuid, setgid or sticky bit, or missing
+one of the four. It then stops the stack, moves the current `.env`, `config/sensable.yaml`,
+`secrets/` and `data/` to `backups/restore-previous-<timestamp>/`, and extracts the archive as
+files owned by the stack's user and readable by that user only; `data/pomerium/autocert` stays as
+it was. If the restore fails or is interrupted, the previous files are put back. Once the restored
+stack works, delete the `restore-previous-` directory (no sudo needed): it holds secrets too.
+
+An archive's `.env` chooses the stack's images and Compose files, so restore only an archive you
+trust as much as your own `.env`.

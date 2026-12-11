@@ -30,8 +30,8 @@ suite and gitleaks.
 
 ### Must fix before going public
 
-- [ ] [#245](https://github.com/sjlxndr/sensable/issues/245) fix(cli): `./sensable backup` copies live database files
-- [ ] [#246](https://github.com/sjlxndr/sensable/issues/246) fix(cli): `./sensable restore` extracts over existing data and accepts any path
+- [x] [#245](https://github.com/sjlxndr/sensable/issues/245) fix(cli): `./sensable backup` copies live database files
+- [x] [#246](https://github.com/sjlxndr/sensable/issues/246) fix(cli): `./sensable restore` extracts over existing data and accepts any path
 - [ ] [#247](https://github.com/sjlxndr/sensable/issues/247) feat: a demo mode that needs no sign-in provider
 - [ ] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
 - [ ] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
