@@ -527,8 +527,8 @@ Usage: ./sensable <command>
   standup [color]  bring the idle color up beside the active one (parked), ready to cut over
   cutover [color]  switch the active color: demote old, promote target, move the ingress
   retire [color]   stop and remove the now-idle color after a cutover
-  backup           archive config, secrets and data (incl. the Zigbee network key)
-  restore <file>   restore a backup
+  backup           archive config, secrets and data (incl. the Zigbee network key) while running
+  restore <file>   check a backup, move the current files aside, and restore it
   pair [seconds]   open Zigbee permit-join (default 120 s)
   sim <action>     drive the simulator, e.g. ./sensable sim set greenhouse_th temperature 2
   ca               print the local CA path to trust (SENSABLE_TLS=local)

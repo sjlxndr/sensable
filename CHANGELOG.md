@@ -433,6 +433,15 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **`./sensable backup` copies a running stack consistently, and `restore` puts back only what a
+  backup holds** ([spec](docs/specs/backup-restore.md), #245, #246). A backup copies the SQLite
+  database through the running app with SQLite's online backup, and TimescaleDB through the running
+  server with `pg_basebackup`, instead of tarring files the stack is still writing; Zigbee2MQTT
+  stops only while `data/z2m` is copied. A restore refuses an archive holding anything outside
+  `.env`, `config/sensable.yaml`, `secrets/` and `data/`, any link, device or special mode bit, or
+  missing one of those four, before changing anything; it moves the current files to
+  `backups/restore-previous-<timestamp>/` instead of extracting over them, takes no owner or mode
+  from the archive, and puts the previous files back if it fails or is interrupted.
 - **A change shown a moment after a page loads no longer disappears**
   ([spec](docs/specs/reads-and-live-events.md), #194, #190, #227). A list the page reads again when
   its live connection opens could put back what it held before a change that arrived meanwhile: a
