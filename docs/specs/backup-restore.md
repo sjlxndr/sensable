@@ -67,11 +67,11 @@ profiles, and runs `tar -xzf` in the checkout. No test covers either.
 ### Restore
 
 1. **Check before changing anything.** The archive is listed with `tar`. Every member must be
-   `.env`, `config/sensable.yaml`, `config`, `secrets`, `data`, or a path under `secrets/` or `data/`;
-   no member may hold a `..` component or start with `/`; every member must be a regular file or a
-   directory (no symbolic or hard links, devices or FIFOs); and no member may carry a setuid, setgid
-   or sticky bit. A listing that fails (not a gzip tar, truncated) also refuses. A refusal names
-   the first offending member and changes nothing: no prompt, no `down`.
+   `.env`, `config/sensable.yaml`, `config`, `secrets`, `data`, or a path under `secrets/` or
+   `data/`; no member may hold a `..` component or start with `/`; every member must be a regular
+   file or a directory (no symbolic or hard links, devices or FIFOs); and no member may carry a
+   setuid, setgid or sticky bit. A listing that fails (not a gzip tar, truncated) also refuses. A
+   refusal names the first offending member and changes nothing: no prompt, no `down`.
 2. The existing confirmation prompt, then `down` with the color profiles active, as the `down`
    verb does.
 3. The current `.env`, `config/sensable.yaml`, `secrets/` and `data/`, those that exist, are moved
@@ -93,8 +93,7 @@ profiles, and runs `tar -xzf` in the checkout. No test covers either.
   `data/` and those directories' own entries (it could replace `./sensable`, `compose.yaml` or
   source); a path escaping the checkout; a link, which could point an extracted path outside the
   checkout; a device or FIFO; a setuid, setgid or sticky bit; and an owner or mode taken from the
-  archive. Criteria 6 and 10 are these
-  refusals, each with a test.
+  archive. Criteria 6 and 10 are these refusals, each with a test.
 - Dependency and secret scanning: the repository has no pull request CI; the local suite, which
   attests every merge, runs gitleaks, `pip-audit`, `npm audit` and grype. Nothing to file.
 
@@ -154,7 +153,8 @@ apart unnoticed.
 - The online SQLite copy runs in the running app color's own image (`python` is on its path), so
   the host needs no SQLite or Python.
 - `pg_basebackup` connects over the container's local socket as the configured role, which the
-  image's `pg_hba.conf` trusts for replication (checked against `timescale/timescaledb:2.32.1-pg17`).
+  image's `pg_hba.conf` trusts for replication (checked against
+  `timescale/timescaledb:2.32.1-pg17`).
 - The host's `tar` is GNU tar. The README asks for a Linux host; the Debian-family systems that
   covers, Raspberry Pi OS included, ship it.
 - Archives made before this change hold the same member paths, so `restore` accepts them.
