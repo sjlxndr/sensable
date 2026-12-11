@@ -503,8 +503,8 @@ All notable changes to this project are documented here. The format follows
   it needs (#147). Setup also refuses a misspelled `ZBUI_AUTH_VERIFIER` rather than leaving the
   app to fail at start.
 - An image or install that resolved `opentelemetry-api` 1.46 answered 500 to every request:
-  FastAPI 0.165.1's request telemetry cannot use it (#152). `opentelemetry-api` is now held
-  below 1.46; rebuild such an image with `./zbui build`.
+  FastAPI 0.165.1's request telemetry cannot use it (#152). FastAPI 0.167 or later is now
+  required, which works with it; rebuild such an image with `./sensable build`.
 - A device command whose MQTT publish fails partway answers 503, as one sent while MQTT is
   disconnected does, rather than 500. Its audit entry is written before it is sent, so a command
   that cannot be audited fails without being sent (#142).

@@ -10,7 +10,7 @@ description = "Self-hosted Zigbee2MQTT monitoring, alerting and PWA dashboard"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi>=0.167",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
   "pydantic-settings>=2.4",
