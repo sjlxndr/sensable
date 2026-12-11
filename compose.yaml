@@ -141,7 +141,7 @@ services:
   # stock one writes under /etc/nginx, which read_only forbids. pid and temp paths sit on the tmpfs.
   ingress:
     <<: *hardening
-    image: nginxinc/nginx-unprivileged:1.29.3-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     entrypoint: ["nginx", "-c", "/etc/nginx/ingress/nginx.conf", "-g", "daemon off;"]
     tmpfs: ["/tmp"]
     volumes:
