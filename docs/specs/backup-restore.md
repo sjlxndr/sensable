@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: a consistent backup of a running stack, and a restore that only restores
 
-Status: draft
+Status: implemented (PR #268)
 
 ## Requirement
 
@@ -55,11 +55,11 @@ either.
 2. Assembles the archive's tree in a staging directory, `backups/.staging-<random>`. An exit
    trap, which also fires on `INT` and `TERM`, removes the staging directory and any `.partial`,
    and starts Zigbee2MQTT again if this run stopped it. Everything but the three pieces below, and
-   `data/pomerium/autocert` as today, is copied as files. The stack writes those files whole, by
-   rename, so one that changes while it is read is copied as either version: GNU tar's exit
-   status 1 ("file changed as we read it") does not fail the backup; its status 2 does.
-   Compose's progress lines for stopping and starting Zigbee2MQTT go to standard output, so a
-   successful backup writes nothing to standard error.
+   `data/pomerium/autocert` as today, is copied as files, and as today a file that changes while it
+   is read is copied mid-change; GNU tar's exit status 1 ("file changed as we read it") does not
+   fail the backup, its status 2 does. Compose's progress lines for stopping and starting
+   Zigbee2MQTT are held back and shown only in the error when either fails, so a successful backup
+   writes nothing to standard error.
 3. **SQLite** (`data/app/sensable.db`, present when the stack does not use TimescaleDB): if an app
    color is running (the active color, else the other), the copy is made inside it with SQLite's
    online backup API (`sqlite3.Connection.backup`, all pages in one step), which reads one
@@ -116,8 +116,9 @@ either.
    write there and can delete the moved-aside tree.
 5. `data/pomerium/autocert`, which no backup holds, is moved back from the moved-aside tree unless
    the archive put one in its place, so a restore keeps the host's ACME account and certificates
-   as today's restore does. The restore has succeeded by then: if this move fails, the directory
-   stays in the moved-aside tree.
+   as today's restore does. It runs after the restored files are handed to the stack's user, and
+   the restore has succeeded by then: if this move fails, the directory stays in the moved-aside
+   tree and the command says so.
 6. If step 4 fails, or the run is interrupted (`INT`, `TERM`) after step 3, whatever it wrote
    to those four paths is removed and the moved-aside copies are put back, and the command fails
    naming the archive. If it succeeds, the command prints the moved-aside directory and says to

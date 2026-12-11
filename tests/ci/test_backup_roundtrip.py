@@ -304,6 +304,7 @@ def test_timescale_round_trip(tmp_path: Path) -> None:
             writer.terminate()
             writer.wait()
         assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stderr == ""
         assert "data/postgres/pgdata/backup_label" in _archive_names(work)
 
         dc(work, env, "down")
