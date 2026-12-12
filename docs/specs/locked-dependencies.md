@@ -54,7 +54,9 @@ what ships, and that every image be pinned by digest, which Dependabot can bump.
 - Both targets run `pip-compile` from `pip-tools` at the version the Makefile's
   `PIP_TOOLS_VERSION` names, in a container of the Python base image `app/Dockerfile` names (read
   from that file's runtime `FROM` line), as the invoking user, so environment markers resolve for
-  the Python and platform the image runs, and the files are written owned by that user.
+  the Python and platform the image runs, and the files are written owned by that user. The
+  targets pass the same arguments and relative paths every run, since pip-compile writes its
+  command line into the header and the simulator's constraint path into its `via` comments.
   `PIP_TOOLS_VERSION` is bumped by hand; Dependabot does not read a Makefile.
 - pip-compile writes its own header, so `make lock` puts the repository's SPDX line above it after
   each compile, and the files meet the SPDX rule like any other.
@@ -72,7 +74,10 @@ what ships, and that every image be pinned by digest, which Dependabot can bump.
   --no-index --find-links /wheels`), so a dependency missing from the lock fails this stage
   rather than the runtime stage. The runtime stage installs `sensable` with `--no-index
   --find-links /wheels`, as now.
-- `simulator/Dockerfile` does the same in its single stage, removing the wheels afterwards.
+- `simulator/Dockerfile` does the same in its single stage: the locked `pip wheel` with the same
+  options into `/wheels`, its own wheel with `--no-deps --no-index --find-links /wheels`, then
+  `pip install --no-index --find-links /wheels` of that wheel, which resolves against `/wheels`
+  alone, and the wheels removed afterwards.
 
 ### The local suite and a dev checkout
 
@@ -146,27 +151,35 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
 ## In scope (acceptance criteria)
 
 1. `app/requirements.txt` and `simulator/requirements.txt` exist, start with the SPDX line and
-   pip-compile's header, pin every runtime and build dependency with `==` and at least one
-   `--hash=sha256:`, and `make lock` run on an unchanged tree leaves both byte for byte unchanged.
+   pip-compile's header, and pin every entry with `==` and at least one `--hash=sha256:`; a test
+   in `tests/ci` reads both. `make lock` run on an unchanged tree leaves both byte for byte
+   unchanged, checked by hand with `git diff --exit-code` and recorded in the PR.
 2. Every package pinned in both locks is pinned at the same version. A test reads both files.
    Checked once by hand: with a shared package's pin changed in a copy of
    `simulator/requirements.txt`, `make lock` brings it back to the app's version.
 3. Refusal 1: the app image's build stage fails when every hash of one package in
    `app/requirements.txt` is altered (pip accepts any one listed hash, so altering one of several
    proves nothing). A test builds that stage (`--target build`) from a copy of the tree with the
-   hashes changed.
+   hashes changed, and asserts pip's `DO NOT MATCH THE HASHES` in the output, so a build failing
+   for another reason does not pass it.
 4. Refusal 2: the app image's build stage fails when the entry of a direct runtime dependency that
    no other locked package requires (`prometheus-client`) is removed from `app/requirements.txt`.
-   A test builds that stage from a copy with the entry removed. The `--only-binary=:all:` half is
-   checked by reading the Dockerfiles (a textual property: proving it by execution needs a release
-   with no wheel), in the same test file.
+   A test builds that stage from a copy with the entry removed, and asserts pip's `No matching
+   distribution found for prometheus-client`. The `--only-binary=:all:` half, and that the
+   simulator's Dockerfile runs the same locked commands, are checked by reading both Dockerfiles
+   (a textual property: proving the first by execution needs a release with no wheel), in the
+   same test file. These build tests need Docker and access to PyPI and Docker Hub, as `make e2e`
+   does, and build the app image only.
 5. The app image built from the lock runs: `make e2e` passes, and every package installed in the
    image other than `pip` and `sensable` is pinned in `app/requirements.txt` at its installed
-   version.
+   version, checked once by comparing `pip freeze` in the image with the lock and recorded in the
+   PR.
 6. Refusal 3: every image pulled from a registry in the five files named under "Images by digest",
    the `# syntax=` lines included, carries `@sha256:` followed by 64 hex digits, and the three
    Dockerfiles name one Python base. A test reads them (the property is textual), and fails on a
-   pulled image without a digest.
+   pulled image without a digest. An image is built here, and exempt, when its compose service
+   has a `build:` key or its name starts with `${` or `sensable`; a `FROM` naming an earlier
+   stage is not an image; every other `image:` value and `FROM` is pulled.
 7. Each digest is the image's multi-platform index and lists `arm64`, checked once with `docker
    buildx imagetools inspect` and recorded in the PR.
 8. Refusal 4: the local suite's audit names both locks. A test in `tests/ci` reads that line of
@@ -175,16 +188,22 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
    `app/requirements.txt`, the audit command fails.
 9. The local suite and `make dev-setup` install the locked runtime with `--require-hashes`, and
    the app and simulator suites pass on it.
-10. No test, script or doc outside the five files repeats a pulled image's tag or digest: the
-    TimescaleDB and Python-base references in `.github/local-suite`, `tests/ci` and AGENTS.md are
-    read from `compose.yaml` or `app/Dockerfile`. `tests/ci/test_docs_only.py`'s scratch
-    repository gains the `compose.yaml` line the suite reads.
+10. No script or test outside the five files names a pulled image's tag or digest:
+    `.github/local-suite` and `tests/ci` read the TimescaleDB and Python-base references from
+    `compose.yaml` or `app/Dockerfile`, and so does AGENTS.md's runnable TimescaleDB command. A
+    test in `tests/ci` takes each pulled `name:tag` from the five files and finds it in no other
+    tracked file under `.github/`, `tests/` or `app/tests/`, nor in the `Makefile`. Prose keeps its
+    tags: the specs, ADRs, CHANGELOG, `docs/hardware-day.md`, `docs/release-readiness.md` and
+    AGENTS.md's sentences describe the images rather than run them. In
+    `tests/ci/test_docs_only.py`, the `suite` fixture's repository gains the `compose.yaml` line
+    the suite reads, which it reads before `python3 -m venv` (the `PAST_THE_SKIP` marker).
 11. `.github/dependabot.yml` watches the directories named under "Dependabot".
-12. Every doc that describes installing or auditing the Python dependencies, outside the ADRs
-    (which record what was decided when), says what this spec does: AGENTS.md's "Setting up a
-    checkout" and Dependencies sections (including how to change a dependency and how a bundle
+12. Every doc that describes how to install or audit the Python dependencies, outside the ADRs
+    and specs (which record what was decided when), says what this spec does: AGENTS.md's
+    "Setting up a checkout" and Dependencies sections (including how to change a dependency and how a bundle
     regenerates the locks), `docs/architecture.md`'s `pip-audit` sentence, and any other found by
-    searching for `pip-audit` and `app[dev]`. CHANGELOG says the image builds from the lock.
+    searching for `pip-audit` and `app[dev]`. CHANGELOG says the image builds from the lock, and
+    `docs/release-readiness.md` ticks #254.
 
 ## Out of scope
 
@@ -215,4 +234,10 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
   the image's Python 3.13; the local suite installs it on the host's Python (3.14 on the owner's
   host), which worked in research with every hash checked and the app suite passing. Every pin
   also has a cp312 or pure-Python wheel, for the 3.12 floor AGENTS.md states.
+- **The dev tools leave the locked runtime alone.** They install on top of it without a
+  constraint, and moved no pin in research. Falsified when `pip freeze` after the dev install
+  shows a runtime package at a version other than the lock's; the suite would then test a set the
+  image does not ship.
+- **Dependabot does not read `# syntax=` lines,** so their digests are bumped by hand. Falsified
+  by a Dependabot PR that bumps one.
 - **pip-tools 7.7.0**, the release current at research, is the pinned version.
