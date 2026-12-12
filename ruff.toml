@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Ruff config for Python outside app/ and simulator/ (which have their own pyproject.toml).
 line-length = 100
 target-version = "py312"

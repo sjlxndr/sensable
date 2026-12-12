@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Secrets and site config (never commit)
 .env
 secrets/

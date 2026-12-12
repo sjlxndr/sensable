@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # What a checkout's tests leave behind, kept out as the repository root's .dockerignore does.
 **/__pycache__
 **/*.py[cod]

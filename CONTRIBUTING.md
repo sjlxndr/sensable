@@ -9,7 +9,9 @@ Thanks for helping! The short version:
 3. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …).
    Add a line to `CHANGELOG.md` under *Unreleased* for anything a user or operator would notice;
    a dependency bump or a change to CI or tests alone needs none.
-4. Every source file starts with `SPDX-License-Identifier: Apache-2.0`.
+4. Every file carries `SPDX-License-Identifier: Apache-2.0` in its first five lines, as a
+   comment in the file's own syntax. Markdown, JSON, PNG and ICO files, `LICENSE` and `NOTICE`
+   are exempt; `tests/ci/test_spdx_headers.py` checks every other tracked file.
 
 ## Development setup
 

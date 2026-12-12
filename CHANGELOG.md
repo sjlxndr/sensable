@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **License notices ship with the app.** The image carries `LICENSE` and `NOTICE` in
+  `/usr/share/doc/sensable/`, and the app serves the licenses of the packages its web app bundles
+  at `/third-party-licenses.md` and `/third-party-licenses-sw.md` (the service worker), written
+  by each build. `NOTICE` now carries the MIT license of zigbee-herdsman-converters, from which
+  the simulator's device definitions and some test fixtures derive.
 - **A demo with no sign-in provider** ([spec](docs/specs/lan-only-stack.md)). README's "Try it
   first" block runs the simulator demo on this machine's loopback address under lan-only, so a
   fresh clone reaches a working dashboard without an OAuth app or a real domain.
