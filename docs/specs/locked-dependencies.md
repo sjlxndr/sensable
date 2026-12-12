@@ -24,7 +24,7 @@ what ships, and that every image be pinned by digest, which Dependabot can bump.
   ingress, Pomerium, cloudflared, TimescaleDB) and `tests/e2e/compose.proxy-e2e.yaml` two (nginx,
   curl). The Dockerfiles name `python:3.13-slim` and `node:22-alpine` as `ARG` defaults
   (`PYTHON_IMAGE`, `NODE_IMAGE`) used by `FROM ${...}`; nothing overrides those arguments.
-  `.github/local-suite` pins only gitleaks by digest.
+  `.github/local-suite` pins only gitleaks and grype by digest.
 - Dependabot (`.github/dependabot.yml`) watches `pip` and `docker` in `/app` only, and
   `docker-compose` in `/`. Its Dockerfile parser reads literal `FROM` lines only
   (`FROM_LINE` in dependabot-core's `docker/lib/dependabot/docker/file_parser.rb`), so the `ARG`
@@ -45,10 +45,13 @@ what ships, and that every image be pinned by digest, which Dependabot can bump.
   (hatchling and its own) is pinned with the hashes of every file PyPI publishes for that
   version, so one lock serves amd64 and arm64.
 - `make lock` regenerates both, keeping existing pins where they still satisfy `pyproject.toml`;
-  `make lock-upgrade` moves every pin to the newest release that does. Both run `pip-compile`
-  from a pinned `pip-tools` in a container of the app image's own pinned Python base, as the
-  invoking user, so environment markers resolve for the Python and platform the image runs, and
-  the files are written owned by that user.
+  `make lock-upgrade` moves every pin to the newest release that does. The simulator's lock is
+  compiled with the app's as a constraint, so a package both need (aiomqtt and what it brings) is
+  pinned at the same version in both. That agreement is required, not just tidy: pip refuses to
+  install, and `pip-audit` to read, two files that pin one package at two versions. Both targets
+  run `pip-compile` from a pinned `pip-tools` in a container of the app image's own pinned Python
+  base, as the invoking user, so environment markers resolve for the Python and platform the
+  image runs, and the files are written owned by that user.
 - Changing a dependency means editing `pyproject.toml` and running `make lock`; the two files are
   committed together.
 
@@ -86,11 +89,15 @@ what ships, and that every image be pinned by digest, which Dependabot can bump.
 
 ### Dependabot
 
-- `pip` also watches `/simulator`; `docker` also watches `/simulator` and `/tests/e2e`;
-  `docker-compose` also watches `/tests/e2e`.
+- `pip` also watches `/simulator`; `docker` also watches `/simulator` and `/tests/e2e`. The
+  `docker` updater also reads `image:` keys in a watched directory's YAML files (`YAML_REGEXP` in
+  dependabot-core's `file_parser.rb`), so it covers `tests/e2e/compose.proxy-e2e.yaml` too;
+  watching `/tests/e2e` under `docker-compose` as well would propose each update twice.
 - A Dependabot bundle whose locks no longer install together (the same package pinned at two
   versions, or a bumped pin that another pin's requirements exclude) is resolved by running
   `make lock` on the bundle branch, as a conflicting `package-lock.json` is regenerated today.
+  The app's lock keeps its pins where they still satisfy, and the simulator's is recompiled
+  against it, which brings a shared package back to one version.
 
 ## Threat model
 
@@ -120,26 +127,29 @@ upgrades on purpose (`apt-get full-upgrade`) so that security fixes land.
 1. `app/requirements.txt` and `simulator/requirements.txt` exist, carry pip-compile's header, pin
    every runtime and build dependency with `==` and at least one `--hash=sha256:`, and `make
    lock` run on an unchanged tree leaves both byte for byte unchanged.
-2. Refusal 1: the app image's build stage fails when one hash in `app/requirements.txt` is
+2. Every package pinned in both locks is pinned at the same version. A test reads both files.
+   Checked once by hand: with a shared package's pin changed in a copy of
+   `simulator/requirements.txt`, `make lock` brings it back to the app's version.
+3. Refusal 1: the app image's build stage fails when one hash in `app/requirements.txt` is
    altered. A test builds that stage from a copy of the tree with the hash changed.
-3. Refusal 2: the app image's build stage fails when one runtime dependency's entry is removed
+4. Refusal 2: the app image's build stage fails when one runtime dependency's entry is removed
    from `app/requirements.txt`. A test builds that stage from a copy with the entry removed.
-4. The app image built from the lock runs: `make e2e` passes, and `pip list` in the image matches
+5. The app image built from the lock runs: `make e2e` passes, and `pip list` in the image matches
    the lock's runtime pins exactly.
-5. Refusal 3: every image reference in the five files named under "Images by digest" carries
+6. Refusal 3: every image reference in the five files named under "Images by digest" carries
    `@sha256:` followed by 64 hex digits. A test reads them (the property is textual), and fails
    on one without.
-6. Each digest is the image's multi-platform index and lists `arm64`, checked once with `docker
+7. Each digest is the image's multi-platform index and lists `arm64`, checked once with `docker
    buildx imagetools inspect` and recorded in the PR.
-7. Refusal 4: the local suite's audit names both locks. Checked once by hand: with a
+8. Refusal 4: the local suite's audit names both locks. Checked once by hand: with a
    known-vulnerable pin put into a copy's `app/requirements.txt`, the audit command fails.
-8. The local suite and `make dev-setup` install the locked runtime with `--require-hashes`, and
+9. The local suite and `make dev-setup` install the locked runtime with `--require-hashes`, and
    the app and simulator suites pass on it.
-9. No test, script or doc outside the five files repeats a pinned image's digest: the TimescaleDB
+10. No test, script or doc outside the five files repeats a pinned image's digest: the TimescaleDB
    and Python-base references in `.github/local-suite`, `tests/ci` and AGENTS.md are read from
    `compose.yaml` or `app/Dockerfile`.
-10. `.github/dependabot.yml` watches the directories named under "Dependabot".
-11. AGENTS.md's Dependencies section says how to change a dependency and how a bundle regenerates
+11. `.github/dependabot.yml` watches the directories named under "Dependabot".
+12. AGENTS.md's Dependencies section says how to change a dependency and how a bundle regenerates
     the locks; CHANGELOG says the image builds from the lock.
 
 ## Out of scope
