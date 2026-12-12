@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every tracked file that can hold a comment carries the SPDX line in its first lines (AGENTS.md,
+"""Every tracked file but the exempt ones carries the SPDX line in its first lines (AGENTS.md,
 Repo rules; CONTRIBUTING.md). The property is textual, so the test reads the files.
 
-Exempt: Markdown (documentation, not source), JSON (no comment syntax), images, and LICENSE and
-NOTICE, which are the license texts themselves."""
+Exempt: Markdown (documentation, not source), JSON (no comment syntax), PNG and ICO images, and
+LICENSE and NOTICE, which are the license texts themselves. Any other file, a binary one
+included, is listed as missing until it is exempted here and in CONTRIBUTING."""
 
 from __future__ import annotations
 
@@ -30,8 +31,7 @@ def _exempt(path: str) -> bool:
 
 
 def _has_line(path: Path) -> bool:
-    with path.open(encoding="utf-8") as f:
-        head = [next(f, "") for _ in range(HEAD_LINES)]
+    head = path.read_bytes().decode("utf-8", errors="replace").splitlines()[:HEAD_LINES]
     return any(LINE in line for line in head)
 
 

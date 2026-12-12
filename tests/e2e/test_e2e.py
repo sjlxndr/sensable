@@ -371,6 +371,10 @@ def test_license_notices_ship_with_the_app(browser: Browser) -> None:
     ):
         text = page.evaluate(f"fetch('{path}').then(r => r.text())")
         assert package in text and "Permission is hereby granted" in text, path
+        # Vite writes a package's heading with nothing under it when the package has no license
+        # file, so every entry must carry text.
+        entries = text.split("\n## ")[1:]
+        assert entries and all(e.partition("\n")[2].strip() for e in entries), path
 
 
 def test_sign_in_after_expiry_from_home(browser: Browser) -> None:
