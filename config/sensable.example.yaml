@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
 # yaml-language-server: $schema=./sensable.schema.json
+# SPDX-License-Identifier: Apache-2.0
 # Sensable site configuration
 # =======================
 # Copy to config/sensable.yaml (git-ignored) and edit. Validate with:  ./sensable check
