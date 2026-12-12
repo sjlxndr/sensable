@@ -118,7 +118,7 @@ working.
 `tests/test_transports.py`, `tests/test_property_overrides.py`, `tests/test_firmware.py` and
 `tests/test_push_endpoints.py`, and every kind's, type's and transport's tests (the
 `src/sensable/panels/kinds`, `src/sensable/designations/types` and `src/sensable/transports`
-directories), against `timescale/timescaledb:2.32.1-pg17`, the image `compose.yaml` ships.
+directories), against `timescale/timescaledb:2.32.2-pg17`, the image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's or transport's tests need
 no entry. To
@@ -126,7 +126,7 @@ run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name sensable-ts -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
-  -e POSTGRES_DB=sensable -p 55432:5432 timescale/timescaledb:2.32.1-pg17
+  -e POSTGRES_DB=sensable -p 55432:5432 timescale/timescaledb:2.32.2-pg17
 SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:55432/sensable \
   ../.venv/bin/pytest -q -n auto --maxprocesses=16 tests/test_ingest.py tests/test_alerts.py \
   tests/test_locations.py \

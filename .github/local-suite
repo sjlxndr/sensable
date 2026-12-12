@@ -106,7 +106,7 @@ esac
 
 # Started before the installs, so the server initializes while they run.
 docker run -d --rm --name "$db" -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
-  -e POSTGRES_DB=sensable -p 127.0.0.1::5432 timescale/timescaledb:2.32.1-pg17 >/dev/null
+  -e POSTGRES_DB=sensable -p 127.0.0.1::5432 timescale/timescaledb:2.32.2-pg17 >/dev/null
 
 python3 -m venv .venv
 # The pip a new venv bundles is the host Python's, often behind its own advisories.

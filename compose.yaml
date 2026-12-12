@@ -90,7 +90,7 @@ services:
 
   zigbee2mqtt:
     <<: *hardening
-    image: koenkk/zigbee2mqtt:2.14.3
+    image: koenkk/zigbee2mqtt:2.14.4
     profiles: [zigbee]
     tmpfs: [/tmp]
     group_add: ["${SENSABLE_ZIGBEE2MQTT_SERIAL_GID:-20}"]  # host group owning the serial device (dialout = 20 on Debian/Ubuntu)
@@ -141,7 +141,7 @@ services:
   # stock one writes under /etc/nginx, which read_only forbids. pid and temp paths sit on the tmpfs.
   ingress:
     <<: *hardening
-    image: nginxinc/nginx-unprivileged:1.29.3-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     entrypoint: ["nginx", "-c", "/etc/nginx/ingress/nginx.conf", "-g", "daemon off;"]
     tmpfs: ["/tmp"]
     volumes:
@@ -209,7 +209,7 @@ services:
 
   cloudflared:
     <<: *hardening
-    image: cloudflare/cloudflared:2026.11.2
+    image: cloudflare/cloudflared:2026.12.0
     profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "run"]
     environment:
@@ -243,7 +243,7 @@ services:
 
   timescale:
     <<: *hardening
-    image: timescale/timescaledb:2.32.1-pg17
+    image: timescale/timescaledb:2.32.2-pg17
     profiles: [timescale]
     read_only: false  # postgres writes outside its data dir (e.g. /var/run/postgresql)
     cap_drop: []

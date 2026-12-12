@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TIMESCALE_IMAGE = "timescale/timescaledb:2.32.1-pg17"
+TIMESCALE_IMAGE = "timescale/timescaledb:2.32.2-pg17"
 
 TMPFS = ["/tmp"]  # noqa: S108 (the containers' own tmpfs, as compose.yaml mounts it)
 # What the stand-in copies from compose.yaml, per service: mounts, and PGDATA for timescale.
