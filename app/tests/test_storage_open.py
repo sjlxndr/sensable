@@ -12,6 +12,7 @@ import asyncio
 import logging
 import socket
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -31,11 +32,12 @@ def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(repo, "CONNECT_DELAYS", (0, 0, 0))
 
 
-def _closed_port() -> int:
+@pytest.fixture
+def closed_port() -> Iterator[int]:
+    """A port bound for the whole test and never listened on, so every connection is refused."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port: int = s.getsockname()[1]
-    return port
+        yield s.getsockname()[1]
 
 
 def _fail_first(monkeypatch: pytest.MonkeyPatch, *errors: BaseException) -> list[BaseException]:
@@ -81,10 +83,10 @@ async def test_waits_through_a_starting_database_then_opens(
 
 
 async def test_gives_up_on_a_database_that_never_answers(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, closed_port: int
 ) -> None:
     caplog.set_level(logging.INFO, logger=repo.log.name)
-    url = f"postgresql+asyncpg://sensable:{PASSWORD}@127.0.0.1:{_closed_port()}/sensable"
+    url = f"postgresql+asyncpg://sensable:{PASSWORD}@127.0.0.1:{closed_port}/sensable"
     with pytest.raises(ConnectionRefusedError):
         await Storage.open(url)
     assert len(_retries(caplog)) == len(repo.CONNECT_DELAYS)
