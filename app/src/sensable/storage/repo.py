@@ -43,9 +43,12 @@ from .tables import (
 
 log = logging.getLogger(__name__)
 
-# Seconds before each retry while the database is not reachable yet: about a minute in all, after
-# which the open fails and the container's restart policy takes over.
+# Seconds to wait before each retry while the database is not reachable yet (a minute in all), and
+# the most one connection attempt may take, so that across its eight attempts the open fails within
+# about two and a half minutes. At first start the container's restart policy then takes over; a
+# later promotion is retried by the role watcher.
 CONNECT_DELAYS: tuple[float, ...] = (1, 2, 4, 8, 15, 15, 15)
+CONNECT_TIMEOUT = 10.0
 # PostgreSQL's SQLSTATE while it starts or recovers and does not yet accept connections.
 NOT_YET_ACCEPTING = "57P03"
 
@@ -1060,9 +1063,9 @@ def row_dict(row: Row[Any]) -> dict[str, Any]:
 
 
 def _not_ready(exc: Exception) -> bool:
-    """A database that is starting: no connection yet (refused, reset, unknown host), or PostgreSQL
-    answering that it does not yet accept connections. Anything else, such as a wrong password,
-    will not change by waiting."""
+    """A database that is starting: no connection yet (refused, reset, unknown host, or no answer
+    within ``CONNECT_TIMEOUT``, a ``TimeoutError``), or PostgreSQL answering that it does not yet
+    accept connections. Anything else, such as a wrong password, will not change by waiting."""
     if isinstance(exc, OSError):
         return True
     return isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == NOT_YET_ACCEPTING
@@ -1078,7 +1081,7 @@ async def _wait_for_database(url: str) -> None:
         while True:
             attempt += 1
             try:
-                async with engine.connect():
+                async with asyncio.timeout(CONNECT_TIMEOUT), engine.connect():
                     return
             except Exception as exc:
                 if not _not_ready(exc):

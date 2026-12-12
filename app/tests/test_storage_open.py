@@ -3,12 +3,15 @@
 error (#259).
 
 The errors are the ones a real PostgreSQL gives: a refused or reset connection while it starts
-(OSError), and SQLSTATE 57P03 while it recovers; a wrong password is 28P01."""
+(OSError), and SQLSTATE 57P03 while it recovers; a wrong password is 28P01. A host that accepts
+the connection and never answers is cut off by CONNECT_TIMEOUT."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import socket
+import time
 from pathlib import Path
 from typing import Any
 
@@ -115,3 +118,25 @@ async def test_an_unopenable_sqlite_file_fails_at_once(
     with pytest.raises(OperationalError):
         await Storage.open(f"sqlite+aiosqlite:///{tmp_path / 'missing' / 'db.sqlite'}")
     assert _retries(caplog) == []
+
+
+async def test_an_attempt_that_never_answers_is_cut_off_and_retried(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=repo.log.name)
+    monkeypatch.setattr(repo, "CONNECT_TIMEOUT", 0.2)
+
+    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()  # accept the connection and never answer
+        writer.close()
+
+    server = await asyncio.start_server(silent, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        started = time.monotonic()
+        with pytest.raises(TimeoutError):
+            await Storage.open(f"postgresql+asyncpg://sensable:x@127.0.0.1:{port}/sensable")
+        assert time.monotonic() - started < 5
+    finally:
+        server.close()
+    assert len(_retries(caplog)) == len(repo.CONNECT_DELAYS)
