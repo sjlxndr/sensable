@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # https://pre-commit.com: `make dev-setup` installs these hooks.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

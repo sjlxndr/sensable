@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 name: Device support
 description: A Zigbee device shows up wrong or incompletely
 labels: [device]

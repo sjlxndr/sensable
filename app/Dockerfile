@@ -56,6 +56,7 @@ RUN --mount=type=bind,from=build,source=/wheels,target=/wheels \
     if [ -f /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \
     pip install --no-cache-dir --no-index --find-links /wheels sensable
 COPY --from=web /web/dist /app/web
+COPY LICENSE NOTICE /usr/share/doc/sensable/
 RUN useradd --system --uid 10001 --no-create-home sensable && mkdir -p /data && chown 10001 /data
 USER 10001
 WORKDIR /data

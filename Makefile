@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Developer tasks. Operators use ./sensable instead.
 PY ?= .venv/bin/python
 

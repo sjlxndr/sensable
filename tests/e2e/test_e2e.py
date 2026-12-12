@@ -340,6 +340,39 @@ def test_pwa_assets_and_service_worker(browser: Browser) -> None:
     assert scope == f"{BASE}/"
 
 
+def test_license_notices_ship_with_the_app(browser: Browser) -> None:
+    # The image carries LICENSE and NOTICE, and the app serves the licenses of the packages its
+    # web bundle and service worker include (#260). An unknown path answers with index.html, so
+    # the text, not the status, shows the file is there.
+    def image_file(name: str) -> str:
+        return subprocess.run(
+            [
+                "docker",
+                "compose",
+                "exec",
+                "-T",
+                "app-blue",
+                "cat",
+                f"/usr/share/doc/sensable/{name}",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    assert "Apache License" in image_file("LICENSE")
+    notice = image_file("NOTICE")
+    assert "zigbee-herdsman-converters" in notice and "Permission is hereby granted" in notice
+    page = login(browser, "you@example.com")
+    for path, package in (
+        ("/third-party-licenses.md", "## svelte"),
+        ("/third-party-licenses-sw.md", "## workbox-precaching"),
+    ):
+        text = page.evaluate(f"fetch('{path}').then(r => r.text())")
+        assert package in text and "Permission is hereby granted" in text, path
+
+
 def test_sign_in_after_expiry_from_home(browser: Browser) -> None:
     # On /, the service worker's precache holds the page itself, so Sign in's reload must
     # still reach the proxy rather than the cached copy.

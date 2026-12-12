@@ -24,11 +24,26 @@ export default defineConfig({
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         rollupFormat: 'iife', // classic worker: widest browser support
+        // The service worker is built separately, so its bundled packages (workbox) need their own
+        // license file beside the app's.
+        buildPlugins: {
+          vite: [
+            {
+              name: 'sw-license',
+              config: () => ({ build: { license: { fileName: 'third-party-licenses-sw.md' } } }),
+            },
+          ],
+        },
       },
     }),
   ],
   test: { setupFiles: ['src/testing/setup.ts'] },
-  build: { target: 'es2022', sourcemap: false, assetsInlineLimit: 0 }, // no data: URIs
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    assetsInlineLimit: 0, // no data: URIs
+    license: { fileName: 'third-party-licenses.md' },
+  },
   server: {
     // `npm run dev` against a backend on :8000 started with SENSABLE_AUTH_VERIFIER=lan-only
     proxy: { '/api': 'http://127.0.0.1:8000' },
