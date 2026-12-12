@@ -36,7 +36,7 @@ suite and gitleaks.
 - [x] [#247](https://github.com/sjlxndr/sensable/issues/247) feat: a demo mode that needs no sign-in provider
 - [x] [#248](https://github.com/sjlxndr/sensable/issues/248) fix(auth): lan-only mode trusts every request that reaches the stack
 - [x] [#249](https://github.com/sjlxndr/sensable/issues/249) docs: how outside contributors' pull requests get checked
-- [ ] [#250](https://github.com/sjlxndr/sensable/issues/250) chore: working private vulnerability reporting
+- [x] [#250](https://github.com/sjlxndr/sensable/issues/250) chore: working private vulnerability reporting
 - [x] [#251](https://github.com/sjlxndr/sensable/issues/251) chore: scan the full git history for secrets before publishing
 
 ### Should fix for the first release
@@ -48,10 +48,11 @@ suite and gitleaks.
   (decided: a README note for v0.1.0; publishing is [#279](https://github.com/sjlxndr/sensable/issues/279))
 - [ ] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits
 - [ ] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
-- [ ] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
+- [x] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
+  (forward-only note in CHANGELOG's device-ID entry; `cutover` cannot cross 0018)
 - [ ] [#259](https://github.com/sjlxndr/sensable/issues/259) fix(app): retry the database connection at start
 - [ ] [#260](https://github.com/sjlxndr/sensable/issues/260) chore: license notices in the image and web bundle, and SPDX headers
-- [ ] [#261](https://github.com/sjlxndr/sensable/issues/261) docs: architecture.md lists transports that don't exist
+- [x] [#261](https://github.com/sjlxndr/sensable/issues/261) docs: architecture.md lists transports that don't exist
 
 ### Polish
 
@@ -63,12 +64,13 @@ suite and gitleaks.
 ### Existing issues that bear on the release
 
 - [ ] [#172](https://github.com/sjlxndr/sensable/issues/172) Storage.prune: delete in batches
-- [ ] [#178](https://github.com/sjlxndr/sensable/issues/178) web: minimatch advisory GHSA-3924-r96c-gp9w (low) on main
+- [x] [#178](https://github.com/sjlxndr/sensable/issues/178) web: minimatch advisory GHSA-3924-r96c-gp9w (low) on main
+  (fixed by the Dependabot bundle, PR #283)
 - [ ] [#171](https://github.com/sjlxndr/sensable/issues/171) Charts: a short window older than the readings period draws nothing
 - [ ] [#185](https://github.com/sjlxndr/sensable/issues/185) fix(web): the Alerts page shows an acknowledgement past its until
 - [ ] [#197](https://github.com/sjlxndr/sensable/issues/197) Automation rules: a new rule's Reading defaults to the sensor's first numeric property, often Battery
 - [ ] [#230](https://github.com/sjlxndr/sensable/issues/230) e2e: test_device_setting_shows_applied is flaky: the form's status stays empty after the request is applied
-- [ ] Merge or close the open Dependabot PRs ([#236](https://github.com/sjlxndr/sensable/issues/236), [#237](https://github.com/sjlxndr/sensable/issues/237), [#238](https://github.com/sjlxndr/sensable/issues/238), [#6](https://github.com/sjlxndr/sensable/issues/6)) before tagging.
+- [ ] Merge or close the open Dependabot PRs before tagging: [#236](https://github.com/sjlxndr/sensable/issues/236), [#237](https://github.com/sjlxndr/sensable/issues/237) and [#238](https://github.com/sjlxndr/sensable/issues/238) merged with PR #283; [#6](https://github.com/sjlxndr/sensable/issues/6) (TypeScript 7) waits for its tools to accept it.
 
 ## Details
 
