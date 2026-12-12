@@ -104,15 +104,20 @@ case "$rc" in
     ;;
 esac
 
-# Started before the installs, so the server initializes while they run.
+# Started before the installs, so the server initializes while they run. The image compose.yaml
+# ships, read from there so a bump moves the suite with it.
+timescale_image=$(sed -n 's/^ *image: \(timescale\/timescaledb:.*\)$/\1/p' compose.yaml)
 docker run -d --rm --name "$db" -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
-  -e POSTGRES_DB=sensable -p 127.0.0.1::5432 timescale/timescaledb:2.32.2-pg17 >/dev/null
+  -e POSTGRES_DB=sensable -p 127.0.0.1::5432 "$timescale_image" >/dev/null
 
 python3 -m venv .venv
 # The pip a new venv bundles is the host Python's, often behind its own advisories.
 .venv/bin/pip install -q --upgrade pip
+# The locked runtime first, by hash; the packages and their dev tools then resolve on top of it.
+.venv/bin/pip install -q --require-hashes -r app/requirements.txt -r simulator/requirements.txt
 .venv/bin/pip install -q -e 'app[dev]' -e simulator
-# Before Playwright is installed, so it audits what the app and its tools need.
+# The locks are what the images install; the .venv adds the dev tools. Both before Playwright.
+.venv/bin/pip-audit --disable-pip --require-hashes -r app/requirements.txt -r simulator/requirements.txt
 .venv/bin/pip-audit --skip-editable
 .venv/bin/pip install -q playwright
 # All of npm's packages, not --omit=dev: svelte is a devDependency whose runtime ships in the

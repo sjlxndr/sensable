@@ -16,7 +16,8 @@ Thanks for helping! The short version:
 ## Development setup
 
 ```bash
-make dev-setup        # Python venv + npm install + pre-commit hooks
+make dev-setup        # Python venv from the locks + npm install + pre-commit hooks
+make lock             # after editing a pyproject.toml: regenerate the hashed locks (Docker)
 make test             # backend, simulator and frontend checks
 make lint             # ruff, mypy, svelte-check, eslint, prettier
 make openapi schema   # regenerate docs/api/openapi.json and config/sensable.schema.json

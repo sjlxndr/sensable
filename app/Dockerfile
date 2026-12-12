@@ -1,12 +1,9 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # SPDX-License-Identifier: Apache-2.0
 # Multi-arch (amd64/arm64) image for the Sensable app. Build context: repository root.
 
-ARG PYTHON_IMAGE=python:3.13-slim
-ARG NODE_IMAGE=node:22-alpine
-
 # ---- frontend -------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 # Optional extra CA for builds behind TLS-inspecting proxies: --secret id=build_ca,src=ca.pem
@@ -20,16 +17,22 @@ ARG SENSABLE_BUILD_REF=unknown
 RUN VITE_BUILD_REF="$SENSABLE_BUILD_REF" npm run build
 
 # ---- python wheel ---------------------------------------------------------
-FROM ${PYTHON_IMAGE} AS build
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
 WORKDIR /src
-COPY app/pyproject.toml ./
+COPY app/pyproject.toml app/requirements.txt ./
 COPY app/src ./src
+# Only what the lock lists, by hash, and only as wheels: a release published only as source
+# would be built with build requirements nothing hash-checks. The app's own wheel then builds
+# from /wheels alone, and the dry run fails this stage if the lock lacks one of its dependencies.
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -f /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \
-    pip wheel --no-cache-dir --wheel-dir /wheels .
+    pip wheel --no-cache-dir --require-hashes --only-binary=:all: --wheel-dir /wheels \
+      -r requirements.txt \
+    && pip wheel --no-cache-dir --no-deps --no-index --find-links /wheels --wheel-dir /wheels . \
+    && pip install --dry-run --no-index --find-links /wheels /wheels/sensable-*.whl
 
 # ---- runtime --------------------------------------------------------------
-FROM ${PYTHON_IMAGE}
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG VERSION=0.0.0
 ARG REVISION=unknown
 ARG SOURCE=https://github.com/

@@ -33,7 +33,7 @@ links to them rather than repeating them.
 | `compose.yaml` | The whole stack; the app image builds from the repo root, the simulator from `simulator/`. `pomerium-render` runs the app image to rewrite Pomerium's config from the users managed in Sensable (ADR-0025) |
 | `compose.proxy.yaml` | Overlay for `SENSABLE_TLS=proxy`: Pomerium on a shared network behind the host's reverse proxy, no host ports |
 | `.github/` | `local-suite` (every check, attested before each merge; gitleaks only on a docs-only head, as `docs-only` decides), `parallel` (`run_parallel`, which runs the suite's independent steps at once), `kind-removal` (the core's tests with every kind, type and transport folder deleted), `check-attested` (run by `workflows/attested.yml`); ADR-0019, ADR-0021 |
-| `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown; `test_compose_*.py` run the real `docker compose config`; `test_backup_roundtrip.py` backs up and restores a small stand-in stack on real Docker (`python:3.13-slim` and the TimescaleDB image), `test_backup_restore.py` runs one restore as root in a container, `test_lan_only_pomerium.py` serves lan-only's rendered config from the Pomerium image `compose.yaml` pins, and `test_spdx_headers.py` checks every non-exempt tracked file's SPDX line |
+| `tests/ci/` | Tests of those scripts, `tests/e2e/loopback-only` and the e2e runners' image builds, against fakes of `gh`, `git` and `docker`, and that ruff skips Markdown; `test_compose_*.py` run the real `docker compose config`; `test_backup_roundtrip.py` backs up and restores a small stand-in stack on real Docker (`python:3.13-slim` and the TimescaleDB image), `test_backup_restore.py` runs one restore as root in a container, `test_lan_only_pomerium.py` serves lan-only's rendered config from the Pomerium image `compose.yaml` pins, `test_spdx_headers.py` checks every non-exempt tracked file's SPDX line, and `test_locked_dependencies.py` the locks, the app image's build stage built from them (on real Docker), the digests, and how the suite, `make dev-setup` and Dependabot use them; `images.py` reads, for a test, an image `compose.yaml` or `app/Dockerfile` pins |
 | `tests/e2e/` | Full-stack tests: compose overrides, a TEST-ONLY mock IdP, Playwright (`run.sh`), and a test nginx with curl checks (`proxy.sh`) |
 | `docs/` | Architecture, ADRs, hardware-day runbook, IdP guides, exposure, local TLS, `api/openapi.json` |
 
@@ -43,7 +43,9 @@ links to them rather than repeating them.
 fresh worktree, without hooks:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -q -e 'app[dev]' -e simulator
+python3 -m venv .venv
+.venv/bin/pip install -q --require-hashes -r app/requirements.txt -r simulator/requirements.txt
+.venv/bin/pip install -q -e 'app[dev]' -e simulator
 (cd web && npm ci)
 ```
 
@@ -99,6 +101,7 @@ working.
 | Storage, ingest or alerts | the above, plus the TimescaleDB run below | The local suite runs it |
 | API routes or models | `make openapi`, commit `docs/api/openapi.json` | `test_openapi_in_sync` fails otherwise |
 | Config model (`SiteConfig`) | `make schema`, commit `config/sensable.schema.json` | `test_json_schema_in_sync` fails otherwise |
+| Python dependencies (`pyproject.toml` in `app/` or `simulator/`) | `make lock`, commit both `requirements.txt` files with it | Needs Docker. The images build only from the locks ([spec](docs/specs/locked-dependencies.md)) |
 | `web/` | `cd web && npm run lint && npm run check && npm run test && npm run build` | `check` is svelte-check with `--fail-on-warnings`; `test` is vitest: logic in `src/lib/`, and components in a file that declares `// @vitest-environment jsdom`, rendered with `@testing-library/svelte` and uPlot stubbed (`src/routes/Device.test.ts`) |
 | Compose, Dockerfiles, auth, proxy wiring | `make e2e`, and `.venv/bin/pytest -q tests/ci/test_compose_*.py` for `compose.yaml` | Needs Docker and the `playwright` package in `.venv`; Chromium runs in the stack's `browser` container, whose image (about 1.4 GB) the first run per Playwright version builds. Publishes only that container's server, on 127.0.0.1, so it runs where 80 and 443 are taken. It and `make e2e-proxy` wait, printing why, while another run of either by the same user, from any checkout, or the local suite's image build holds `$XDG_RUNTIME_DIR/sensable-e2e.lock`: they share their compose projects and image tags (issue #135) |
 | `compose.proxy.yaml`, `SENSABLE_TLS=proxy`, `tests/e2e/proxy*` | `make e2e-proxy` | Needs Docker, git and python3; publishes no host port, so it runs where 443 is taken |
@@ -118,7 +121,7 @@ working.
 `tests/test_transports.py`, `tests/test_property_overrides.py`, `tests/test_firmware.py` and
 `tests/test_push_endpoints.py`, and every kind's, type's and transport's tests (the
 `src/sensable/panels/kinds`, `src/sensable/designations/types` and `src/sensable/transports`
-directories), against `timescale/timescaledb:2.32.2-pg17`, the image `compose.yaml` ships.
+directories), against the TimescaleDB image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's or transport's tests need
 no entry. To
@@ -126,7 +129,8 @@ run them on their own, from `app/`:
 
 ```bash
 docker run -d --rm --name sensable-ts -e POSTGRES_USER=sensable -e POSTGRES_PASSWORD=sensable \
-  -e POSTGRES_DB=sensable -p 55432:5432 timescale/timescaledb:2.32.2-pg17
+  -e POSTGRES_DB=sensable -p 55432:5432 \
+  "$(sed -n 's/^ *image: \(timescale\/timescaledb:.*\)$/\1/p' ../compose.yaml)"
 SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:55432/sensable \
   ../.venv/bin/pytest -q -n auto --maxprocesses=16 tests/test_ingest.py tests/test_alerts.py \
   tests/test_locations.py \
@@ -203,11 +207,22 @@ uses a database of its own on that server, named after the URL's with the worker
   owner's word for running the bundle's new upstream packages with their credentials. A
   session ends on that line, does not attest the bundle ahead, and never runs `merge-queue`
   with `--admit` ([ADR-0021](docs/adr/0021-attestation-check-from-the-local-ci-template.md)).
-- On every head but a docs-only one, the local suite runs `pip-audit --skip-editable` on the
-  app and the simulator before it installs Playwright, and fails on any known vulnerability.
-  `make dev-setup` also installs `pre-commit`, `playwright` and `pillow`, so
-  `.venv/bin/pip-audit --skip-editable` in a dev checkout can flag a package the suite never
-  sees.
+- The app's and the simulator's Python dependencies are locked, with hashes, in
+  `app/requirements.txt` and `simulator/requirements.txt`, which the images install from and
+  nothing else ([spec](docs/specs/locked-dependencies.md)). To change a dependency, edit
+  `pyproject.toml` and run `make lock`, which keeps every other pin; `make lock-upgrade` moves
+  them all. The simulator's lock is compiled against the app's, so a package both need has one
+  version: pip refuses two files that disagree. When a Dependabot bundle's locks no longer install
+  together, run `make lock` on the bundle branch and commit the result.
+- Every pulled image is pinned as `tag@sha256:<digest>` in `compose.yaml`,
+  `tests/e2e/compose.proxy-e2e.yaml` and the three Dockerfiles; scripts and tests that need one
+  of those images read it from there rather than naming it. Dependabot bumps them, except the
+  Dockerfiles' `# syntax=` frontend and the Makefile's `PIP_TOOLS_VERSION`, which move by hand.
+- On every head but a docs-only one, the local suite audits both locks with `pip-audit
+  --require-hashes`, then runs `pip-audit --skip-editable` on its `.venv`, before it installs
+  Playwright, and fails on any known vulnerability. `make dev-setup` also installs
+  `pre-commit`, `playwright` and `pillow`, so `.venv/bin/pip-audit --skip-editable` in a dev
+  checkout can flag a package the suite never sees.
 - `web/package.json` pins exact versions; keep it that way (`npm install --save-exact`).
 - `overrides` in `web/package.json` pins `workbox-build`'s `glob` to 15.0.0, which brings a
   patched `minimatch` with it (GHSA-3g3m-2fjr-6pw4, GHSA-c859-jr93-m5j4). `workbox-build`

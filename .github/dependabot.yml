@@ -2,7 +2,11 @@
 version: 2
 updates:
   - { package-ecosystem: pip, directory: /app, schedule: { interval: weekly } }
+  - { package-ecosystem: pip, directory: /simulator, schedule: { interval: weekly } }
   - { package-ecosystem: npm, directory: /web, schedule: { interval: weekly } }
   - { package-ecosystem: docker, directory: /app, schedule: { interval: weekly } }
+  - { package-ecosystem: docker, directory: /simulator, schedule: { interval: weekly } }
+  # Also reads the image: keys in compose.proxy-e2e.yaml, so /tests/e2e needs no docker-compose entry.
+  - { package-ecosystem: docker, directory: /tests/e2e, schedule: { interval: weekly } }
   - { package-ecosystem: docker-compose, directory: /, schedule: { interval: weekly } }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
