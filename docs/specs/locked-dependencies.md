@@ -200,8 +200,8 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
 11. `.github/dependabot.yml` watches the directories named under "Dependabot".
 12. Every doc that describes how to install or audit the Python dependencies, outside the ADRs
     and specs (which record what was decided when), says what this spec does: AGENTS.md's
-    "Setting up a checkout" and Dependencies sections (including how to change a dependency and how a bundle
-    regenerates the locks), `docs/architecture.md`'s `pip-audit` sentence, and any other found by
+    "Setting up a checkout" and Dependencies sections (including how to change a dependency and
+    how a bundle regenerates the locks), `docs/architecture.md`'s `pip-audit` sentence, and any other found by
     searching for `pip-audit` and `app[dev]`. CHANGELOG says the image builds from the lock, and
     `docs/release-readiness.md` ticks #254.
 
