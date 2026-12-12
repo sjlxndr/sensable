@@ -313,7 +313,12 @@ All notable changes to this project are documented here. The format follows
   that is still the device's friendly name keeps working), then restart; the start-up log lists
   any missed. The migration rewrites every stored reading in one transaction, so the first start
   takes longer on a large install, and on TimescaleDB it needs free disk for the decompressed
-  chunks while it runs.
+  chunks while it runs. The migration rewrites the device IDs the app reads into a form the
+  older version cannot read, so it is forward-only: while still on the older version, stop the
+  stack (`./sensable down`) and run `./sensable backup`, since that version's backup copies the
+  database files without pausing the database; to go back, restore that backup with the older
+  version. Upgrade across it with `./sensable build` then `./sensable up`, not blue/green: every
+  image that can run as a blue/green color already includes it, so `cutover` never crosses it.
 - **zbui is now Sensable** ([ADR-0028](docs/adr/0028-rename-to-sensable.md),
   [spec](docs/specs/transports.md), phase 0). The CLI is `./sensable`, the Python package
   `sensable`, the image `sensable`, the environment prefix `SENSABLE_` (the simulator's
