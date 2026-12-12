@@ -28,6 +28,8 @@ SITE_FILES = [
 # Files the build copies, and the examples beside the excluded files, must still arrive.
 BUILD_FILES = [
     "app/pyproject.toml",
+    "app/requirements.txt",
+    "simulator/requirements.txt",
     "web/package.json",
     ".env.example",
     "config/sensable.example.yaml",

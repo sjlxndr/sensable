@@ -135,6 +135,13 @@ def test_image_downloads_only_locked_wheels(rel: str) -> None:
     assert "--only-binary=:all:" in runs[0]
 
 
+@pytest.mark.parametrize("rel", ["app/Dockerfile", "simulator/Dockerfile"])
+def test_own_wheel_builds_from_the_wheels_alone(rel: str) -> None:
+    """Without --no-index, build isolation would fetch hatchling from PyPI, unhashed."""
+    joined = " ".join(_instructions(ROOT / rel))
+    assert re.search(r"pip wheel [^;&]*--no-deps --no-index --find-links /wheels", joined)
+
+
 def test_simulator_installs_from_the_wheels_alone() -> None:
     joined = " ".join(_instructions(ROOT / "simulator" / "Dockerfile"))
     assert re.search(r"pip install [^;&]*--no-index --find-links /wheels", joined)

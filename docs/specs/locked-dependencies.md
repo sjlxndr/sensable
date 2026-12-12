@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: locked Python dependencies and images pinned by digest
 
-Status: proposed
+Status: implemented (PR #292)
 
 Issue: [#254](https://github.com/sjlxndr/sensable/issues/254).
 
@@ -188,7 +188,7 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
    `app/requirements.txt`, the audit command fails.
 9. The local suite and `make dev-setup` install the locked runtime with `--require-hashes`, and
    the app and simulator suites pass on it.
-10. No script or test outside the five files names a pulled image's tag or digest:
+10. No script or test outside the five files names the tag of an image those files pull:
     `.github/local-suite` and `tests/ci` read the TimescaleDB and Python-base references from
     `compose.yaml` or `app/Dockerfile`, and so does AGENTS.md's runnable TimescaleDB command. A
     test in `tests/ci` takes each pulled `name:tag` from the five files and finds it in no other
