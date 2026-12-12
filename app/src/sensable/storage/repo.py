@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import Collection, Iterable, Sequence
@@ -12,7 +13,7 @@ from typing import Any
 
 from sqlalchemy import and_, delete, event, func, insert, select, text, update
 from sqlalchemy.engine import Row
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from . import migrate
@@ -41,6 +42,15 @@ from .tables import (
 )
 
 log = logging.getLogger(__name__)
+
+# Seconds to wait before each retry while the database is not reachable yet (a minute in all), and
+# the most one connection attempt may take, so that across its eight attempts the open fails within
+# about two and a half minutes. At first start the container's restart policy then takes over; a
+# later promotion is retried by the role watcher.
+CONNECT_DELAYS: tuple[float, ...] = (1, 2, 4, 8, 15, 15, 15)
+CONNECT_TIMEOUT = 10.0
+# PostgreSQL's SQLSTATE while it starts or recovers and does not yet accept connections.
+NOT_YET_ACCEPTING = "57P03"
 
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
@@ -99,6 +109,7 @@ class Storage:
     # ---------------------------------------------------------------- lifecycle
     @classmethod
     async def open(cls, url: str) -> Storage:
+        await _wait_for_database(url)
         # Migrate on a dedicated engine with the per-backend transactional-DDL hook applied, so a
         # hard-stopped migration rolls back; dispose it before opening the runtime engine, which
         # keeps its normal transaction behavior (docs/specs/blue-green-standup.md).
@@ -1049,3 +1060,46 @@ class Storage:
 
 def row_dict(row: Row[Any]) -> dict[str, Any]:
     return dict(row._mapping)
+
+
+def _not_ready(exc: Exception) -> bool:
+    """A database that is starting: no connection yet (refused, reset, unknown host, or no answer
+    within ``CONNECT_TIMEOUT``, a ``TimeoutError``), or PostgreSQL answering that it does not yet
+    accept connections. Anything else, such as a wrong password, will not change by waiting."""
+    if isinstance(exc, OSError):
+        return True
+    return isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == NOT_YET_ACCEPTING
+
+
+async def _wait_for_database(url: str) -> None:
+    """Return once a connection to ``url`` succeeds, retrying after each delay in
+    ``CONNECT_DELAYS`` while the database is not ready; re-raise the last error after that, and
+    any other error at once."""
+    engine = create_async_engine(url)
+    try:
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                async with asyncio.timeout(CONNECT_TIMEOUT), engine.connect():
+                    return
+            except Exception as exc:
+                if not _not_ready(exc):
+                    raise
+                if attempt > len(CONNECT_DELAYS):
+                    log.error(
+                        "database unreachable after %d attempts; giving up",
+                        attempt,
+                        extra={"attempts": attempt, "error": repr(exc)},
+                    )
+                    raise
+                delay = CONNECT_DELAYS[attempt - 1]
+                log.warning(
+                    "database not reachable yet (attempt %d); retrying in %ss",
+                    attempt,
+                    delay,
+                    extra={"attempt": attempt, "retry_in_s": delay, "error": repr(exc)},
+                )
+            await asyncio.sleep(delay)
+    finally:
+        await engine.dispose()

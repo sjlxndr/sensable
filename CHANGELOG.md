@@ -447,6 +447,11 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **The app waits for the database at start** (#259). While the database is not reachable yet
+  (a first `up` with TimescaleDB, or a restart while it recovers), the app retries, logging each
+  attempt, instead of exiting and restarting until the database is ready. A database that stays
+  unreachable fails the start with the last error within about two and a half minutes, and any
+  other error, such as a wrong password, fails it at once.
 - **Push subscriptions reach only the browser push services**
   ([spec](docs/specs/push-endpoints.md)). A subscription's endpoint must be on FCM, Mozilla's,
   Apple's or Microsoft's push service, checked when it is added (422 otherwise) and again before

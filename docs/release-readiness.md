@@ -50,7 +50,7 @@ suite and gitleaks.
 - [ ] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
 - [x] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
   (forward-only note in CHANGELOG's device-ID entry; `cutover` cannot cross 0018)
-- [ ] [#259](https://github.com/sjlxndr/sensable/issues/259) fix(app): retry the database connection at start
+- [x] [#259](https://github.com/sjlxndr/sensable/issues/259) fix(app): retry the database connection at start
 - [ ] [#260](https://github.com/sjlxndr/sensable/issues/260) chore: license notices in the image and web bundle, and SPDX headers
 - [x] [#261](https://github.com/sjlxndr/sensable/issues/261) docs: architecture.md lists transports that don't exist
 
