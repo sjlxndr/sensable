@@ -125,7 +125,11 @@ def test_shared_packages_pinned_alike() -> None:
 @pytest.mark.parametrize("rel", ["app/Dockerfile", "simulator/Dockerfile"])
 def test_image_downloads_only_locked_wheels(rel: str) -> None:
     """Textual: proving --only-binary by execution needs a locked release with no wheel."""
-    runs = [i for i in _instructions(ROOT / rel) if "pip wheel" in i and "-r requirements.txt" in i]
+    runs = [
+        i
+        for i in _instructions(ROOT / rel)
+        if "pip wheel" in i and re.search(r"-r \S*requirements\.txt", i)
+    ]
     assert len(runs) == 1, runs
     assert "--require-hashes" in runs[0]
     assert "--only-binary=:all:" in runs[0]

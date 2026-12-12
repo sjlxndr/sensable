@@ -265,6 +265,11 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **The images build from locked dependencies.** The app's and the simulator's Python packages are
+  pinned, with hashes, in `app/requirements.txt` and `simulator/requirements.txt`; the image build
+  installs only those files, as wheels, and the local suite audits them. Every image the stack,
+  the builds and the tests pull is pinned by digest. A dependency change now needs `make lock`
+  ([#254](https://github.com/sjlxndr/sensable/issues/254)).
 - **The README says the first start builds the app image**, which takes longer than later
   starts, and lists Docker Engine 23 or later (BuildKit) among the requirements. No prebuilt
   image is published yet ([#255](https://github.com/sjlxndr/sensable/issues/255)).
