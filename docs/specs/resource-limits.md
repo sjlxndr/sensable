@@ -43,10 +43,16 @@ gives the app time to finish its demotion.
 
 ### A clean stop
 
-- `sensable serve` runs uvicorn through a `uvicorn.Server` subclass whose `shutdown` first closes
-  the active services' bus (`app.state.svc.bus.close()`, when the app has services), then runs
+- `sensable serve` runs uvicorn through a `uvicorn.Server` subclass, built by one function that
+  the command and the tests share. Its `shutdown` first closes the active services' bus (read
+  from `self.config.app`: `app.state.svc.bus.close()`, when the app has services), then runs
   uvicorn's own shutdown. Every event stream then ends at once, as on a demotion, and uvicorn's
-  wait for open connections ends with them.
+  wait for open connections ends with them. The override relies on uvicorn's
+  `Server.shutdown(sockets)`, which is not a documented API; criterion 1 is what catches a uvicorn
+  that changes it, since the hang comes back.
+- `uvicorn.run` exits with status 3 when the server did not start (a lifespan failure, a port
+  already taken). Running the `Server` directly loses that, so `sensable serve` returns 3 itself
+  when `server.started` is false after the run.
 - The server is configured with `timeout_graceful_shutdown`, a constant `SHUTDOWN_GRACE` of 5 s in
   `app/src/sensable/__main__.py`. A request that is still running after it, such as one holding a
   demotion in `stopping`, is cancelled, and the lifespan shutdown runs; with `draining` set it
@@ -63,9 +69,13 @@ gives the app time to finish its demotion.
 
 Every service in `compose.yaml` gets a `mem_limit`. A limit is a ceiling, not a reservation: it
 makes the kernel kill the container that exceeded it, which its restart policy then brings back,
-rather than something else on the host. The values leave room above what each service used on
-the owner's x86-64 host (96 CPUs, `docker stats`, 2026-12-13), since several of these programs
-size themselves by CPU count:
+rather than something else on the host. It is not a guarantee that the stack fits the host: the
+limits add up to about 4.4 GB with one app color and every optional profile on, and 5.1 GB while
+both colors run, so on a 2 to 4 GB host a stack that grows everywhere at once still meets the
+host's OOM killer. Docker also lets a limited container use as much swap again as its limit, so a
+container near its limit on a host with swap slows down before it is killed. The values leave
+room above what each service used on the owner's x86-64 host (96 CPUs, `docker stats`,
+2026-12-13), since several of these programs size themselves by CPU count:
 
 | Service | `mem_limit` | Observed |
 |---|---|---|
@@ -87,13 +97,25 @@ who needs more raises one in a Compose override file. `compose.yaml`'s header sa
 
 The `timescale` service passes its memory settings on Postgres's command line (`command:
 ["postgres", "-c", ...]`), which takes precedence over `postgresql.conf`, so they hold for a data
-directory tuned on any earlier host as for a new one. The values are what `timescaledb-tune`
-picks for 1 GB and 4 CPUs:
+directory tuned on any earlier host as for a new one. The memory values are what
+`timescaledb-tune` picks for 1 GB and 4 CPUs:
 
 - `shared_buffers=256MB`
 - `effective_cache_size=768MB`
 - `work_mem=8MB`
 - `maintenance_work_mem=128MB`
+
+`timescaledb-tune` also sizes parallelism and autovacuum by the host's CPU count, which no limit
+caps; on a 96-CPU host it wrote `max_parallel_workers_per_gather=48`. `work_mem` applies to each
+parallel worker of a query, and `maintenance_work_mem` to each autovacuum worker, so those are
+pinned too, at what it picks for 4 CPUs and at Postgres's default number of autovacuum workers:
+
+- `max_parallel_workers_per_gather=2`
+- `max_parallel_workers=4`
+- `autovacuum_max_workers=3`
+
+These bound how many workers multiply `work_mem` and `maintenance_work_mem`, not the total: each
+sort or hash in a query may use `work_mem`, so what Postgres uses still depends on the workload.
 
 `max_connections=100` is passed as well. `timescaledb-tune` lowers it to 25 for 1 GB, which a new
 database created under the limit would otherwise get, and two app colors' default pools (5
@@ -110,19 +132,26 @@ should work but is untested. The arm64 test is
 1. Sent SIGTERM while a client holds `/api/v1/events` open, `sensable serve` exits within 10 s,
    logs "Sensable parked" first, and logs nothing at error level. A test runs the real command
    as a subprocess.
-2. `sensable serve`'s server is configured with `timeout_graceful_shutdown` equal to
-   `SHUTDOWN_GRACE`, 5 s. A test builds the server the command builds and reads its config.
-3. `docker compose config` gives both app colors a `stop_grace_period` of at least
+2. A request still running when shutdown begins is cancelled after `SHUTDOWN_GRACE` (5 s), and
+   the server then runs the teardown and stops: "Sensable parked" is logged and the server returns
+   within 15 s. A test serves an app from `create_app` with an added route that never returns,
+   through the server the command builds, and asks it to exit as SIGTERM does.
+3. `sensable serve` exits non-zero when the server does not start. A test runs the real command
+   on a port already taken.
+4. `docker compose config` gives both app colors a `stop_grace_period` of at least
    `SHUTDOWN_GRACE` plus `Settings().drain_grace_seconds` plus 5 s, and `timescale` 60 s.
-4. `docker compose config`, with every profile enabled, gives every service a `mem_limit`, with
+5. `docker compose config`, with every profile enabled, gives every service a `mem_limit`, with
    the values in the table above.
-5. A TimescaleDB container started with the `timescale` service's command and memory limit
-   reports `shared_buffers` 256MB, `effective_cache_size` 768MB, `work_mem` 8MB,
-   `maintenance_work_mem` 128MB and `max_connections` 100, both for a new data directory and for
-   one created on a host tuned for 64 GB. A test runs it on real Docker.
-6. The README's Requirements call a Raspberry Pi untested, and `compose.yaml`'s header says how
-   to raise a limit.
-7. `make e2e` passes with the limits in place.
+6. A TimescaleDB container started with the `timescale` service's command and memory limit
+   reports every setting under Postgres memory with `pg_settings.source` `command line`, and
+   `max_connections` 100, both for a new data directory (where `max_connections` is what
+   discriminates: the tune writes 25) and for one whose `postgresql.conf` was written by
+   `timescaledb-tune --memory=64GB`. A test runs it on real Docker.
+7. The README's Requirements call a Raspberry Pi untested and no longer list it beside x86-64,
+   and `compose.yaml`'s header says how to raise a limit. These are textual properties, and a
+   test reads the two files for them.
+8. `make e2e` passes with the limits in place. This is evidence run before the merge, not a test
+   of its own.
 
 ## Out of scope
 
@@ -143,5 +172,9 @@ should work but is untested. The arm64 test is
   2.5 times above what that service used there.
 - The ordinary stop logs nothing at error level; a request cancelled by the backstop may log a
   traceback, which is acceptable for a request that would otherwise have been killed.
+- ADR-0019 keeps its sentence about "the Raspberry Pi hosts `README.md` lists": an ADR records the
+  decision as it was made.
+- A host without memory cgroup support (`docker info` warns "No memory limit support") ignores
+  the limits; the Postgres settings still hold there, since they do not depend on the limit.
 - `./sensable`'s cutover `hard_stop` now takes up to `SHUTDOWN_GRACE` plus the teardown to end a
   color holding a demotion in `stopping`, rather than Docker's 10 s SIGKILL.
