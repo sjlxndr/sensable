@@ -33,7 +33,8 @@ fixes is the audience: the app itself refuses to run jwt-header without one.
    {base}/#` and the rest) with no check beyond the quote and backslash rules every setting
    has.
    - A base of `#` or `+` widens the `sensable` and `zigbee2mqtt` users to every topic.
-   - A base holding a newline adds ACL lines of the operator's choosing.
+   - An empty base (`SENSABLE_ZIGBEE2MQTT_BASE_TOPIC=` gives `""`; the default applies only
+     when the key is absent) gives `topic readwrite /#`.
 5. **jwt-header audience.**
    - Setup requires `SENSABLE_AUTH_JWKS_URL` and `SENSABLE_AUTH_AUDIENCE` under
      `SENSABLE_AUTH_VERIFIER=jwt-header`.
@@ -68,8 +69,11 @@ fixes is the audience: the app itself refuses to run jwt-header without one.
   makes it.
 - **Already private:** nothing is printed.
 
-Setup runs inside the app image as `SENSABLE_UID`, and `cmd_setup` hands `.env` to that user
-before it runs setup when it runs as root (`fix_owner`), so the chmod is the file owner's.
+Setup runs inside the app image as `SENSABLE_UID`, which `sensable` sets to the invoking user
+(the real user under `sudo`), and `cmd_setup` hands `.env` to that user before it runs setup
+when it runs as root (`fix_owner`), so the chmod is the file owner's. `.env` is single-owner:
+a `.env` owned by another user makes the chmod raise, and setup fails naming the path. A
+missing `.env` is left alone, as `parse_env` leaves it.
 
 ### Tunnel token as a file
 
@@ -84,6 +88,12 @@ before it runs setup when it runs as root (`fix_owner`), so the chmod is the fil
   - replace `TUNNEL_TOKEN` with `TUNNEL_TOKEN_FILE: /run/secrets/cloudflare_tunnel_token`.
     The pinned cloudflared reads the token from that file
     (`cloudflared tunnel run --help`: `--token-file [$TUNNEL_TOKEN_FILE]`).
+- **A changed token recreates cloudflared.** A secret file's content is not in Compose's
+  config hash, and `write` replaces the file by rename, so a running cloudflared would keep the
+  old token. Setup writes `data/cloudflared.env` holding `SENSABLE_INPUTS_SHA256` over the token
+  file, as it does for Mosquitto (`MOSQUITTO_INPUTS`, `data/mosquitto.env`), and `cloudflared`
+  reads it as an optional `env_file`. A new token changes the hash, so `./sensable up`
+  recreates cloudflared.
 - **The operator's `.env` setting is unchanged.**
 
 ### MQTT credentials through an options file
@@ -99,17 +109,17 @@ the options starts no process that carries the password.
 
 ### Zigbee2MQTT base topic
 
-`plan` refuses, naming `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC`, any base topic that is not one or more
-`/`-separated levels of letters, digits, `.`, `_` and `-`, with no level starting with `$`. The
-default `zigbee2mqtt` passes. The refusal ends both setup and `--check` with exit 2 before
-anything is written, as every other bad key does.
+`plan` refuses, naming `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC`, any base topic that does not fully
+match (`re.fullmatch`) one or more `/`-separated levels of ASCII letters, digits, `.`, `_` and
+`-`. A level may not start with `$`. The default `zigbee2mqtt` passes. The refusal ends both
+setup and `--check` with exit 2 before anything is written, as every other bad key does.
 
 ### jwt-header needs an audience in the app too
 
 - **The app:** `build_verifier` raises `ValueError` under `jwt-header` when the audience is
-  unset, as it already does for the JWKS URL. A jwt-header deployment configured without
-  setup, which would otherwise accept a token minted for another application behind the same
-  issuer, fails at start rather than at the first forged request.
+  unset or empty (`not s.auth_audience`), as it already does for the JWKS URL. A jwt-header
+  deployment configured without setup, which would otherwise accept a token minted for another
+  application behind the same issuer, fails at start rather than at the first forged request.
 - **Setup is unchanged:** it already requires the audience. The issuer stays optional.
 - **Pomerium is unchanged:** it already defaults the audience to the public host.
 - **env-passthrough.md** gets a note under that Assumptions bullet: this spec moves the
@@ -119,13 +129,11 @@ anything is written, as every other bad key does.
 
 - **The URL:** under `pomerium` with `SENSABLE_TLS=tunnel` or `proxy`, `render_app` writes
   `SENSABLE_AUTH_JWKS_URL=http://pomerium/.well-known/pomerium/jwks.json`. `pomerium` is the
-  Compose service name on the `edge` network: a single-label name no public resolver answers
-  for.
-- **The Host header:** `build_verifier`, under `pomerium`, has the JWKS client send
-  `Host: <public host>`, so Pomerium matches the request to its route for the app.
-  - Under `local` and `acme` the URL's host already is the public host, so the header changes
-    nothing there.
-  - `jwt-header` sends no Host header of its own.
+  Compose service name on the `edge` network: a single-label name public DNS does not answer
+  for. The pinned Pomerium serves its JWKS whatever the request's Host, so the app needs no
+  change.
+- **[proxy-tls.md](proxy-tls.md)** gets a note on its JWKS URL bullet: this spec moves the
+  fetch from the domain alias to the service name.
 
 ### Swagger UI pinned, with integrity
 
@@ -135,23 +143,34 @@ anything is written, as every other bad key does.
   and `<link>` that load them. Each insertion must replace exactly one occurrence, or the route
   raises.
 - **The CSP:** `DOCS_CSP` names the two exact file URLs rather than the directory.
+- **The hashes**, the base64 SHA-384 of each file as jsdelivr served it on 2026-12-13
+  (`curl -fsSL <url> | openssl dgst -sha384 -binary | openssl base64 -A`):
+  - `swagger-ui-bundle.js`: `fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+`
+  - `swagger-ui.css`: `z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc`
 
 ## Threat model
 
 - **What crosses:**
   - the JWKS the app fetches from Pomerium: keys that decide every identity;
   - the Swagger UI assets a developer's browser loads from jsdelivr;
-  - the base topic and the auth settings an operator writes into `.env`.
+  - the base topic and the auth settings an operator writes into `.env`;
+  - secrets that other users of the host can read: `.env`, the tunnel token in
+    `docker inspect`, MQTT passwords in `ps`.
 - **Who controls it:**
   - Pomerium (ours), but anyone on the network path once the request leaves Docker;
   - jsdelivr and the npm package's publisher;
-  - the operator.
+  - the operator;
+  - any user of the host, or any reader of `docker inspect`.
 - **What must be refused:**
-  - a JWKS fetch addressed by the public name over plain HTTP (criterion 7);
+  - a JWKS fetch addressed by a name public DNS answers (criterion 7). This is a change of
+    address, not a refusal in code: a hand-edited `data/app.env` can still name any URL
+    (env-passthrough.md, Assumptions);
   - a Swagger UI asset whose bytes differ from the pinned release, which the browser refuses by
     the integrity hash (criterion 8);
   - a base topic that widens a broker ACL (criterion 5);
   - a jwt-header deployment that would skip the audience check (criterion 6).
+- **What must not leak:** `.env` to other users (criterion 1), the tunnel token to
+  `docker inspect` (criteria 2 and 3), MQTT passwords to `ps` (criterion 4).
 - **Scanning:** the local suite already runs `pip-audit`, `npm audit` and gitleaks on every
   non-docs head (AGENTS.md, Dependencies).
 
@@ -165,41 +184,55 @@ anything is written, as every other bad key does.
 2. **The tunnel token is a file.**
    - Setup under `tunnel` writes the token to `secrets/cloudflare_tunnel_token.txt`, mode 0600.
    - Setup under any other mode writes it empty, replacing an earlier token.
+   - Setup writes `data/cloudflared.env`, and its `SENSABLE_INPUTS_SHA256` changes when the
+     token does.
 3. **The token leaves `compose.yaml`'s environment.**
    - `docker compose --profile '*' config` gives `cloudflared` the `cloudflare_tunnel_token`
-     secret and `TUNNEL_TOKEN_FILE=/run/secrets/cloudflare_tunnel_token`, and no
-     `TUNNEL_TOKEN`.
-   - The pinned cloudflared image, given a token file holding a bad token, reports
-     `Provided Tunnel token is not valid`. That shows it read the file.
+     secret, `TUNNEL_TOKEN_FILE=/run/secrets/cloudflare_tunnel_token`, no environment key
+     named exactly `TUNNEL_TOKEN`, and `data/cloudflared.env` as an optional `env_file`.
+   - `docker compose --profile tunnel config --hash cloudflared` differs between two
+     `data/cloudflared.env` files holding different hashes.
+   - The pinned cloudflared image, given a token file holding a bad token and no
+     `TUNNEL_TOKEN`, reports `Provided Tunnel token is not valid`. That shows it read the file.
 4. **No MQTT password in argv.**
-   - The `mosquitto` healthcheck in the composed config contains no `-P`.
-   - `./sensable pair` passes the password on `mosquitto_pub`'s stdin, and its argv holds
-     neither `-P` nor the password.
-   - On the pinned broker image, the healthcheck command exits 0 with the right password and
-     non-zero with a wrong one.
+   - The test reads the `mosquitto` healthcheck from `docker compose config --format json`,
+     turns `$$` back into `$`, and runs it with `sh -c` on the pinned
+     `eclipse-mosquitto:2.1.4-alpine` image against a broker holding a `healthcheck` user. It
+     exits 0 with the right password in `/run/secrets/mqtt_healthcheck` and non-zero with a
+     wrong one.
+   - In that command, nothing outside the `printf` builtin's format names `-P`, and no word
+     of `mosquitto_sub`'s command line holds the password.
+   - `./sensable pair` passes `-u zigbee2mqtt` and `-P <password>` on `mosquitto_pub`'s stdin,
+     and the argv `docker` receives holds neither `-P` nor the password. The fake `docker` in
+     `tests/ci/test_sensable.py` (`FAKE_DOCKER`) and in `app/tests/test_cli.py` (`RECORDING`)
+     drain and record stdin for this.
    - `make e2e` brings the broker up healthy.
 5. **The base topic.**
    - Setup and `--check` refuse each of these base topics, naming the key and writing
      nothing:
      - `#`, `+`, `zb/#`, `a/+/b`
-     - a base holding a newline, a space or a NUL
+     - the empty value, a space, and a base holding a space (`z b`)
+     - non-ASCII letters (`zigbée`)
      - `$SYS`, `zb/$x`
      - an empty level (`a//b`), and a leading or trailing `/`
    - `zigbee2mqtt`, `zb`, `home/zigbee` and `z2m.lab_1-a` pass.
 6. **jwt-header needs an audience in the app.** `build_verifier` raises under `jwt-header`
-   with the audience unset, and builds a verifier with the issuer unset.
+   with the audience unset or empty, and builds a verifier with the issuer unset.
 7. **JWKS by the service name.**
    - Under `pomerium` with `tunnel` or `proxy`, setup writes
      `SENSABLE_AUTH_JWKS_URL=http://pomerium/.well-known/pomerium/jwks.json`.
    - Under `local` or `acme` the URL is unchanged.
-   - The pomerium verifier's key fetch sends `Host: <public host>`, shown against a local HTTP
-     server.
-   - `make e2e-proxy` signs in through Pomerium in proxy mode.
+   - `make e2e-proxy` signs in through Pomerium in proxy mode, which fetches the keys from
+     that URL.
 8. **Swagger UI.**
-   - The docs page loads `swagger-ui-dist@5.36.0`'s two files, each with an `integrity` and
-     `crossorigin="anonymous"` attribute.
+   - The docs page loads `swagger-ui-dist@5.36.0`'s two files, each with the `integrity`
+     value the Design records and `crossorigin="anonymous"`.
    - Its CSP names those two URLs and not the `@5/` directory.
-   - A headless browser renders Swagger UI from the page (the hashes match the CDN's bytes).
+   - A manual check, needing the Internet: `sensable serve` with
+     `SENSABLE_API_DOCS_ENABLED=true`, and the page opened in headless Chromium through
+     Playwright from `.venv`, renders Swagger UI with no console error. That shows the hashes
+     match the CDN's bytes. The browser's refusal of a changed file is its own behavior and is
+     not tested here.
 
 ## Out of scope
 
@@ -233,5 +266,12 @@ anything is written, as every other bad key does.
   YAML string under `CMD-SHELL`, so its `\n`, `$SYS` and `$(...)` are escaped there as the
   current command's are.
 - Existing tests that pin the behavior this changes are updated with it: the tunnel and proxy
-  JWKS URL in `app/tests/test_setup.py`, and the `swagger-ui-dist@5/` CSP in
-  `test_api_docs_in_dev` (`app/tests/test_api.py`).
+  JWKS URL in `app/tests/test_setup.py`, the `swagger-ui-dist@5/` CSP in
+  `test_api_docs_in_dev` (`app/tests/test_api.py`), and the `-u zigbee2mqtt -P pw` assertion
+  in `test_pair_publishes_under_the_base_topic_setup_wrote` (`app/tests/test_cli.py`).
+- A newline in the base topic can reach `plan` only from the process environment, which is
+  the operator's own; the allowlist refuses it with everything else and it gets no case of its
+  own.
+- The spec has no audience section: it is a stage of the code ladder, not a standalone
+  document, as the other specs here are.
+- `CHANGELOG.md` gets Changed and Security entries under Unreleased.
