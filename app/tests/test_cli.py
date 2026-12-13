@@ -60,6 +60,8 @@ def test_missing_compose_is_refused_naming_2_24(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- docs/specs/transports.md, Phase 2c
 RECORDING = """#!/bin/sh
 echo "$*" >> "$DOCKER_LOG"
+# What a client reads its options from (docs/specs/hardening-items.md, criterion 4).
+case "$*" in *mosquitto_pub*) cat > "$DOCKER_STDIN" ;; esac
 if [ "$*" = "compose version --short" ]; then echo 2.40.0; fi
 exit 0
 """
@@ -88,6 +90,7 @@ def _sensable(
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "DOCKER_LOG": str(log),
+        "DOCKER_STDIN": str(tmp_path / "docker.stdin"),
         **extra,
     }
     r = subprocess.run(  # noqa: S603 - the repo's own script, fixed arguments
@@ -152,7 +155,9 @@ def test_pair_publishes_under_the_base_topic_setup_wrote(tmp_path: Path) -> None
     r, calls = _sensable(tmp_path, root, "pair", "60")
     assert r.returncode == 0, r.stderr
     (pub,) = [c for c in calls if "mosquitto_pub" in c]
-    assert "-u zigbee2mqtt -P pw" in pub
+    # The password reaches the client on stdin, never in an argv `ps` shows.
+    assert "-o /dev/stdin" in pub and "-P" not in pub.split() and "pw" not in pub.split()
+    assert (tmp_path / "docker.stdin").read_text() == "-u zigbee2mqtt\n-P pw\n"
     assert '-t zb/bridge/request/permit_join -m {"time": 60}' in pub
 
 

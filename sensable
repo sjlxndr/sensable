@@ -394,9 +394,11 @@ cmd_pair() {
   [[ -n "$base" ]] || die "data/app.env has no Zigbee2MQTT base topic: run ./sensable setup"
   dc exec -T mosquitto true 2>/dev/null || die "stack is not running"
   local pw; pw="$(cat secrets/mqtt_zigbee2mqtt.txt)"
-  # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host).
-  dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -u zigbee2mqtt -P "$pw" \
-    -t "$base/bridge/request/permit_join" -m "{\"time\": $secs}"
+  # Published as the zigbee2mqtt user via the broker's own client (MQTT is not on the host). The
+  # client reads its credentials on stdin from bash's builtin printf, so `ps` never shows them.
+  printf -- '-u zigbee2mqtt\n-P %s\n' "$pw" \
+    | dc exec -T mosquitto mosquitto_pub -h 127.0.0.1 -o /dev/stdin \
+      -t "$base/bridge/request/permit_join" -m "{\"time\": $secs}"
   echo "permit join open for ${secs}s; put the device in pairing mode now"
 }
 

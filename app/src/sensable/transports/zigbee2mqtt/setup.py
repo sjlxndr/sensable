@@ -4,6 +4,7 @@ user and ACL, its admin-only route, its certificate name, and ``data/z2m/``."""
 
 from __future__ import annotations
 
+import re
 import secrets
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,9 @@ P = "SENSABLE_ZIGBEE2MQTT_"
 ADAPTERS = {"ember", "zstack", "deconz", "zigate", "zboss", "ezsp", "zoh"}
 # Where the app container sees the password setup generates for the user ``sensable``.
 PASSWORD_FILE = "/run/secrets/transports/mosquitto.txt"  # noqa: S105 - a path, not a password
+# The base topic goes into the broker's ACL lines, so nothing that would widen them: no MQTT
+# wildcard, no $-topic, no empty level, no whitespace (docs/specs/hardening-items.md).
+BASE_TOPIC = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 KEYS = frozenset(
     P + k
     for k in (
@@ -38,6 +42,10 @@ KEYS = frozenset(
 
 def plan(env: SetupEnv) -> SetupPart:
     base = env.get(P + "BASE_TOPIC", "zigbee2mqtt")
+    if not BASE_TOPIC.fullmatch(base):
+        env.error(
+            f"{P}BASE_TOPIC must be /-separated levels of ASCII letters, digits, '.', '_' and '-'"
+        )
     adapter = env.get(P + "ADAPTER", "ember")
     if adapter not in ADAPTERS:
         env.error(f"{P}ADAPTER must be one of {sorted(ADAPTERS)}")

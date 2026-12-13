@@ -265,6 +265,14 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Setup refuses a Zigbee2MQTT base topic that would widen the broker's access**
+  ([spec](docs/specs/hardening-items.md), [#265](https://github.com/sjlxndr/sensable/issues/265)).
+  `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` must be `/`-separated levels of ASCII letters, digits, `.`,
+  `_` and `-`; an MQTT wildcard, a `$` topic, an empty level, whitespace or an empty value now
+  fails setup and `./sensable check`, naming the key.
+- **The app refuses `jwt-header` without an audience** ([#265](https://github.com/sjlxndr/sensable/issues/265)).
+  Setup already required `SENSABLE_AUTH_AUDIENCE`; a `data/app.env` written without setup now
+  stops the app at start rather than running with no audience check. The issuer stays optional.
 - **Every service has a memory limit, and TimescaleDB's memory fits its limit**
   ([spec](docs/specs/resource-limits.md), [#256](https://github.com/sjlxndr/sensable/issues/256)).
   A container that outgrows its limit is restarted rather than starving the host, where the
@@ -612,3 +620,26 @@ All notable changes to this project are documented here. The format follows
   `./zbui restart pomerium` ([#69](https://github.com/sjlxndr/zbui/issues/69)). After
   upgrading, run `./zbui build` before `./zbui up`, since setup runs inside the app image; that
   first `up` recreates `pomerium`, `app` and `mosquitto` once.
+
+### Security
+- **Secrets kept from other users of the host** ([spec](docs/specs/hardening-items.md),
+  [#265](https://github.com/sjlxndr/sensable/issues/265)).
+  - Setup makes `.env` readable by its owner alone (0600), and `./sensable check` warns when it
+    is not.
+  - The Cloudflare tunnel token reaches cloudflared as a file setup writes,
+    `secrets/cloudflare_tunnel_token.txt`, so `docker inspect` no longer shows it. A new token in
+    `.env` recreates cloudflared at the next `./sensable up`.
+  - The broker's healthcheck and `./sensable pair` hand the MQTT password to the client on stdin,
+    so `ps` no longer shows it.
+
+  After upgrading, run `./sensable build` before `./sensable up`: setup runs inside the app image,
+  and in tunnel mode `up` fails until the new setup has written the token file. That first `up`
+  recreates `app`, `mosquitto` and, in tunnel mode, `cloudflared` once.
+- **Pomerium's signing keys are fetched by its Docker name** in tunnel and proxy modes
+  ([#265](https://github.com/sjlxndr/sensable/issues/265)). The app fetched them over plain HTTP
+  from the public domain name, which reached Pomerium only through a Docker network alias; with
+  Pomerium stopped, the name went to the host's DNS. It now asks for `http://pomerium`, a name
+  public DNS does not answer.
+- **The development-only API docs page loads a pinned Swagger UI** (5.36.0) with integrity
+  hashes, so a changed file on the CDN is refused by the browser
+  ([#265](https://github.com/sjlxndr/sensable/issues/265)).

@@ -53,6 +53,8 @@ Compose loads are the ones `.env` names, which are the ones `zbui setup` validat
   URL on every state-changing request.
 - `ZBUI_AUTH_JWKS_URL` is `http://<ZBUI_DOMAIN>/.well-known/pomerium/jwks.json`, fetched inside
   Docker through the existing `edge` network alias; no `ZBUI_AUTH_JWKS_CA_FILE`.
+  [hardening-items.md](hardening-items.md) later moved it to
+  `http://pomerium/.well-known/pomerium/jwks.json`, the service's own name.
 - The closing line reads `setup ok: https://<domain> (tls=proxy, ...)`, without a port.
 - Routes, policies and the authenticate URL (`https://<ZBUI_AUTH_DOMAIN>`) are unchanged.
 

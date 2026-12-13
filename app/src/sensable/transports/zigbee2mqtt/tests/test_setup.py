@@ -221,6 +221,20 @@ def test_the_app_reads_what_setup_writes(tmp_path: Path, no_sensable_env) -> Non
         ({"BAUDRATE": "fast"}, "SENSABLE_ZIGBEE2MQTT_BAUDRATE"),
         ({"BASE_TOPIC": '"it\'s"'}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
         ({"BASE_TOPIC": "zb\\"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        # A base topic that would widen the broker's ACL (docs/specs/hardening-items.md, 5).
+        ({"BASE_TOPIC": "#"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "+"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "zb/#"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "a/+/b"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": ""}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "' '"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "z b"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "zigbée"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "'$SYS'"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "'zb/$x'"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "a//b"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "/zb"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
+        ({"BASE_TOPIC": "zb/"}, "SENSABLE_ZIGBEE2MQTT_BASE_TOPIC"),
     ],
 )
 @pytest.mark.example_config
@@ -332,3 +346,14 @@ def test_each_of_its_keys_is_read_by_its_plan_or_by_compose(
     assert run(_repo(tmp_path, _set(RENAMED, MAX_DEVICES="3")), check=True) == 0
     assert transport.setup is not None
     assert sorted(transport.setup.keys - read - _compose_keys()) == []
+
+
+@pytest.mark.parametrize("base", ["zigbee2mqtt", "zb", "home/zigbee", "z2m.lab_1-a"])
+@pytest.mark.example_config
+def test_a_plain_base_topic_reaches_the_acl(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env, base: str
+) -> None:
+    # docs/specs/hardening-items.md, criterion 5.
+    root = _repo(tmp_path, _set(ENV, BASE_TOPIC=base))
+    assert run(root) == 0
+    assert f"topic readwrite {base}/#" in (root / "data/mosquitto/config/acl").read_text()

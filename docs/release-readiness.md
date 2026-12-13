@@ -59,7 +59,9 @@ suite and gitleaks.
 - [x] [#262](https://github.com/sjlxndr/sensable/issues/262) docs: quick start fixes (clone URL, time zone, setup step)
 - [ ] [#263](https://github.com/sjlxndr/sensable/issues/263) docs: README presentation and repository metadata
 - [ ] [#264](https://github.com/sjlxndr/sensable/issues/264) docs: a docs index for newcomers, and fix broken heading anchors
-- [ ] [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
+- [x] [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
+  (decided: the jwt-header issuer stays optional and the app refuses a missing audience; other
+  secrets in `env_file` are [#296](https://github.com/sjlxndr/sensable/issues/296))
 
 ### Existing issues that bear on the release
 
@@ -434,6 +436,10 @@ mention LoRaWAN.
   (`specs/users-in-zbui.md`, `adr/0015-pairing-from-the-zbui-ui.md`, ...), leaving stubs.
 
 #### [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
+
+Decided (2026-12-13, [spec](specs/hardening-items.md)): the issuer stays optional and the app
+refuses `jwt-header` without an audience; Pomerium serves its JWKS whatever the Host, so the
+fetch moved to the name `pomerium` with no Host header. The list below is the issue as filed.
 
 - **`.env` permissions:** it holds the IdP client secret and tunnel token, but
   `cp .env.example .env` leaves it 0644 and setup never tightens or warns. Have setup `chmod 600`
