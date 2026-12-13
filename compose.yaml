@@ -94,7 +94,9 @@ services:
     networks: [mqtt]
     mem_limit: 128m
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u healthcheck -P \"$$(cat /run/secrets/mqtt_healthcheck)\" -t '$$SYS/broker/uptime' -C 1 -W 5 >/dev/null"]
+      # The client reads its credentials on stdin from sh's builtin printf, so no process's
+      # argv, which `ps` on the host shows, holds the password.
+      test: ["CMD-SHELL", "printf -- '-u healthcheck\\n-P %s\\n' \"$$(cat /run/secrets/mqtt_healthcheck)\" | mosquitto_sub -h 127.0.0.1 -o /dev/stdin -t '$$SYS/broker/uptime' -C 1 -W 5 >/dev/null"]
       interval: 30s
       timeout: 10s
       start_period: 10s
@@ -227,8 +229,14 @@ services:
     image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "run"]
+    # The token is a file setup writes from .env, so `docker inspect` does not show it. Setup
+    # writes its hash here, so `up -d` recreates cloudflared when it changes.
+    env_file:
+      - path: ./data/cloudflared.env
+        required: false
     environment:
-      TUNNEL_TOKEN: ${SENSABLE_CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_TOKEN_FILE: /run/secrets/cloudflare_tunnel_token
+    secrets: [cloudflare_tunnel_token]
     networks: [edge]
     mem_limit: 256m
     depends_on:
@@ -302,6 +310,7 @@ services:
       timeout: 5s
 
 secrets:
+  cloudflare_tunnel_token: { file: ./secrets/cloudflare_tunnel_token.txt }
   mqtt_simulator: { file: ./secrets/mqtt_simulator.txt }
   vapid_private: { file: ./secrets/vapid_private.pem }
   postgres_password: { file: ./secrets/postgres_password.txt }

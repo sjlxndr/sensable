@@ -59,7 +59,9 @@ suite and gitleaks.
 - [x] [#262](https://github.com/sjlxndr/sensable/issues/262) docs: quick start fixes (clone URL, time zone, setup step)
 - [ ] [#263](https://github.com/sjlxndr/sensable/issues/263) docs: README presentation and repository metadata
 - [ ] [#264](https://github.com/sjlxndr/sensable/issues/264) docs: a docs index for newcomers, and fix broken heading anchors
-- [ ] [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
+- [x] [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
+  (decided: the jwt-header issuer stays optional and the app refuses a missing audience; other
+  secrets in `env_file` are [#296](https://github.com/sjlxndr/sensable/issues/296))
 
 ### Existing issues that bear on the release
 

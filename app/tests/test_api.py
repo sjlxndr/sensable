@@ -170,12 +170,21 @@ def test_api_docs_in_dev(settings: Settings) -> None:
         r = c.get("/api/v1/docs")
         assert r.status_code == 200
         assert "SwaggerUIBundle" in r.text and "/api/v1/openapi.json" in r.text
-        csp = r.headers["content-security-policy"]
+        # Pinned, with the SRI hashes docs/specs/hardening-items.md records.
+        cdn = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0"
+        js_sri = "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+"
+        css_sri = "sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc"
         assert (
-            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/"
-            in csp
+            f'src="{cdn}/swagger-ui-bundle.js" integrity="{js_sri}" crossorigin="anonymous"'
+            in r.text
         )
-        assert "style-src 'self' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/" in csp
+        assert (
+            f'href="{cdn}/swagger-ui.css" integrity="{css_sri}" crossorigin="anonymous"' in r.text
+        )
+        csp = r.headers["content-security-policy"]
+        assert f"script-src 'self' 'unsafe-inline' {cdn}/swagger-ui-bundle.js;" in csp
+        assert f"style-src 'self' {cdn}/swagger-ui.css;" in csp
+        assert "swagger-ui-dist@5/" not in csp
         assert "frame-ancestors 'none'" in csp
         other = c.get("/api/v1/site").headers["content-security-policy"]
         assert "cdn.jsdelivr.net" not in other and "'unsafe-inline'" not in other

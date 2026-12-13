@@ -212,10 +212,7 @@ def test_proxy_mode_serves_plain_http_on_the_public_https_url(tmp_path: Path, ca
     assert pom["authenticate_service_url"] == "https://auth.sensable.example.org"
     app = _app_env(root)
     assert app["SENSABLE_PUBLIC_URL"] == "https://sensable.example.org"
-    assert (
-        app["SENSABLE_AUTH_JWKS_URL"]
-        == "http://sensable.example.org/.well-known/pomerium/jwks.json"
-    )
+    assert app["SENSABLE_AUTH_JWKS_URL"] == "http://pomerium/.well-known/pomerium/jwks.json"
     assert "SENSABLE_AUTH_JWKS_CA_FILE" not in app
     assert "setup ok: https://sensable.example.org (tls=proxy," in capsys.readouterr().out
     assert not (root / "data/certs/ca.crt").exists()
@@ -823,10 +820,7 @@ def test_tunnel_mode_serves_plain_http_and_fetches_keys_over_it(
     assert pom["address"] == ":80" and pom["insecure_server"] is True
     assert not {"autocert", "certificates", "http_redirect_addr"} & pom.keys()
     app = _app_env(root)
-    assert (
-        app["SENSABLE_AUTH_JWKS_URL"]
-        == "http://sensable.example.org/.well-known/pomerium/jwks.json"
-    )
+    assert app["SENSABLE_AUTH_JWKS_URL"] == "http://pomerium/.well-known/pomerium/jwks.json"
     assert "SENSABLE_AUTH_JWKS_CA_FILE" not in app
     assert app["SENSABLE_PUBLIC_URL"] == "https://sensable.example.org"
 
@@ -1107,3 +1101,79 @@ def test_a_hook_reading_a_key_outside_its_keys_fails(tmp_path: Path) -> None:
     root = _repo(tmp_path, BENCH_ENV)
     with pytest.raises(KeyError, match="SENSABLE_DOMAIN"):
         setup_run(root, transports=[nosy_bench], check=True)
+
+
+# ---------------------------------------------------------------- docs/specs/hardening-items.md
+TUNNEL_ENV = """SENSABLE_DOMAIN=sensable.example.org
+SENSABLE_TLS=tunnel
+SENSABLE_CLOUDFLARE_TUNNEL_TOKEN=t0ken
+SENSABLE_IDP_PROVIDER=google
+SENSABLE_IDP_CLIENT_ID=abc
+SENSABLE_IDP_CLIENT_SECRET=s3cret
+"""
+
+
+@pytest.mark.example_config
+def test_setup_tightens_a_shared_env_and_check_only_warns(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    # Criterion 1.
+    root = _repo(tmp_path, ENV)
+    env = root / ".env"
+    env.chmod(0o644)
+    assert run(root, check=True) == 0
+    out = capsys.readouterr()
+    assert env.stat().st_mode & 0o777 == 0o644
+    assert "chmod 600 .env" in out.err and "tightened" not in out.out
+    assert run(root) == 0
+    assert env.stat().st_mode & 0o777 == 0o600
+    assert "tightened .env to 0600: it holds secrets" in capsys.readouterr().out
+    assert run(root) == 0
+    assert "tightened" not in capsys.readouterr().out
+    assert run(root, check=True) == 0
+    assert "chmod 600" not in capsys.readouterr().err
+
+
+@pytest.mark.example_config
+def test_the_tunnel_token_is_a_file_whose_hash_recreates_cloudflared(tmp_path: Path) -> None:
+    # Criterion 2.
+    root = _repo(tmp_path, TUNNEL_ENV)
+    assert run(root) == 0
+    token = root / "secrets/cloudflare_tunnel_token.txt"
+    assert token.read_text() == "t0ken"
+    assert token.stat().st_mode & 0o777 == 0o600
+    hashes = root / "data/cloudflared.env"
+    first = parse_env(hashes)["SENSABLE_INPUTS_SHA256"]
+    assert first == _inputs_sha256(root, ["secrets/cloudflare_tunnel_token.txt"])
+
+    (root / ".env").write_text(TUNNEL_ENV.replace("t0ken", "n3w"))
+    assert run(root) == 0
+    assert token.read_text() == "n3w"
+    assert parse_env(hashes)["SENSABLE_INPUTS_SHA256"] != first
+
+    (root / ".env").write_text(ENV)
+    assert run(root) == 0
+    assert token.read_text() == ""
+    assert token.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("audience", [None, ""])
+def test_jwt_header_without_an_audience_does_not_start(
+    no_sensable_env, audience: str | None
+) -> None:  # type: ignore[no-untyped-def]
+    # Criterion 6: the app refuses it, not only setup.
+    s = Settings(
+        auth_verifier="jwt-header",
+        auth_jwks_url="https://team.example.com/certs",
+        auth_audience=audience,
+    )
+    with pytest.raises(ValueError, match="SENSABLE_AUTH_AUDIENCE"):
+        build_verifier(s)
+
+
+def test_jwt_header_without_an_issuer_starts(no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    s = Settings(
+        auth_verifier="jwt-header",
+        auth_jwks_url="https://team.example.com/certs",
+        auth_audience="aud-tag",
+    )
+    v = build_verifier(s)
+    assert isinstance(v, JwtHeaderVerifier) and v.issuer is None

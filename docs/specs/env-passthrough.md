@@ -184,6 +184,8 @@ them, into the process environment and calling `Settings()`: the path the app ta
    `ZBUI_CLOUDFLARE_TUNNEL_TOKEN`, which tunnel mode requires. It passes today, so it is shown
    to fail twice, restoring after each: on the listener, by giving `tunnel` the `local` branch
    in `render_pomerium`; on the JWKS URL, by giving it `https` in `render_app`.
+   [hardening-items.md](hardening-items.md) later moved this URL to
+   `http://pomerium/.well-known/pomerium/jwks.json`, the service's own name.
 8. `pomerium` output is unchanged: the existing proxy-mode test still passes.
 9. `Settings` refuses a bad log level, a non-private or unparseable CIDR (only networks whose
    `is_private` answer is the same on Python 3.12 to 3.14, such as `8.8.8.0/24`), an empty CIDR
@@ -232,6 +234,8 @@ None yet.
   audience is what separates this application from others behind the same issuer.
 - Rule 3's checks are setup's alone. A hand-edited `data/app.env` can still run `jwt-header`
   with no audience or an `http://` key set; setup rewrites that file on every run.
+  [hardening-items.md](hardening-items.md) later made the app refuse `jwt-header` with no
+  audience as well; the `http://` key set is still setup's check alone.
 - The key set URL must be `https://` even on a private network: a proxy that serves it only
   over plain HTTP is refused. Relaxing this is a one-line change if a supported proxy needs it.
 - Lan-only networks must be private by Python's `is_private`. That refuses `100.64.0.0/10`

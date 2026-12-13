@@ -22,6 +22,8 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 work="$FAKE_WORK"
 ac() { tr -d '[:space:]' < "$work/data/deploy/active_color" 2>/dev/null || echo blue; }
 printf 'PROFILES=%s AC=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$FAKE_DOCKER_LOG"
+# What a client reads its options from (docs/specs/hardening-items.md, criterion 4).
+case "$*" in *mosquitto_pub*) cat > "$FAKE_DOCKER_STDIN" ;; esac
 # Record the build ref compose would stamp, so a test can check ./sensable computed it.
 case "$*" in *" build "*|*" build") printf 'BUILD_REF=%s\n' "${SENSABLE_BUILD_REF:-}" >> "$FAKE_DOCKER_LOG" ;; esac
 
@@ -102,6 +104,7 @@ def run(work: Path, *args: str, **extra: str) -> tuple[subprocess.CompletedProce
     env = {
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "FAKE_DOCKER_LOG": str(log),
+        "FAKE_DOCKER_STDIN": str(work / "docker.stdin"),
         "FAKE_WORK": str(work),
         "SENSABLE_CUTOVER_TIMEOUT": "2",
         "SENSABLE_POLL_INTERVAL": "0.1",
@@ -135,7 +138,11 @@ def test_pair_uses_the_app_env_base_topic(tmp_path: Path) -> None:
     )
     r, lines = run(work, "pair", "30")
     assert r.returncode == 0, r.stderr
-    assert any("zt/bridge/request/permit_join" in c for c in calls(lines))
+    (pub,) = [c for c in calls(lines) if "mosquitto_pub" in c]
+    assert "zt/bridge/request/permit_join" in pub
+    # The password reaches the client on stdin, never in an argv `ps` shows.
+    assert "-o /dev/stdin" in pub and "-P" not in pub.split() and "pw" not in pub.split()
+    assert (work / "docker.stdin").read_text() == "-u zigbee2mqtt\n-P pw\n"
 
 
 def test_build_stamps_the_checkouts_version_tag(tmp_path: Path) -> None:

@@ -88,12 +88,13 @@ missing `.env` is left alone, as `parse_env` leaves it.
   - replace `TUNNEL_TOKEN` with `TUNNEL_TOKEN_FILE: /run/secrets/cloudflare_tunnel_token`.
     The pinned cloudflared reads the token from that file
     (`cloudflared tunnel run --help`: `--token-file [$TUNNEL_TOKEN_FILE]`).
-- **A changed token recreates cloudflared.** A secret file's content is not in Compose's
-  config hash, and `write` replaces the file by rename, so a running cloudflared would keep the
-  old token. Setup writes `data/cloudflared.env` holding `SENSABLE_INPUTS_SHA256` over the token
-  file, as it does for Mosquitto (`MOSQUITTO_INPUTS`, `data/mosquitto.env`), and `cloudflared`
-  reads it as an optional `env_file`. A new token changes the hash, so `./sensable up`
-  recreates cloudflared.
+- **A changed token recreates cloudflared.** `docker compose up -d` does not see a secret
+  file's content, and `write` replaces the file by rename, so a running cloudflared would keep
+  the old token. It does see an `env_file`'s content. (`docker compose config --hash` prints a
+  hash that sees neither, so it is not the check.) Setup writes `data/cloudflared.env` holding
+  `SENSABLE_INPUTS_SHA256` over the token file, as it does for Mosquitto (`MOSQUITTO_INPUTS`,
+  `data/mosquitto.env`), and `cloudflared` reads it as an optional `env_file`. A new token
+  changes the hash, so `./sensable up` recreates cloudflared.
 - **The operator's `.env` setting is unchanged.**
 
 ### MQTT credentials through an options file
@@ -188,10 +189,11 @@ setup and `--check` with exit 2 before anything is written, as every other bad k
      token does.
 3. **The token leaves `compose.yaml`'s environment.**
    - `docker compose --profile '*' config` gives `cloudflared` the `cloudflare_tunnel_token`
-     secret, `TUNNEL_TOKEN_FILE=/run/secrets/cloudflare_tunnel_token`, no environment key
-     named exactly `TUNNEL_TOKEN`, and `data/cloudflared.env` as an optional `env_file`.
-   - `docker compose --profile tunnel config --hash cloudflared` differs between two
-     `data/cloudflared.env` files holding different hashes.
+     secret and `TUNNEL_TOKEN_FILE=/run/secrets/cloudflare_tunnel_token`, and no environment
+     key named exactly `TUNNEL_TOKEN`.
+   - On real Docker, as a throwaway project, `up -d --no-deps cloudflared` run again after a
+     change to the token file alone keeps the same container, and after a change to
+     `data/cloudflared.env` recreates it.
    - The pinned cloudflared image, given a token file holding a bad token and no
      `TUNNEL_TOKEN`, reports `Provided Tunnel token is not valid`. That shows it read the file.
 4. **No MQTT password in argv.**
@@ -205,13 +207,13 @@ setup and `--check` with exit 2 before anything is written, as every other bad k
    - `./sensable pair` passes `-u zigbee2mqtt` and `-P <password>` on `mosquitto_pub`'s stdin,
      and the argv `docker` receives holds neither `-P` nor the password. The fake `docker` in
      `tests/ci/test_sensable.py` (`FAKE_DOCKER`) and in `app/tests/test_cli.py` (`RECORDING`)
-     drain and record stdin for this.
+     are extended to drain and record the stdin of a `mosquitto_pub` call.
    - `make e2e` brings the broker up healthy.
 5. **The base topic.**
    - Setup and `--check` refuse each of these base topics, naming the key and writing
      nothing:
      - `#`, `+`, `zb/#`, `a/+/b`
-     - the empty value, a space, and a base holding a space (`z b`)
+     - the empty value, a single space, and a base holding a space (`z b`)
      - non-ASCII letters (`zigbée`)
      - `$SYS`, `zb/$x`
      - an empty level (`a//b`), and a leading or trailing `/`
@@ -267,8 +269,14 @@ setup and `--check` with exit 2 before anything is written, as every other bad k
   current command's are.
 - Existing tests that pin the behavior this changes are updated with it: the tunnel and proxy
   JWKS URL in `app/tests/test_setup.py`, the `swagger-ui-dist@5/` CSP in
-  `test_api_docs_in_dev` (`app/tests/test_api.py`), and the `-u zigbee2mqtt -P pw` assertion
-  in `test_pair_publishes_under_the_base_topic_setup_wrote` (`app/tests/test_cli.py`).
+  `test_api_docs_in_dev` (`app/tests/test_api.py`), the `-u zigbee2mqtt -P pw` assertion
+  in `test_pair_publishes_under_the_base_topic_setup_wrote` (`app/tests/test_cli.py`), and
+  `test_pair_uses_the_app_env_base_topic` (`tests/ci/test_sensable.py`).
+- `pomerium` is out of public DNS's reach, but when the service is gone Docker forwards the
+  name to the host's resolvers, where a search domain or a LAN resolver could still answer it.
+  That residue depends on the host's resolver and is accepted.
+- The two older specs whose JWKS URL this changes, [env-passthrough.md](env-passthrough.md)
+  (criterion 7) and [proxy-tls.md](proxy-tls.md), carry a note pointing here.
 - A newline in the base topic can reach `plan` only from the process environment, which is
   the operator's own; the allowlist refuses it with everything else and it gets no case of its
   own.

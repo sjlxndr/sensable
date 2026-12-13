@@ -146,6 +146,9 @@ def build_verifier(s: Settings) -> IdentityVerifier:
         )
     if not s.auth_jwks_url:
         raise ValueError("SENSABLE_AUTH_JWKS_URL is required for auth_verifier=jwt-header")
+    if not s.auth_audience:
+        # Without it any token the proxy signs for another application would pass.
+        raise ValueError("SENSABLE_AUTH_AUDIENCE is required for auth_verifier=jwt-header")
     return JwtHeaderVerifier(
         header=s.auth_jwt_header,
         jwks_url=s.auth_jwks_url,

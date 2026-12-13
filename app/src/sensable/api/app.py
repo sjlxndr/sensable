@@ -52,7 +52,7 @@ from .deps import require
 from .problems import PROBLEM_RESPONSES, ApiError
 from .routes import router
 from .schemas import DeviceSettingsIn, PanelIn, PanelPutIn
-from .security import DOCS_CSP, Inflight, SecurityMiddleware
+from .security import DOCS_CSP, SWAGGER_CSS, SWAGGER_JS, Inflight, SecurityMiddleware
 
 log = logging.getLogger(__name__)
 
@@ -559,13 +559,20 @@ def create_app(
 
         @app.get("/api/v1/docs", include_in_schema=False)
         async def api_docs() -> HTMLResponse:
-            resp = get_swagger_ui_html(
+            swagger = get_swagger_ui_html(
                 openapi_url=OPENAPI_URL,
                 title=f"{app.title} - Swagger UI",
+                swagger_js_url=SWAGGER_JS[0],
+                swagger_css_url=SWAGGER_CSS[0],
                 swagger_favicon_url="/favicon.ico",
             )
-            resp.headers["Content-Security-Policy"] = DOCS_CSP
-            return resp
+            page = bytes(swagger.body).decode()
+            for attr, (url, sri) in (("src", SWAGGER_JS), ("href", SWAGGER_CSS)):
+                tag = f'{attr}="{url}"'
+                if page.count(tag) != 1:
+                    raise RuntimeError(f"Swagger UI page has {page.count(tag)} of {tag}")
+                page = page.replace(tag, f'{tag} integrity="{sri}" crossorigin="anonymous"')
+            return HTMLResponse(page, headers={"Content-Security-Policy": DOCS_CSP})
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics(request: Request) -> Response:

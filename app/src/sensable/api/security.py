@@ -39,11 +39,22 @@ def _csp(override: dict[str, str] | None = None) -> str:
 
 CSP = _csp()
 # Development only (Settings.api_docs_enabled): FastAPI's Swagger UI page loads its assets
-# from jsdelivr and starts them with an inline script.
+# from jsdelivr and starts them with an inline script. Pinned, with each file's SRI hash; to move
+# the pin, take the new files' hashes with
+# `curl -fsSL <url> | openssl dgst -sha384 -binary | openssl base64 -A`.
+_SWAGGER = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0"
+SWAGGER_JS = (
+    f"{_SWAGGER}/swagger-ui-bundle.js",
+    "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+",
+)
+SWAGGER_CSS = (
+    f"{_SWAGGER}/swagger-ui.css",
+    "sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc",
+)
 DOCS_CSP = _csp(
     {
-        "script-src": "'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/",
-        "style-src": "'self' https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/",
+        "script-src": f"'self' 'unsafe-inline' {SWAGGER_JS[0]}",
+        "style-src": f"'self' {SWAGGER_CSS[0]}",
     }
 )
 
