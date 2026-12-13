@@ -631,6 +631,10 @@ All notable changes to this project are documented here. The format follows
     `.env` recreates cloudflared at the next `./sensable up`.
   - The broker's healthcheck and `./sensable pair` hand the MQTT password to the client on stdin,
     so `ps` no longer shows it.
+
+  After upgrading, run `./sensable build` before `./sensable up`: setup runs inside the app image,
+  and in tunnel mode `up` fails until the new setup has written the token file. That first `up`
+  recreates `app`, `mosquitto` and, in tunnel mode, `cloudflared` once.
 - **Pomerium's signing keys are fetched by its Docker name** in tunnel and proxy modes
   ([#265](https://github.com/sjlxndr/sensable/issues/265)). The app fetched them over plain HTTP
   from the public domain name, which reached Pomerium only through a Docker network alias; with

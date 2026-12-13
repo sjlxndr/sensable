@@ -1177,3 +1177,17 @@ def test_jwt_header_without_an_issuer_starts(no_sensable_env) -> None:  # type: 
     )
     v = build_verifier(s)
     assert isinstance(v, JwtHeaderVerifier) and v.issuer is None
+
+
+@pytest.mark.example_config
+def test_acme_fetches_the_keys_by_the_public_name_over_tls(tmp_path: Path) -> None:
+    # Criterion 7: only the plain-HTTP modes move to the service's name.
+    env = TUNNEL_ENV.replace("SENSABLE_TLS=tunnel", "SENSABLE_TLS=acme").replace(
+        "SENSABLE_CLOUDFLARE_TUNNEL_TOKEN=t0ken\n", ""
+    )
+    root = _repo(tmp_path, env)
+    assert run(root) == 0
+    assert (
+        _app_env(root)["SENSABLE_AUTH_JWKS_URL"]
+        == "https://sensable.example.org/.well-known/pomerium/jwks.json"
+    )

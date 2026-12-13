@@ -65,7 +65,7 @@ class JwtHeaderVerifier:
         *,
         header: str,
         jwks_url: str,
-        audience: str | None,
+        audience: str,
         issuer: str | None,
         algorithms: list[str],
         email_claim: str = "email",
@@ -96,7 +96,6 @@ class JwtHeaderVerifier:
                 issuer=self.issuer,
                 options={
                     "require": ["exp", "iat"],
-                    "verify_aud": self.audience is not None,
                     "verify_iss": self.issuer is not None,
                 },
                 leeway=30,

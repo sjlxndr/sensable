@@ -437,6 +437,10 @@ mention LoRaWAN.
 
 #### [#265](https://github.com/sjlxndr/sensable/issues/265) fix: small hardening items
 
+Decided (2026-12-13, [spec](specs/hardening-items.md)): the issuer stays optional and the app
+refuses `jwt-header` without an audience; Pomerium serves its JWKS whatever the Host, so the
+fetch moved to the name `pomerium` with no Host header. The list below is the issue as filed.
+
 - **`.env` permissions:** it holds the IdP client secret and tunnel token, but
   `cp .env.example .env` leaves it 0644 and setup never tightens or warns. Have setup `chmod 600`
   it, or warn.

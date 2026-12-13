@@ -2,6 +2,7 @@
 import json
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sensable.api.app import create_app
@@ -188,6 +189,24 @@ def test_api_docs_in_dev(settings: Settings) -> None:
         assert "frame-ancestors 'none'" in csp
         other = c.get("/api/v1/site").headers["content-security-policy"]
         assert "cdn.jsdelivr.net" not in other and "'unsafe-inline'" not in other
+
+
+def test_api_docs_refuses_a_page_it_cannot_pin(settings: Settings, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # A Swagger UI page whose asset tag is not there exactly once would go out without its
+    # integrity hash; the route raises instead (docs/specs/hardening-items.md).
+    from fastapi.responses import HTMLResponse
+
+    import sensable.api.app as api_app
+
+    monkeypatch.setattr(api_app, "get_swagger_ui_html", lambda **_: HTMLResponse("<html></html>"))
+    dev = settings.model_copy(update={"api_docs_enabled": True})
+    app = create_app(
+        dev, site_config(), verifier=HeaderVerifier(), background=False, transports=TRANSPORTS
+    )
+    with TestClient(app, base_url="https://sensable.test", raise_server_exceptions=True) as c:
+        c.headers.update({"X-Test-User": "admin@example.com"})
+        with pytest.raises(RuntimeError, match="Swagger UI page has 0 of src="):
+            c.get("/api/v1/docs")
 
 
 def test_openapi_in_sync(settings: Settings) -> None:

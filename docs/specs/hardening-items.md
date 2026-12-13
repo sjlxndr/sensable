@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: small hardening items
 
-Status: draft
+Status: implemented (PR #297)
 
 Issue: [#265](https://github.com/sjlxndr/sensable/issues/265).
 
@@ -72,8 +72,8 @@ fixes is the audience: the app itself refuses to run jwt-header without one.
 Setup runs inside the app image as `SENSABLE_UID`, which `sensable` sets to the invoking user
 (the real user under `sudo`), and `cmd_setup` hands `.env` to that user before it runs setup
 when it runs as root (`fix_owner`), so the chmod is the file owner's. `.env` is single-owner:
-a `.env` owned by another user makes the chmod raise, and setup fails naming the path. A
-missing `.env` is left alone, as `parse_env` leaves it.
+a `.env` owned by another user makes the chmod raise `PermissionError`, whose message names
+the path, and setup stops there. A missing `.env` is left alone, as `parse_env` leaves it.
 
 ### Tunnel token as a file
 

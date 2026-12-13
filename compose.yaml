@@ -211,8 +211,9 @@ services:
     mem_limit: 1g
     networks:
       edge:
-        # The app fetches Pomerium's JWKS at https://<domain>/.well-known/pomerium/jwks.json;
-        # these aliases keep that request inside Docker (no hairpin NAT needed).
+        # Under SENSABLE_TLS=local and acme the app fetches Pomerium's JWKS at
+        # https://<domain>/.well-known/pomerium/jwks.json; these aliases keep that request inside
+        # Docker (no hairpin NAT needed). Under tunnel and proxy it uses the name `pomerium`.
         aliases:
           - ${SENSABLE_DOMAIN:-sensable.localhost}
           - ${SENSABLE_AUTH_DOMAIN:-auth.sensable.localhost}
