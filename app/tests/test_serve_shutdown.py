@@ -22,7 +22,7 @@ import pytest
 from sensable.api.app import create_app
 from sensable.config import Settings
 
-from .conftest import REPO, HeaderVerifier, site_config
+from .conftest import HeaderVerifier, site_config
 from .transports import TRANSPORTS
 
 
@@ -32,11 +32,21 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+# A site config naming no panel kind or designation type, so the test runs with every kind
+# folder deleted (.github/kind-removal).
+SITE = """\
+site: {name: Test Site, timezone: UTC}
+auth:
+  users: [{email: admin@example.com, roles: [admin]}]
+"""
+
+
 def _serve(tmp_path: Path, port: int) -> subprocess.Popen[str]:
     (tmp_path / "users").mkdir(exist_ok=True)
+    (tmp_path / "sensable.yaml").write_text(SITE)
     env = {
         **os.environ,
-        "SENSABLE_CONFIG_FILE": str(REPO / "config" / "sensable.example.yaml"),
+        "SENSABLE_CONFIG_FILE": str(tmp_path / "sensable.yaml"),
         "SENSABLE_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/s.db",
         "SENSABLE_USERS_DIR": str(tmp_path / "users"),
         "SENSABLE_STATIC_DIR": "",
