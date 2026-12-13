@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import pytest
+from images import python_base
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -473,7 +474,7 @@ def test_restore_as_root_takes_no_owner_or_mode_from_the_archive(tmp_path: Path)
             f"{work}:/work",
             "-w",
             "/work",
-            "python:3.13-slim",
+            python_base(),
             "bash",
             "-c",
             script,

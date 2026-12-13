@@ -4,7 +4,7 @@
 
 The stack is a stand-in: the services keep the real ones' names, profiles, mounts, user, read_only
 and tmpfs (STANDIN, which test_the_standin_matches_compose_yaml holds to compose.yaml), the app
-color and Zigbee2MQTT run python:3.13-slim, the app image's base, and timescale runs the image
+color and Zigbee2MQTT run the app image's Python base, and timescale runs the image
 compose.yaml ships. Each test is its own Compose project and publishes no port.
 """
 
@@ -20,8 +20,10 @@ import time
 import uuid
 from pathlib import Path
 
+from images import compose_image, python_base
+
 ROOT = Path(__file__).resolve().parents[2]
-TIMESCALE_IMAGE = "timescale/timescaledb:2.32.2-pg17"
+TIMESCALE_IMAGE = compose_image("timescale")
 
 TMPFS = ["/tmp"]  # noqa: S108 (the containers' own tmpfs, as compose.yaml mounts it)
 # What the stand-in copies from compose.yaml, per service: mounts, and PGDATA for timescale.
@@ -81,8 +83,8 @@ def _compose_yaml(project: str) -> str:
     writer = json.dumps(SQLITE_WRITER)
     return (
         f"name: {project}\nservices:\n"
-        + svc("app-blue", "python:3.13-slim", f"    command: [python, -c, {writer}]\n")
-        + svc("zigbee2mqtt", "python:3.13-slim", "    command: [sleep, infinity]\n")
+        + svc("app-blue", python_base(), f"    command: [python, -c, {writer}]\n")
+        + svc("zigbee2mqtt", python_base(), "    command: [sleep, infinity]\n")
         + svc(
             "timescale",
             TIMESCALE_IMAGE,

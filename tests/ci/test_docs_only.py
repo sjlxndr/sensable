@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 MAIN_URL = "https://github.com/sjlxndr/sensable.git"
@@ -226,6 +227,8 @@ def suite(tmp_path: Path, request):
     (src / ".github").mkdir()
     for name in ("local-suite", "docs-only", "parallel"):
         shutil.copy2(ROOT / ".github" / name, src / ".github" / name)
+    # The suite starts the database from the image this names.
+    shutil.copy2(ROOT / "compose.yaml", src / "compose.yaml")
     write(src / ".gitignore", ".tmp/\n.venv/\n")
     write(src / "README.md", "readme\n")
     write(src / "app.py", "x = 1\n")
@@ -310,6 +313,8 @@ def test_suite_goes_past_gitleaks_on_any_other_head(suite, change):
     lines = log.splitlines()
     venv = next(i for i, line in enumerate(lines) if line.startswith("python3 -m venv"))
     assert any(lines.index(scan) < venv for scan in history_scans(log)), log
+    timescale = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["timescale"]
+    assert any(line.endswith(f" {timescale['image']}") for line in lines[:venv]), log
 
 
 def test_suite_fails_before_gitleaks_when_main_cannot_be_fetched(suite, tmp_path: Path):

@@ -410,8 +410,9 @@ Pomerium route as an option.
   scan (gitleaks) of staged changes, and in the local suite gitleaks scans of the head's files
   and of every commit it adds to `main`, so a secret a later commit removed is still found.
 - Image vulnerability scan (Grype) in the local suite, plus dependency audits: `npm audit` for
-  `web/`, `pip-audit` for the Python environment the suite installs. A docs-only head skips
-  all three and runs only gitleaks. No SBOM is made since
+  `web/`, `pip-audit` for the locked Python dependencies the images install and for the
+  environment the suite installs. A docs-only head skips all three and runs only gitleaks. No
+  SBOM is made since
   [ADR-0019](adr/0019-local-suite-attested-before-merge.md) moved every check off CI.
 
 ## 10. Standards map

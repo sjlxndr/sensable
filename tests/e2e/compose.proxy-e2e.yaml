@@ -3,7 +3,7 @@
 # shared proxy network, plus a curl checker. Loaded after compose.proxy.yaml and compose.e2e.yaml.
 services:
   proxy-nginx:
-    image: nginx:1.31.9-alpine
+    image: nginx:1.31.9-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7
     volumes:
       - ./tests/e2e/nginx-proxy.conf:/etc/nginx/nginx.conf:ro
       - ./data/certs:/certs:ro
@@ -13,7 +13,7 @@ services:
       proxy:
         aliases: [idp.sensable.localhost]
   checker:
-    image: curlimages/curl:8.18.0
+    image: curlimages/curl:8.18.0@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
     profiles: [e2e-check]
     entrypoint: ["sh", "/e2e/proxy_check.sh"]
     volumes:

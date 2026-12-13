@@ -2,8 +2,8 @@
 """The Pomerium image compose.yaml pins, given the config setup renders for lan-only, serves the
 app with no sign-in (docs/specs/lan-only-stack.md, acceptance criterion 6).
 
-An nginx-free stand-in answers as the ingress: python:3.13-slim's http.server, aliased `ingress`
-on port 8000. Pomerium is published on a free loopback port only.
+An nginx-free stand-in answers as the ingress: http.server on the app image's Python base,
+aliased `ingress` on port 8000. Pomerium is published on a free loopback port only.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+
+from images import python_base
 
 from sensable import pomerium
 
@@ -90,7 +92,7 @@ def test_pinned_pomerium_serves_lan_only_without_sign_in(tmp_path: Path) -> None
     try:
         _docker(
             "run", "-d", "--rm", "--name", ingress, "--network", net, "--network-alias", "ingress",
-            "python:3.13-slim", "sh", "-c",
+            python_base(), "sh", "-c",
             "mkdir -p /s/api/v1 && echo from-ingress > /s/index.html"
             " && echo events > /s/api/v1/events && cd /s && exec python -m http.server 8000",
         )  # fmt: skip
