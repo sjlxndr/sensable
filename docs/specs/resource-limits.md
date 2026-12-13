@@ -44,8 +44,8 @@ gives the app time to finish its demotion.
 ### A clean stop
 
 - `sensable serve` runs uvicorn through a `uvicorn.Server` subclass, built by one function that
-  the command and the tests share. Its `shutdown` first closes the active services' bus (read
-  from `self.config.app`: `app.state.svc.bus.close()`, when the app has services), then runs
+  the command and the tests share. Its `shutdown` first closes the active services' bus (on the
+  app it was built with: `app.state.svc.bus.close()`, when the app has services), then runs
   uvicorn's own shutdown. Every event stream then ends at once, as on a demotion, and uvicorn's
   wait for open connections ends with them. The override relies on uvicorn's
   `Server.shutdown(sockets)`, which is not a documented API; criterion 1 is what catches a uvicorn
