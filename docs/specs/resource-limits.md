@@ -50,9 +50,9 @@ gives the app time to finish its demotion.
   wait for open connections ends with them. The override relies on uvicorn's
   `Server.shutdown(sockets)`, which is not a documented API; criterion 1 is what catches a uvicorn
   that changes it, since the hang comes back.
-- `uvicorn.run` exits with status 3 when the server did not start (a lifespan failure, a port
-  already taken). Running the `Server` directly loses that, so `sensable serve` returns 3 itself
-  when `server.started` is false after the run.
+- A server that does not start (a lifespan failure, a port already taken) still exits with status
+  3: uvicorn's `Server.startup` exits with it, whether `uvicorn.run` or the command runs the
+  server.
 - The server is configured with `timeout_graceful_shutdown`, a constant `SHUTDOWN_GRACE` of 5 s in
   `app/src/sensable/__main__.py`. A request that is still running after it, such as one holding a
   demotion in `stopping`, is cancelled, and the lifespan shutdown runs; with `draining` set it
@@ -108,7 +108,9 @@ directory tuned on any earlier host as for a new one. The memory values are what
 `timescaledb-tune` also sizes parallelism and autovacuum by the host's CPU count, which no limit
 caps; on a 96-CPU host it wrote `max_parallel_workers_per_gather=48`. `work_mem` applies to each
 parallel worker of a query, and `maintenance_work_mem` to each autovacuum worker, so those are
-pinned too, at what it picks for 4 CPUs and at Postgres's default number of autovacuum workers:
+pinned too. The parallel settings are what it picks for 4 CPUs. For autovacuum it picks 10
+workers even for 4 CPUs, and 10 times `maintenance_work_mem` is more than the limit, so the pin
+lowers it to Postgres's default of 3, which bounds autovacuum at 384MB:
 
 - `max_parallel_workers_per_gather=2`
 - `max_parallel_workers=4`
@@ -136,17 +138,18 @@ should work but is untested. The arm64 test is
    the server then runs the teardown and stops: "Sensable parked" is logged and the server returns
    within 15 s. A test serves an app from `create_app` with an added route that never returns,
    through the server the command builds, and asks it to exit as SIGTERM does.
-3. `sensable serve` exits non-zero when the server does not start. A test runs the real command
-   on a port already taken.
+3. `sensable serve` exits with status 3 on a port already taken, as `uvicorn.run` does. A test
+   runs the real command; it passes before this change too and guards against losing that.
 4. `docker compose config` gives both app colors a `stop_grace_period` of at least
    `SHUTDOWN_GRACE` plus `Settings().drain_grace_seconds` plus 5 s, and `timescale` 60 s.
 5. `docker compose config`, with every profile enabled, gives every service a `mem_limit`, with
    the values in the table above.
 6. A TimescaleDB container started with the `timescale` service's command and memory limit
-   reports every setting under Postgres memory with `pg_settings.source` `command line`, and
-   `max_connections` 100, both for a new data directory (where `max_connections` is what
-   discriminates: the tune writes 25) and for one whose `postgresql.conf` was written by
-   `timescaledb-tune --memory=64GB`. A test runs it on real Docker.
+   reports every setting listed under Postgres memory, `max_connections` 100 included, with
+   `pg_settings.source` `command line`, both for a new data directory and for one whose
+   `postgresql.conf` was written by `timescaledb-tune --memory=64GB`. The `command line` source
+   discriminates every setting; for a new directory `max_connections` (the tune writes 25) and
+   `autovacuum_max_workers` (10) differ in value too. A test runs it on real Docker.
 7. The README's Requirements call a Raspberry Pi untested and no longer list it beside x86-64,
    and `compose.yaml`'s header says how to raise a limit. These are textual properties, and a
    test reads the two files for them.
