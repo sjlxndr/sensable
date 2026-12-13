@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: README presentation, accurate security claims, and radio-neutral defaults
 
-Status: proposed
+Status: implemented (PR #300)
 
 Issues: [#263](https://github.com/sjlxndr/sensable/issues/263),
 [#273](https://github.com/sjlxndr/sensable/issues/273),
@@ -58,8 +58,8 @@ to #263, which closes once the repository metadata is set after the merge.
    `spa` catch-all) and the health routes are gated by Pomerium alone. Under `jwt-header` the
    issuer is checked only when one is set. Under lan-only, `authorize` takes the identity's
    `trusted_roles` and re-checks no allowlist. The API's description (`/api/v1/openapi.json`,
-   and `/api/v1/docs` where enabled) carries no identity check in the app either; every route in
-   `app/src/sensable/api/routes.py` does.
+   and `/api/v1/docs` where enabled) and `/metrics` carry no identity check in the app either;
+   every route in `app/src/sensable/api/routes.py` does.
 7. **"Containers run as your user, read-only, with all Linux capabilities dropped."** The
    optional `timescale` service sets `read_only: false` and `cap_drop: []`. It keeps the user
    and `no-new-privileges` from `x-hardening`; every other service keeps all four.
@@ -106,8 +106,8 @@ to #263, which closes once the repository metadata is set after the merge.
 - **Identity token:** Pomerium signs an identity token onto each request it forwards. The app
   checks it on every route that serves data (signature, audience and expiry, and the issuer where
   one is set) and re-checks the allowlist, so a proxy misconfiguration fails closed for your
-  data. The rest, such as the web app's own files and the API's description, relies on
-  Pomerium's check alone. lan-only sends no token: the app treats a request from the private
+  data. The rest, such as the web app's own files, the API's description and `/metrics`, relies
+  on Pomerium's check alone. lan-only sends no token: the app treats a request from the private
   networks it is set up for as the admin's, and refuses any other.
 - **Containers:** the bullet keeps its claim and adds "except the optional TimescaleDB
   database, which runs with a writable filesystem and Docker's default capabilities".

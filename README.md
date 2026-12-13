@@ -14,7 +14,8 @@ A self-hosted dashboard, alerting and phone app for your sensors. No Home Assist
 - **Safe to put on the Internet.** Sign-in through Google, GitHub, Microsoft or any OpenID Connect
   provider, an email allowlist and automatic HTTPS. Only signed-in people on the allowlist see
   your devices and readings. The site's name, description and theme color are public, so phones
-  can install the app. The no-sign-in demo (lan-only, below) is for this machine only.
+  can install the app. lan-only, the demo below, has no sign-in: setup allows it only on a
+  loopback or private address, where whoever can reach it is the admin.
 - **One command** to set up, start, back up and restore.
 
 Radios are plug-ins, called transports. Zigbee, through [Zigbee2MQTT](https://www.zigbee2mqtt.io/),
@@ -181,17 +182,17 @@ as reported values.
 
 - Pomerium is the only part of Sensable that takes connections from outside the host. With
   `SENSABLE_TLS=local` or `acme` it publishes ports 80 and 443 and handles HTTPS. With `tunnel`,
-  `cloudflared` dials out to Cloudflare and those ports are bound to loopback
-  ([docs/exposure.md](docs/exposure.md)); with `proxy`, Pomerium publishes no port and your own
+  `cloudflared` dials out to Cloudflare, and [docs/exposure.md](docs/exposure.md) has you bind
+  those ports to loopback; with `proxy`, Pomerium publishes no port and your own
   reverse proxy reaches it over a shared Docker network. In both, HTTPS ends in front of
   Pomerium. The Zigbee2MQTT frontend listens on this host's loopback address unless
   `SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND` puts it on a LAN address.
 - Pomerium signs an identity token onto each request it forwards. The app checks it on every
   route that serves data (signature, audience, expiry, and the issuer where one is set) **and**
   re-checks the allowlist, so a proxy misconfiguration fails closed for your data. The rest, such
-  as the web app's own files and the API's description, relies on Pomerium's check alone.
-  lan-only sends no token: the app treats a request from the private networks it is set up for
-  as the admin's, and refuses any other.
+  as the web app's own files, the API's description and `/metrics`, relies on Pomerium's check
+  alone. lan-only sends no token: the app treats a request from the private networks it is set
+  up for as the admin's, and refuses any other.
 - MQTT is internal only, with a separate account and topic permissions for each service.
 - Containers run as your user, read-only, with all Linux capabilities dropped, except the
   optional TimescaleDB database, which runs with a writable filesystem and Docker's default
