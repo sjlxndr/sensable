@@ -267,9 +267,10 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - **Every service has a memory limit, and TimescaleDB's memory fits its limit**
   ([spec](docs/specs/resource-limits.md), [#256](https://github.com/sjlxndr/sensable/issues/256)).
-  A container that outgrows its limit is restarted rather than starving the host. Postgres gets
-  its memory and worker settings on the command line, so they hold for a database created on any
-  host. `compose.yaml` says how to raise a limit.
+  A container that outgrows its limit is restarted rather than starving the host, where the
+  kernel supports memory limits (`docker info` warns when it does not). Postgres gets its memory
+  and worker settings on the command line, so they hold for a database created on any host.
+  `compose.yaml` says how to raise a limit.
 - **The README calls a Raspberry Pi untested.** It should work, but nothing builds or tests the
   stack on arm64 yet ([#294](https://github.com/sjlxndr/sensable/issues/294)).
 - **The images build from locked dependencies.** The app's and the simulator's Python packages are

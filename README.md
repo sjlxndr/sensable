@@ -55,7 +55,7 @@ IdP client ID, an invalid channel, …).
 
 The first `./sensable up` also builds the app image from this checkout: it downloads the base
 images, builds the web app, updates the OS packages and installs the Python ones, so the first
-start takes longer than later ones, most of all on a Raspberry Pi. No prebuilt image is published
+start takes longer than later ones, most of all on a slower host. No prebuilt image is published
 yet.
 
 **Try it first, on this machine, with no sign-in provider:** in a fresh clone, run

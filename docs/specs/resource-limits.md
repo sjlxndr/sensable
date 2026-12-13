@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: memory limits, a clean stop, and an honest Raspberry Pi claim
 
-Status: draft
+Status: implemented (PR #295)
 
 Issue: [#256](https://github.com/sjlxndr/sensable/issues/256).
 

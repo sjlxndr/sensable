@@ -77,7 +77,12 @@ def test_an_open_event_stream_does_not_hold_the_stop(tmp_path: Path) -> None:
         _wait_healthy(port, proc)
         stream = socket.create_connection(("127.0.0.1", port))
         stream.sendall(b"GET /api/v1/events HTTP/1.1\r\nHost: localhost\r\n\r\n")
-        assert b"retry: 5000" in stream.recv(4096) + stream.recv(4096)
+        stream.settimeout(5)
+        got = b""
+        while b"retry: 5000" not in got:
+            chunk = stream.recv(4096)
+            assert chunk, got
+            got += chunk
         start = time.monotonic()
         proc.send_signal(signal.SIGTERM)
         try:

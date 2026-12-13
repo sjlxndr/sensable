@@ -15,8 +15,10 @@
 # MQTT is never published.
 #
 # Every service has a memory limit (mem_limit), so a runaway container is restarted rather than
-# starving the host (docs/specs/resource-limits.md). To raise one, set it in a compose.override.yaml
-# next to this file; if .env sets COMPOSE_FILE, list the override there too.
+# starving the host (docs/specs/resource-limits.md); `docker info` warns when the host's kernel
+# does not support them. To raise one, set it in a compose.override.yaml next to this file, for
+# both app-blue and app-green in the app's case; if .env sets COMPOSE_FILE, list the override
+# there too.
 name: sensable
 
 x-hardening: &hardening
