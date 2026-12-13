@@ -88,9 +88,9 @@ to #263, which closes once the repository metadata is set after the merge.
   shows. One caption says they show the lan-only demo with the simulator's sample devices.
 - **Commands:** three rows, `standup`, `cutover` and `retire`, worded from `./sensable`'s own
   `usage`. One sentence under the table: `build`, then `up`, upgrades in place; for an upgrade
-  with a way back, `standup` builds the new version and starts it beside the running one (the two run as
-  `app-blue` and `app-green`), `cutover` switches to it, and a `cutover` back returns to the old
-  one until `retire` removes it, linking ADR-0032.
+  with a way back, `standup` builds the new version and starts it beside the running one (the
+  two run as `app-blue` and `app-green`), `cutover` switches to it, and a `cutover` back returns
+  to the old one until `retire` removes it, linking ADR-0032.
 - **Network:** "Pomerium is the only part of Sensable that takes connections from outside the
   host." The same bullet says: under `local` and `acme` it publishes ports 80 and 443; under
   `tunnel` `cloudflared` dials out to Cloudflare, and `docs/exposure.md` has those ports bound

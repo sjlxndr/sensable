@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""sensable: self-hosted Zigbee2MQTT monitoring, alerting and PWA dashboard."""
+"""sensable: self-hosted sensor monitoring, alerting and PWA dashboard."""
 
 from importlib.metadata import PackageNotFoundError, version
 

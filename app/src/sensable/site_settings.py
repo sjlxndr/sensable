@@ -26,7 +26,7 @@ DEFAULT_KEYS = {
     "push": ("enabled", "min_severity", "resolved", "sticky_critical"),
     "display": ("theme", "clock", "range_hours"),
 }
-BRANDING = {"description": "Zigbee sensor monitoring and alerts", "theme_color": "#0f1416"}
+BRANDING = {"description": "Sensor monitoring and alerts", "theme_color": "#0f1416"}
 DEFAULT_APP_NAME = "Sensable"
 
 

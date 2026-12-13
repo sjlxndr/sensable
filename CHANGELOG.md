@@ -265,6 +265,11 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **The installed app's default description names no radio**
+  ([spec](docs/specs/readme-presentation.md), [#276](https://github.com/sjlxndr/sensable/issues/276)).
+  It is now "Sensor monitoring and alerts". A site that stored its branding keeps its own
+  description, and saving only the theme color under **Admin → Site** stored the old default
+  with it. To use the new default there, enter it as the description.
 - **Setup refuses a Zigbee2MQTT base topic that would widen the broker's access**
   ([spec](docs/specs/hardening-items.md), [#265](https://github.com/sjlxndr/sensable/issues/265)).
   `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` must be `/`-separated levels of ASCII letters, digits, `.`,

@@ -34,7 +34,7 @@ BUILT_IN = {
     "push": {"enabled": True, "min_severity": "warning", "resolved": True, "sticky_critical": True},
     "display": {"theme": "system", "clock": None, "range_hours": 24},
 }
-BRANDING = {"description": "Zigbee sensor monitoring and alerts", "theme_color": "#0f1416"}
+BRANDING = {"description": "Sensor monitoring and alerts", "theme_color": "#0f1416"}
 # The areas with their own switches (site-area.md, units-retention.md), as the file sets them.
 SITE = {
     "site": {"name": "Test Site", "timezone": "America/Chicago"},
@@ -357,6 +357,18 @@ def test_the_manifest_is_served_over_a_built_one(settings: Settings, tmp_path: P
     with stack(settings.model_copy(update={"static_dir": tmp_path})) as c:
         name = c.get("/api/v1/site").json()["name"]
         _manifest_is_served(c, name, BRANDING["description"], "#0f1416")
+
+
+def test_the_page_shell_carries_the_default_description() -> None:
+    """web/index.html's description meta tag shows until the app applies the branding in force,
+    so it says what BRANDING says (readme-presentation.md criterion 3). Read as text: the
+    property is the file's content."""
+    from sensable.site_settings import BRANDING as DEFAULT
+
+    page = (Path(__file__).parents[2] / "web" / "index.html").read_text()
+    tag = f'<meta name="description" content="{DEFAULT["description"]}" />'
+    assert page.count('<meta name="description"') == 1
+    assert tag in page
 
 
 def test_get_site_answers_the_branding(c: TestClient) -> None:
