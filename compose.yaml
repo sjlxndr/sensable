@@ -13,6 +13,12 @@
 #
 # Only the proxy publishes ports to the Internet (with compose.proxy.yaml, your own proxy does).
 # MQTT is never published.
+#
+# Every service has a memory limit (mem_limit), so a runaway container is restarted rather than
+# starving the host (docs/specs/resource-limits.md); `docker info` warns when the host's kernel
+# does not support them. To raise one, set it in a compose.override.yaml next to this file, for
+# both app-blue and app-green in the app's case; if .env sets COMPOSE_FILE, list the override
+# there too.
 name: sensable
 
 x-hardening: &hardening
@@ -56,6 +62,10 @@ x-app: &app
     - ./data/certs:/certs:ro
     - ./data/deploy:/deploy:ro  # active_color, written only by ./sensable (atomic rename)
   networks: [mqtt, edge]
+  mem_limit: 768m
+  # A stop waits SHUTDOWN_GRACE (app/src/sensable/__main__.py) for running requests, then the
+  # demotion drains for up to drain_grace_seconds and closes storage.
+  stop_grace_period: 30s
   depends_on:
     mosquitto: { condition: service_healthy }
   healthcheck:
@@ -82,6 +92,7 @@ services:
       - ./data/mosquitto/data:/mosquitto/data
       - ./secrets/mqtt_healthcheck.txt:/run/secrets/mqtt_healthcheck:ro
     networks: [mqtt]
+    mem_limit: 128m
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u healthcheck -P \"$$(cat /run/secrets/mqtt_healthcheck)\" -t '$$SYS/broker/uptime' -C 1 -W 5 >/dev/null"]
       interval: 30s
@@ -110,6 +121,7 @@ services:
       # LAN IP.
       - "${SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND:-127.0.0.1}:${SENSABLE_ZIGBEE2MQTT_FRONTEND_PORT:-8080}:8080"
     networks: [mqtt, edge]
+    mem_limit: 512m
     depends_on:
       mosquitto: { condition: service_healthy }
     healthcheck:
@@ -149,6 +161,7 @@ services:
       # the new inode (the lesson docs/config-reload.md records for Pomerium).
       - ./data/ingress:/etc/nginx/ingress:ro
     networks: [edge]
+    mem_limit: 256m
 
   # Renders data/pomerium/config.yaml from setup's base and the users managed in Sensable, polling
   # every 2 s (docs/specs/users-in-zbui.md). Exits 0 under another verifier, so it is restarted
@@ -159,6 +172,7 @@ services:
     image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     command: ["render-pomerium"]
     network_mode: none
+    mem_limit: 256m
     # Healthy while Pomerium's config is what it would render now.
     healthcheck:
       test: ["CMD", "sensable", "render-pomerium", "--check"]
@@ -192,6 +206,7 @@ services:
       - ./data/pomerium:/pomerium:ro
       - ./data/pomerium/autocert:/data/autocert
       - ./data/certs:/certs:ro
+    mem_limit: 1g
     networks:
       edge:
         # The app fetches Pomerium's JWKS at https://<domain>/.well-known/pomerium/jwks.json;
@@ -215,6 +230,7 @@ services:
     environment:
       TUNNEL_TOKEN: ${SENSABLE_CLOUDFLARE_TUNNEL_TOKEN:-}
     networks: [edge]
+    mem_limit: 256m
     depends_on:
       pomerium: { condition: service_started }
     healthcheck:
@@ -238,6 +254,7 @@ services:
       SENSABLE_SIM_CHANNEL: ${SENSABLE_ZIGBEE2MQTT_CHANNEL:-25}
     secrets: [mqtt_simulator]
     networks: [mqtt]
+    mem_limit: 256m
     depends_on:
       mosquitto: { condition: service_healthy }
 
@@ -247,6 +264,29 @@ services:
     profiles: [timescale]
     read_only: false  # postgres writes outside its data dir (e.g. /var/run/postgresql)
     cap_drop: []
+    # The image tunes postgresql.conf once, when it creates the database, for the memory and CPUs
+    # it sees then. These hold whatever tuned it: timescaledb-tune's picks for 1 GB and 4 CPUs,
+    # with autovacuum at Postgres's default of 3 workers and room for both app colors' pools.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - autovacuum_max_workers=3
+      - -c
+      - max_connections=100
+    mem_limit: 1g
+    stop_grace_period: 60s  # a fast shutdown writes a checkpoint first, slow on an SD card
     environment:
       POSTGRES_USER: ${SENSABLE_POSTGRES_USER:-sensable}
       POSTGRES_DB: ${SENSABLE_POSTGRES_DB:-sensable}

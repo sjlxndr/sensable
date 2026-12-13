@@ -265,6 +265,14 @@ All notable changes to this project are documented here. The format follows
   run `./zbui build` then `./zbui up` so Mosquitto reads the new ACL.
 
 ### Changed
+- **Every service has a memory limit, and TimescaleDB's memory fits its limit**
+  ([spec](docs/specs/resource-limits.md), [#256](https://github.com/sjlxndr/sensable/issues/256)).
+  A container that outgrows its limit is restarted rather than starving the host, where the
+  kernel supports memory limits (`docker info` warns when it does not). Postgres gets its memory
+  and worker settings on the command line, so they hold for a database created on any host.
+  `compose.yaml` says how to raise a limit.
+- **The README calls a Raspberry Pi untested.** It should work, but nothing builds or tests the
+  stack on arm64 yet ([#294](https://github.com/sjlxndr/sensable/issues/294)).
 - **The images build from locked dependencies.** The app's and the simulator's Python packages are
   pinned, with hashes, in `app/requirements.txt` and `simulator/requirements.txt`; the image build
   installs only those files, as wheels, and the local suite audits them. Every image the stack,
@@ -457,6 +465,11 @@ All notable changes to this project are documented here. The format follows
   lines up across cards in a row however many readings each card shows.
 
 ### Fixed
+- **A stop runs the app's demotion** ([#256](https://github.com/sjlxndr/sensable/issues/256)).
+  While a browser had the app open, the app never finished stopping, so Docker killed it after
+  10 s without closing the database. A stop now ends the browsers' live-update streams at once,
+  cancels any request still running after 5 s, and closes storage; the app has 30 s to stop and
+  TimescaleDB 60 s.
 - **The app waits for the database at start** (#259). While the database is not reachable yet
   (a first `up` with TimescaleDB, or a restart while it recovers), the app retries, logging each
   attempt, instead of exiting and restarting until the database is ready. A database that stays

@@ -5,6 +5,42 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import uvicorn
+    from fastapi import FastAPI
+
+# How long a stop waits for requests still running before cancelling them and tearing down
+# (docs/specs/resource-limits.md). compose.yaml's stop_grace_period for the app covers this plus
+# drain_grace_seconds.
+SHUTDOWN_GRACE = 5
+
+
+def build_server(app: FastAPI, host: str, port: int) -> uvicorn.Server:
+    """The server `sensable serve` runs. Its shutdown first ends every `/api/v1/events` stream,
+    as a demotion does: uvicorn waits for open connections before the lifespan teardown, and a
+    stream otherwise stays open until the client goes."""
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets: Any = None) -> None:
+            svc = app.state.svc
+            if svc is not None:
+                svc.bus.close()
+            await super().shutdown(sockets)
+
+    return Server(
+        uvicorn.Config(
+            app,
+            host=host,
+            port=port,
+            log_config=None,
+            proxy_headers=False,
+            server_header=False,
+            timeout_graceful_shutdown=SHUTDOWN_GRACE,
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -119,22 +155,17 @@ def main(argv: list[str] | None = None) -> int:
         print(report[asyncio.run(_check())])
         return 0
 
-    import uvicorn
-
     from . import logs
     from .api.app import create_app
     from .config import Settings
 
     settings = Settings()
     logs.setup(settings.log_level)
-    uvicorn.run(
+    build_server(
         create_app(settings),
         host=getattr(args, "host", "0.0.0.0"),  # noqa: S104
         port=getattr(args, "port", 8000),
-        log_config=None,
-        proxy_headers=False,
-        server_header=False,
-    )
+    ).run()
     return 0
 
 
