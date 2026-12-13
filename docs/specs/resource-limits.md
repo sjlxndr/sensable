@@ -62,9 +62,10 @@ gives the app time to finish its demotion.
 ### Memory limits
 
 Every service in `compose.yaml` gets a `mem_limit`. A limit is a ceiling, not a reservation: it
-makes the kernel kill the container that exceeded it, which its restart policy then brings back, rather than something else on the host. The values leave room above what each service used
-on the owner's x86-64 host (96 CPUs, `docker stats`, 2026-12-13), since several of these
-programs size themselves by CPU count:
+makes the kernel kill the container that exceeded it, which its restart policy then brings back,
+rather than something else on the host. The values leave room above what each service used on
+the owner's x86-64 host (96 CPUs, `docker stats`, 2026-12-13), since several of these programs
+size themselves by CPU count:
 
 | Service | `mem_limit` | Observed |
 |---|---|---|
