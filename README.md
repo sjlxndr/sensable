@@ -22,11 +22,13 @@ is the one available today; generic JSON over MQTT, ChirpStack and The Things Ne
 planned. [docs/specs/transports.md](docs/specs/transports.md) says how a transport is added.
 
 <p>
-  <img src="docs/images/home-desktop.png" width="640" alt="The home page in a desktop browser: a chart of greenhouse and outdoor temperatures over the last six hours, and a card with the porch sensor's temperature and humidity.">
-  <img src="docs/images/location-phone.png" width="195" alt="The Greenhouse location on a phone: the same chart above cards for the greenhouse sensor and the heater plug.">
+  <img src="docs/images/home-desktop.png" width="640" alt="The home page in a desktop browser: a chart of the greenhouse and outdoor temperatures over the last 24 hours, the greenhouse warming well above outdoors in the afternoon, and a card with the porch sensor's temperature and humidity.">
+  <img src="docs/images/location-phone.png" width="195" alt="The Greenhouse location on a phone: the same 24-hour temperature chart above the greenhouse outlet's card, showing it on and drawing 45 W.">
 </p>
 
-*The simulator's sample devices, in the [Try it first](#quick-start) demo below.*
+*The [Try it first](#quick-start) demo with the simulator's three sample devices. For these
+pictures, a day of history was generated from the simulator's weather model; a fresh demo's chart
+starts empty and fills as readings arrive.*
 
 > The first deployment monitors a pop-up greenhouse, so the examples use names like
 > `greenhouse_th`. They're just examples: name your devices and locations whatever you like in

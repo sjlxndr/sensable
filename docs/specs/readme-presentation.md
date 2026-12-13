@@ -85,7 +85,8 @@ to #263, which closes once the repository metadata is set after the merge.
   `docs/specs/transports.md` for how a transport is added.
 - **Screenshots:** a desktop view of the home page and a phone view of a location, PNG, under
   `docs/images/`, placed after the feature list, light theme. Each has alt text saying what it
-  shows. One caption says they show the lan-only demo with the simulator's sample devices.
+  shows. One caption says they show the lan-only demo with the simulator's sample devices, and
+  that their day of history was generated from the simulator's weather model.
 - **Commands:** three rows, `standup`, `cutover` and `retire`, worded from `./sensable`'s own
   `usage`. One sentence under the table: `build`, then `up`, upgrades in place; for an upgrade
   with a way back, `standup` builds the new version and starts it beside the running one (the
@@ -151,8 +152,8 @@ to #263, which closes once the repository metadata is set after the merge.
 10. The README shows a desktop home page and a phone location view, taken from the lan-only
     demo with the simulator, each under 400 KB, each with alt text, and captioned as the
     simulator's sample devices. The README says they were taken from the "Try it first" demo,
-    so they can be retaken the same way. Neither shows an email address or a host name other
-    than `sensable.localhost`.
+    so they can be retaken the same way, and that their history was generated. Neither shows an
+    email address or a host name other than `sensable.localhost`.
 11. CHANGELOG notes the new default description under Changed, and says how a site with the
     old one stored changes it.
 12. The PR body refers to #263 rather than closing it. After the merge, `gh repo view` shows the
@@ -184,7 +185,13 @@ to #263, which closes once the repository metadata is set after the merge.
   `test_e2e.py` saves the default back after renaming the description, so it saves the new one.
 - `docs/specs/site-settings.md` records the default as it was when that spec was written and
   keeps it.
-- Screenshots are in the light theme, which GitHub shows on either theme.
+- Screenshots are in the light theme, which GitHub shows on either theme, at the default
+  24-hour range.
+- A fresh demo has no history, so a day of temperature and humidity readings was written into
+  the scratch stack's database from `Environment` in `simulator/src/sensable_sim/sim.py` at
+  speed 1, joining the live simulator at speed 1, with the plug at its simulated 45 W. The
+  caption says so. The scratch stack ran under its own Compose project, image tag and loopback
+  ports.
 - The metadata is set after the merge rather than before, so the repository page never
   describes a README that is not on `main` yet.
 - No Threat model: the change adds no input from anyone but the owner; it rewords docs, changes
