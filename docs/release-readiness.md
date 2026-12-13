@@ -46,7 +46,7 @@ suite and gitleaks.
 - [x] [#254](https://github.com/sjlxndr/sensable/issues/254) build: lock Python dependencies and pin images by digest
 - [x] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
   (decided: a README note for v0.1.0; publishing is [#279](https://github.com/sjlxndr/sensable/issues/279))
-- [ ] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits
+- [x] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits
 - [ ] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
 - [x] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
   (forward-only note in CHANGELOG's device-ID entry; `cutover` cannot cross 0018)
