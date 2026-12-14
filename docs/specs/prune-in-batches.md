@@ -1,6 +1,6 @@
 # Spec: prune in batches
 
-Status: proposed
+Status: implemented (PR #307)
 
 Issue: [#172](https://github.com/sjlxndr/sensable/issues/172), deferred by
 [units-retention.md](units-retention.md).

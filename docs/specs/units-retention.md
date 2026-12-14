@@ -183,7 +183,8 @@ already holds (no warning for a file with neither section; an invalid body answe
 * `Storage.prune` deletes everything past the cutoff in one transaction, so a large shortening
   holds SQLite's write lock, or runs one long transaction over TimescaleDB's compressed
   chunks, as it does today for a shortening in the file. Pruning in batches:
-  [#172](https://github.com/sjlxndr/zbui/issues/172).
+  [#172](https://github.com/sjlxndr/zbui/issues/172), done in
+  [prune-in-batches.md](prune-in-batches.md).
 
 ## Assumptions
 
