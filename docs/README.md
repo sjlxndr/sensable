@@ -1,7 +1,7 @@
 # Sensable documentation
 
-Most of this folder is design history. To run Sensable you need the five documents under
-Start here; the rest is for contributors and for anyone who wants to know why something is the
+Most of this folder is design history. The five documents under Start here cover running
+Sensable; the rest is for contributors and for anyone who wants to know why something is the
 way it is.
 
 ## Start here
@@ -11,7 +11,7 @@ Read them in this order:
 1. [The top-level README](../README.md): what Sensable is, and the quick start, including the
    demo with simulated devices.
 2. [Hardware day runbook](hardware-day.md): when the Zigbee coordinator and devices arrive,
-   from plugging in the coordinator to real readings on your phone.
+   from the day before you unbox them to real readings on your phone.
 3. [Sign-in providers](idp/README.md): set up Google, GitHub, Microsoft or any OpenID Connect
    provider before you put Sensable on the Internet.
 4. [Putting Sensable on the Internet](exposure.md): choose port forwarding, a Cloudflare Tunnel
@@ -36,9 +36,9 @@ A newcomer can skip these. They record how Sensable came to be the way it is.
 
 - [adr/](adr/): one decision record per significant design choice (MADR format). A superseded
   record names the one that replaced it.
-- [specs/](specs/): one spec per change, with a `Status:` line under its title. A section headed
-  "Requirements as stated by the owner" is the owner's request as given, kept as a working
-  note; the rest of the spec is the agreed design.
+- [specs/](specs/): one spec per change, with a `Status:` line under its title. A section or
+  paragraph headed "Requirements as stated by the owner" is the owner's request as given, kept
+  as a working note; the rest of the spec is the agreed design.
 - [plans/](plans/): working plans for work done in several steps.
 - [release-readiness.md](release-readiness.md): the to-do list before v0.1.0, deleted when the
   last item is done.

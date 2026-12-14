@@ -136,6 +136,9 @@ closes it"); #263's tick was missed by PR #300.
 - Other content of `docs/architecture.md` beyond sections 1, 2's subgraph label, 9's first
   bullet and the title.
 - `CODE_OF_CONDUCT.md` (#298).
+- Calling the Zigbee2MQTT frontend "LAN only" by default, though it binds to loopback
+  (`docs/architecture.md` section 8, the `zigbee2mqtt` ports comment in `compose.yaml`,
+  `.env.example`): [#303](https://github.com/sjlxndr/sensable/issues/303).
 - A test in the suite that checks anchors.
 
 ## Deferred
