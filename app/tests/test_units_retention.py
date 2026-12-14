@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -14,11 +15,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, insert, select, text
 
 from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.push import generate_vapid_pem
+from sensable.storage import repo
 from sensable.storage.repo import ROLLUP_KEY, utcnow
 from sensable.storage.tables import audit_log, kv, messages, readings
 
@@ -483,3 +485,161 @@ def test_the_impact_defaults_to_the_periods_in_force(c: TestClient) -> None:
     set_watermark(c, now)
     assert c.get(IMPACT).json() == {"raw_messages": 1, "readings": 0}
     assert counts(c) == (3, 3)
+
+
+# ---------------------------------------------------------------- pruning in batches (#172)
+OLD = tuple(timedelta(days=d) for d in (40, 39, 38, 37, 36))
+NEW = (timedelta(hours=1), timedelta(hours=2))
+DELETE = re.compile(r"^\s*DELETE FROM (messages|readings)\b", re.IGNORECASE)
+
+
+@contextmanager
+def deleted_per_transaction(c: TestClient) -> Iterator[list[dict[str, int]]]:
+    """Rows each committed transaction deleted from messages and readings, from the engine's
+    events."""
+    engine = svc(c).storage.engine.sync_engine
+    done: list[dict[str, int]] = []
+    current = {"messages": 0, "readings": 0}
+
+    def after(_conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if m := DELETE.match(statement):
+            current[m.group(1).lower()] += cursor.rowcount
+
+    def commit(_conn: Any) -> None:
+        done.append(dict(current))
+        current.update(messages=0, readings=0)
+
+    event.listen(engine, "after_cursor_execute", after)
+    event.listen(engine, "commit", commit)
+    try:
+        yield done
+    finally:
+        event.remove(engine, "after_cursor_execute", after)
+        event.remove(engine, "commit", commit)
+
+
+def test_prune_deletes_in_batches_of_prune_batch_rows(
+    c: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(repo, "PRUNE_BATCH", 2)
+    now = seed(c, *OLD, *NEW)
+    set_watermark(c, now)
+    with deleted_per_transaction(c) as done:
+        c.portal.call(  # type: ignore[union-attr]
+            partial(svc(c).storage.prune, now=now), timedelta(days=20), timedelta(days=5)
+        )
+    assert counts(c) == (2, 2)
+    assert sum(t["messages"] for t in done) == 5
+    assert max(t["messages"] for t in done) <= 2
+    if svc(c).storage.dialect == "sqlite":
+        assert sum(t["readings"] for t in done) == 5
+        assert max(t["readings"] for t in done) <= 2
+
+
+class Boom(Exception):
+    pass
+
+
+def test_a_failed_batch_keeps_the_batches_before_it(
+    c: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(repo, "PRUNE_BATCH", 2)
+    now = seed(c, *OLD, NEW[0])
+    set_watermark(c, now)
+    engine = svc(c).storage.engine.sync_engine
+    seen = 0
+
+    def fail_second(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        nonlocal seen
+        if (m := DELETE.match(statement)) and m.group(1).lower() == "messages":
+            seen += 1
+            if seen == 2:
+                raise Boom
+
+    prune = partial(svc(c).storage.prune, now=now)
+    event.listen(engine, "before_cursor_execute", fail_second)
+    try:
+        with pytest.raises(Boom):
+            c.portal.call(prune, timedelta(days=20), timedelta(days=5))  # type: ignore[union-attr]
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_second)
+    assert counts(c)[0] == 4
+    c.portal.call(prune, timedelta(days=20), timedelta(days=5))  # type: ignore[union-attr]
+    assert counts(c)[0] == 1
+
+
+def test_prune_drops_whole_timescaledb_chunks_before_the_cutoff(c: TestClient) -> None:
+    storage = svc(c).storage
+    if not storage.timescale:
+        pytest.skip("TimescaleDB only")
+    now = utcnow()
+    rows = [
+        {"device_id": "greenhouse_th", "property": "temperature", "ts": now - timedelta(hours=h)}
+        for h in range(0, 40 * 24, 6)
+    ]
+
+    async def go() -> datetime:
+        async with storage.engine.begin() as conn:
+            await conn.execute(insert(readings), [{**r, "value": 20.0} for r in rows])
+            await conn.execute(
+                text(
+                    "SELECT compress_chunk(c, if_not_compressed => true) FROM show_chunks('readings') c"
+                )
+            )
+            starts = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT range_start FROM timescaledb_information.chunks"
+                            " WHERE hypertable_name = 'readings' ORDER BY range_start"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        # A cutoff 3.5 days into a chunk that has two whole chunks before it.
+        return starts[2] + timedelta(days=3, hours=12)  # type: ignore[no-any-return]
+
+    cutoff: datetime = c.portal.call(go)  # type: ignore[union-attr]
+    set_watermark(c, now)
+
+    async def state() -> tuple[int, int, int, int]:
+        async with storage.engine.connect() as conn:
+            before_chunks = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM timescaledb_information.chunks"
+                        " WHERE hypertable_name = 'readings' AND range_end <= :cut"
+                    ),
+                    {"cut": cutoff},
+                )
+            ).scalar_one()
+            spanning = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM timescaledb_information.chunks"
+                        " WHERE hypertable_name = 'readings'"
+                        " AND range_start < :cut AND range_end > :cut"
+                    ),
+                    {"cut": cutoff},
+                )
+            ).scalar_one()
+            older = (
+                await conn.execute(
+                    select(func.count()).select_from(readings).where(readings.c.ts < cutoff)
+                )
+            ).scalar_one()
+            newer = (
+                await conn.execute(
+                    select(func.count()).select_from(readings).where(readings.c.ts >= cutoff)
+                )
+            ).scalar_one()
+            return before_chunks, spanning, older, newer
+
+    chunks_before, spanning, older, newer = c.portal.call(state)  # type: ignore[union-attr]
+    assert chunks_before >= 2 and spanning == 1 and older > 0
+    c.portal.call(  # type: ignore[union-attr]
+        partial(storage.prune, now=now), timedelta(days=20), now - cutoff
+    )
+    assert c.portal.call(state) == (0, 1, 0, newer)  # type: ignore[union-attr]

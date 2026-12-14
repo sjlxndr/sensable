@@ -52,6 +52,8 @@ CONNECT_TIMEOUT = 10.0
 # PostgreSQL's SQLSTATE while it starts or recovers and does not yet accept connections.
 NOT_YET_ACCEPTING = "57P03"
 
+# Most rows one transaction of `Storage.prune` deletes from a table (docs/specs/prune-in-batches.md).
+PRUNE_BATCH = 10_000
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
