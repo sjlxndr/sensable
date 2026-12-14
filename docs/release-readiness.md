@@ -72,7 +72,7 @@ suite and gitleaks.
 - [ ] [#185](https://github.com/sjlxndr/sensable/issues/185) fix(web): the Alerts page shows an acknowledgement past its until
 - [ ] [#197](https://github.com/sjlxndr/sensable/issues/197) Automation rules: a new rule's Reading defaults to the sensor's first numeric property, often Battery
 - [ ] [#230](https://github.com/sjlxndr/sensable/issues/230) e2e: test_device_setting_shows_applied is flaky: the form's status stays empty after the request is applied
-- [ ] Merge or close the open Dependabot PRs before tagging: [#236](https://github.com/sjlxndr/sensable/issues/236), [#237](https://github.com/sjlxndr/sensable/issues/237) and [#238](https://github.com/sjlxndr/sensable/issues/238) merged with PR #283; [#6](https://github.com/sjlxndr/sensable/issues/6) (TypeScript 7) waits for its tools to accept it.
+- [x] Merge or close the open Dependabot PRs before tagging: [#236](https://github.com/sjlxndr/sensable/issues/236), [#237](https://github.com/sjlxndr/sensable/issues/237) and [#238](https://github.com/sjlxndr/sensable/issues/238) merged with PR #283, and #288 to #291 and #293 with PR #305; [#6](https://github.com/sjlxndr/sensable/issues/6) (TypeScript 7) waits for its tools to accept it.
 
 ## Details
 
@@ -332,8 +332,9 @@ x86 and much longer on a Pi, and the README doesn't mention it. Nothing publishe
   from its own issue).
 
 *Update:* PR [#235](https://github.com/sjlxndr/sensable/issues/235) (merged) now stamps the tag or
-commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. Still open: the tag and the
-GitHub release (the label and the changelog are done in PR #304).
+commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. The label and the changelog
+are done in PR #304; `v0.1.0` is tagged at a47519d, with its
+[GitHub release](https://github.com/sjlxndr/sensable/releases/tag/v0.1.0).
 
 #### [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
 
