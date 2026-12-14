@@ -72,9 +72,10 @@ A new `docs/README.md`, which GitHub shows when someone opens `docs/`:
   `CONTRIBUTING.md`, `AGENTS.md` and `CHANGELOG.md`.
 - **Design history**, which a newcomer can skip: `adr/` (one record per significant decision;
   a superseded record names the one that replaced it), `specs/` (one per change, with a
-  `Status:` line; a "Requirements as stated by the owner" section is the owner's request as
-  given, kept as a working note), `plans/` (working plans for work in several steps) and
-  `release-readiness.md` (the to-do list before v0.1.0, deleted when it is done).
+  `Status:` line; a section or paragraph headed "Requirements as stated by the owner" is the
+  owner's request as given, kept as a working note), `plans/` (working plans for work in
+  several steps) and `release-readiness.md` (the to-do list before v0.1.0, deleted when it is
+  done).
 
 The README's Documentation section gains a first line pointing at `docs/README.md`.
 
