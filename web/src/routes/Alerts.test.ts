@@ -148,6 +148,7 @@ test('until it clears is sent as null', async () => {
 
 test('the acknowledged line names who and until when the API does', async () => {
   as('viewer');
+  app.now = Date.parse('2026-12-05T10:00:00Z');
   app.alerts = [
     firing({
       acknowledged: {
@@ -199,4 +200,25 @@ test('an operator withdraws an acknowledgement, and a refusal shows its reason',
     'Withdrew the acknowledgement of Greenhouse heat on Greenhouse sensor.',
   );
   refresh.mockRestore();
+});
+
+test('once until passes on the page clock, the alert shows as not acknowledged', async () => {
+  as('operator');
+  app.now = Date.parse('2026-12-05T11:59:00Z');
+  app.alerts = [
+    firing({
+      acknowledged: { at: '2026-12-05T08:00:00Z', until: '2026-12-05T12:00:00Z', by: null },
+    }),
+  ];
+  render(AlertsPage);
+  await settle();
+  expect(screen.getByText(/^Acknowledged/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Withdraw acknowledgement/ })).toBeTruthy();
+
+  app.now = Date.parse('2026-12-05T12:00:00Z'); // the clock tick, with no new fetch of /alerts
+  await settle();
+  expect(screen.queryByText(/^Acknowledged/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Withdraw/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Acknowledge/ })).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: /^For/ })).toBeTruthy();
 });
