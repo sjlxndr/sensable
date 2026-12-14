@@ -10,8 +10,8 @@ places say only the proxy publishes ports).
 ## Audience
 
 - **A newcomer who has just read the README** and opens `docs/`. They want the few documents
-  that help them run Sensable, in order, and to know which of the other 90-odd files they can
-  skip.
+  that help them run Sensable, in order, and to know which of the other hundred or so files they
+  can skip.
 - **A contributor** reading `docs/architecture.md` or `compose.yaml` to learn what the stack is
   and what it exposes. They act on what those files say, so a statement there that is too broad
   sends them wrong.
@@ -23,9 +23,10 @@ places say only the proxy publishes ports).
 1. **"Label the working notes" against "don't duplicate".** #264 asks for `docs/plans/` and the
    specs' "Requirements as stated by the owner" sections to be labeled as working notes. A label
    in each file repeats the same sentence in every one; a label in the index alone is missed by
-   a reader who lands on a spec from a link. Resolved: the index labels them, once, and each
-   plan already opens with a `Status: planning` line that says what it is. The spec sections
-   stay as they are.
+   a reader who lands on a spec from a link. Resolved: the index labels them, once.
+   `plans/configurability.md` opens with `Status: planning` and `plans/transports-phase2.md`
+   says in its first paragraph that it is a research inventory, so each says what it is to a
+   reader who lands there. The spec sections stay as they are.
 2. **"One short index" against "say what each part is for".** A newcomer needs five links in
    order; the design history needs enough words for a reader to decide to skip it. Resolved: a
    short ordered list first, then one line per folder of history.
@@ -56,7 +57,8 @@ places say only the proxy publishes ports).
    publishes ports"). The `zigbee2mqtt` service also publishes its admin frontend, on
    `${SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND:-127.0.0.1}:${SENSABLE_ZIGBEE2MQTT_FRONTEND_PORT:-8080}`:
    loopback by default, a LAN address when the operator sets one (ADR-0007).
-6. `docs/release-readiness.md` leaves #263 unticked, though PR #300 closed it.
+6. `docs/release-readiness.md` leaves #263 unticked, though #263 is closed (PR #300;
+   `CODE_OF_CONDUCT.md` moved to #298).
 
 ## Design
 
@@ -84,18 +86,20 @@ Each `{#id}` suffix in `blue-green-standup.md` is removed from its heading, and 
 ### architecture.md
 
 - Section 1 says Sensable is a self-hosted monitoring and control app for sensors and switches,
-  whose radios are transport plug-ins ([ADR-0029](../adr/0029-radios-as-transport-plug-ins.md),
-  [transports spec](transports.md)), with Zigbee2MQTT the first and the only one built. The
-  table's Device and Property rows name the transport as the source and keep Zigbee2MQTT as the
+  whose radios are transport plug-ins (links written from `docs/`:
+  `adr/0029-radios-as-transport-plug-ins.md` and `specs/transports.md`), with Zigbee2MQTT the
+  first and the only one built. The table's Device and Property rows name the transport as the source and keep Zigbee2MQTT as the
   example.
 - The title drops "(draft for review)".
-- Section 9's first bullet and the diagram's subgraph label name the Zigbee2MQTT admin frontend
-  as the exception: published on loopback unless the operator binds it to a LAN address.
+- Section 9's first bullet is reworded whole, both sentences: Pomerium is the only service that
+  publishes ports to the Internet; with the `zigbee` profile on, the Zigbee2MQTT admin frontend
+  is published on loopback, or on a LAN address the operator sets; every other service is on
+  internal networks. The diagram's subgraph label names the same exception, briefly.
 
 ### compose.yaml
 
-The header comment names the same exception beside "Only the proxy publishes ports to the
-Internet". Comment only; no service changes.
+The header comment names the same exception, with the `zigbee` profile, in the sentence that
+says only the proxy publishes ports to the Internet. Comment only; no service changes.
 
 ### release-readiness.md
 
@@ -115,8 +119,9 @@ closes it"); #263's tick was missed by PR #300.
 6. `docs/architecture.md` section 1 does not call Sensable a Zigbee2MQTT app, names transports
    as plug-ins with Zigbee2MQTT the first, and links ADR-0029 and `specs/transports.md`.
 7. The title of `docs/architecture.md` is "Architecture".
-8. No tracked file says only the proxy publishes ports without naming the Zigbee2MQTT frontend
-   in the same sentence or label: checked with `git grep -n -i 'only the proxy publishes'`.
+8. `git grep -n -i 'only the proxy publishes' -- ':!docs/specs/docs-index.md'` prints only
+   lines that also name the Zigbee2MQTT frontend (or Z2M frontend). ADR-0012's line already
+   does; the edits keep the exception on the same line as the phrase.
 9. `docs/release-readiness.md` ticks #263 and #264.
 10. `.github/local-suite` passes on the head (through `merge-queue --attest-only`).
 
@@ -140,8 +145,10 @@ None.
 - No anchor test joins the suite: it would need its own copy of GitHub's slug rules, which can
   drift from GitHub's and fail on a correct link. The scratch check in criterion 5 proves this
   change; the one source of these breaks, `{#id}` headings, is checked by criterion 4.
-- The diagram label stays short: "only the proxy publishes ports; Z2M frontend on loopback or
-  LAN".
+- The diagram label stays short: "only the proxy publishes ports, plus the Z2M frontend on
+  loopback or LAN".
 - The `{#id}` form appears only in `blue-green-standup.md` (and in `release-readiness.md`'s
   description of #264, which is prose, not a heading).
 - No Threat model: this change handles no data from outside the repository.
+- No CHANGELOG entry: CONTRIBUTING asks for one for what a user or operator would notice, and
+  nothing here changes what the stack does; the docs index is linked from the README.
