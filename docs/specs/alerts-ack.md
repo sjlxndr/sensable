@@ -1,7 +1,8 @@
 # Spec: acknowledging an alert for the whole site
 
 Status: implemented (PR #162); acknowledging dismisses an alert from the home page, Behavior 7:
-implemented (PR #183). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+implemented (PR #183); the Alerts page drops an acknowledgement past its `until`: implemented
+(PR #308). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 decision D10 of [the configurability plan](../plans/configurability.md), which lands with
 PR #158.
 

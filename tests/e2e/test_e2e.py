@@ -1249,7 +1249,8 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
 def test_manage_alerts_last(browser: Browser) -> None:
     """alerts-switch.md criterion 12: an admin switches alerts to Sensable, adds a rule with three
     levels, sees it fire and escalate on simulated readings, and deletes it; alerts-ack.md
-    criterion 8: in between, acknowledges the alert for an hour and withdraws it;
+    criterion 8: in between, acknowledges the alert for an hour, sees it unacknowledged on a page
+    whose clock has passed the hour, and withdraws it;
     alerts-per-device.md criterion 10: then gives greenhouse_th its own levels, which ease the
     alert, turns its alerts off, which ends it, and back on, which fires it again on the next
     reading; alerts-ack.md criterion 9: last, the acknowledged alert leaves the home page's
@@ -1303,6 +1304,17 @@ def test_manage_alerts_last(browser: Browser) -> None:
         expect(alert).to_contain_text("Acknowledged")
         expect(alert).to_contain_text(", until")
         page.screenshot(path=SHOTS / "alerts-acknowledged.png", full_page=True)
+        # alerts-ack.md, Behavior 7: on a page whose clock passes the hour, the alert shows as not
+        # acknowledged at the page's next tick, with no new fetch of /alerts (#185).
+        later = login(browser, "you@example.com")
+        later.clock.install()
+        later.goto(f"{BASE}/alerts")
+        acked = later.get_by_role("listitem").filter(has_text="E2E heat").filter(has_text="Since")
+        expect(acked).to_contain_text("Acknowledged", timeout=20000)
+        later.clock.fast_forward("01:01:00")
+        expect(acked.get_by_role("button", name="Acknowledge E2E heat")).to_be_visible()
+        expect(acked).not_to_contain_text("Acknowledged")
+        later.context.close()
         alert.get_by_role("button", name="Withdraw acknowledgement of E2E heat").click()
         expect(alert.get_by_role("button", name="Acknowledge E2E heat")).to_be_visible()
         expect(alert).not_to_contain_text("Acknowledged")
