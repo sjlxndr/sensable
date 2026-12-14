@@ -65,7 +65,7 @@ both are editable installs. A change to Python needs the worktree's own `.venv`,
 before installing anything in the worktree: `npm ci`, `pip install` and `make dev-setup` write
 through a link, and `npm ci` empties the primary checkout's `node_modules`.
 
-Python is 3.12+. The images build on Python 3.13 and Node 22 (`app/Dockerfile`); the local
+Python is 3.12+. The images build on Python 3.13 and Node 26 (`app/Dockerfile`); the local
 suite runs the tests on the host's `python3` and Node.
 
 Never run `.github/local-suite` in a checkout whose `.venv` or `web/node_modules` is a link: it
