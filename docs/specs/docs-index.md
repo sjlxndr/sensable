@@ -1,6 +1,6 @@
 # Spec: a docs index, working anchors, and architecture.md as the app is
 
-Status: proposed
+Status: implemented (PR #302)
 
 Issues: [#264](https://github.com/sjlxndr/sensable/issues/264) (docs index and broken heading
 anchors), [#299](https://github.com/sjlxndr/sensable/issues/299) (architecture.md section 1
@@ -81,20 +81,24 @@ The README's Documentation section gains a first line pointing at `docs/README.m
 ### The anchors
 
 Each `{#id}` suffix in `blue-green-standup.md` is removed from its heading, and an
-`<a id="id"></a>` line is put directly above the heading. The 20 links are unchanged.
+`<a id="id"></a>` is put at the start of the heading's text (`## <a id="states"></a>The two
+container states`). On a line of its own above the heading it would start an HTML block,
+which runs to the next blank line and takes the heading with it as raw text. The 20 links are
+unchanged.
 
 ### architecture.md
 
 - Section 1 says Sensable is a self-hosted monitoring and control app for sensors and switches,
   whose radios are transport plug-ins (links written from `docs/`:
   `adr/0029-radios-as-transport-plug-ins.md` and `specs/transports.md`), with Zigbee2MQTT the
-  first and the only one built. The table's Device and Property rows name the transport as the source and keep Zigbee2MQTT as the
-  example.
+  first and the only one built. The table's Device and Property rows name the transport as the
+  source and keep Zigbee2MQTT as the example.
 - The title drops "(draft for review)".
-- Section 9's first bullet is reworded whole, both sentences: Pomerium is the only service that
-  publishes ports to the Internet; with the `zigbee` profile on, the Zigbee2MQTT admin frontend
-  is published on loopback, or on a LAN address the operator sets; every other service is on
-  internal networks. The diagram's subgraph label names the same exception, briefly.
+- Section 9's first bullet is reworded whole, both sentences: only the proxy publishes ports to
+  the Internet (the operator's own proxy, with `SENSABLE_TLS=proxy`); with the `zigbee` profile
+  on, the Zigbee2MQTT admin frontend is published too, on loopback or on a LAN address the
+  operator sets; every other service is on internal networks. The diagram's subgraph label
+  names the same exception, briefly.
 
 ### compose.yaml
 

@@ -11,8 +11,9 @@
 # Overlays (list in COMPOSE_FILE in .env):
 #   compose.proxy.yaml   behind your existing reverse proxy instead (SENSABLE_TLS=proxy)
 #
-# Only the proxy publishes ports to the Internet (with compose.proxy.yaml, your own proxy does).
-# MQTT is never published.
+# Only the proxy publishes ports to the Internet; the Z2M frontend (zigbee profile) publishes
+# one too, on loopback or on the LAN address in SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND (ADR-0007).
+# With compose.proxy.yaml, your own proxy takes the proxy's place. MQTT is never published.
 #
 # Every service has a memory limit (mem_limit), so a runaway container is restarted rather than
 # starving the host (docs/specs/resource-limits.md); `docker info` warns when the host's kernel

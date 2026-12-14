@@ -214,6 +214,7 @@ Details: [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md
 
 ## Documentation
 
+- [Where to start, and what the rest of `docs/` is](docs/README.md)
 - [Architecture](docs/architecture.md) and [decision records](docs/adr/)
 - [Hardware day runbook](docs/hardware-day.md)
 - [Sign-in providers](docs/idp/README.md) · [Exposure options](docs/exposure.md) · [Local
