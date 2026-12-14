@@ -1,7 +1,8 @@
 # Spec: acknowledging an alert for the whole site
 
 Status: implemented (PR #162); acknowledging dismisses an alert from the home page, Behavior 7:
-implemented (PR #183). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
+implemented (PR #183); the Alerts page drops an acknowledgement past its `until`: implemented
+(PR #308). Builds on [alerts-switch.md](alerts-switch.md) (PR #159) and
 decision D10 of [the configurability plan](../plans/configurability.md), which lands with
 PR #158.
 
@@ -118,7 +119,9 @@ pushes.
    * An acknowledged alert shows "Acknowledged `<date and time>`", then " by `<email>`" when
      the API answers `by`, then ", until `<date and time>`" when it has an end, in the site's
      timezone and the user's clock, as the history's times are. An operator or admin sees
-     **Withdraw acknowledgement** on it.
+     **Withdraw acknowledgement** on it. Once its `until` passes on the page's clock (`app.now`),
+     the alert shows as not acknowledged, with **Acknowledge** in place of Withdraw, before
+     `/alerts` is fetched again, as the home page counts it again (#185).
    * A refused request shows the API's reason next to the alert and reads the alerts again;
      changes show only once the server has confirmed them. A change that succeeds is announced
      in a status region, and focus moves to the control that replaced the one used: Withdraw
@@ -131,7 +134,7 @@ pushes.
      ends while it still fires: withdrawn (Behavior 2) or ended by escalation (Behavior 3), on the
      event each sends, or past its `until` (Behavior 4), which the page checks against its own clock
      (`app.now`) as well as on the reminder that follows. The Alerts page lists it as before, with
-     its acknowledged line.
+     its acknowledged line while the acknowledgement is in force.
 
 ## Threat model
 
@@ -182,7 +185,8 @@ Criteria 1 to 7 are tests that fail before the change.
    writes no row; an alert that resolves, or escalates to critical, while an acknowledgement is
    being saved ends unacknowledged in memory and in the database.
 7. The UI: the Acknowledge button and labelled select for an operator and none for a viewer;
-   the acknowledged line with and without `by` and `until`; Withdraw; a refused request's
+   the acknowledged line with and without `by` and `until`, and gone, with Acknowledge back, once
+   `until` passes `app.now` with no new fetch; Withdraw; a refused request's
    reason and its refetch; the announcement and focus after each change; a refetch of `/alerts`
    on the `alert-ack` event. Component tests.
 8. `docs/api/openapi.json` regenerated, including the `alert-ack` event in the `/events`

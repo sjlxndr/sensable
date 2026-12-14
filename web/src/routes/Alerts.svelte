@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import { ackInForce } from '../lib/alerts';
   import { ApiError, get, send } from '../lib/api';
   import { ago, dateTime } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -102,6 +103,7 @@
 {#if app.alerts.length}
   <ul class="list">
     {#each app.alerts as a (a.rule_id + a.device_id)}
+      {@const ack = ackInForce(a, app.now)}
       <li class="card row spread">
         <div>
           <strong>{a.rule_name}</strong> —
@@ -111,12 +113,12 @@
             {a.state === 'pending' ? 'Pending since' : 'Since'}
             {ago(a.since, app.now)}
           </div>
-          {#if a.acknowledged}
-            <div class="small">{acknowledged(a.acknowledged)}</div>
+          {#if ack}
+            <div class="small">{acknowledged(ack)}</div>
           {/if}
           {#if a.state === 'firing' && app.has('operator')}
             <div class="row ack">
-              {#if a.acknowledged}
+              {#if ack}
                 <button
                   id={control(a, 'unack')}
                   disabled={busy[key(a)]}
