@@ -17,8 +17,8 @@ minutes of rows. After an admin shortens retention on **Settings** (for example 
   wait on `PRAGMA busy_timeout=5000` (`Storage.open`) and fail with "database is locked" once the
   delete runs past 5 seconds.
 - **TimescaleDB:** `readings` is a hypertable in 7-day chunks, compressed after 14 days
-  (`0002_timescale`). A `DELETE` over compressed chunks decompresses them inside one long
-  transaction, which needs disk for the decompressed rows while it runs.
+  (`0002_timescale`). A `DELETE` over compressed chunks decompresses the rows it touches inside
+  one long transaction, which needs disk for them while it runs.
 
 ## Current behavior
 
@@ -76,7 +76,8 @@ Tests, in `app/tests/test_units_retention.py` (already in the TimescaleDB list):
 - An index on `readings.ts` for SQLite. The `rowid` batches walk the table in insertion order,
   which is mostly time order (ingest stamps arrival time; migration `0005_derived_humidity`'s
   backfill appended old rows once). A pass scans no more than today's single unindexed `DELETE`,
-  plus at most one full scan for its last batch.
+  plus at most one full scan for its last batch. The same holds for `messages` on every backend,
+  whose only indexes are its `id` and `(device_id, ts)`.
 - Pruning at once when retention is saved; the next maintenance pass still does it.
 
 ## Deferred
@@ -87,6 +88,9 @@ None.
 
 - `PRUNE_BATCH` is 10,000 rows: a few tens of milliseconds of SQLite writes, far under the
   5-second busy timeout, and few enough commits that a year of rows takes seconds, not minutes.
+- Between batches SQLite releases its write lock, and ingest, waiting under `busy_timeout`,
+  usually takes it before the next batch starts; SQLite does not promise that order. A writer
+  that loses a round waits another batch of tens of milliseconds, against a 5-second timeout.
 - Messages and readings are no longer deleted in one transaction together. Nothing reads them as
   a pair, and a partial pass is finished by the next one.
 - Each batch selects the lowest `id` (or `rowid`) values first, so the oldest rows usually go
