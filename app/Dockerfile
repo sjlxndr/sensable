@@ -34,13 +34,11 @@ RUN --mount=type=secret,id=build_ca,required=false \
 # ---- runtime --------------------------------------------------------------
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG VERSION=0.0.0
-ARG REVISION=unknown
 ARG SOURCE=https://github.com/
 LABEL org.opencontainers.image.title="sensable" \
       org.opencontainers.image.description="Self-hosted sensor monitoring, alerting and PWA dashboard" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${SOURCE}"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 # Debian's updates since the base image was built. The three InRelease files are never read:
@@ -67,3 +65,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["sensable", "healthcheck"]
 ENTRYPOINT ["sensable"]
 CMD ["serve"]
+# Last, so the commit changing every build does not rerun the RUN steps above: an ARG is in the
+# environment of every RUN below it.
+ARG REVISION=unknown
+LABEL org.opencontainers.image.revision="${REVISION}"

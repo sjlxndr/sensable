@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The build ref the UI stamps in the corner: ./sensable computes it (tested in test_sensable.py),
-compose passes it as a build arg to both colors, and the Dockerfile's web stage hands it to Vite."""
+compose passes it as a build arg to both colors, and the Dockerfile's web stage hands it to Vite.
+The commit for the image's revision label takes the same route to the runtime stage
+(release-0.1.0.md)."""
 
 import json
 import os
@@ -57,3 +59,29 @@ def test_dockerfile_web_stage_hands_the_ref_to_vite():
     web = (ROOT / "app" / "Dockerfile").read_text().split("AS web", 1)[1].split("AS build", 1)[0]
     assert "ARG SENSABLE_BUILD_REF" in web
     assert 'VITE_BUILD_REF="$SENSABLE_BUILD_REF" npm run build' in web
+
+
+def test_both_colors_receive_the_revision_arg(tmp_path: Path):
+    conf = _config(tmp_path, {"SENSABLE_REVISION": "0123456789abcdef0123456789abcdef01234567"})
+    for name in ("app-blue", "app-green"):
+        args = conf["services"][name]["build"]["args"]
+        assert args["REVISION"] == "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_the_revision_defaults_to_unknown(tmp_path: Path):
+    conf = _config(tmp_path, {})
+    assert conf["services"]["app-blue"]["build"]["args"]["REVISION"] == "unknown"
+
+
+def test_dockerfile_declares_revision_after_the_runtime_stages_last_run():
+    # Textual: the property is the order. An ARG is in the environment of every RUN below it, so a
+    # value that changes with every commit, declared above the apt upgrade and the pip install,
+    # would rerun both on every build. The label must still read it.
+    runtime = (
+        (ROOT / "app" / "Dockerfile").read_text().split("AS build", 1)[1].split("\nFROM ", 1)[1]
+    )
+    lines = runtime.splitlines()
+    arg = lines.index("ARG REVISION=unknown")
+    last_run = max(i for i, line in enumerate(lines) if line.startswith("RUN "))
+    assert arg > last_run
+    assert 'org.opencontainers.image.revision="${REVISION}"' in "\n".join(lines[arg:])

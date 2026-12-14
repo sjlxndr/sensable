@@ -1,6 +1,6 @@
 # Spec: cut v0.1.0
 
-Status: proposed
+Status: implemented (PR #304)
 
 Issue: [#257](https://github.com/sjlxndr/sensable/issues/257) (changelog, version stamp and tag),
 with [#258](https://github.com/sjlxndr/sensable/issues/258)'s migration-0018 note.
@@ -41,8 +41,8 @@ with [#258](https://github.com/sjlxndr/sensable/issues/258)'s migration-0018 not
    UI stamps in its corner (PR #235). Nothing computes the commit.
 4. `setup` refuses a `SENSABLE_*` key in `.env` that is not in `CORE_KEYS`, `PASS_THROUGH` or a
    transport's keys (`known_keys` in `app/src/sensable/setup.py`). Every `SENSABLE_*` variable
-   `compose.yaml`, `compose.proxy.yaml` and `./sensable` read is a known key today; no test
-   keeps it so.
+   `compose.yaml`, `compose.proxy.yaml` and `./sensable` read is a known key today, with the
+   installed transports; no test keeps it so.
 5. `app/pyproject.toml`, `simulator/pyproject.toml` and `web/package.json` all say `0.1.0`. There
    are no git tags.
 
@@ -104,11 +104,10 @@ entry", points at the `0.1.0` entry's upgrade paragraph instead.
    fake `docker` in a git checkout, `tests/ci/test_sensable.py`).
 2. `docker compose config` gives both `app-blue` and `app-green` a `REVISION` build arg equal to
    `SENSABLE_REVISION`, and `unknown` when it is unset (`tests/ci/test_build_ref.py`).
-3. Every `${SENSABLE_X` interpolation in `compose.yaml` and `compose.proxy.yaml`, and every
-   `SENSABLE_X` name in `./sensable`, is in `known_keys(installed())` (a test in
-   `app/tests/test_setup.py`). The container-side names under `environment:`, such as
-   `SENSABLE_CONFIG_FILE`, are not interpolations and are not checked. The test is shown
-   failing with `REVISION` missing from `CORE_KEYS`.
+3. Every `${SENSABLE_X` interpolation in the app image's build args (`app-blue`'s, from the
+   `x-app` anchor) is in `CORE_KEYS`, and they include `SENSABLE_REVISION` (a test in
+   `app/tests/test_setup.py`). The test is shown failing with `REVISION` missing from
+   `CORE_KEYS`.
 4. In a directory that is not a git checkout, `./sensable build` passes `SENSABLE_REVISION` as
    `unknown` (`tests/ci/test_sensable.py`).
 5. `app/Dockerfile` declares `ARG REVISION` after the runtime stage's last `RUN` (a textual test
@@ -147,6 +146,9 @@ None.
 - `REVISION` in `CORE_KEYS` lets `.env` set a key that has no effect, since `./sensable` always
   exports `SENSABLE_REVISION` and Compose prefers the shell's value; `SENSABLE_BUILD_REF` is the
   same. The key is there because Compose reads it.
+- Criterion 3 checks the app image's build args, not every name Compose reads: the rest include
+  `SENSABLE_ZIGBEE2MQTT_*`, which only the installed transport makes known, and a core test must
+  pass with every transport folder deleted (`.github/kind-removal`).
 - The link references to the release and the compare are dead between the merge and the tag.
 - The README gets no migration-0018 note (#258 named it too): the README is for a fresh
   install, which never crosses 0018; the changelog carries it.
