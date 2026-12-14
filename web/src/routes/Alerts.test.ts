@@ -88,6 +88,7 @@ const as = (role: string) => {
 beforeEach(() => {
   send.mockReset();
   app.site = { timezone: 'UTC' } as Site;
+  app.now = Date.now();
 });
 
 test('an operator acknowledges a firing alert for the chosen time; a viewer cannot', async () => {

@@ -1305,7 +1305,7 @@ def test_manage_alerts_last(browser: Browser) -> None:
         expect(alert).to_contain_text(", until")
         page.screenshot(path=SHOTS / "alerts-acknowledged.png", full_page=True)
         # alerts-ack.md, Behavior 7: on a page whose clock passes the hour, the alert shows as not
-        # acknowledged at the page's next tick, with no new fetch of /alerts (#185).
+        # acknowledged at the page's next tick (#185).
         later = login(browser, "you@example.com")
         later.clock.install()
         later.goto(f"{BASE}/alerts")

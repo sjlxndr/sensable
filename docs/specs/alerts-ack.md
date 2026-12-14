@@ -134,7 +134,7 @@ pushes.
      ends while it still fires: withdrawn (Behavior 2) or ended by escalation (Behavior 3), on the
      event each sends, or past its `until` (Behavior 4), which the page checks against its own clock
      (`app.now`) as well as on the reminder that follows. The Alerts page lists it as before, with
-     its acknowledged line.
+     its acknowledged line while the acknowledgement is in force.
 
 ## Threat model
 
