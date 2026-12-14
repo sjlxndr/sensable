@@ -82,7 +82,7 @@ facts force a single writer and shape the standup:
   *parked* rather than fully initialized (below), and why the old color is quiesced to *parked* before
   the new one promotes.
 
-## The two container states {#states}
+## <a id="states"></a>The two container states
 
 Role is derived, not stored on the container: a container is **active** when its immutable
 `SENSABLE_COLOR` equals `data/deploy/active_color`, and otherwise it is **parked**. Those are the two
@@ -168,7 +168,7 @@ unrecognized string, so still neutral per [the watched file](#active-color)), ch
 string so the echo is unambiguous. A container is ready only when settled `active`; `active` keeps
 readiness's current meaning (database, and MQTT connected).
 
-## Role from one watched file {#active-color}
+## <a id="active-color"></a>Role from one watched file
 
 `data/deploy/active_color` holds `blue`, `green`, or a **neutral** value (empty, absent, or any
 unrecognized string, which all mean "no color is active"). Each container reads it at start and
@@ -190,7 +190,7 @@ switch changes Pomerium. The ingress proxies to the active color; a switch rewri
 reloads it (`nginx -s reload`, a graceful drain). The auth layer is untouched per switch. Details of
 the ingress container are in [The ingress](#ingress).
 
-### The cutover quiesces, promotes, then switches {#handoff}
+### <a id="handoff"></a>The cutover quiesces, promotes, then switches
 
 `blue` and `green` are separate processes in separate containers. Their only shared signal is
 `active_color`, and each has only its own view of it; an in-process lock cannot coordinate the two.
@@ -312,7 +312,7 @@ later version bump does not rewrite Pomerium (the indirection is what removes pe
 churn). `pomerium-render` runs the app image; because its rendered output no longer varies with the
 app version, recreating it on a new image does not change Pomerium's config.
 
-## Migrations and rollback {#migrations-and-rollback}
+## <a id="migrations-and-rollback"></a>Migrations and rollback
 
 * **Migration runs at promotion, on the active container only.** A `parked` container does not
   migrate, so a `standup` never touches the shared schema. At promotion the target is the sole writer
@@ -368,7 +368,7 @@ app version, recreating it on a new image does not change Pomerium's config.
   (`./sensable backup`) and recreates in place (the current `./sensable up` path, a brief downtime),
   and `cutover` back is not offered.
 
-## The ingress {#ingress}
+## <a id="ingress"></a>The ingress
 
 * **Image:** a pinned `nginxinc/nginx-unprivileged` tag, which is built to run non-root and read-only;
   it takes the `x-hardening` anchor (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, non-root
@@ -401,7 +401,7 @@ app version, recreating it on a new image does not change Pomerium's config.
 * The ingress publishes no host port; it is reached only from inside the `edge` network, exactly as
   `app:8000` is today.
 
-## Compose changes and the callers of the `app` service {#callers}
+## <a id="callers"></a>Compose changes and the callers of the `app` service
 
 Renaming the `app` service to `app-blue` and `app-green` (one anchor, profiles `blue` and `green`)
 touches every caller of the name. Searched from the repo root; each is updated by this change:
@@ -578,7 +578,7 @@ Each names a test shape.
 * No blue/green for Mosquitto, Zigbee2MQTT, the simulator, Pomerium or Timescale. Only the app.
 * No contract (destructive) migrations in a blue/green release; they wait for a later release.
 
-## Deferred {#deferred}
+## <a id="deferred"></a>Deferred
 
 * Asset and API skew during a switch: a browser holding the old PWA's hashed assets or an old service
   worker precache list may request paths the new image no longer serves until it reloads. File an issue
