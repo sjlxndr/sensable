@@ -11,7 +11,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, delete, event, func, insert, select, text, update
+from sqlalchemy import (
+    ColumnElement,
+    Table,
+    and_,
+    delete,
+    event,
+    func,
+    insert,
+    literal_column,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.engine import Row
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -52,6 +64,8 @@ CONNECT_TIMEOUT = 10.0
 # PostgreSQL's SQLSTATE while it starts or recovers and does not yet accept connections.
 NOT_YET_ACCEPTING = "57P03"
 
+# Most rows one transaction of `Storage.prune` deletes from a table (docs/specs/prune-in-batches.md).
+PRUNE_BATCH = 10_000
 ROLLUP_KEY = "rollup_watermark"
 LOCATIONS_SOURCE_KEY = "locations.source"
 DEVICE_SETTINGS_SOURCE_KEY = "device_settings.source"
@@ -454,12 +468,39 @@ class Storage:
     async def prune(
         self, raw_messages: timedelta, readings_keep: timedelta, now: datetime | None = None
     ) -> None:
+        """Delete raw messages and readings past retention a bounded amount at a time, so a large
+        shortening never holds ingest's writes for long: `PRUNE_BATCH` rows per transaction, and
+        whole chunks of readings on TimescaleDB."""
         now = now or utcnow()
-        async with self.engine.begin() as conn:
-            await conn.execute(delete(messages).where(messages.c.ts < now - raw_messages))
+        await self._delete_in_batches(messages, messages.c.id, messages.c.ts < now - raw_messages)
+        async with self.engine.connect() as conn:
             cutoff = await self._readings_cutoff(conn, now, readings_keep)
-            if cutoff is not None:
-                await conn.execute(delete(readings).where(readings.c.ts < cutoff))
+        if cutoff is None:
+            return
+        if self.dialect == "sqlite":
+            await self._delete_in_batches(readings, literal_column("rowid"), readings.c.ts < cutoff)
+            return
+        async with self.engine.begin() as conn:
+            if self.timescale:
+                await conn.execute(
+                    text(
+                        "SELECT drop_chunks('readings', older_than => CAST(:cutoff AS timestamptz))"
+                    ),
+                    {"cutoff": cutoff},
+                )
+            await conn.execute(delete(readings).where(readings.c.ts < cutoff))
+
+    async def _delete_in_batches(
+        self, table: Table, key: ColumnElement[Any], where: ColumnElement[bool]
+    ) -> None:
+        """Delete the rows of `table` that `where` selects, `PRUNE_BATCH` of them per
+        transaction, chosen by `key`."""
+        while True:
+            batch = select(key).select_from(table).where(where).order_by(key).limit(PRUNE_BATCH)
+            async with self.engine.begin() as conn:
+                deleted = (await conn.execute(delete(table).where(key.in_(batch)))).rowcount
+            if deleted < PRUNE_BATCH:
+                return
 
     async def prune_counts(
         self, raw_messages: timedelta, readings_keep: timedelta, now: datetime | None = None

@@ -65,7 +65,7 @@ suite and gitleaks.
 
 ### Existing issues that bear on the release
 
-- [ ] [#172](https://github.com/sjlxndr/sensable/issues/172) Storage.prune: delete in batches
+- [x] [#172](https://github.com/sjlxndr/sensable/issues/172) Storage.prune: delete in batches
 - [x] [#178](https://github.com/sjlxndr/sensable/issues/178) web: minimatch advisory GHSA-3924-r96c-gp9w (low) on main
   (fixed by the Dependabot bundle, PR #283)
 - [ ] [#171](https://github.com/sjlxndr/sensable/issues/171) Charts: a short window older than the readings period draws nothing
