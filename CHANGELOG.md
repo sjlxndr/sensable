@@ -15,20 +15,21 @@ The first release: a self-hosted dashboard, alerting and phone app for your sens
 - **Devices.** Radios are plug-ins, called transports
   ([ADR-0029](docs/adr/0029-radios-as-transport-plug-ins.md)); Zigbee, through Zigbee2MQTT, is
   the one this release ships. Every device it reports is discovered with its properties. Admins
-  pair, set up, rename, label, locate, re-interview and remove devices from the UI, and, with
-  **Firmware updates** on, update a device's firmware; with device control on, operators and
-  admins switch devices and change the settings stored on them.
+  set up, rename, label, locate and re-interview devices from the UI; with **Pairing** on, they
+  pair and remove them, and with **Firmware updates** on, update their firmware. With device
+  control on, operators and admins switch devices and change the settings stored on them.
   Dew point and absolute humidity are calculated for every temperature and humidity sensor.
 - **Dashboard.** A home page of locations, each with its devices' cards and chart panels, a
   Devices page, and a page per device with charts from 6 hours to a year. Admins choose what a
   device's card shows and a chart line's color; each user sets their own theme, clock, muted
   alerts and time range on **Settings**.
-- **Alerts and push.** Thresholds on any reading, plus offline, stale, low-battery and
-  firmware-available alerts, with hold times, hysteresis, re-notify limits and per-device
-  settings. Anyone handling an alert can acknowledge it for everyone. Notifications reach the
-  installed phone app (PWA) by Web Push.
-- **Automations.** Rules on a plug's page switch it from sensor readings, with a winner when
-  rules disagree, a fallback when a sensor goes quiet, and a pause after it is switched by hand
+- **Alerts and push.** Thresholds on any reading, plus offline, stale and low-battery alerts
+  (and firmware-available, off by default), with hold times, hysteresis, re-notify
+  limits and per-device settings. Operators and admins can acknowledge an alert for everyone.
+  Notifications reach the installed phone app (PWA) by Web Push.
+- **Automations.** While device control is on, rules that admins write on a plug's page switch
+  it from sensor readings, with a winner when rules disagree, a fallback when a sensor goes
+  quiet, and a pause after it is switched by hand
   ([ADR-0027](docs/adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)); a
   location's page lists the rules acting there.
 - **Sign-in and exposure.** Pomerium signs people in through Google, GitHub, Microsoft or any
@@ -39,13 +40,13 @@ The first release: a self-hosted dashboard, alerting and phone app for your sens
 - **Operations.** `./sensable` sets up, checks, starts, stops, backs up and restores the stack,
   and upgrades the app blue/green (`standup`, `cutover`, `retire`) with a rollback by cutting
   back. SQLite by default, or PostgreSQL with TimescaleDB. A simulator publishes three devices'
-  traffic for a demo before the hardware arrives.
+  traffic for a demo before the hardware arrives. An image built with `./sensable build` names
+  the commit it was built from in its `org.opencontainers.image.revision` label.
 - **Security baseline.** Containers run as non-root with a read-only root file system and no
   capabilities where the image allows, and each has a memory limit; a strict Content Security
   Policy; MQTT is never published, and the broker gives each client its own account and topics.
   Python dependencies are locked with hashes and every image is pinned by digest. The image
-  carries its license notices, and its `org.opencontainers.image.revision` label names the
-  commit it was built from.
+  carries its license notices.
 
 ### Upgrading from a checkout of `main` before this release
 

@@ -332,8 +332,8 @@ x86 and much longer on a Pi, and the README doesn't mention it. Nothing publishe
   from its own issue).
 
 *Update:* PR [#235](https://github.com/sjlxndr/sensable/issues/235) (merged) now stamps the tag or
-commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. Still open: the image's
-`org.opencontainers.image.revision` label (`REVISION` is never passed), the changelog and the tag.
+commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. Still open: the tag and the
+GitHub release (the label and the changelog are done in PR #304).
 
 #### [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
 

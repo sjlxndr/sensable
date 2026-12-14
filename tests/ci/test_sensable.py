@@ -186,7 +186,8 @@ def test_build_stamps_the_checkouts_version_tag(tmp_path: Path) -> None:
 
 def test_build_outside_a_git_checkout_stamps_revision_unknown(tmp_path: Path) -> None:
     work = _repo(tmp_path)
-    r, lines = run(work, "build")
+    # Stop git's search at tmp_path, so a temp dir inside some other checkout still counts as none.
+    r, lines = run(work, "build", GIT_CEILING_DIRECTORIES=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "REVISION=unknown" in lines
 
