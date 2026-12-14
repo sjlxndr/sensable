@@ -797,7 +797,7 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     assert manifest["name"] == admin.evaluate("fetch('/api/v1/site').then(r=>r.json())")["name"]
     section.screenshot(path=SHOTS / "site-settings.png")
 
-    save("system", "Zigbee sensor monitoring and alerts")
+    save("system", "Sensor monitoring and alerts")
     expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
 
 

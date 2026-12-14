@@ -1,9 +1,8 @@
 # Sensable
 
-A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
-[Zigbee2MQTT](https://www.zigbee2mqtt.io/). No Home Assistant required.
+A self-hosted dashboard, alerting and phone app for your sensors. No Home Assistant required.
 
-- **Any Zigbee2MQTT device.** Devices are discovered automatically. Temperature and humidity
+- **Any Zigbee2MQTT device, discovered automatically.** Temperature and humidity
   sensors get charts and alerts out of the box; plugs, valves and other sensors show whatever
   they report, with no code changes.
 - **Alerts that don't nag.** Thresholds on any reading, plus offline, stale and low-battery
@@ -13,9 +12,24 @@ A self-hosted dashboard, alerting and phone app for **Zigbee sensors**, built on
 - **Installable phone app (PWA)** with push notifications. Works on Android, and on iPhone/iPad
   once added to the Home Screen (iOS 16.4+).
 - **Safe to put on the Internet.** Sign-in through Google, GitHub, Microsoft or any OpenID Connect
-  provider, an email allowlist, automatic HTTPS, and nothing reaches the app without a verified
-  identity.
+  provider, an email allowlist and automatic HTTPS. Only signed-in people on the allowlist see
+  your devices and readings. The site's name, description and theme color are public, so phones
+  can install the app. lan-only, the demo below, has no sign-in: setup allows it only on a
+  loopback or private address, where whoever can reach it is the admin.
 - **One command** to set up, start, back up and restore.
+
+Radios are plug-ins, called transports. Zigbee, through [Zigbee2MQTT](https://www.zigbee2mqtt.io/),
+is the one available today; generic JSON over MQTT, ChirpStack and The Things Network are
+planned. [docs/specs/transports.md](docs/specs/transports.md) says how a transport is added.
+
+<p>
+  <img src="docs/images/home-desktop.png" width="640" alt="The home page in a desktop browser: a chart of the greenhouse and outdoor temperatures over the last 24 hours, the greenhouse warming well above outdoors in the afternoon, and a card with the porch sensor's temperature and humidity.">
+  <img src="docs/images/location-phone.png" width="195" alt="The Greenhouse location on a phone: the same 24-hour temperature chart above the greenhouse outlet's card, showing it on and drawing 45 W.">
+</p>
+
+*The [Try it first](#quick-start) demo with the simulator's three sample devices. For these
+pictures, a day of history was generated from the simulator's weather model; a fresh demo's chart
+starts empty and fills as readings arrive.*
 
 > The first deployment monitors a pop-up greenhouse, so the examples use names like
 > `greenhouse_th`. They're just examples: name your devices and locations whatever you like in
@@ -101,6 +115,14 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `./sensable backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
 | `./sensable check` | run every check setup runs, without changing anything |
 | `./sensable build` | rebuild the images; run it after `git pull`, then `./sensable up` (setup runs inside the app image, so an old image rejects settings it doesn't know) |
+| `./sensable standup [color]` | build the new version and bring the idle color up beside the active one (parked), ready to cut over |
+| `./sensable cutover [color]` | switch the active color: demote the old one, promote the target, move the ingress |
+| `./sensable retire [color]` | stop and remove the now-idle color after a cutover |
+
+`build`, then `up`, upgrades in place. For an upgrade with a way back, `standup` starts the new
+version beside the running one (the app runs as two colors, `app-blue` and `app-green`),
+`cutover` switches to it, and a `cutover` back returns to the old one until `retire` removes it
+([ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)).
 
 ## Configuration
 
@@ -158,12 +180,23 @@ as reported values.
 
 ## Security model (short version)
 
-- Only Pomerium listens on the network. It handles HTTPS and sign-in and only forwards requests
-  from allowlisted users.
-- Each request carries a signed identity token. The app verifies it (signature, issuer, audience,
-  expiry) **and** re-checks the allowlist, so a proxy misconfiguration fails closed.
+- Pomerium is the only part of Sensable that takes connections from outside the host. With
+  `SENSABLE_TLS=local` or `acme` it publishes ports 80 and 443 and handles HTTPS. With `tunnel`,
+  `cloudflared` dials out to Cloudflare, and [docs/exposure.md](docs/exposure.md) has you bind
+  those ports to loopback; with `proxy`, Pomerium publishes no port and your own
+  reverse proxy reaches it over a shared Docker network. In both, HTTPS ends in front of
+  Pomerium. The Zigbee2MQTT frontend listens on this host's loopback address unless
+  `SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND` puts it on a LAN address.
+- Pomerium signs an identity token onto each request it forwards. The app checks it on every
+  route that serves data (signature, audience, expiry, and the issuer where one is set) **and**
+  re-checks the allowlist, so a proxy misconfiguration fails closed for your data. The rest, such
+  as the web app's own files, the API's description and `/metrics`, relies on Pomerium's check
+  alone. lan-only sends no token: the app treats a request from the private networks it is set
+  up for as the admin's, and refuses any other.
 - MQTT is internal only, with a separate account and topic permissions for each service.
-- Containers run as your user, read-only, with all Linux capabilities dropped.
+- Containers run as your user, read-only, with all Linux capabilities dropped, except the
+  optional TimescaleDB database, which runs with a writable filesystem and Docker's default
+  capabilities.
 - Secrets are generated locally and never committed.
 
 Details: [docs/architecture.md](docs/architecture.md), [SECURITY.md](SECURITY.md).
