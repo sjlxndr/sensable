@@ -30,6 +30,9 @@ unset COMPOSE_FILE
 # The checkout's version tag, else its commit, else "unknown": compose passes it as a build arg and
 # the UI stamps it in the corner (web VersionStamp.svelte). Set it in the environment to override.
 export SENSABLE_BUILD_REF="${SENSABLE_BUILD_REF:-$(git describe --tags --always --dirty 2>/dev/null || echo unknown)}"
+# The checkout's full commit, else "unknown": compose passes it as the REVISION build arg, which
+# the image's org.opencontainers.image.revision label carries.
+export SENSABLE_REVISION="${SENSABLE_REVISION:-$(git rev-parse --verify HEAD 2>/dev/null || echo unknown)}"
 
 dc() { docker compose "$@"; }
 

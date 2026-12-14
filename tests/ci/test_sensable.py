@@ -25,7 +25,7 @@ printf 'PROFILES=%s AC=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$F
 # What a client reads its options from (docs/specs/hardening-items.md, criterion 4).
 case "$*" in *mosquitto_pub*) cat > "$FAKE_DOCKER_STDIN" ;; esac
 # Record the build ref compose would stamp, so a test can check ./sensable computed it.
-case "$*" in *" build "*|*" build") printf 'BUILD_REF=%s\n' "${SENSABLE_BUILD_REF:-}" >> "$FAKE_DOCKER_LOG" ;; esac
+case "$*" in *" build "*|*" build") printf 'BUILD_REF=%s\nREVISION=%s\n' "${SENSABLE_BUILD_REF:-}" "${SENSABLE_REVISION:-}" >> "$FAKE_DOCKER_LOG" ;; esac
 
 case "$*" in
   "compose version --short") echo 2.40.0 ;;
@@ -169,9 +169,27 @@ def test_build_stamps_the_checkouts_version_tag(tmp_path: Path) -> None:
         check=True,
     )
     subprocess.run(["git", "tag", "v3.2.1"], cwd=work, env=git_env, check=True)
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=work,
+        env=git_env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     r, lines = run(work, "build")
     assert r.returncode == 0, r.stderr
     assert "BUILD_REF=v3.2.1" in lines
+    # The full commit, for the image's org.opencontainers.image.revision label (release-0.1.0.md).
+    assert f"REVISION={head}" in lines
+
+
+def test_build_outside_a_git_checkout_stamps_revision_unknown(tmp_path: Path) -> None:
+    work = _repo(tmp_path)
+    # Stop git's search at tmp_path, so a temp dir inside some other checkout still counts as none.
+    r, lines = run(work, "build", GIT_CEILING_DIRECTORIES=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "REVISION=unknown" in lines
 
 
 def test_setup_uses_the_env_image_and_version(tmp_path: Path) -> None:

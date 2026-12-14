@@ -47,9 +47,9 @@ suite and gitleaks.
 - [x] [#255](https://github.com/sjlxndr/sensable/issues/255) build: publish prebuilt multi-arch images
   (decided: a README note for v0.1.0; publishing is [#279](https://github.com/sjlxndr/sensable/issues/279))
 - [x] [#256](https://github.com/sjlxndr/sensable/issues/256) test: Raspberry Pi / arm64 support and resource limits (decided: the README calls a Pi untested; the arm64 test is [#294](https://github.com/sjlxndr/sensable/issues/294))
-- [ ] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
+- [x] [#257](https://github.com/sjlxndr/sensable/issues/257) chore: cut v0.1.0: changelog, version stamp and tag
 - [x] [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
-  (forward-only note in CHANGELOG's device-ID entry; `cutover` cannot cross 0018)
+  (forward-only note in CHANGELOG's `0.1.0` upgrade steps; `cutover` cannot cross 0018)
 - [x] [#259](https://github.com/sjlxndr/sensable/issues/259) fix(app): retry the database connection at start
 - [x] [#260](https://github.com/sjlxndr/sensable/issues/260) chore: license notices in the image and web bundle, and SPDX headers
 - [x] [#261](https://github.com/sjlxndr/sensable/issues/261) docs: architecture.md lists transports that don't exist
@@ -332,8 +332,8 @@ x86 and much longer on a Pi, and the README doesn't mention it. Nothing publishe
   from its own issue).
 
 *Update:* PR [#235](https://github.com/sjlxndr/sensable/issues/235) (merged) now stamps the tag or
-commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. Still open: the image's
-`org.opencontainers.image.revision` label (`REVISION` is never passed), the changelog and the tag.
+commit in the UI's lower-right corner, from `SENSABLE_BUILD_REF`. Still open: the tag and the
+GitHub release (the label and the changelog are done in PR #304).
 
 #### [#258](https://github.com/sjlxndr/sensable/issues/258) docs: migration 0018 is not expand-contract; release notes must say no cutover back across it
 

@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import yaml
 from sensable import pomerium
 from sensable.auth import JwtHeaderVerifier, LanOnlyVerifier, build_verifier
 from sensable.config import Settings
-from sensable.setup import mosquitto_hash, parse_env
+from sensable.setup import CORE_KEYS, mosquitto_hash, parse_env
 from sensable.setup import run as setup_run
 
 from .conftest import REPO
@@ -1191,3 +1192,14 @@ def test_acme_fetches_the_keys_by_the_public_name_over_tls(tmp_path: Path) -> No
         _app_env(root)["SENSABLE_AUTH_JWKS_URL"]
         == "https://sensable.example.org/.well-known/pomerium/jwks.json"
     )
+
+
+def test_the_app_images_build_args_read_only_known_env_keys() -> None:
+    # ./sensable and Compose read these from the environment or .env; setup refuses a SENSABLE_ key
+    # in .env that it does not know, so each one Compose reads for the app image is a core key
+    # (release-0.1.0.md criterion 3). The app's build args name no transport's key.
+    compose = yaml.safe_load((REPO / "compose.yaml").read_text())
+    args = compose["services"]["app-blue"]["build"]["args"]
+    read = {m for v in args.values() for m in re.findall(r"\$\{(SENSABLE_[A-Z0-9_]+)", str(v))}
+    assert "SENSABLE_REVISION" in read and "SENSABLE_BUILD_REF" in read
+    assert read <= CORE_KEYS
