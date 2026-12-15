@@ -34,7 +34,7 @@ Conflicts among the stated constraints, and how this spec settles each:
 * Rules act while their condition holds ([automations.md](automations.md), decision 1); an
   event acts once. An output can have both. A holding rule, a quiet sensor's fallback and the
   winner come first: an event's value is wanted only while none of them asks for anything, and
-  stays wanted until it is followed or dropped (Behavior 7). A heater with "on below 10 °C" and
+  stays wanted until it is dropped (Behavior 7). A heater with "on below 10 °C" and
   "off at 11:00 pm" stays on while it is cold and goes off once the rule stops holding.
 * A hand switch pauses an output's rules ([automations.md](automations.md), decision 2), and the
   owner wants a hand switch to stand until the next event. Both hold: the hand switch pauses the
@@ -101,9 +101,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    * `GET /site`, which every signed-in user reads, answers only `has_location`, a boolean.
    * The Administration page's Site section shows them in its group, renamed "Name, time zone and
      location", as Latitude and Longitude, with a note that sunrise and sunset events need them.
-     Every string naming the group follows: "Manage name and time zone in Sensable" (the switch and
-     its dialog), "Save name and time zone" and "The name and time zone are managed in Sensable
-     now." each say "name, time zone and location" instead, and the dialog lists the location.
+     Every string in `SiteSettings.svelte` that says "name and time zone" says "name, time zone and
+     location" instead: the switch and its dialog ("Manage name and time zone in <app name>"), the
+     save button, and both statuses ("... managed in <app name> now." and "Name and time zone
+     saved."); the dialog lists the location.
 2. Sunrise and sunset are computed with the NOAA solar position equations
    (`app/src/sensable/sun.py`, no new dependency), as the instant the sun's center is 0.833°
    below the horizon. A date with no sunrise or no sunset at that location, the poles included,
@@ -145,10 +146,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    value and `events_through` are stored with an `automation.event` audit row (actor `sensable`,
    detail `{"property", "value", "at", "ended_pause"}`) in one transaction. Occurrences missed while
    Sensable was down are taken this way at startup: only the latest acts. While device control is
-   off, taking moves `events_through` past the occurrences and stores it, and nothing else happens:
-   no scheduled value, no audit row. A save first takes what is due under the output's old events,
-   then stores the new ones with `events_through` set to the save's time, so an event added for a
-   time already past today first occurs tomorrow.
+   off, taking moves `events_through` past the occurrences and stores it, and works out `next`, and
+   nothing else happens: no scheduled value, no audit row. A save first takes what is due under the
+   output's old events, then stores the new ones with `events_through` set to the save's time, so an
+   event added for a time already past today first occurs tomorrow.
 7. **Dropping.** The scheduled value stays wanted until:
    * the device reports the scheduled value, or is not quiet with it as its stored value, whether
      or not a rule outranks it then (this is not Following, which compares the wanted value);
@@ -173,8 +174,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    6. none.
 
    The status gains reason `event`. The scheduled value is the schedule's state: after an "on at
-   7:00 pm" with no "off" event it is on until the device follows, so a rule that held all night
-   and stops at 6:00 am lets it be sent then.
+   7:00 pm" with no "off" event it is on until it is dropped (Behavior 7), so a rule that held all
+   night and stops at 6:00 am lets it be sent then.
 
 ### Sending
 
@@ -274,15 +275,17 @@ beside their component.
    `events_through` and an `automation.event` row; a later tick sets nothing more; a report takes
    nothing; a save takes what was due under the old events and then nothing already past; a basis
    change by `PATCH` and by a file edit with a restart each take nothing already past; after a
-   restart, the latest missed occurrence acts, an earlier one does not, and none older than 7
-   days; with device control off nothing is set and no row written, and nothing is taken later.
+   restart, the latest missed occurrence acts, an earlier one does not, and none older than 7 days;
+   with device control off nothing is set and no row written, `next` is still answered, and nothing
+   is taken later.
 4. Wanted value and drops: a scheduled value is sent when no rule holds, `reason` `"event"`; a
    holding rule, the fallback and the winner come first, and the scheduled value is sent once they
    stop; a scheduled value the device reports while a rule outranks it is dropped; an occurrence
    ends a hand switch's pause with `ended_pause` true; each drop in Behavior 7 clears it in memory
    and in storage, a failed write is retried at the next tick, and none of them comes back after a
-   restart; a save keeping events keeps it; a stored value not followed is wanted after a restart; a
-   device stored at the value while offline that returns at the other value is sent the value.
+   restart; a save keeping events keeps it; a stored value the device has not reported is wanted
+   after a restart; a device stored at the value while offline that returns at the other value is
+   sent the value.
 5. Tries (#193): a device that keeps reporting another value gets tries 1, 2, 4, 8, 16 and 30
    minutes apart and no sooner, one `automation.set` each; one that sends nothing after a try, while
    not yet stale, gets them on the same back-off; a wanted value going to none and back to the same
@@ -379,13 +382,13 @@ audit`) and secret scanning (gitleaks).
 * The alert ships separately (#317), split at the spec gate to keep this change reviewable; this
   change exposes `trying_since` and `tries` for it.
 * Occurrences are taken on the engine's 30 s tick, so an event acts up to 30 s after its time.
-* The scheduled value is stored, so a restart does not drop a value the device has not followed
+* The scheduled value is stored, so a restart does not drop a value the device has not reported
   yet; tries and the back-off are not, so they start over at startup.
 * Only the latest missed occurrence acts at startup, so a restart after 11:00 pm turns a light
   off even if its 7:00 pm "on" was missed too. An occurrence while device control is off does not
   act later.
-* The scheduled value has no age limit: it is the schedule's state until the device follows, a
-  drop, or the next occurrence, so a plug back after days away is sent it.
+* The scheduled value has no age limit: it is the schedule's state until one of Behavior 7's drops,
+  the next occurrence among them, so a plug back after days away is sent it.
 * An occurrence ends a pause because a pause exists to protect a hand switch from the rules, and
   the owner wants the next event to override a hand switch. An app command drops the scheduled
   value for the same reason: the person's choice stands until the next event.
