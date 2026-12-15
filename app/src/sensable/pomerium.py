@@ -2,10 +2,11 @@
 """Pomerium's config, rendered from setup's base and the users managed in Sensable
 (docs/specs/users-in-zbui.md, Behaviors 11 to 13).
 
-Setup writes ``base.json``: the verifier and, for Pomerium, the non-secret inputs of its config
-and the file's users. Once users are managed in Sensable, the app writes ``users.json``. Setup and
-the ``pomerium-render`` service both build ``config.yaml`` with ``config_text``, so they write the
-same file; the renderer polls and rewrites it whenever it differs.
+Setup writes ``base.json``: the verifier and the non-secret inputs of Pomerium's config, with the
+file's users under the ``pomerium`` verifier. Once users are managed in Sensable, the app writes
+``users.json``. Setup and the ``pomerium-render`` service both build ``config.yaml`` with
+``config_text``, so they write the same file; the renderer polls and rewrites it whenever it
+differs. Under another verifier the config depends on no users list, so setup alone writes it.
 """
 
 from __future__ import annotations
@@ -278,7 +279,7 @@ def run(
     polls: int | None = None,
 ) -> int:
     """Poll and render until stopped (``polls`` bounds it for tests). With a verifier other than
-    Pomerium there is nothing to render: return 0 at once."""
+    Pomerium, setup's config stands, since no users list changes it: return 0 at once."""
     done = 0
     while polls is None or done < polls:
         base = _base(base_dir)

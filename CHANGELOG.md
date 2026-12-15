@@ -37,7 +37,8 @@ All notable changes to this project are documented here. The format follows
 - **`SENSABLE_AUTH_VERIFIER=jwt-header` needs `SENSABLE_AUTH_JWT_HEADER`** set to your proxy's own
   header, such as `Cf-Access-Jwt-Assertion`: Pomerium removes `X-Pomerium-Jwt-Assertion`. To
   upgrade, set it in `.env`, run `./sensable setup` and then `./sensable up`, and point your proxy
-  at Pomerium ([spec](docs/specs/jwt-header-pomerium.md), #270).
+  at Pomerium. Under jwt-header, Pomerium refuses `/metrics`, which the app does not guard
+  ([spec](docs/specs/jwt-header-pomerium.md), #270).
 
 ### Fixed
 

@@ -11,7 +11,6 @@ loopback port only.
 from __future__ import annotations
 
 import os
-import socket
 import subprocess
 import time
 import uuid
@@ -19,7 +18,7 @@ from pathlib import Path
 
 from images import python_base
 from setup_root import JWT_HEADER, setup_root
-from test_lan_only_pomerium import TMPFS, _pinned_image
+from test_lan_only_pomerium import TMPFS, _docker, _free_port, _pinned_image
 
 DOMAIN = "sensable.localhost"
 ECHO = """
@@ -42,18 +41,6 @@ REFUSED = [
     "/./metrics",
     "/x/../metrics",
 ]
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-def _docker(*args: str) -> str:
-    r = subprocess.run(["docker", *args], capture_output=True, text=True)
-    assert r.returncode == 0, f"docker {args[0]} failed: {r.stderr}"
-    return r.stdout
 
 
 def _curl(port: int, path: str, *headers: str, host: str = DOMAIN) -> tuple[int, str]:

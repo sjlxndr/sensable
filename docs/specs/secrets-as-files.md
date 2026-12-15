@@ -8,7 +8,8 @@ file for the same reason and filed this as its Deferred item.
 
 Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): under `jwt-header`, Pomerium now runs
 with a config of public routes, so the shared and cookie secrets are generated as under the other
-verifiers (Behavior 3, criterion 3).
+verifiers (Behavior 3, criterion 3). No empty file is written under `jwt-header` anymore, and the
+Out of scope item on what Pomerium does there is settled by that spec.
 
 ## Requirement
 

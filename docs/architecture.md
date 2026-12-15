@@ -396,7 +396,7 @@ Notes:
 | **Direct 443 (+80 for ACME) port forward** (proposed default) | End-to-end TLS, no third party in the data path, Pomerium autocert just works | Needs a public IPv4 (not CGNAT) or IPv6; reveals home IP; needs DDNS if IP is dynamic |
 | Cloudflare Tunnel | No inbound ports, works behind CGNAT, hides IP, DDoS absorption, free | Cloudflare terminates TLS (sees plaintext); domain must use Cloudflare DNS; ACME needs DNS-01 |
 | Behind the host's existing reverse proxy | Shares 80/443 with other sites on the host; no third party | The proxy terminates TLS and sees plaintext; the proxy must be a container on a shared Docker network |
-| Cloudflare Access (replaces Pomerium) | Multiple IdPs free, signed `Cf-Access-Jwt-Assertion` JWT | Auth moved to a SaaS; same TLS-termination caveat. Could be a second `IdentityProvider` later |
+| Cloudflare Access (in front of Pomerium, `jwt-header`) | Multiple IdPs free, signed `Cf-Access-Jwt-Assertion` JWT | Auth moved to a SaaS; same TLS-termination caveat. Could be a second `IdentityProvider` later |
 | Tailscale Funnel | No inbound ports, TLS ends on your host | `*.ts.net` hostnames only, so no custom domain; bandwidth-limited |
 | Tailscale (no Funnel) / VPN only | Not Internet-facing at all | Every device needs the client; harder for non-technical users |
 

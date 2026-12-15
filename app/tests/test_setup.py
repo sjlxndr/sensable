@@ -865,7 +865,8 @@ def test_jwt_header_pomerium_passes_every_route_but_metrics(  # type: ignore[no-
     tmp_path: Path, no_sensable_env
 ) -> None:
     """docs/specs/jwt-header-pomerium.md, criteria 1 and 3: no sign-in, no transport route."""
-    root = _repo(tmp_path, JWT_ENV + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
+    env = _set(JWT_ENV, ACME_EMAIL="ops@example.test")
+    root = _repo(tmp_path, env + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
     assert run(root) == 0
     pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
     assert not {"authenticate_service_url", "idp_provider", "idp_client_id"} & pom.keys()
@@ -880,7 +881,7 @@ def test_jwt_header_pomerium_passes_every_route_but_metrics(  # type: ignore[no-
         "verifier": "jwt-header",
         "domain": "sensable.localhost",
         "tls": "local",
-        "acme_email": "",
+        "acme_email": "ops@example.test",
     }
 
 

@@ -159,8 +159,8 @@ Add `z2m.<domain>` to both `server_name` lines (and the certificate) if you turn
 suite as `tests/e2e/proxy.sh`.
 
 Anything else on the shared network can reach Pomerium without TLS, so attach only the proxy.
-Pomerium still requires sign-in for every route except the public PWA files and its own signing
-keys (`/.well-known/pomerium/jwks.json`).
+With the default `pomerium` verifier, Pomerium still requires sign-in for every route except the
+public PWA files and its own signing keys (`/.well-known/pomerium/jwks.json`).
 
 ## Another identity-aware proxy signs in (`SENSABLE_AUTH_VERIFIER=jwt-header`)
 
@@ -186,7 +186,8 @@ must send the original `Host` (`<domain>`) to Pomerium.
 What's exposed: whoever reaches Pomerium without going through your proxy gets the web app's files,
 the health checks (`/healthz`, `/readyz`), the API's description and Pomerium's own endpoints, but
 no data: every API request without a valid token is refused. Publish Pomerium only where your
-proxy is the way in (`SENSABLE_HTTPS_BIND=127.0.0.1` with the tunnel, or option C's network).
+proxy is the way in: with the tunnel, set both `SENSABLE_HTTPS_BIND` and `SENSABLE_HTTP_BIND` to
+`127.0.0.1`, since Pomerium serves the tunnel on port 80; or use option C's network.
 Behavior and threat model: [docs/specs/jwt-header-pomerium.md](specs/jwt-header-pomerium.md).
 
 ## Not on the Internet: lan-only (no sign-in)
