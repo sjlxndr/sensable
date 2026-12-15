@@ -381,8 +381,8 @@
   .about h3 {
     margin: 20px 0 10px;
   }
-  .about :global(dl.kv) {
-    grid-template-columns: minmax(8rem, max-content) 1fr;
+  .about :global(dl.kv dt) {
+    min-width: 8rem;
   }
   .transports {
     list-style: none;

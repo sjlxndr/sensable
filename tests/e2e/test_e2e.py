@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import pytest
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Page, Request, expect, sync_playwright
 
 BASE = "https://sensable.localhost"
 IDP = "https://idp.sensable.localhost:9443"
@@ -1244,6 +1244,111 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
     expect(page.locator("a.brand")).to_be_focused()
     page.keyboard.press("Tab")
     expect(nav.get_by_role("link", name="Home")).to_be_focused()
+
+
+OVERFLOWING = """() => {
+  const out = [];
+  const name = (el) =>
+    el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + `.${[...el.classList].join('.')}`;
+  // Text for screen readers only sits in a 1 px box that clips it on purpose.
+  const all = [...document.querySelectorAll('body *')].filter((el) => !el.closest('.sr-only'));
+  // The deepest elements past a box's right edge, which is where the width comes from.
+  const past = (box, edge) => {
+    const over = all.filter((el) => box.contains(el) && el.getBoundingClientRect().right > edge + 1);
+    const leaves = over.filter((el) => !over.some((o) => o !== el && el.contains(o)));
+    return leaves.slice(0, 3).map((el) => `${name(el)} ${el.getBoundingClientRect().width}`);
+  };
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth) {
+    const from = past(document.body, root.clientWidth).join(', ');
+    out.push(`page ${root.scrollWidth} > ${root.clientWidth}, from ${from}`);
+  }
+  for (const el of all) {
+    const s = getComputedStyle(el);
+    if (['inline', 'contents', 'none'].includes(s.display) || s.overflowX !== 'visible') continue;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+      out.push(`${name(el)} ${el.scrollWidth} > ${el.clientWidth}, from ${past(el, edge).join(', ')}`);
+    }
+  }
+  return out;
+}"""
+
+
+def test_no_box_overflows_on_a_phone(browser: Browser) -> None:
+    """Issue #309 (CONTRIBUTING, UI): at 360 px no box's content runs past its edge and the page
+    does not scroll sideways, with the plug's `update` state shown as JSON and the outdoor
+    sensor's label one unbroken word; pages with charts are checked again after the window
+    narrows from 1280 px. Sets that label back afterwards."""
+    page = login(browser, "you@example.com", viewport={"width": 360, "height": 740})
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+    long_label = "Outdoor" + "_ambient" * 6
+
+    # The page's own API requests in flight, all but the live-update stream, so each page is
+    # checked once every section has its data rather than while one is still empty.
+    loading: set[Request] = set()
+
+    def started(request: Request) -> None:
+        if "/api/v1/" in request.url and not request.url.endswith("/api/v1/events"):
+            loading.add(request)
+
+    def ended(request: Request) -> None:
+        loading.discard(request)
+
+    page.on("request", started)
+    page.on("requestfinished", ended)
+    page.on("requestfailed", ended)
+
+    def settled() -> None:
+        quiet = 0
+        for _ in range(200):
+            quiet = quiet + 1 if not loading else 0
+            if quiet == 5:
+                return
+            page.wait_for_timeout(100)
+        raise AssertionError(f"requests still loading: {[r.url for r in loading]}")
+
+    def relabel(text: str) -> None:
+        page.goto(f"{BASE}/devices/{outdoor['id']}")
+        page.get_by_label("Label", exact=True).fill(text)
+        page.get_by_role("button", name="Save label").click()
+        expect(page.get_by_role("status").filter(has_text="Label saved.")).to_be_visible()
+
+    try:
+        relabel(long_label)
+        # Each page with something only its data renders, then no request left in flight.
+        device = f"/devices/{plug['id']}"
+        pages = {
+            "/": [page.get_by_role("heading", name=long_label), page.locator(".uplot").first],
+            "/devices": [page.get_by_text(long_label).first],
+            device: [page.get_by_text("installed_version"), page.locator(".uplot").first],
+            "/alerts": [page.get_by_role("heading", name="History")],
+            "/settings": [page.get_by_role("heading", name="About")],
+            "/admin": [page.get_by_role("region", name="Locations")],
+        }
+        overflowing = {}
+        for path, ready in pages.items():
+            page.goto(BASE + path)
+            for shown in ready:
+                expect(shown).to_be_visible(timeout=20000)
+            settled()
+            overflowing[path] = page.evaluate(OVERFLOWING)
+            if path in ("/", device):
+                # A chart sizes itself to its box, so a box it widened must still shrink.
+                page.set_viewport_size({"width": 1280, "height": 740})
+                page.wait_for_function("() => document.querySelector('.uplot').offsetWidth > 400")
+                page.set_viewport_size({"width": 360, "height": 740})
+                page.wait_for_timeout(500)  # ResizeObserver callbacks, then layout
+                overflowing[f"{path} narrowed"] = page.evaluate(OVERFLOWING)
+        failed = "\n".join(f"{at}: {found}" for at, found in overflowing.items() if found)
+        assert not failed, failed
+    finally:
+        relabel(outdoor["stored_label"] or "")
 
 
 def test_manage_alerts_last(browser: Browser) -> None:

@@ -325,7 +325,6 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    overflow-wrap: anywhere;
   }
   .users p {
     margin: 2px 0 4px;
