@@ -3,6 +3,9 @@
 
 Status: implemented (PR #271)
 
+Amended by [secrets-as-files.md](secrets-as-files.md): `secrets/pomerium.env` is gone;
+Pomerium reads its secrets from files, and `data/pomerium.env` holds only their hash.
+
 Issues: [#248](https://github.com/sjlxndr/sensable/issues/248) (lan-only trusts every request that
 reaches the stack), [#247](https://github.com/sjlxndr/sensable/issues/247) (a demo that needs no
 sign-in provider), [#262](https://github.com/sjlxndr/sensable/issues/262) (quick start fixes).

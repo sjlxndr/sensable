@@ -10,6 +10,7 @@ services:
     user: "${SENSABLE_UID:-1000}:${SENSABLE_GID:-1000}"
     environment:
       MOCK_IDP_ISSUER: https://idp.sensable.localhost:9443
+      MOCK_IDP_CLIENT_SECRET: e2e-not-a-secret  # the SENSABLE_IDP_CLIENT_SECRET run.sh sets
       MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
       TLS_CERT: /certs/server.crt
       TLS_KEY: /certs/server.key
@@ -30,6 +31,7 @@ services:
     profiles: [e2e-reload]
     environment:
       MOCK_IDP_ISSUER: https://idp2.sensable.localhost:9443
+      MOCK_IDP_CLIENT_SECRET: e2e-not-a-secret  # the SENSABLE_IDP_CLIENT_SECRET run.sh sets
       MOCK_IDP_EMAIL: ${MOCK_IDP_EMAIL:-you@example.com}
       TLS_CERT: /certs/server.crt
       TLS_KEY: /certs/server.key

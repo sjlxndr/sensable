@@ -62,7 +62,7 @@ def services(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """`docker compose config` of compose.yaml with every profile enabled."""
     d = tmp_path_factory.mktemp("compose")
     shutil.copy2(ROOT / "compose.yaml", d / "compose.yaml")
-    for stub in ("secrets/pomerium.env", "data/app.env"):
+    for stub in ("data/app.env",):
         (d / stub).parent.mkdir(parents=True, exist_ok=True)
         (d / stub).touch()
     (d / ".env").write_text("")

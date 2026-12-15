@@ -22,9 +22,10 @@ ENV = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]}
 
 def _checkout(d: Path) -> Path:
     shutil.copy2(ROOT / "compose.yaml", d / "compose.yaml")
-    for stub in ("secrets/pomerium.env", "data/app.env"):
+    for stub in ("data/app.env",):
         (d / stub).parent.mkdir(parents=True, exist_ok=True)
         (d / stub).touch()
+    (d / "secrets").mkdir()
     (d / ".env").write_text("")
     return d
 

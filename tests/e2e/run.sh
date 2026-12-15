@@ -68,6 +68,18 @@ if ! dc up -d --wait app-blue pomerium pomerium-render mosquitto simulator mock-
   dc ps -a; dc logs --tail=50; exit 1
 fi
 tests/e2e/loopback-only "$COMPOSE_PROJECT_NAME" || { dc ps -a; exit 1; }
+# No secret setup wrote shows in a running container's environment (docs/specs/secrets-as-files.md,
+# criterion 10).
+for svc in pomerium app-blue; do
+  env="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc ps -q "$svc")")"
+  for f in secrets/pomerium_shared_secret secrets/pomerium_cookie_secret \
+    secrets/pomerium_idp_client_secret; do
+    [[ -s "$f" ]] || { echo "FAIL: setup left $f empty" >&2; exit 1; }
+    if grep -qF -- "$(cat "$f")" <<<"$env"; then
+      echo "FAIL: $svc's environment shows the secret in $f" >&2; exit 1
+    fi
+  done
+done
 # The loopback port Docker gave the browser server (tests/e2e/compose.e2e.yaml), for test_e2e.py.
 SENSABLE_E2E_BROWSER_PORT="$(dc port browser 3000 | sed 's/.*://')"
 export SENSABLE_E2E_BROWSER_PORT

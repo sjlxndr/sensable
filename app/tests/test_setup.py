@@ -89,7 +89,7 @@ def test_setup_is_idempotent(tmp_path: Path) -> None:
     assert pom["authenticate_service_url"] == "https://auth.sensable.localhost"
     main = pom["routes"][-1]
     assert main["policy"][0]["allow"]["or"] == [{"email": {"is": "you@example.com"}}]
-    assert "IDP_CLIENT_SECRET=s3cret # not a comment" in (root / "secrets/pomerium.env").read_text()
+    assert (root / "secrets/pomerium_idp_client_secret").read_text() == "s3cret # not a comment"
     assert (root / "secrets").stat().st_mode & 0o077 == 0
 
 
@@ -102,7 +102,8 @@ def test_timescale_names_default_to_sensable(tmp_path: Path) -> None:
     root = _repo(tmp_path, ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale"))
     assert run(root) == 0
     pw = (root / "secrets/postgres_password.txt").read_text().strip()
-    assert _database_url(root) == f"postgresql+asyncpg://sensable:{pw}@timescale:5432/sensable"
+    assert _database_url(root) == "postgresql+asyncpg://sensable@timescale:5432/sensable"
+    assert (root / "secrets/pgpass").read_text() == f"timescale:5432:sensable:sensable:{pw}\n"
 
 
 @pytest.mark.example_config
@@ -111,7 +112,8 @@ def test_timescale_names_come_from_the_settings(tmp_path: Path) -> None:
     root = _repo(tmp_path, env + "SENSABLE_POSTGRES_USER=olduser\nSENSABLE_POSTGRES_DB=olddb\n")
     assert run(root) == 0
     pw = (root / "secrets/postgres_password.txt").read_text().strip()
-    assert _database_url(root) == f"postgresql+asyncpg://olduser:{pw}@timescale:5432/olddb"
+    assert _database_url(root) == "postgresql+asyncpg://olduser@timescale:5432/olddb"
+    assert (root / "secrets/pgpass").read_text() == f"timescale:5432:olddb:olduser:{pw}\n"
 
 
 @pytest.mark.example_config
@@ -782,7 +784,7 @@ def test_lan_only_pomerium_serves_every_route_without_sign_in(  # type: ignore[n
     }
     events = next(r for r in routes if r.get("path") == "/api/v1/events")
     assert events["timeout"] == "0s" and events["idle_timeout"] == "0s"
-    assert parse_env(root / "secrets/pomerium.env")["IDP_CLIENT_SECRET"] == ""
+    assert (root / "secrets/pomerium_idp_client_secret").read_text() == ""
     assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
         "verifier": "lan-only",
         "domain": "sensable.localhost",
@@ -836,9 +838,7 @@ def test_setup_writes_the_renderers_base_without_secrets(tmp_path: Path) -> None
     assert base["verifier"] == "pomerium" and base["domain"] == "sensable.localhost"
     assert {"email": "you@example.com", "role": "admin"} in base["users"]
     text = path.read_text()
-    env = (root / "secrets/pomerium.env").read_text().splitlines()
-    secrets = [line.split("=", 1)[1] for line in env if "=" in line]
-    secrets += [p.read_text().strip() for p in (root / "secrets").iterdir() if p.is_file()]
+    secrets = [p.read_text().strip() for p in (root / "secrets").iterdir() if p.is_file()]
     for s in secrets:
         if len(s) >= 6:
             assert s not in text
@@ -1203,3 +1203,126 @@ def test_the_app_images_build_args_read_only_known_env_keys() -> None:
     read = {m for v in args.values() for m in re.findall(r"\$\{(SENSABLE_[A-Z0-9_]+)", str(v))}
     assert "SENSABLE_REVISION" in read and "SENSABLE_BUILD_REF" in read
     assert read <= CORE_KEYS
+
+
+# ---------------------------------------------------------------- secrets as files (docs/specs/secrets-as-files.md)
+POMERIUM_FILES = ("pomerium_shared_secret", "pomerium_cookie_secret", "pomerium_idp_client_secret")
+TIMESCALE_ENV = ENV.replace("COMPOSE_PROFILES=dev", "COMPOSE_PROFILES=dev,timescale")
+
+
+@pytest.mark.example_config
+def test_the_database_password_is_only_in_the_password_file(tmp_path: Path) -> None:
+    """Criterion 1."""
+    root = _repo(tmp_path, TIMESCALE_ENV)
+    assert run(root) == 0
+    pw = (root / "secrets/postgres_password.txt").read_text().strip()
+    assert pw not in (root / "data/app.env").read_text()
+    pgpass = root / "secrets/pgpass"
+    assert pgpass.read_text() == f"timescale:5432:sensable:sensable:{pw}\n"
+    assert pgpass.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.example_config
+def test_the_password_file_escapes_colons_and_backslashes(tmp_path: Path) -> None:
+    """Criterion 1."""
+    root = _repo(tmp_path, TIMESCALE_ENV + "SENSABLE_POSTGRES_USER=a:b\\c\n")
+    assert run(root) == 0
+    pw = (root / "secrets/postgres_password.txt").read_text().strip()
+    assert (root / "secrets/pgpass").read_text() == f"timescale:5432:sensable:a\\:b\\\\c:{pw}\n"
+
+
+@pytest.mark.example_config
+def test_under_sqlite_the_password_file_is_empty(tmp_path: Path) -> None:
+    """Criterion 1."""
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    assert (root / "secrets/pgpass").read_text() == ""
+    assert _database_url(root) == "sqlite+aiosqlite:////data/sensable.db"
+
+
+@pytest.mark.example_config
+def test_pomeriums_secrets_are_files_with_no_newline(tmp_path: Path) -> None:
+    """Criterion 2."""
+    root = _repo(tmp_path, ENV)
+    sec = root / "secrets"
+    sec.mkdir()
+    old = base64.b64encode(b"x" * 32).decode()
+    (sec / "pomerium_shared_secret").write_text(old + "\n")
+    assert run(root) == 0
+    values = {name: (sec / name).read_text() for name in POMERIUM_FILES}
+    assert values["pomerium_shared_secret"] == old
+    assert len(base64.b64decode(values["pomerium_cookie_secret"])) == 32
+    assert values["pomerium_idp_client_secret"] == "s3cret # not a comment"
+    for name in POMERIUM_FILES:
+        assert (sec / name).stat().st_mode & 0o777 == 0o600
+        assert not values[name].endswith("\n")
+
+
+@pytest.mark.example_config
+@pytest.mark.parametrize("env", [LAN_ENV, JWT_ENV], ids=["lan-only", "jwt-header"])
+def test_other_verifiers_empty_the_idp_client_secret(
+    tmp_path: Path, no_sensable_env, env: str
+) -> None:  # type: ignore[no-untyped-def]
+    """Criterion 3."""
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    (root / ".env").write_text(env)
+    assert run(root) == 0
+    assert (root / "secrets/pomerium_idp_client_secret").read_text() == ""
+
+
+@pytest.mark.example_config
+def test_jwt_header_writes_empty_files_that_pomerium_later_fills(
+    tmp_path: Path, no_sensable_env
+) -> None:  # type: ignore[no-untyped-def]
+    """Criterion 3."""
+    root = _repo(tmp_path, JWT_ENV)
+    assert run(root) == 0
+    sec = root / "secrets"
+    assert [(sec / name).read_text() for name in POMERIUM_FILES] == ["", "", ""]
+    (root / ".env").write_text(ENV)
+    assert run(root) == 0
+    for name in ("pomerium_shared_secret", "pomerium_cookie_secret"):
+        assert len(base64.b64decode((sec / name).read_text())) == 32
+
+
+@pytest.mark.example_config
+def test_lan_only_generates_the_shared_and_cookie_secrets(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """Behavior 3."""
+    root = _repo(tmp_path, LAN_ENV)
+    assert run(root) == 0
+    for name in ("pomerium_shared_secret", "pomerium_cookie_secret"):
+        assert len(base64.b64decode((root / "secrets" / name).read_text())) == 32
+
+
+@pytest.mark.example_config
+def test_jwt_header_keeps_the_secrets_already_generated(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """Behavior 3: a switch to jwt-header keeps them, so a later switch back keeps the sessions
+    they signed."""
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    sec = root / "secrets"
+    before = {
+        n: (sec / n).read_text() for n in ("pomerium_shared_secret", "pomerium_cookie_secret")
+    }
+    (root / ".env").write_text(JWT_ENV)
+    assert run(root) == 0
+    assert {n: (sec / n).read_text() for n in before} == before
+
+
+@pytest.mark.example_config
+def test_the_old_env_file_goes_and_a_hash_takes_its_place(tmp_path: Path) -> None:
+    """Criterion 4."""
+    root = _repo(tmp_path, ENV)
+    (root / "secrets").mkdir()
+    (root / "secrets/pomerium.env").write_text("SHARED_SECRET=old\n")
+    assert run(root) == 0
+    assert not (root / "secrets/pomerium.env").exists()
+    hashes = root / "data/pomerium.env"
+    rels = [f"secrets/{name}" for name in POMERIUM_FILES]
+    first = parse_env(hashes)["SENSABLE_INPUTS_SHA256"]
+    assert first == _inputs_sha256(root, rels)
+    assert hashes.stat().st_mode & 0o777 == 0o600
+    (root / ".env").write_text(_set(ENV, IDP_CLIENT_SECRET="rotated"))
+    assert run(root) == 0
+    assert parse_env(hashes)["SENSABLE_INPUTS_SHA256"] not in (first, None)

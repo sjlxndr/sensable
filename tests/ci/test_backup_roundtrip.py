@@ -325,7 +325,7 @@ def test_timescale_round_trip(tmp_path: Path) -> None:
 # ---- the stand-in copies compose.yaml ----
 def _real_services(tmp_path: Path) -> dict:
     shutil.copy2(ROOT / "compose.yaml", tmp_path / "compose.yaml")
-    for stub in ("secrets/pomerium.env", "data/app.env", "data/mosquitto.env"):
+    for stub in ("data/app.env", "data/mosquitto.env"):
         (tmp_path / stub).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / stub).touch()
     (tmp_path / ".env").write_text("")
