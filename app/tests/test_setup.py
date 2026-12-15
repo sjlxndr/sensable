@@ -1287,6 +1287,30 @@ def test_jwt_header_writes_empty_files_that_pomerium_later_fills(
 
 
 @pytest.mark.example_config
+def test_lan_only_generates_the_shared_and_cookie_secrets(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """Behavior 3."""
+    root = _repo(tmp_path, LAN_ENV)
+    assert run(root) == 0
+    for name in ("pomerium_shared_secret", "pomerium_cookie_secret"):
+        assert len(base64.b64decode((root / "secrets" / name).read_text())) == 32
+
+
+@pytest.mark.example_config
+def test_jwt_header_keeps_the_secrets_already_generated(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """Behavior 3: a switch to jwt-header keeps them, so a later switch back keeps the sessions
+    they signed."""
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    sec = root / "secrets"
+    before = {
+        n: (sec / n).read_text() for n in ("pomerium_shared_secret", "pomerium_cookie_secret")
+    }
+    (root / ".env").write_text(JWT_ENV)
+    assert run(root) == 0
+    assert {n: (sec / n).read_text() for n in before} == before
+
+
+@pytest.mark.example_config
 def test_the_old_env_file_goes_and_a_hash_takes_its_place(tmp_path: Path) -> None:
     """Criterion 4."""
     root = _repo(tmp_path, ENV)

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: the database password and Pomerium's secrets reach their containers as files
 
-Status: draft (issue #296)
+Status: implemented (PR #322) (issue #296)
 
 Follows [hardening-items.md](hardening-items.md), which moved the Cloudflare tunnel token to a
 file for the same reason and filed this as its Deferred item.
@@ -108,13 +108,16 @@ Conflicts among the stated constraints, and how this spec settles each:
 ## Upgrading
 
 `./sensable standup` does not run setup, and Docker refuses to start the new color while
-`secrets/pgpass` is missing ("bind source path does not exist"). An install upgrades in this
-order:
+`secrets/pgpass` is missing ("bind source path does not exist"). Setup runs inside the app
+image (`cmd_setup` in `sensable`), which it builds only when the tag is missing, so it has to
+run after the new image is built. An install upgrades in this order:
 
-1. `./sensable setup`, which writes the new files. A running Pomerium keeps the environment it
-   started with, so deleting `secrets/pomerium.env` does not stop it.
-2. `./sensable standup`, `cutover` and `retire`, as for any release.
-3. `./sensable up`, which recreates Pomerium from its files; sign-in pauses while it restarts.
+1. `./sensable build`, which builds the new image under the tag both colors share. Running
+   containers keep the image they started from.
+2. `./sensable setup`, which now runs the new setup and writes the new files. A running Pomerium
+   keeps the environment it started with, so deleting `secrets/pomerium.env` does not stop it.
+3. `./sensable standup`, `cutover` and `retire`, as for any release.
+4. `./sensable up`, which recreates Pomerium from its files; sign-in pauses while it restarts.
 
 The changelog entry says so.
 

@@ -27,7 +27,8 @@ All notable changes to this project are documented here. The format follows
 
 - **The database password and Pomerium's secrets reach their containers as files**, so
   `docker inspect` and `docker compose config` no longer show them. To upgrade, run
-  `./sensable setup` before `./sensable standup`, and `./sensable up` after `retire`
+  `./sensable build` and then `./sensable setup` before `./sensable standup`, and
+  `./sensable up` after `retire`
   ([spec](docs/specs/secrets-as-files.md), #296).
 - **Automation sends keep trying.** A control that does not take a value an automation sent is
   sent it again after waits of 1, 2, 4, 8 and 16 minutes between tries and then every 30 minutes,
