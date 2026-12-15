@@ -1,6 +1,6 @@
 # Spec: device kinds an admin makes in Sensable
 
-Status: draft (issue [#312](https://github.com/sjlxndr/sensable/issues/312)).
+Status: implemented (PR #313).
 
 Builds on [kind-add-ons.md](kind-add-ons.md) (the designation type contract),
 [designation-applies.md](designation-applies.md) (which devices a type applies to),

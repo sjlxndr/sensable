@@ -158,6 +158,7 @@ class AppState {
   async load(): Promise<void> {
     const changed = this.transportChanges.begin();
     try {
+      const kinds = this.loadKinds();
       const [site, me, alerts, panels] = await Promise.all([
         get<Site>('/site'),
         get<Me>('/me'),
@@ -166,7 +167,7 @@ class AppState {
       ]);
       // Before the site: pages render once it is set, and a location page needs its panels.
       this.panels = panels;
-      await this.loadKinds();
+      await kinds;
       this.site = this.withChanges(site, changed);
       this.me = me;
       this.alerts = alerts;
