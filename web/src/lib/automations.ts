@@ -102,6 +102,23 @@ export interface Display {
   hasLocation?: boolean;
 }
 
+/** The note beside each control an output sets, by property: how long a change made there
+ * lasts (automations.md, Behavior 19; scheduled-events.md, Behavior 12). */
+export function controlNotes(outputs: Automation[]): Record<string, string> {
+  const notes: Record<string, string> = {};
+  for (const o of outputs) {
+    const rules = o.rules.length > 0;
+    const events = o.events.length > 0;
+    notes[o.property] =
+      rules && events
+        ? 'Automation rules and events control this; a change here lasts until a rule holds or the next event.'
+        : events
+          ? 'Scheduled events control this; a change here lasts until the next event.'
+          : 'Automation rules control this; a change here lasts only while no rule holds.';
+  }
+  return notes;
+}
+
 /** The device's properties that rules can set: the on/off controls the Control section shows. */
 export function outputCandidates(d: Device): Property[] {
   return d.properties.filter(
@@ -202,7 +219,7 @@ function daysPhrase(days: Day[]): string {
 
 export function eventSentence(e: AutomationEvent, show: Display): string {
   let when: string;
-  if (e.at === 'time') when = `at ${wallTime(e.time ?? '00:00', show)}`;
+  if (e.at === 'time') when = `at ${wallTime(e.time!, show)}`;
   else if (e.offset === 0) when = `at ${e.at}`;
   else when = `${Math.abs(e.offset)} min ${e.offset < 0 ? 'before' : 'after'} ${e.at}`;
   const needs = e.at !== 'time' && show.hasLocation === false ? " (needs the site's location)" : '';

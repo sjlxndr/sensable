@@ -105,7 +105,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    2. the output's **fallback** while any of its rules reads a quiet sensor;
    3. the value its holding rules ask for, when they agree;
    4. the output's **winner** value, when they disagree;
-   5. none when no rule holds: the output stays as it is.
+   5. none when no rule holds: the output stays as it is (amended by
+      [scheduled-events.md](scheduled-events.md), Behavior 8: the scheduled value comes first).
 3. Evaluation of one output is serialized by a lock per output. When the wanted value is not none,
    differs from the output's last reported value, the output device is not quiet and not hidden,
    zbui has no pending command for that device and property (`CommandTracker.pending`, a new
@@ -184,10 +185,10 @@ Conflicts among the stated constraints, and how this spec settles each:
     one of either: [scheduled-events.md](scheduled-events.md), Behavior 4). Rules get new ids on
     every save; a pause the output has is kept. Audited as `automation.update` with the body as
     detail. It answers the output as `GET` shows it, and evaluates the output.
-13. `DELETE /api/v1/devices/{id}/automation/{property}` (admin) removes the output and its
-    rules, audited as `automation.delete`. The device keeps whatever value it has. Once the
-    delete completes, an evaluation of the output already under way sends nothing more, and
-    one that starts after it does nothing.
+13. `DELETE /api/v1/devices/{id}/automation/{property}` (admin) removes the output and its rules
+    (and events, [scheduled-events.md](scheduled-events.md)), audited as `automation.delete`. The
+    device keeps whatever value it has. Once the delete completes, an evaluation of the output
+    already under way sends nothing more, and one that starts after it does nothing.
 14. Resume and `DELETE` for a property that is not an output of the device answer 404.
 15. Rules are stored whether or not device control is on, and keyed by device id, so a rename
     keeps them. A removed device keeps its rules: as a sensor it is quiet, and as an output it
@@ -205,18 +206,19 @@ Conflicts among the stated constraints, and how this spec settles each:
     on: Thermometer Lower is quiet", "No rule holds", "Device control is off"), and each rule in a
     sentence.
 17. Operators and admins see **Resume** while the output is paused.
-18. Admins edit an output's rules in a form: winner, fallback, pause length, and a list of rules
-    with add and remove, each with a sensor (devices with a numeric property, by label), a
-    property, below or above, a value in the viewer's unit, a hold, and on or off. Save sends
-    the `PUT`; Remove all sends the `DELETE`. A new rule starts on the first sensor. Its
-    property, and the property set when a sensor is picked, is that sensor's **main reading**:
-    its first numeric measurement in the order an automatic card ranks them
-    (`rankedMeasurements`: published, not config, diagnostic or derived; temperature, then
-    humidity and the rest), whether or not it has reported yet, else its first numeric
-    property. A thermometer then starts on Temperature rather than Battery (issue #197). A
-    rule's sentence names the property only when it is not the sensor's main reading.
-19. Next to an output's control, the page says "Automation rules control this; a change here
-    lasts only while no rule holds."
+18. Admins edit an output's rules (and events, [scheduled-events.md](scheduled-events.md), Behavior
+    12) in a form: winner, fallback, pause length, and a list of rules with add and remove, each
+    with a sensor (devices with a numeric property, by label), a property, below or above, a value
+    in the viewer's unit, a hold, and on or off. Save sends the `PUT`; Remove all sends the
+    `DELETE`. A new rule starts on the first sensor. Its property, and the property set when a
+    sensor is picked, is that sensor's **main reading**: its first numeric measurement in the order
+    an automatic card ranks them (`rankedMeasurements`: published, not config, diagnostic or
+    derived; temperature, then humidity and the rest), whether or not it has reported yet, else its
+    first numeric property. A thermometer then starts on Temperature rather than Battery (issue
+    #197). A rule's sentence names the property only when it is not the sensor's main reading.
+19. Next to an output's control, the page says "Automation rules control this; a change here lasts
+    only while no rule holds." (for an output with events,
+    [scheduled-events.md](scheduled-events.md), Behavior 12).
 
 ## Storage
 

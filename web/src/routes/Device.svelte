@@ -66,8 +66,9 @@
   );
   // Settings Sensable can change have a section of their own; the rest stay in Current values.
   let listed = $state<string[]>([]);
-  // The properties that have rules, as the Automation rules section last read them.
-  let ruled = $state<string[]>([]);
+  // The note beside each control that rules or events set, as the Automation rules section last
+  // read them.
+  let notes = $state<Record<string, string>>({});
   const settings = $derived(
     (device?.properties ?? []).filter(
       (p) => p.category === 'config' && !listed.includes(p.property),
@@ -220,10 +221,8 @@
           {label(p, p.property)}: {on ? 'On' : 'Off'} — turn {on ? 'off' : 'on'}
         </button>
         <p class="small" role="status">{it ? statusLine(it, p, clock, app.appName) : ''}</p>
-        {#if ruled.includes(p.property)}
-          <p class="small muted">
-            Automation rules control this; a change here lasts only while no rule holds.
-          </p>
+        {#if notes[p.property]}
+          <p class="small muted">{notes[p.property]}</p>
         {/if}
       {/each}
       {#if message}<p class="small" role="status">{message}</p>{/if}
@@ -289,7 +288,7 @@
     </div>
   </section>
 
-  <Rules {device} bind:ruled />
+  <Rules {device} bind:notes />
   <RemoteSettings {device} bind:listed />
 
   <section aria-labelledby="ev">

@@ -8,6 +8,7 @@
     draftOf,
     mainReading,
     numericProperties,
+    controlNotes,
     outputCandidates,
     sensors,
     DAY_NAMES,
@@ -22,7 +23,8 @@
   import { app } from '../lib/state.svelte';
   import type { Device } from '../lib/types';
 
-  let { device, ruled = $bindable([]) }: { device: Device; ruled?: string[] } = $props();
+  let { device, notes = $bindable({}) }: { device: Device; notes?: Record<string, string> } =
+    $props();
 
   let outputs = $state<Automation[]>([]);
   let drafts = $state<Record<string, Draft>>({});
@@ -50,11 +52,11 @@
       .then((list) => {
         if (id !== device.id) return;
         outputs = list;
-        ruled = list.map((a) => a.property);
+        notes = controlNotes(list);
       })
       .catch(() => {
         outputs = [];
-        ruled = [];
+        notes = {};
       });
   });
 
@@ -111,7 +113,7 @@
     return run(prop, async () => {
       const a = await send<Automation>('PUT', path(prop), bodyOf(d, show));
       outputs = [...outputs.filter((o) => o.property !== prop), a];
-      ruled = outputs.map((o) => o.property);
+      notes = controlNotes(outputs);
       delete drafts[prop];
     });
   }
@@ -121,7 +123,7 @@
       if (!confirm(`Remove every rule and event for ${label(propOf(prop), prop)}?`)) return;
       await send('DELETE', path(prop));
       outputs = outputs.filter((o) => o.property !== prop);
-      ruled = outputs.map((o) => o.property);
+      notes = controlNotes(outputs);
       delete drafts[prop];
     });
   }
@@ -256,15 +258,15 @@
                       bind:value={e.offset}
                     />
                   {/if}
-                  <span class="days-label">Days</span>
-                  <div class="days">
+                  <fieldset class="days">
+                    <legend>Days</legend>
                     {#each WEEK as w (w)}
                       <label class="day">
                         <input type="checkbox" value={w} bind:group={e.days} />
                         {DAY_NAMES[w]}
                       </label>
                     {/each}
-                  </div>
+                  </fieldset>
                   <button type="button" onclick={() => d.events.splice(i, 1)}>Remove event</button>
                 </fieldset>
               {/each}
@@ -330,10 +332,18 @@
     grid-column: 1 / -1;
     margin: 0;
   }
-  .days {
+  fieldset.days {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .days legend {
+    font-weight: inherit;
+    padding: 0;
+    margin-bottom: 4px;
   }
   .day {
     display: inline-flex;

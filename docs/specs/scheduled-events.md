@@ -1,6 +1,6 @@
 # Spec: scheduled events, and automation sends that keep trying
 
-Status: draft (issue #315; fixes #193).
+Status: implemented (PR #316) (issue #315; fixes #193).
 
 Builds on [automations.md](automations.md). Amends it (an output takes events beside its rules,
 and Behavior 3's one try per report becomes the back-off below),
@@ -205,17 +205,21 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ### Device page
 
-12. The Automation rules form gains an **Events** list after the rules, with Add an event and
-    Remove event, each event a fieldset: Turn (On, Off), At (A time, Sunrise, Sunset), a time
-    field for A time, read in the site's time zone, "Offset (minutes, before is negative)" for
-    Sunrise and Sunset, and seven day checkboxes, all checked for a new event. While the site has
-    no location (`has_location`), Sunrise and Sunset cannot be chosen for a new event, with a note
-    naming the Site settings; an event saved with one keeps it. Add rules opens the form with one
-    rule, as before; Edit rules on an output with events and no rules opens it with none. Save
-    sends `rules` and `events`. Remove all asks "Remove every rule and event for <property>?".
+12. The Automation rules form gains an **Events** list after the rules, with Add an event and Remove
+    event, each event a fieldset: Turn (On, Off), At (A time, Sunrise, Sunset), a time field for A
+    time, read in the site's time zone, "Offset (minutes, before is negative)" for Sunrise and
+    Sunset, and seven day checkboxes, all checked for a new event. While the site has no location
+    (`has_location`), Sunrise and Sunset cannot be chosen for a new event, with a note naming the
+    Site settings; an event saved with one keeps it. Add rules opens the form with one rule, as
+    before; Edit rules on an output with events and no rules opens it with none. Save sends `rules`
+    and `events`. Remove all asks "Remove every rule and event for <property>?". Beside the control,
+    the note of [automations.md](automations.md), Behavior 19, reads "Scheduled events control this;
+    a change here lasts until the next event." for an output with only events, and "Automation rules
+    and events control this; a change here lasts until a rule holds or the next event." for one with
+    both.
 13. The fields meet WCAG 2.2 AA as the rest of the form does: each has a label, each event is a
-    fieldset with a legend ("Event 1"), and the note on Sunrise and Sunset is tied to the field
-    with `aria-describedby`.
+    fieldset with a legend ("Event 1") and its day checkboxes a fieldset with the legend "Days", and
+    the note on Sunrise and Sunset is tied to the field with `aria-describedby`.
 
 ### Sentences
 
@@ -346,7 +350,8 @@ beside their component.
 
 ### Deferred
 
-* Sunrise and sunset from the browser's location as a suggestion in Site settings.
+* Sunrise and sunset from the browser's location as a suggestion in Site settings
+  ([#318](https://github.com/sjlxndr/sensable/issues/318)).
 
 ## Threat model
 

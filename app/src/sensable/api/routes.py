@@ -448,7 +448,7 @@ async def features_out(s: Any) -> FeaturesOut:
     response_model=SiteSettingsOut,
     tags=["site"],
     description="The site's default preferences, how the installed app presents itself, and "
-    "the site's name and time zone with where they come from (docs/specs/site-settings.md, "
+    "the site's name, time zone and location with where they come from (docs/specs/site-settings.md, "
     "docs/specs/site-area.md). Requires the admin role.",
 )
 async def get_site_settings(_: Admin, s: Annotated[Any, Depends(svc)]) -> SiteSettingsOut:
@@ -492,7 +492,7 @@ async def preview_site_import(_: Admin, s: Annotated[Any, Depends(svc)]) -> Site
     "/site/import",
     response_model=SiteValues,
     tags=["site"],
-    description="Copy the site's name and time zone from config/sensable.yaml into the database, "
+    description="Copy the site's name, time zone and location from config/sensable.yaml into the database, "
     "which sets them from then on. One-way. Requires the admin role.",
 )
 async def import_site(p: Admin, s: Annotated[Any, Depends(svc)]) -> SiteValues:

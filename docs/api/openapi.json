@@ -795,7 +795,7 @@
           "site"
         ],
         "summary": "Get Site Settings",
-        "description": "The site's default preferences, how the installed app presents itself, and the site's name and time zone with where they come from (docs/specs/site-settings.md, docs/specs/site-area.md). Requires the admin role.",
+        "description": "The site's default preferences, how the installed app presents itself, and the site's name, time zone and location with where they come from (docs/specs/site-settings.md, docs/specs/site-area.md). Requires the admin role.",
         "operationId": "get_site_settings_api_v1_site_settings_get",
         "responses": {
           "200": {
@@ -999,7 +999,7 @@
           "site"
         ],
         "summary": "Import Site",
-        "description": "Copy the site's name and time zone from config/sensable.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
+        "description": "Copy the site's name, time zone and location from config/sensable.yaml into the database, which sets them from then on. One-way. Requires the admin role.",
         "operationId": "import_site_api_v1_site_import_post",
         "responses": {
           "200": {
@@ -11739,7 +11739,7 @@
           },
           "site": {
             "$ref": "#/components/schemas/SiteValues",
-            "description": "The site's name and display time zone in force."
+            "description": "The site's name, display time zone and location in force."
           },
           "site_source": {
             "type": "string",
@@ -11748,7 +11748,7 @@
               "database"
             ],
             "title": "Site Source",
-            "description": "`config` while config/sensable.yaml sets the name and time zone; `database` once an admin has moved them into Sensable (`POST /site/import`)."
+            "description": "`config` while config/sensable.yaml sets the name, time zone and location; `database` once an admin has moved them into Sensable (`POST /site/import`)."
           },
           "units": {
             "$ref": "#/components/schemas/UnitsValues",

@@ -104,7 +104,7 @@ class Output:
     try_at: datetime | None = None
     step: int = 0
     # Tries for the current wanted value the device has not followed (Behavior 10).
-    trying_value: Any = None
+    trying_value: OnOff | None = None
     trying_since: datetime | None = None
     tries: int = 0
     status: Status | None = None
@@ -553,8 +553,10 @@ class Automations:
         status = self._status(out, now)
         if status != out.status:
             out.status, out.since = status, now
-        if status.value is None:
+        if out.trying_value != status.value:
             out.clear_tries()
+            out.trying_value = status.value
+        if status.value is None:
             return
         if dev is None or self._quiet(dev, now) or self.settings.hidden(dev):
             return
@@ -563,11 +565,9 @@ class Automations:
         if not can_be_output(dev, out.property, setting):
             return  # an override made it something else; it acts once it qualifies again
         wanted = raw_value(dev, out.property, status.value)
-        if out.trying_value != wanted:
-            out.clear_tries()
-            out.trying_value = wanted
         if dev.state.get(out.property) == wanted:
             out.clear_tries()
+            out.trying_value = status.value
             out.try_value = None  # followed: a later try starts at once
             return
         conn = self.transports.owner(dev)

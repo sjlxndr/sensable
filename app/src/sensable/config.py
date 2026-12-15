@@ -111,7 +111,7 @@ class Site(_Strict):
     name: str = Field(
         "Sensable",
         description="Shown in the UI title and notifications. Seeds a fresh install; once an "
-        "admin moves the name and time zone into Sensable, the file no longer sets them.",
+        "admin moves the name, time zone and location into Sensable, the file no longer sets them.",
     )
     timezone: str = Field(
         "UTC",

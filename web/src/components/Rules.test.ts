@@ -496,16 +496,25 @@ async function editing(list: Automation[] = [automation({})]): Promise<HTMLEleme
   return section;
 }
 
+// The rule and event fieldsets, not the Days group each event holds.
 const groupNames = (section: HTMLElement) =>
   within(section)
     .queryAllByRole('group')
+    .filter((g) => !g.parentElement?.closest('fieldset'))
     .map((g) => g.querySelector('legend')?.textContent);
 
 const eventGroup = (section: HTMLElement, n: number) =>
   within(within(section).getByRole('group', { name: `Event ${n}` }));
 
 const days = (g: ReturnType<typeof eventGroup>) =>
-  DAY_NAMES.map((d) => (g.getByRole('checkbox', { name: d }) as HTMLInputElement).checked);
+  DAY_NAMES.map(
+    (d) =>
+      (
+        within(g.getByRole('group', { name: 'Days' })).getByRole('checkbox', {
+          name: d,
+        }) as HTMLInputElement
+      ).checked,
+  );
 
 test('the form lists each event in a fieldset after the rules, with its fields filled in', async () => {
   const section = await editing([automation({}, { events: [event(), SUNSET] })]);

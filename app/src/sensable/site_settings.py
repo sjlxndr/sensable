@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Site settings (docs/specs/site-settings.md): the defaults each user's preferences start
-from and how the installed app presents itself, which have no `config/sensable.yaml` key and take
-the built-in values until stored; and the site's name, time zone and location
-(docs/specs/site-area.md, docs/specs/scheduled-events.md) and its temperature unit and retention (docs/specs/units-retention.md), which the file sets
-until an admin moves each area into Sensable; and the app's own name (docs/specs/app-name.md), which
-only the file sets and the database keeps.
+"""Site settings (docs/specs/site-settings.md): the defaults each user's preferences start from and
+how the installed app presents itself, which have no `config/sensable.yaml` key and take the
+built-in values until stored; and the site's name, time zone and location (docs/specs/site-area.md,
+docs/specs/scheduled-events.md) and its temperature unit and retention
+(docs/specs/units-retention.md), which the file sets until an admin moves each area into Sensable;
+and the app's own name (docs/specs/app-name.md), which only the file sets and the database keeps.
 """
 
 from __future__ import annotations

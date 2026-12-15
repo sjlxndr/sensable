@@ -1055,9 +1055,11 @@ class SiteSettingsOut(BaseModel):
         description="The defaults for the preferences a user has not set themselves."
     )
     branding: Branding = Field(description="The installed app's description and theme color.")
-    site: SiteValues = Field(description="The site's name and display time zone in force.")
+    site: SiteValues = Field(
+        description="The site's name, display time zone and location in force."
+    )
     site_source: Literal["config", "database"] = Field(
-        description="`config` while config/sensable.yaml sets the name and time zone; `database` "
+        description="`config` while config/sensable.yaml sets the name, time zone and location; `database` "
         "once an admin has moved them into Sensable (`POST /site/import`)."
     )
     units: UnitsValues = Field(description="The site's display unit in force.")

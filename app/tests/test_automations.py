@@ -15,10 +15,12 @@ from zoneinfo import ZoneInfo
 import aiomqtt
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, update
 
 from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
 from sensable.storage.repo import utcnow
+from sensable.storage.tables import automation_outputs, kv
 
 from .conftest import HeaderVerifier, site_config
 from .test_commands import audits, describe
@@ -1268,6 +1270,50 @@ def test_a_basis_change_in_the_file_takes_nothing_already_past(
         rig.tick(t0 + timedelta(minutes=4))
         assert scheduled(rig) is None
         assert rig.acted("automation.event") == []
+
+
+def test_the_first_start_after_the_upgrade_takes_nothing_already_past(
+    settings: Settings, clock: Clock
+) -> None:
+    """An install upgraded to 0021: no stored basis and no `events_through`. The first start
+    stores both and takes nothing before it (Behavior 3)."""
+    t0 = clock.t
+    with started(settings) as rig:
+        rig.rules(events=(ev("on", t0 + timedelta(minutes=1)),))
+
+        async def as_upgraded() -> None:
+            async with rig.svc.storage.engine.begin() as conn:
+                await conn.execute(update(automation_outputs).values(events_through=None))
+                await conn.execute(delete(kv).where(kv.c.key == "schedule.basis"))
+
+        rig.c.portal.call(as_upgraded)
+    clock.t = t0 + timedelta(minutes=3)
+    with started(settings) as rig:
+
+        async def stored() -> tuple[Any, Any]:
+            async with rig.svc.storage.engine.connect() as conn:
+                through = await conn.scalar(select(automation_outputs.c.events_through))
+                basis = await conn.scalar(select(kv.c.value).where(kv.c.key == "schedule.basis"))
+                return through, basis
+
+        through, basis = rig.c.portal.call(stored)
+        assert through is not None and basis is not None
+        assert scheduled(rig) is None
+        assert rig.acted("automation.event") == []
+
+
+def test_a_new_wanted_value_while_the_device_is_quiet_clears_trying_since(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    rig.rules(LOWER_ON, fallback="off")
+    rig.report(TH, {"temperature": 10.0}, t0)
+    assert rig.sets() == ["ON"]  # on, not followed
+    settle(rig)
+    rig.avail(PLUG, "offline", t0 + timedelta(seconds=5))
+    rig.avail(TH, "offline", t0 + timedelta(seconds=6))  # wanted: the fallback, off
+    status = rig.output()["status"]
+    assert (status["reason"], status["value"]) == ("fallback", "off")
+    assert (status["trying_since"], status["tries"]) == (None, 0)
 
 
 def test_after_a_restart_only_the_latest_missed_occurrence_acts(

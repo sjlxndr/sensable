@@ -601,11 +601,19 @@ test('listed settings move out of Current values', async () => {
   expect(remote.textContent).toContain('Temperature units');
 });
 
-// docs/specs/automations.md, Behavior 19: beside a control that rules set, the page says so.
+// docs/specs/automations.md, Behavior 19, and scheduled-events.md, Behavior 12: beside a control
+// that rules or events set, the page says so, and how long a change here lasts.
+const RULED = 'Automation rules control this; a change here lasts only while no rule holds.';
+const TIMED = 'Scheduled events control this; a change here lasts until the next event.';
+const BOTH =
+  'Automation rules and events control this; a change here lasts until a rule holds or the next event.';
 test.each([
-  [true, 1],
-  [false, 0],
-])('a control with rules (%s) carries the note', async (ruled, notes) => {
+  ['rules', true, false, RULED],
+  ['events', false, true, TIMED],
+  ['rules and events', true, true, BOTH],
+  ['no output', false, false, null],
+])('a control with %s carries its note', async (_, withRules, withEvents, note) => {
+  const ruled = withRules || withEvents;
   const d = device('a');
   d.properties = [
     ...d.properties,
@@ -634,8 +642,21 @@ test.each([
           fallback: 'off',
           pause_for: 3600,
           paused_until: null,
-          rules: [],
-          events: [],
+          rules: withRules
+            ? [{ id: 1, sensor: 'a', property: 'state', op: 'above', value: 1, hold: 0, set: 'on' }]
+            : [],
+          events: withEvents
+            ? [
+                {
+                  id: 1,
+                  set: 'on',
+                  at: 'time',
+                  time: '19:00',
+                  offset: 0,
+                  days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+                },
+              ]
+            : [],
           scheduled: null,
           next: null,
           status: {
@@ -653,8 +674,8 @@ test.each([
   render(DevicePage, { id: 'a' });
   await settle();
   const control = screen.getByRole('region', { name: 'Control' });
-  const note = 'Automation rules control this; a change here lasts only while no rule holds.';
-  expect(within(control).queryAllByText(note)).toHaveLength(notes);
+  const notes = [RULED, TIMED, BOTH].filter((n) => within(control).queryByText(n));
+  expect(notes).toEqual(note ? [note] : []);
 });
 
 describe('a device whose ID holds a colon', () => {
