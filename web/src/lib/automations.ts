@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Rules that switch a device's on/off property from sensor readings (docs/specs/automations.md).
-import { convert, formatNumber, label, type TempUnit } from './format';
+import { convert, formatNumber, label, primaryProperties, type TempUnit } from './format';
 import type { Clock, Device, Property } from './types';
 
 export type OnOff = 'on' | 'off';
@@ -84,6 +84,13 @@ export function numericProperties(d: Device | undefined): Property[] {
   return (d?.properties ?? []).filter((p) => p.type === 'numeric');
 }
 
+/** The reading a new rule on the sensor starts on, and its sentence leaves unnamed: the first
+ * numeric one in `primaryProperties` order, else its first numeric property. */
+export function mainReading(d: Device | undefined): string {
+  const card = d && primaryProperties(d).find((p) => p.type === 'numeric');
+  return (card ?? numericProperties(d)[0])?.property ?? '';
+}
+
 function sensorProperty(r: { sensor: string; property: string }, devices: Record<string, Device>) {
   return devices[r.sensor]?.properties.find((p) => p.property === r.property);
 }
@@ -115,14 +122,13 @@ function shownValue(r: AutomationRule, show: Display): string {
   return `${formatNumber(c.value, c.unit)}${c.unit ? ` ${c.unit}` : ''}`;
 }
 
-/** "Thermometer Lower below 55 °F": the sensor, and the property when it is not its first. */
+/** "Thermometer Lower below 55 °F": the sensor, and the property when it is not its main one. */
 function condition(r: AutomationRule, show: Display): string {
-  const d = show.devices[r.sensor];
   const p = sensorProperty(r, show.devices);
-  const first = numericProperties(d)[0]?.property === r.property;
-  const what = first
-    ? sensorName(r.sensor, show.devices)
-    : `${sensorName(r.sensor, show.devices)} ${label(p, r.property).toLowerCase()}`;
+  const what =
+    mainReading(show.devices[r.sensor]) === r.property
+      ? sensorName(r.sensor, show.devices)
+      : `${sensorName(r.sensor, show.devices)} ${label(p, r.property).toLowerCase()}`;
   return `${what} ${r.op} ${shownValue(r, show)}`;
 }
 
