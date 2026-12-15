@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-// docs/specs/automations.md, Behaviors 16 to 18 and acceptance criterion 14.
+// docs/specs/automations.md, Behaviors 16 to 18 and acceptance criterion 14, and
+// docs/specs/scheduled-events.md, Behaviors 12 and 13 and acceptance criterion 13.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Automation, AutomationStatus } from '../lib/automations';
+import type { Automation, AutomationEvent, AutomationStatus } from '../lib/automations';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
 import type { Device, Property, Site } from '../lib/types';
@@ -81,7 +82,19 @@ function automation(status: Partial<AutomationStatus>, over: Partial<Automation>
         set: 'on',
       },
     ],
-    status: { reason: 'idle', value: null, rule: null, sensor: null, since: null, ...status },
+    events: [],
+    scheduled: null,
+    next: null,
+    status: {
+      reason: 'idle',
+      value: null,
+      rule: null,
+      sensor: null,
+      since: null,
+      trying_since: null,
+      tries: 0,
+      ...status,
+    },
     ...over,
   };
 }
@@ -97,6 +110,7 @@ beforeEach(() => {
     timezone: 'UTC',
     units: { temperature: 'celsius' },
     app_name: 'Sensable',
+    has_location: true,
   } as unknown as Site;
   app.devices = { plug: PLUG, lower: LOWER };
   app.automationChanges = {};
@@ -451,4 +465,241 @@ test('a device and sensor whose IDs hold a colon are encoded in the URL and sent
   const { method, path, body } = api.sent[0]!;
   expect([method, path]).toEqual(['PUT', '/devices/zigbee%3A0x282c020000000003/automation/state']);
   expect((body as { rules: { sensor: string }[] }).rules[0]!.sensor).toBe(lower.id);
+});
+
+// ---------------------------------------------------------------- scheduled events
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const OFFSET = 'Offset (minutes, before is negative)';
+
+function event(over: Partial<AutomationEvent> = {}): AutomationEvent {
+  return { id: 1, set: 'on', at: 'time', time: '19:00', offset: 0, days: [...WEEK], ...over };
+}
+
+const SUNSET = event({
+  id: 2,
+  set: 'off',
+  at: 'sunset',
+  time: null,
+  offset: -30,
+  days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+});
+
+async function editing(list: Automation[] = [automation({})]): Promise<HTMLElement> {
+  app.me = testMe(['admin']);
+  api.list = list;
+  api.answer = list[0] ?? automation({});
+  const section = await show();
+  await fireEvent.click(
+    within(section).getByRole('button', { name: list.length ? 'Edit rules' : 'Add rules' }),
+  );
+  return section;
+}
+
+const groupNames = (section: HTMLElement) =>
+  within(section)
+    .queryAllByRole('group')
+    .map((g) => g.querySelector('legend')?.textContent);
+
+const eventGroup = (section: HTMLElement, n: number) =>
+  within(within(section).getByRole('group', { name: `Event ${n}` }));
+
+const days = (g: ReturnType<typeof eventGroup>) =>
+  DAY_NAMES.map((d) => (g.getByRole('checkbox', { name: d }) as HTMLInputElement).checked);
+
+test('the form lists each event in a fieldset after the rules, with its fields filled in', async () => {
+  const section = await editing([automation({}, { events: [event(), SUNSET] })]);
+  expect(groupNames(section)).toEqual(['Rule 1', 'Event 1', 'Event 2']);
+  const rule = within(section).getByRole('group', { name: 'Rule 1' });
+  const first = within(section).getByRole('group', { name: 'Event 1' });
+  expect(rule.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const one = eventGroup(section, 1);
+  expect((one.getByRole('combobox', { name: 'Turn' }) as HTMLSelectElement).value).toBe('on');
+  const at = one.getByRole('combobox', { name: 'At' }) as HTMLSelectElement;
+  expect(at.value).toBe('time');
+  expect([...at.options].map((o) => o.textContent)).toEqual(['A time', 'Sunrise', 'Sunset']);
+  expect((one.getByLabelText('Time') as HTMLInputElement).value).toBe('19:00');
+  expect(one.queryByLabelText(OFFSET)).toBeNull();
+  expect(days(one)).toEqual([true, true, true, true, true, true, true]);
+  expect(one.getByRole('button', { name: 'Remove event' })).toBeTruthy();
+
+  const two = eventGroup(section, 2);
+  expect((two.getByRole('combobox', { name: 'Turn' }) as HTMLSelectElement).value).toBe('off');
+  expect((two.getByRole('combobox', { name: 'At' }) as HTMLSelectElement).value).toBe('sunset');
+  expect((two.getByRole('spinbutton', { name: OFFSET }) as HTMLInputElement).value).toBe('-30');
+  expect(two.queryByLabelText('Time')).toBeNull();
+  expect(days(two)).toEqual([true, true, true, true, true, false, false]);
+});
+
+test('Add an event adds a fieldset with Turn On, A time, and all seven days checked', async () => {
+  const section = await editing();
+  expect(groupNames(section)).toEqual(['Rule 1']);
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  expect(groupNames(section)).toEqual(['Rule 1', 'Event 1']);
+  const g = eventGroup(section, 1);
+  expect((g.getByRole('combobox', { name: 'Turn' }) as HTMLSelectElement).value).toBe('on');
+  expect((g.getByRole('combobox', { name: 'At' }) as HTMLSelectElement).value).toBe('time');
+  expect(days(g)).toEqual([true, true, true, true, true, true, true]);
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  expect(groupNames(section)).toEqual(['Rule 1', 'Event 1', 'Event 2']);
+});
+
+test('Remove event removes that event and renumbers the rest', async () => {
+  const section = await editing([automation({}, { events: [event(), SUNSET] })]);
+  await fireEvent.click(eventGroup(section, 1).getByRole('button', { name: 'Remove event' }));
+  expect(groupNames(section)).toEqual(['Rule 1', 'Event 1']);
+  const at = eventGroup(section, 1).getByRole('combobox', { name: 'At' }) as HTMLSelectElement;
+  expect(at.value).toBe('sunset');
+});
+
+test('picking Sunrise or Sunset swaps the time field for the offset, and A time swaps it back', async () => {
+  const section = await editing();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  const g = eventGroup(section, 1);
+  expect(g.getByLabelText('Time')).toBeTruthy();
+  await fireEvent.change(g.getByRole('combobox', { name: 'At' }), { target: { value: 'sunrise' } });
+  expect(g.queryByLabelText('Time')).toBeNull();
+  expect(g.getByRole('spinbutton', { name: OFFSET })).toBeTruthy();
+  await fireEvent.change(g.getByRole('combobox', { name: 'At' }), { target: { value: 'time' } });
+  expect(g.getByLabelText('Time')).toBeTruthy();
+  expect(g.queryByRole('spinbutton', { name: OFFSET })).toBeNull();
+});
+
+test('Save sends the rules and the events in the PUT body', async () => {
+  const section = await editing([automation({}, { events: [SUNSET] })]);
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  await fireEvent.input(eventGroup(section, 2).getByLabelText('Time'), {
+    target: { value: '19:00' },
+  });
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(api.sent).toHaveLength(1);
+  const { method, path, body } = api.sent[0]!;
+  expect([method, path]).toEqual(['PUT', '/devices/plug/automation/state']);
+  const b = body as { rules: { sensor: string }[]; events: Record<string, unknown>[] };
+  expect(b.rules).toHaveLength(1);
+  expect(b.rules[0]!.sensor).toBe('lower');
+  expect(b.events).toEqual([
+    {
+      set: 'off',
+      at: 'sunset',
+      time: null,
+      offset: -30,
+      days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+    },
+    { set: 'on', at: 'time', time: '19:00', offset: 0, days: [...WEEK] },
+  ]);
+});
+
+test('an edited event is sent with its turn, offset and the days left checked, and no id', async () => {
+  const section = await editing([automation({}, { events: [event()] })]);
+  const g = eventGroup(section, 1);
+  await fireEvent.change(g.getByRole('combobox', { name: 'Turn' }), { target: { value: 'off' } });
+  await fireEvent.change(g.getByRole('combobox', { name: 'At' }), { target: { value: 'sunrise' } });
+  await fireEvent.input(g.getByRole('spinbutton', { name: OFFSET }), { target: { value: '-45' } });
+  await fireEvent.click(g.getByRole('checkbox', { name: 'Sat' }));
+  await fireEvent.click(g.getByRole('checkbox', { name: 'Sun' }));
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  const b = api.sent[0]!.body as { events: Record<string, unknown>[] };
+  expect(b.events).toHaveLength(1);
+  const e = b.events[0]!;
+  expect(e).toMatchObject({
+    set: 'off',
+    at: 'sunrise',
+    offset: -45,
+    days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+  });
+  expect(e.time ?? null).toBeNull();
+  expect(e).not.toHaveProperty('id');
+});
+
+test('Edit rules on an output with events and no rules opens with no rule', async () => {
+  const section = await editing([automation({}, { rules: [], events: [event()] })]);
+  expect(groupNames(section)).toEqual(['Event 1']);
+  expect(within(section).getByRole('button', { name: 'Add a rule' })).toBeTruthy();
+});
+
+test('Add rules opens the form with one rule and no event', async () => {
+  const section = await editing([]);
+  expect(groupNames(section)).toEqual(['Rule 1']);
+  expect(within(section).getByRole('button', { name: 'Add an event' })).toBeTruthy();
+});
+
+test('an event-only output saves with no rules, and keeps its winner and fallback fields', async () => {
+  const section = await editing([automation({}, { rules: [], events: [event()] })]);
+  expect(within(section).getByRole('combobox', { name: 'When rules disagree' })).toBeTruthy();
+  expect(within(section).getByRole('combobox', { name: 'While a sensor is quiet' })).toBeTruthy();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  const b = api.sent[0]!.body as { rules: unknown[]; events: unknown[]; winner: string };
+  expect(b.rules).toEqual([]);
+  expect(b.events).toHaveLength(1);
+  expect(b.winner).toBe('off');
+});
+
+test('with a site location a new event can choose Sunrise and Sunset, with no note', async () => {
+  const section = await editing();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  const at = eventGroup(section, 1).getByRole('combobox', { name: 'At' }) as HTMLSelectElement;
+  expect([...at.options].map((o) => [o.value, o.disabled])).toEqual([
+    ['time', false],
+    ['sunrise', false],
+    ['sunset', false],
+  ]);
+  expect(at.getAttribute('aria-describedby')).toBeNull();
+});
+
+test('without a site location a new event cannot choose Sunrise or Sunset, and a note names the Site settings', async () => {
+  app.site = { ...app.site!, has_location: false } as Site;
+  const section = await editing();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  const at = eventGroup(section, 1).getByRole('combobox', { name: 'At' }) as HTMLSelectElement;
+  const sun = [...at.options].filter((o) => o.value === 'sunrise' || o.value === 'sunset');
+  expect(sun.every((o) => o.disabled)).toBe(true);
+  expect(at.value).toBe('time');
+  const note = document.getElementById(at.getAttribute('aria-describedby') ?? '');
+  expect(note).not.toBeNull();
+  expect(note!.textContent).toContain('Site settings');
+});
+
+test('without a site location an event saved with sunset keeps it, and is sent that way', async () => {
+  app.site = { ...app.site!, has_location: false } as Site;
+  const section = await editing([automation({}, { events: [SUNSET] })]);
+  const at = eventGroup(section, 1).getByRole('combobox', { name: 'At' }) as HTMLSelectElement;
+  expect(at.value).toBe('sunset');
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  const b = api.sent[0]!.body as { events: { at: string; offset: number }[] };
+  expect(b.events.map((e) => [e.at, e.offset])).toEqual([['sunset', -30]]);
+});
+
+test('Remove all asks about every rule and event for the property', async () => {
+  app.me = testMe(['admin']);
+  api.list = [automation({}, { events: [event()] })];
+  const asked: string[] = [];
+  vi.stubGlobal('confirm', (message: string) => {
+    asked.push(message);
+    return false;
+  });
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove all' }));
+  await settle();
+  vi.unstubAllGlobals();
+  expect(asked).toEqual(['Remove every rule and event for State?']);
+  expect(api.sent).toEqual([]);
+});
+
+test('an event-only output shows its sentences, and no rules line, in the section', async () => {
+  api.list = [
+    automation({}, { rules: [], events: [event({ set: 'off', at: 'sunset', time: null })] }),
+  ];
+  const section = await show();
+  const items = within(section).getAllByRole('listitem');
+  expect(items.map((li) => li.textContent)).toEqual(['Off at sunset']);
+  expect(within(section).getByRole('status').textContent?.trim()).toBe(
+    'Waiting for the next event',
+  );
+  expect(section.textContent).not.toContain('When rules disagree');
 });

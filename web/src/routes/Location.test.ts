@@ -168,7 +168,18 @@ describe('rules on a location', () => {
       rules: [
         { id: 1, sensor: 'lower', property: 'temperature', op: 'below', value, hold: 0, set: 'on' },
       ],
-      status: { reason: 'idle', value: null, rule: null, sensor: null, since: null },
+      events: [],
+      scheduled: null,
+      next: null,
+      status: {
+        reason: 'idle',
+        value: null,
+        rule: null,
+        sensor: null,
+        since: null,
+        trying_since: null,
+        tries: 0,
+      },
     };
   }
 
@@ -182,6 +193,7 @@ describe('rules on a location', () => {
     await settle();
   }
   const rules = () => screen.getByRole('region', { name: 'Automation rules' });
+  const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
   beforeEach(() => {
     app.me = testMe(['viewer'], { units: 'fahrenheit' });
@@ -310,5 +322,40 @@ describe('rules on a location', () => {
     await settle();
     expect(within(rules()).getByRole('link', { name: 'Heater' })).toBeTruthy();
     expect(within(rules()).queryByRole('link', { name: 'Fan' })).toBeNull();
+  });
+
+  // docs/specs/scheduled-events.md, Behavior 17 and acceptance criterion 13.
+  test('shows an output with only events, with its sentences and without the winner line', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
+    try {
+      app.site = { ...app.site!, has_location: true } as Site;
+      app.me = testMe(['viewer'], { display: { clock: '12h' } });
+      app.devices = { lower: LOWER, heater: HEATER };
+      api.answers[path('heater')] = [
+        {
+          ...automation('state'),
+          rules: [],
+          events: [
+            { id: 1, set: 'on', at: 'time', time: '19:00', offset: 0, days: [...WEEK] },
+            { id: 2, set: 'off', at: 'sunset', time: null, offset: 15, days: [...WEEK] },
+          ],
+          next: { value: 'on', at: '2026-12-14T19:00:00Z' },
+        },
+      ];
+      await page();
+      const section = rules();
+      expect(within(section).getByRole('link', { name: 'Heater' })).toBeTruthy();
+      expect(within(section).getByRole('status').textContent).toBe('Waiting for the next event');
+      expect(
+        within(section)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(['On at 7:00 PM', 'Off 15 min after sunset']);
+      expect(within(section).getByText(/^Next: on at 7:00\sPM$/)).toBeTruthy();
+      expect(section.textContent).not.toContain('When rules disagree');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
