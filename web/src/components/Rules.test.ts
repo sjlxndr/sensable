@@ -173,6 +173,81 @@ test('rules read as sentences in the viewer’s unit, with the property when not
   ]);
 });
 
+// Issue #197: a sensor's main reading is its first primary one, not its first numeric property.
+const ATTIC = {
+  ...dev('attic', 'Attic thermometer', [
+    prop('battery', { unit: '%' }),
+    prop('temperature', { unit: '°C' }),
+    prop('humidity', { unit: '%' }),
+  ]),
+  state: { battery: 90, temperature: 20, humidity: 50 },
+} as Device;
+
+test('a new rule starts on the first sensor’s main reading, not its battery', async () => {
+  app.me = testMe(['admin']);
+  app.devices = { plug: PLUG, attic: ATTIC };
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add rules' }));
+  expect(within(section).getByRole('combobox', { name: 'When' })).toHaveProperty('value', 'attic');
+  expect(within(section).getByRole('combobox', { name: 'Reading' })).toHaveProperty(
+    'value',
+    'temperature',
+  );
+});
+
+test('picking a sensor picks its main reading', async () => {
+  app.me = testMe(['admin']);
+  app.devices = { plug: PLUG, lower: LOWER, attic: ATTIC };
+  api.list = [automation({})];
+  const section = await show();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Edit rules' }));
+  await fireEvent.change(within(section).getByRole('combobox', { name: 'When' }), {
+    target: { value: 'attic' },
+  });
+  expect(within(section).getByRole('combobox', { name: 'Reading' })).toHaveProperty(
+    'value',
+    'temperature',
+  );
+});
+
+test('a rule names the property unless it is the sensor’s main reading', async () => {
+  app.devices = { plug: PLUG, attic: ATTIC };
+  api.list = [
+    automation(
+      {},
+      {
+        rules: [
+          {
+            id: 1,
+            sensor: 'attic',
+            property: 'temperature',
+            op: 'below',
+            value: 12.8,
+            hold: 0,
+            set: 'on',
+          },
+          {
+            id: 2,
+            sensor: 'attic',
+            property: 'battery',
+            op: 'below',
+            value: 20,
+            hold: 0,
+            set: 'off',
+          },
+        ],
+      },
+    ),
+  ];
+  const items = within(await show())
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
+  expect(items).toEqual([
+    'On when Attic thermometer below 55 °F',
+    'Off when Attic thermometer battery below 20 %',
+  ]);
+});
+
 test('a viewer with Celsius sees the stored value', async () => {
   app.me = testMe(['viewer'], { units: 'celsius' });
   api.list = [automation({})];
