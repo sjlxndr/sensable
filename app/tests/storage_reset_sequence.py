@@ -84,6 +84,10 @@ def test_4_starts_the_app_from_0004(client: TestClient) -> None:
         assert "panels" in names
         for name in names:
             if name != "alembic_version":
-                assert conn.scalar(select(func.count()).select_from(table(name))) == 0, name
+                rows = select(func.count()).select_from(table(name))
+                if name == "kv":
+                    # The automation engine stores the schedule basis at startup.
+                    rows = rows.where(text("key != 'schedule.basis'"))
+                assert conn.scalar(rows) == 0, name
 
     run(check)
