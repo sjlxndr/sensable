@@ -65,7 +65,13 @@
   }
 
   function edit(prop: string): void {
+    delete errors[prop];
     drafts[prop] = draftOf(output(prop), show);
+  }
+
+  function close(prop: string): void {
+    delete errors[prop];
+    delete drafts[prop];
   }
 
   function addEvent(d: Draft): void {
@@ -273,12 +279,28 @@
                 </fieldset>
               {/each}
               <div class="row">
-                <button type="button" onclick={() => addRule(d)}>Add a rule</button>
-                <button type="button" onclick={() => addEvent(d)}>Add an event</button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    delete errors[p.property];
+                    addRule(d);
+                  }}
+                >
+                  Add a rule
+                </button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    delete errors[p.property];
+                    addEvent(d);
+                  }}
+                >
+                  Add an event
+                </button>
                 <button type="submit" class="primary" aria-disabled={busy === p.property}>
                   Save
                 </button>
-                <button type="button" onclick={() => delete drafts[p.property]}>Cancel</button>
+                <button type="button" onclick={() => close(p.property)}>Cancel</button>
               </div>
             </form>
           {:else}

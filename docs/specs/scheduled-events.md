@@ -1,6 +1,6 @@
 # Spec: scheduled events, and automation sends that keep trying
 
-Status: implemented (PR #316) (issue #315; fixes #193).
+Status: implemented (PR #316) (issue #315; fixes #193); Behavior 12 amended (PR #323).
 
 Builds on [automations.md](automations.md). Amends it (an output takes events beside its rules,
 and Behavior 3's one try per report becomes the back-off below),
@@ -322,8 +322,10 @@ beside their component.
     and one with only events, starts, answers `GET` for both, shows both device pages, saves a rule
     change and deletes an output.
 13. Web: the Events fieldsets, their labels and legends, and their `PUT` body (`rules` and
-    `events`); Edit rules on an event-only output adds no rule; Sunrise and Sunset not offered for a
-    new event without a location, with the note tied by `aria-describedby`; the Remove all question;
+    `events`); Add rules opens with no rule and no event, and a Save with neither sends nothing
+    and asks for one until a rule or event is added or the form is canceled; Edit rules on an
+    event-only output adds no rule; Sunrise and Sunset not offered for a new event without a
+    location, with the note tied by `aria-describedby`; the Remove all question;
     each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page showing an
     event-only output with its sentences, without the winner line; the site location fields, the
     renamed group, switch, dialog, save button and both statuses, and their `PATCH`, with the

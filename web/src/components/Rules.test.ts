@@ -647,6 +647,22 @@ test('Save with no rule and no event asks for one and sends nothing', async () =
   expect(within(section).getByRole('alert').textContent).toBe('Add a rule or an event to save.');
 });
 
+test('the ask for a rule or event goes once one is added, and on Cancel', async () => {
+  const section = await editing([]);
+  const save = () => fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove event' }));
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add a rule' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove rule' }));
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Cancel' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
+});
+
 test('an event-only output saves with no rules, and keeps its winner and fallback fields', async () => {
   const section = await editing([automation({}, { rules: [], events: [event()] })]);
   expect(within(section).getByRole('combobox', { name: 'When rules disagree' })).toBeTruthy();
