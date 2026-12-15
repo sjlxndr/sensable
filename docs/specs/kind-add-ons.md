@@ -177,10 +177,11 @@ Constants a kind's tests patch, such as `CHART_RAW_LIMIT`, live in the kind's mo
 - `periods(ctx, dev, model, start, end) -> list[(start, end, ongoing)]`: running periods in the
   window, as chart-panel.md "Running periods" defines them, with `ctx.stale(dev)` and
   `ctx.now()`.
+- `kinded` (default false): offered once per device kind an admin makes; its `Model` and
+  `ModelIn` then declare `device_kind`, which core checks
+  ([designation-kinds.md](designation-kinds.md)).
 
-A designation's `name` and `periods` are all a panel kind may use of it. A type may also be
-`kinded`, offered once per device kind an admin makes, with core owning the designation's
-`device_kind` field ([designation-kinds.md](designation-kinds.md)).
+A designation's `name` and `periods` are all a panel kind may use of it.
 
 #### Web panel kind
 
@@ -210,8 +211,10 @@ typing of `PANELS`.
 heading); `applies(device)`, whether the type can be set on the device, which must agree with
 the server type's `check` ([designation-applies.md](designation-applies.md)); `Fields` (props
 `{ device; working: <bindable> }`); `empty(device)`;
-`edit(designation)`; `write(working)`; and `describe(device, designation, tempUnit)`, the row's
-text. Core keeps an edit in progress
+`edit(designation)`; `write(working)`; `describe(device, designation, tempUnit)`, the row's
+text; and `kinded` (optional), which must agree with the server type's, for a type offered once
+per device kind, core adding `device_kind` to what `write` returns
+([designation-kinds.md](designation-kinds.md)). Core keeps an edit in progress
 across device-list reloads, as `DeviceSettings.svelte` does today, by deriving the working
 value from the stored designation's JSON text and handing it to `edit`.
 

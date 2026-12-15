@@ -3,8 +3,9 @@
 Status: draft (issue [#312](https://github.com/sjlxndr/sensable/issues/312)).
 
 Builds on [kind-add-ons.md](kind-add-ons.md) (the designation type contract),
-[designation-applies.md](designation-applies.md) (which devices a type applies to) and
-[chart-panel.md](chart-panel.md) (running periods and shading).
+[designation-applies.md](designation-applies.md) (which devices a type applies to),
+[chart-panel.md](chart-panel.md) (running periods and shading) and
+[admin-page.md](admin-page.md) (the Admin page's sections).
 
 ## Requirements as stated by the owner
 
@@ -23,121 +24,154 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 * **Kinds made at runtime against ADR-0014.** [kind-add-ons.md](kind-add-ons.md) decisions 1
   and 2 make designation types code, compiled into the image. A kind an admin makes is data, not
-  code: it is a name, and the behavior it uses is an installed type's. No code is chosen or
-  loaded by what an admin sends, so the decisions stand.
+  code: a name, whose behavior is an installed type's. Nothing an admin sends chooses or loads
+  code, so the decisions stand.
 * **Bulbs included, against designation-applies.md.** That spec limits the powered-appliance
   type to devices that supply power (a switch), because the type says what the device powers.
-  A bulb does not power a light; it is one. So kinds an admin makes do not use the
-  powered-appliance type, whose rule stays as it is. They use a new installed type, `running`,
-  which applies to any device with a numeric or binary property.
-* **Core names no type, but core must store kinds and check them.** Core learns from a type's
-  contract whether the type is **kinded**: offered once per kind an admin made, with the kind
-  recorded on each designation in a field core owns, `device_kind`. Core stores the kinds,
-  checks `device_kind` and refuses removing a kind in use; the type knows nothing of kinds.
+  A bulb does not power a light; it is one. So kinds an admin makes use a new installed type,
+  `running`, which applies to any device with a stored numeric or binary property, and the
+  appliance's rule stays as it is.
+* **Core names no type, but core must store kinds and check them.** A type's contract says
+  whether it is **kinded**: offered once per kind an admin made, its designations carrying
+  `device_kind`, the kind's id. Core stores the kinds, checks `device_kind` and counts its uses;
+  the type declares the field and copies it, and otherwise knows nothing of kinds. Core's tests
+  use a throwaway kinded type, so they pass with every type folder deleted (kind-add-ons.md
+  decision 3).
+* **Shared running rule, against "removing a type is deleting its folder".** The `running` type
+  runs on the appliance's rule. Rather than one type folder importing the other, the rule's code
+  moves into core's designation packages, which name no type, and both types use it.
 * **Device settings in the config file.** Kinds live in the database only, so they are managed
-  only while device settings are managed in Sensable, as designations made on a device's page
-  already are.
+  only while device settings are managed in Sensable, as designations set on a device's page
+  already are, and a kinded designation cannot be written in the config file.
 
 ## Terms
 
-* A **device kind** (or **kind**, on the pages) is an admin-made name such as `Light`, with an
-  id derived from it (`light`). Stored in the database.
-* A **kinded type** is a designation type whose contract says `kinded: true`. The only one is
-  `running`. `powered_appliance` is not kinded.
-* A **kinded designation** is a designation of a kinded type. It carries `device_kind`, the id of
-  a device kind.
+* A **device kind** (on the pages, a **kind**) is an admin-made name such as `Light`, with an id
+  derived from it (`light`), stored in the database.
+* A **kinded type** is a designation type whose contract sets `kinded`. The only one installed
+  is `running`; `powered_appliance` is not kinded.
+* A **kinded designation** is a designation of a kinded type. It carries `device_kind`.
+* A device's **stored properties** are its numeric and binary properties that are not derived
+  (`PropertySpec.derived`): derived properties are computed for display and never stored, so
+  they have no readings to run on.
 
 ## Behavior
 
+### The running rule moves to core
+
+1. The appliance's running rule, `running()` and its reading loader in
+   `app/src/sensable/designations/types/powered_appliance/cycles.py`, moves to
+   `app/src/sensable/designations/running.py`; the web helpers the two types share (the property
+   choices, the property-and-threshold fields, the row text) move to
+   `web/src/designations/threshold.ts` and `web/src/designations/ThresholdFields.svelte`, whose
+   field labels are props. The powered-appliance type uses them and behaves exactly as before;
+   its tests pass unchanged.
+
 ### The `running` designation type
 
-1. A new installed designation type, folder `running` on both sides
-   (`app/src/sensable/designations/types/running/`, `web/src/designations/types/running/`).
-   Its designation is `{kind: "running", device_kind, name, property, above}`: running while
-   `property` reads strictly above `above`, as the powered-appliance type's is, with the same
-   periods (chart-panel.md, "Running periods").
-2. It applies to a device with at least one numeric or binary property, on both sides
-   (designation-applies.md's rule that the two sides agree holds). Its server `check` refuses
-   another device with 422 and the detail "designation: a kind needs a device that reports a
-   number or an on/off value", and refuses a `property` that is not one of the device's numeric
-   or binary properties, as the powered-appliance type does.
-3. Its fields are **Name** (what the device is called on charts, for example `Porch light`;
-   trimmed, 1 to 60 characters, the appliance's rule), **Property** (the device's numeric and
-   binary properties) and **Running above** (with the property's unit, and the hint "On is 1 and
-   off is 0." for a binary property). For a device without a designation the working value is:
-   name empty, the device's first binary property, else its first numeric one, and `above` 0.
-4. Its device page row reads `<name>: <property> above <value>`, as the appliance's does; the
-   row's heading is the kind's name (Behavior 11).
+2. A new installed designation type, folder `running` on both sides
+   (`app/src/sensable/designations/types/running/`, `web/src/designations/types/running/`),
+   kinded. Its designation is `{kind: "running", device_kind, name, property, above}`: running
+   while `property` reads strictly above `above`, with the appliance's periods
+   (chart-panel.md, "Running periods").
+3. It applies to a device with at least one stored numeric or binary property, on both sides
+   (designation-applies.md: the two sides agree). Its server `check` refuses another device with
+   422 "designation: a kind needs a device that reports a number or an on/off value", and a
+   `property` that is not one of the device's stored numeric or binary properties, with the
+   appliance's `designation.property` refusal.
+4. Its fields are **Name** (what the device is called on charts, for example `Porch light`;
+   trimmed, 1 to 60 characters, the appliance's rule), **Property** (the device's stored numeric
+   and binary properties) and **Running above** (with the property's unit, and the hint "On is 1
+   and off is 0." for a binary property). For a device without a designation the working value
+   is: name empty; the first non-diagnostic binary property, else the first non-diagnostic
+   numeric one, else the first choice; and `above` 0.
+5. Its device page row reads `<name>: <property> above <value>`, as the appliance's does; the
+   row's heading is the kind's name (Behavior 13).
 
 ### Device kinds
 
-5. Device kinds are kept in a new table, `device_kinds` (`id`, `name`), added by migration
-   `0020_device_kinds`, which only adds a table (expand-contract, ADR-0032).
-6. `GET /device-kinds` answers every kind, `{id, name, used_by}`, sorted by name
-   (case-insensitive), where `used_by` is how many devices carry a designation of that kind.
-   Any signed-in user may read it.
-7. `POST /device-kinds` with `{name}` adds a kind; `name` is trimmed, 1 to 40 characters with no
-   control characters (`clean_text`), and unique ignoring case: a repeat answers 409 "a kind
-   named <name> exists". The id is `slug(name, "kind")` (`app/src/sensable/slug.py`), with
-   `-2`, `-3` and so on added when taken. It answers 201 with the kind.
-8. `PATCH /device-kinds/{id}` with `{name}` renames it, under the same rules; the id stays, so
-   every designation of the kind shows the new name.
-9. `DELETE /device-kinds/{id}` removes a kind no designation uses, 204. While one does, it
-   answers 409 with the detail "<name> is the kind of <n> device(s): remove their designation
-   first", naming none of the devices (Threat model).
-10. Writes need the admin role, and device settings managed in Sensable: otherwise 409 "device
-    kinds are managed in Sensable once device settings are", as locations do. Each write adds an
-    audit row (`device_kind.add`, `device_kind.rename`, `device_kind.remove`) naming the admin,
-    the id and the name.
+6. Device kinds are kept in a new table, `device_kinds` (`id` primary key, `name`), added by
+   migration `0020_device_kinds`, which only adds a table (expand-contract, ADR-0032).
+7. `GET /device-kinds` answers every kind, `{id, name, used_by}`, sorted by name ignoring case.
+   `used_by` is how many stored device settings carry a designation of that kind, counted from
+   the device settings held in memory. Any signed-in user may read it.
+8. `POST /device-kinds` with `{name}` adds a kind, 201. The name is trimmed and checked with
+   `clean_text` (no control characters), then must be at most 40 characters ("name: at most 40
+   characters") and unlike every other kind's name ignoring case (409 "a kind named <name>
+   exists"). The id is `slug(name, "kind")` (`app/src/sensable/slug.py`), with `-2`, `-3` and
+   so on added while taken. At most 100 kinds: the 101st answers 409 "at most 100 kinds".
+9. `PATCH /device-kinds/{id}` with `{name}` renames a kind under the same rules, the kind
+   itself excluded from the repeat check, so a change of case alone is a rename. The id stays,
+   so every designation of the kind shows the new name.
+10. `DELETE /device-kinds/{id}` removes a kind, 204. While a device in its transport's device
+    list carries a designation of the kind, it answers 409 "<name> is the kind of <labels>:
+    remove their designation first", naming those devices by label. A designation of the kind on
+    a device no longer in any device list, which cannot be edited, is removed with the kind and
+    counted in the audit row.
+11. An unknown id answers 404 "no such kind" to `PATCH` and `DELETE`. Writes need the admin role
+    and device settings managed in Sensable, else 409 "device kinds are managed in Sensable once
+    device settings are". Writes hold `DeviceSettingsAdmin`'s lock, the one device settings
+    writes hold, so a kind cannot be removed while a designation of it is being saved. Each write
+    adds an audit row (`device_kind.add`, `device_kind.rename`, `device_kind.remove`) naming the
+    admin, the id and the name, and publishes the `site` event, on which open pages reload the
+    kinds with the site (`web/src/lib/state.svelte.ts`, `reloadSite`).
 
 ### Designations of a kind
 
-11. On a device's page, the Designation form's kind list
+12. The web keeps the kinds in its app state, loaded with the site and reloaded on the `site`
+    event. The `Designation` type (`web/src/lib/types.ts`) gains an optional `device_kind`.
+13. On a device's page, the Designation form's kind list
     (`web/src/components/DeviceSettings.svelte`) offers each installed type that applies to the
-    device, as today, except that a kinded type is offered once per device kind, labeled with the
-    kind's name, sorted by name, after the other types. The heading's hint for a kinded type is
-    "What this device is, named on charts that shade the periods it is on." The device page's row
-    heading for a kinded designation is its kind's name.
-12. Saving a kinded designation sends `PATCH /devices/{id}/settings` with the type's `write`
+    device, as today, except that a kinded type is offered once per kind, labeled with the
+    kind's name, sorted by name, after the other types. Each option's value is the type, or
+    `<type>:<kind id>` for a kinded one. A stored kinded designation preselects its own option;
+    one whose kind is not in the list (removed meanwhile) is offered under its kind's id. The
+    hint for a kinded option is "What this device is, named on charts that shade the periods it
+    is on." The device page's row heading for a kinded designation is its kind's name, or its id
+    when the kind is not in the list.
+14. Saving a kinded designation sends `PATCH /devices/{id}/settings` with the type's `write`
     result and `device_kind`, which core adds. The server refuses with 422:
-    * a kinded type's designation without `device_kind`: the field's missing error at
+    * a kinded type's designation without `device_kind`: pydantic's missing-field error at
       `designation.device_kind`;
-    * one naming no device kind: "designation.device_kind: no such kind";
-    * `device_kind` on a type that is not kinded: "designation.device_kind: not allowed for this
-      kind" (the type's model forbids the field).
-13. A device the `running` type applies to, while no kind exists and no other type applies,
-    shows "Add a device kind on the Admin page to give this device one." in the Designation
-    form's place. A device no type applies to shows no Designation form, as today.
-14. A chart shades a kinded designation's running periods under its `name`: the chart kind reads
+    * one naming no kind: "designation.device_kind: no such kind", raised by core after the
+      type's `check`;
+    * `device_kind` on a type that is not kinded: pydantic's extra-field error at
+      `designation.device_kind`, since that type's write model forbids extra fields.
+15. A device a kinded type applies to, while no kind exists and no other type applies, shows "Add
+    a device kind on the Admin page to give this device one." in the Designation form's place. A
+    device no type applies to shows no Designation form, as today.
+16. A chart shades a kinded designation's running periods under its `name`; the chart kind reads
     only a designation's `name` and `periods` (kind-add-ons.md). Its editor's line for a site
     with no designations, "No device carries a designation. Give one to a plug on its device
-    page.", becomes "No device carries a designation. Give one on a device's page.", since any
-    device a kind applies to can carry one now.
-15. A designation of the `running` type in `config/sensable.yaml` fails the switch to managing
-    device settings in Sensable, and config validation at startup, with
-    "devices.<key>.designation.kind: a kind made in Sensable cannot be set in the config file".
+    page.", becomes "No device carries a designation. Give one on a device's page.", since more
+    than plugs can carry one now.
+17. A kinded designation in `config/sensable.yaml` fails config validation, at startup as today
+    for an uninstalled type, with "devices.<key>.designation.kind: a kind made in Sensable cannot
+    be set in the config file": core refuses it when validating a config designation, by the
+    type's `kinded`. The config file's JSON Schema (`config/sensable.schema.json`) leaves kinded
+    types out of the designation's `oneOf`.
 
 ### The Admin page
 
-16. While device settings are managed in Sensable, the Admin page has a **Device kinds** section
-    (after Locations): the line "Built in: Powered appliance, for devices with a switch.", then
-    each kind with its name, how many devices use it, a **Rename** form and a **Remove**
-    button, and an **Add a kind** form. Remove is disabled while the kind is in use, with the
-    reason beside it ("Used by 2 devices"). Errors show in the section's alert banner; a status
-    line announces "Kind added.", "Kind renamed." and "Kind removed.". The section meets the
-    UI rules in CONTRIBUTING (WCAG 2.2 AA, 44 px targets, no box overflow).
+18. While device settings are managed in Sensable, the Admin page has a **Device kinds** section
+    after Locations (admin-page.md's order gains it). It shows the line "Built in: <labels>.",
+    listing the labels of the installed types that are not kinded (omitted when there are
+    none), then each kind with its name and how many devices use it, a **Rename** form and a
+    **Remove** button, and an **Add a kind** form. Remove is disabled while the kind is in use,
+    with the reason beside it ("Used by 2 devices"). Errors show in the section's alert banner;
+    a status line announces "Kind added.", "Kind renamed." and "Kind removed.". The section
+    meets CONTRIBUTING's UI rules (WCAG 2.2 AA, 44 px targets, no box overflow).
 
 ## Contracts
 
 * `DesignationType` (server, `app/src/sensable/designations/kind.py`) gains
-  `kinded: bool = False`. A kinded type's `Model` and `ModelIn` declare `device_kind: str`; a
-  type that is not kinded keeps forbidding extra fields, so `device_kind` fails there.
+  `kinded: bool = False`. A kinded type's `Model` and `ModelIn` declare `device_kind: str`, and
+  its `check` copies it into the `Model`; discovery refuses a kinded type whose models lack it.
 * The web `DesignationTypeOf` (`web/src/designations/kind.ts`) gains `kinded?: true`. For a
   kinded type, core reads `device_kind` from the stored designation and adds it to the `PATCH`
   body; the type's `write` does not return it.
-* Core checks `device_kind` against `device_kinds` in `PATCH /devices/{id}/settings`, after the
-  type's `check`, and counts uses for `used_by` and the delete refusal from the stored
-  designations.
+* kind-add-ons.md's "Backend designation type" and "Web designation type" each carry a line for
+  `kinded`.
 
 ## Scope
 
@@ -145,40 +179,48 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 Acceptance criteria, each with a test:
 
-1. The `running` type: applies to a device with a numeric or binary property, on both sides, with
-   the same device shapes; refuses others with the detail in Behavior 2; its periods match the
-   appliance's for the same readings (server tests, `running/tests/`; web tests in its folder).
-2. `GET /device-kinds` lists kinds sorted by name with `used_by`, for a viewer too.
-3. `POST`, `PATCH`, `DELETE /device-kinds`: add, rename, remove; the id is a slug with a suffix
-   when taken; trimmed names; each write's audit row.
+1. The running rule's move: the powered-appliance tests pass unchanged on both sides.
+2. The `running` type, in its folders: applies to a device with a stored numeric or binary
+   property and not to one without (a derived-only device included), on both sides with the
+   same device shapes; refuses others (Behavior 3); its working value's default property
+   (Behavior 4); its periods for a binary property going 1, 0, 1.
+3. Core, with a throwaway kinded type in `app/tests/kinds/` and `web/src/testing/probes.ts`, so
+   `.github/kind-removal` stays green:
+   * `GET /device-kinds` sorted by name with `used_by`, for a viewer too;
+   * `POST`, `PATCH`, `DELETE`: add, rename (a case-only rename included), remove; slug ids with
+     a suffix when taken; trimmed names; audit rows; the `site` event;
+   * `PATCH /devices/{id}/settings` with a kinded designation, valid and each refusal in
+     Behavior 14;
+   * removal with a designation on a device off the device lists (Behavior 10);
+   * discovery refusing a kinded type without `device_kind`;
+   * a kinded designation in the config file refused (Behavior 17), and the config schema
+     without kinded types.
 4. Refusals, each shown failing first: a viewer's write (403) and a request without an identity
-   (401), both before body validation; an empty, too long or control-character name (422); a
-   duplicate name ignoring case (409); removing a kind in use (409, with the count, no device
-   named); any write while device settings are in the config file (409).
-5. `PATCH /devices/{id}/settings`: a kinded designation saves with a valid `device_kind`;
-   refused without one, with an unknown one, and with `device_kind` on a powered appliance
-   (422, Behavior 12).
-6. A config-file designation of the `running` type is refused at startup and by the switch
-   (Behavior 15).
-7. The Designation form offers one option per kind, labeled by name, for a device the `running`
-   type applies to; none for a device it does not; the hint for no kinds (Behavior 13); saving
-   sends `device_kind`; the device page row's heading is the kind's name (component tests).
-8. The Admin section: lists kinds with counts, adds, renames, removes, disables Remove in use,
-   announces each result (component tests).
-9. e2e: an admin adds the kind **Light**, designates the simulated plug a **Light** named
-   `Porch light`, sees the row, then sees **Light** refused removal while in use, removes the
-   designation, removes the kind.
-10. `docs/api/openapi.json` and `config/sensable.schema.json` are regenerated; the migration has a
-    test in `app/tests/test_migrations.py`, and the new storage test file is in the TimescaleDB
-    list (AGENTS.md, `.github/local-suite`).
+   (401), both before body validation; an empty, 41-character or control-character name (422); a
+   repeated name ignoring case (409); the 101st kind (409); removing a kind in use (409, naming
+   the devices); an unknown id (404); any write while device settings are in the config file
+   (409).
+5. The Designation form (component tests, with the throwaway type): one option per kind, labeled
+   by name; preselection of a stored kind; a removed kind offered by id; the hint with no kinds
+   (Behavior 15); saving sends `device_kind`; the device page row's heading.
+6. The Admin section (component tests): the built-in line from installed types, kinds with
+   counts, add, rename, remove, Remove disabled in use, each announcement.
+7. e2e, after `test_manage_device_settings` has moved device settings into Sensable: an admin
+   adds the kind **Light**, designates the simulated plug a **Light** named `Porch light`, sees
+   the row headed **Light**, sees **Light**'s Remove disabled while in use, removes the
+   designation, then removes the kind.
+8. `docs/api/openapi.json` and `config/sensable.schema.json` regenerated; the migration tested
+   in `app/tests/test_migrations.py`; the new core storage test file in the TimescaleDB list in
+   `.github/local-suite` and AGENTS.md; CHANGELOG's next section, admin-page.md's section
+   order and docs/architecture.md's designation lines updated.
 
 ### Out of scope
 
 * A kind choosing a behavior other than `running`, or a behavior per kind.
-* Icons, colors or ordering for kinds; reordering them.
+* Icons, colors or a hand-set order for kinds.
 * Grouping or filtering devices by kind on the Devices page.
 * Kinds in `config/sensable.yaml`.
-* Any change to the powered-appliance type or to which devices it applies to.
+* Any change to what the powered-appliance type does or which devices it applies to.
 
 ### Deferred
 
@@ -186,33 +228,42 @@ None.
 
 ### Assumptions
 
-* A kind's behavior is the appliance's running rule on any numeric or binary property, so a
-  bulb's `state` above 0 shades the periods it is on.
+* A kind's behavior is the appliance's running rule on any stored numeric or binary property,
+  so a bulb's `state` above 0 shades the periods it is on.
 * Kind names are 1 to 40 characters (shorter than a location's 60, since they label an option)
-  and unique ignoring case; ids are slugs, as locations' are.
-* Kinds sort by name; nothing orders them by hand.
-* Removing a kind in use is refused rather than removing its designations, so nothing an admin
-  set is lost by one click.
+  and unique among kinds ignoring case. A kind may share a built-in type's label; nothing
+  refuses it.
+* Kinds sort by name; nothing orders them by hand. At most 100.
+* Removing a kind in use is refused rather than removing its designations, except on devices no
+  longer listed, whose designations cannot be edited.
 * The kind list is readable by viewers, since the device page row's heading needs a kind's name.
 * A designation's own name stays required, so a chart still says which light, not only that it
   is one.
+* A kinded designation in the config file fails startup whatever the settings source, as an
+  uninstalled type's does today, so a file error never hides.
+* The two sides' `kinded` flags agree by review and by the e2e; no test compares them.
 * No ADR: ADR-0014 stands, and this spec records how kinds made at runtime fit it.
 * During a blue/green switch the older color knows no `running` type: it keeps such a
   designation as stored and answers `designation: null` (kind-add-ons.md, "A kind that is not
   installed"), and ignores the new table.
+* A Zigbee2MQTT bulb exposes `state` as a binary property with `value_on` and `value_off`, so it
+  is stored as 1 and 0 (`PropertySpec.to_value`). No bulb is in the fixtures; a bulb whose
+  `state` arrives typed otherwise would store nothing for it, so only its numeric properties
+  could be followed.
 
 ## Threat model
 
 Admins write kinds; every signed-in user reads them. What crosses: kind names an admin types,
 which other users then see on device pages and charts, and `device_kind` in a settings `PATCH`.
-What must be refused, each an acceptance criterion (4, 5, 6):
+What must be refused, each an acceptance criterion (3, 4):
 
 * A write by a viewer or without an identity: refused by the admin dependency before the body is
   validated (401, 403).
-* A name that is empty, too long, carries control characters or repeats another ignoring case.
-  Names render as text (Svelte escapes them), so markup in a name shows as typed.
-* A designation naming a kind that does not exist, or `device_kind` where it does not belong.
-* Removing a kind in use: refused, and the refusal gives a count rather than device names.
-* A `running` designation in the config file, where no kind can be checked.
+* A name that is empty, too long, carries control characters, repeats another kind's ignoring
+  case, or would make a 101st kind. Names render as text (Svelte escapes them), so markup in a
+  name shows as typed.
+* A designation naming no kind, `device_kind` missing on a kinded type, or present on another.
+* Removing a kind in use; an unknown id.
+* A kinded designation in the config file, where no kind can be checked.
 
 The repository's local suite already runs gitleaks, `pip-audit` and `npm audit`.
