@@ -668,6 +668,51 @@ def test_label_a_device(browser: Browser) -> None:
     relabel("Outdoor ambient", "Outdoor ambient")
 
 
+def test_device_kinds(browser: Browser) -> None:
+    """An admin adds the kind Light and gives it to the greenhouse sensor
+    (docs/specs/designation-kinds.md, criterion 7).
+
+    Runs after test_manage_device_settings, whose switch puts device settings in Sensable, and
+    leaves no kind and greenhouse_th without a designation.
+    """
+    page = login(browser, "you@example.com")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    th = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_th")
+
+    page.goto(f"{BASE}/admin")
+    kinds = page.get_by_role("region", name="Device kinds")
+    expect(kinds).to_contain_text("Built in: Powered appliance.")
+    kinds.get_by_label("New kind").fill("Light")
+    kinds.get_by_role("button", name="Add a kind").click()
+    expect(kinds.get_by_role("status")).to_have_text("Kind added.")
+
+    page.goto(f"{BASE}/devices/{th['id']}")
+    page.get_by_label("Designation kind").select_option(label="Light")
+    page.get_by_label("Name", exact=True).fill("Grow light")
+    page.get_by_label("Property", exact=True).select_option("temperature")
+    page.get_by_role("button", name="Save designation").click()
+    expect(page.get_by_role("status").filter(has_text="Designation saved.")).to_be_visible()
+    info = page.get_by_role("region", name="Device", exact=True)
+    expect(info.get_by_text("Light", exact=True)).to_be_visible()
+    expect(info).to_contain_text("Grow light, running while temperature is above 0 °C")
+
+    page.goto(f"{BASE}/admin")
+    expect(kinds).to_contain_text("Used by 1 device")
+    expect(kinds.get_by_role("button", name="Remove Light")).to_be_disabled()
+
+    page.goto(f"{BASE}/devices/{th['id']}")
+    page.get_by_role("button", name="Remove designation").click()
+    expect(page.get_by_role("status").filter(has_text="Designation removed.")).to_be_visible()
+
+    page.goto(f"{BASE}/admin")
+    kinds.get_by_role("button", name="Remove Light").click()
+    expect(kinds.get_by_role("status")).to_have_text("Kind removed.")
+    expect(kinds).to_contain_text("No kinds yet.")
+
+
 def test_override_a_property(browser: Browser) -> None:
     """An admin overrides a property's label and clears it (docs/specs/transports.md,
     criteria 14 and 37). Leaves no override behind."""
