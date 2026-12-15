@@ -2,6 +2,9 @@
 
 Status: implemented (issue #42). Reload checks for #48 and #49 added in PR #70.
 
+Amended by [secrets-as-files.md](secrets-as-files.md): `secrets/pomerium.env` is gone;
+Pomerium reads its secrets from files, and `data/pomerium.env` holds only their hash.
+
 **Audience:** whoever implements or reviews the fix for #42, and later whoever changes how a
 service reads its configuration. It says which files each service reads, when, and how a change
 to one reaches a running container.

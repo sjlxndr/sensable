@@ -33,9 +33,18 @@ Conflicts among the stated constraints, and how this spec settles each:
   `secrets/pomerium.env`, a new IdP client secret in `.env` would no longer recreate Pomerium.
   Pomerium keeps an `env_file` that holds only a hash of its secret files, as cloudflared does
   (`render_cloudflared` in `app/src/sensable/setup.py`).
-* **Compose requires every declared secret file to exist**, in every mode, including those where
-  the service never starts. Setup writes each new file in every mode, empty where it is unused,
-  as `render_app` already does for `mqtt_simulator.txt` and `postgres_password.txt`.
+* **Compose requires every declared secret file to exist** when it creates containers, in every
+  mode, including those where the service never starts. Setup writes each new file in every
+  mode, empty where it is unused, as `render_app` already does for `mqtt_simulator.txt` and
+  `postgres_password.txt`.
+* **An empty file must not stand in for a generated secret.** `_b64secret` today returns
+  whatever an existing file holds, so an empty file written under `jwt-header` would leave
+  Pomerium, after a switch to `pomerium` or `lan-only`, with empty shared and cookie secrets,
+  which the pinned image accepts without complaint. Setup generates a value when the file is
+  missing or empty, as `secret` already does.
+* **The mock IdP does not check the client secret**, so an e2e sign-in passes whether or not
+  Pomerium read its IdP client secret file. The mock refuses a token request with the wrong
+  secret, as a real IdP does, so the sign-in shows the file was read.
 
 ## Current behavior
 
@@ -51,8 +60,12 @@ Conflicts among the stated constraints, and how this spec settles each:
   `secrets/pomerium_cookie_secret` by `_b64secret`, with a trailing newline.
 * Checked on the Pomerium image `compose.yaml` pins: it reads `SHARED_SECRET_FILE`,
   `COOKIE_SECRET_FILE` and `IDP_CLIENT_SECRET_FILE` from the environment; it refuses a shared
-  secret file with a trailing newline ("shared secret contains whitespace") and stops at start
-  on a missing file; it serves lan-only with an empty IdP client secret file.
+  secret file with a trailing newline ("shared secret contains whitespace"); it stops at start
+  when the shared or cookie secret file is missing, but not when the IdP client secret file is;
+  it starts with empty shared and cookie secret files; it serves lan-only with an empty IdP
+  client secret file.
+* `tests/e2e/mock_idp.py` issues tokens without checking the client secret.
+* The owner's install runs on SQLite: its `data/app.env` has no `postgresql` URL.
 * Checked against the TimescaleDB image `compose.yaml` pins: SQLAlchemy's asyncpg dialect, given
   a URL with no password, connects with the password from the file `PGPASSFILE` names, and fails
   to authenticate when that file is missing.
@@ -62,45 +75,69 @@ Conflicts among the stated constraints, and how this spec settles each:
 1. **The database password is a password file.** Under the `timescale` profile, setup writes
    `SENSABLE_DATABASE_URL=postgresql+asyncpg://<user>@timescale:5432/<db>` (no password) to
    `data/app.env`, and `secrets/pgpass` holding the one line
-   `timescale:5432:<db>:<user>:<password>`. Under SQLite, `secrets/pgpass` is empty.
-2. **The app reads it.** The `x-app` anchor in `compose.yaml` declares a `pgpass` secret from
-   `secrets/pgpass` and sets `PGPASSFILE: /run/secrets/pgpass`. Both colors inherit it.
+   `timescale:5432:<db>:<user>:<password>`, mode 0600, each field with `\` and `:` escaped by a
+   backslash, as the password file format and asyncpg both read them. Under SQLite,
+   `secrets/pgpass` is empty.
+2. **The app reads it.** A top-level `pgpass` secret is declared from `secrets/pgpass`; the
+   `x-app` anchor in `compose.yaml` lists it beside `vapid_private`, and the `x-app-env` anchor
+   sets `PGPASSFILE: /run/secrets/pgpass`. Both colors inherit both.
 3. **Pomerium's secrets are files.** Setup writes `secrets/pomerium_shared_secret`,
    `secrets/pomerium_cookie_secret` and `secrets/pomerium_idp_client_secret`, each mode 0600 and
-   with no trailing newline. The shared and cookie secrets keep the values already generated;
-   an existing file with a trailing newline is rewritten without it. The IdP client secret file
-   holds `SENSABLE_IDP_CLIENT_SECRET` under the `pomerium` verifier and is empty otherwise. All
-   three exist in every mode: empty where setup has never generated a value.
+   with no trailing newline.
+   * Under `pomerium` and `lan-only`, the shared and cookie secrets keep the values already
+     generated, an existing file with a trailing newline being rewritten without it, and are
+     generated when the file is missing or empty.
+   * Under `jwt-header`, setup creates either file empty when it is missing and leaves an
+     existing one as it is.
+   * The IdP client secret file holds `SENSABLE_IDP_CLIENT_SECRET` under the `pomerium` verifier
+     and is empty under every other, in every mode.
 4. **Pomerium reads them.** The `pomerium` service declares the three as secrets and sets
    `SHARED_SECRET_FILE`, `COOKIE_SECRET_FILE` and `IDP_CLIENT_SECRET_FILE` to their
    `/run/secrets/` paths.
 5. **A new secret recreates Pomerium.** The `pomerium` service's `env_file` is
-   `data/pomerium.env` (not required), which setup writes with only `SENSABLE_INPUTS_SHA256`, a
-   hash of the three files.
+   `data/pomerium.env` with `required: false`, which setup writes with only
+   `SENSABLE_INPUTS_SHA256`, a hash of the three files.
 6. **The old file goes.** Setup deletes `secrets/pomerium.env` when it exists, and nothing writes
-   or reads it again.
+   or reads it again. The specs that describe it, [lan-only-stack.md](lan-only-stack.md) and
+   [config-reload.md](config-reload.md), and [hardening-items.md](hardening-items.md)'s Deferred
+   entry for these secrets, gain a note pointing here; the tests that stub it stop doing so.
+7. **The mock IdP checks the client secret.** `tests/e2e/mock_idp.py` refuses a token request
+   whose client secret, sent either way its discovery document offers, is not the one the e2e
+   stack configures.
 
 ## Acceptance criteria
 
 1. Setup under `timescale` writes a `data/app.env` whose `SENSABLE_DATABASE_URL` has no password,
    and which contains the password nowhere; `secrets/pgpass` holds the line Behavior 1 names,
-   mode 0600. Under SQLite, `secrets/pgpass` exists and is empty.
+   mode 0600, with a `:` and a `\` in the user name escaped. Under SQLite, `secrets/pgpass`
+   exists and is empty.
 2. Setup under `pomerium` writes the three Pomerium files with the values Behavior 3 names, mode
    0600 and no trailing newline; an earlier `secrets/pomerium_shared_secret` with a newline keeps
-   its value without the newline. Under `jwt-header` the three exist.
-3. Setup leaves no `secrets/pomerium.env`, deleting an earlier one, and writes
+   its value without the newline.
+3. Setup under `lan-only` and `jwt-header` leaves the IdP client secret file empty, also after a
+   run under `pomerium`. Under `jwt-header` on a fresh root the three files exist and are empty;
+   a later run under `pomerium` generates the shared and cookie secrets into them.
+4. Setup leaves no `secrets/pomerium.env`, deleting an earlier one, and writes
    `data/pomerium.env` whose hash changes when the IdP client secret in `.env` changes.
-4. `docker compose --profile '*' config` gives `pomerium` the three secrets and the three
-   `_FILE` variables, and no `env_file` under `secrets/`; it gives `app-blue` and `app-green` the
-   `pgpass` secret and `PGPASSFILE`.
-5. After setup under `pomerium` with `timescale`, `docker compose --profile '*' config` contains
-   none of the four secret values.
-6. The pinned Pomerium image serves lan-only from the files setup writes (the real-Docker test in
-   `tests/ci/test_lan_only_pomerium.py`, moved from an env file to these files).
-7. The app's storage, given the URL and `secrets/pgpass` setup writes, connects to the pinned
-   TimescaleDB image with `PGPASSFILE` set.
-8. On the e2e stack, `docker inspect` of the running `pomerium` and `app-blue` containers shows
-   none of the secret values setup wrote.
+5. `docker compose --profile '*' config` gives `pomerium` the three secrets, the three `_FILE`
+   variables, and `data/pomerium.env` as its only `env_file`, not required; it gives `app-blue`
+   and `app-green` the `pgpass` secret beside `vapid_private`, and `PGPASSFILE`.
+6. After setup under `pomerium` with `timescale`, `docker compose --profile '*' config` contains
+   none of the four secret values. That output holds every service's environment, `env_file`
+   included, which is what `docker inspect` shows beside the image's own `ENV`, and
+   `app/Dockerfile`'s `ENV` holds no secret.
+7. On real Docker, a new hash in `data/pomerium.env` recreates `pomerium` on `up -d`, and a
+   secret file's content alone does not (as `test_a_new_token_hash_recreates_cloudflared` shows
+   for cloudflared).
+8. The pinned Pomerium image, run as the test runner's user as Compose runs it, serves lan-only
+   from the files setup writes (`tests/ci/test_lan_only_pomerium.py`, moved from an env file to
+   these files).
+9. A real-Docker test in `tests/ci`, which the local suite's `ci` step runs: the app's storage,
+   given the URL and `secrets/pgpass` setup writes, connects to the pinned TimescaleDB image with
+   `PGPASSFILE` set, and fails to with the file missing.
+10. On the e2e stack, `docker inspect` of the running `pomerium` and `app-blue` containers shows
+    none of the secret values setup wrote, and a user signs in through the mock IdP, which
+    refuses a token request with the wrong client secret.
 
 ## Out of scope
 
@@ -119,11 +156,15 @@ None.
 * A Compose secret from a file is a bind mount that keeps the host file's owner and mode, so the
   app, which runs as `SENSABLE_UID`, reads the 0600 `secrets/pgpass` as it already reads the
   0600 `secrets/vapid_private.pem`. asyncpg ignores a password file with group or world access,
-  so 0600 is required, not only tidy.
-* The Postgres user, database and generated password hold no `:` or `\`, which a password file
-  would need escaped: the password is `token_urlsafe`, and the names are the operator's.
-* The Postgres password never changes after it is generated, so the app needs no hash of
-  `secrets/pgpass` to be recreated; the first setup after this change rewrites `data/app.env`,
-  which recreates the app anyway.
+  and one it cannot open, with no message beyond the server's "password authentication
+  failed", so 0600 and the owner are required, not only tidy. Rootless Docker or userns-remap
+  would falsify this; `docker compose exec app-blue stat -c '%u %a' /run/secrets/pgpass` shows
+  it on an install.
+* No hash covers `secrets/pgpass`, so an edit to `secrets/postgres_password.txt` no longer
+  recreates the app on `up -d`, as it did through the URL. Such an edit already breaks the
+  install, since the database keeps the password it was created with; the first setup after
+  this change rewrites `data/app.env`, which recreates the app anyway.
+* The owner's install runs on SQLite, so the deploy shows the Pomerium half; the database half
+  rests on criteria 1, 5, 6 and 9, not on a running TimescaleDB app.
 * `secrets/pomerium_shared_secret` and `secrets/pomerium_cookie_secret` keep their names, so an
   install's existing secrets, and the sessions they sign, survive the upgrade.

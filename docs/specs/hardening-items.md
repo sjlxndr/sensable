@@ -254,6 +254,7 @@ setup and `--check` with exit 2 before anything is written, as every other bad k
 
   These are the same exposure as the tunnel token, but each needs its consumer to read a file.
   Filed as [#296](https://github.com/sjlxndr/sensable/issues/296).
+  Done in [secrets-as-files.md](secrets-as-files.md).
 
 ## Assumptions
 
