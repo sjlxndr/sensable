@@ -14,6 +14,10 @@ who is admitted. It stays an app setting for `sensable serve`.
 Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
 `ZBUI_REMOTE_MAX_SENDS` and `ZBUI_REMOTE_LIMIT` join the variables allowed with any verifier.
 
+Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): `jwt-header` needs
+`SENSABLE_AUTH_JWT_HEADER` set to a header other than `X-Pomerium-Jwt-Assertion`, and Pomerium
+stays in front of it with public routes (this spec's Deferred item on whether it starts Pomerium).
+
 **Audience:** whoever implements or reviews step 1 of
 [the configurability plan](../plans/configurability.md) (items X1, E2 and X4, issues #147 and
 #40), and later whoever adds an app setting or changes `render_app` in `app/src/zbui/setup.py`.

@@ -6,6 +6,10 @@ Status: implemented (PR #322) (issue #296)
 Follows [hardening-items.md](hardening-items.md), which moved the Cloudflare tunnel token to a
 file for the same reason and filed this as its Deferred item.
 
+Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): under `jwt-header`, Pomerium now runs
+with a config of public routes, so the shared and cookie secrets are generated as under the other
+verifiers (Behavior 3, criterion 3).
+
 ## Requirement
 
 Issue [#296](https://github.com/sjlxndr/sensable/issues/296): secrets that reach a container
