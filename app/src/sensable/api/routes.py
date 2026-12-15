@@ -105,7 +105,6 @@ from .schemas import (
     UsersOut,
     check_period,
 )
-from .series import Resolution
 
 router = APIRouter(prefix="/api/v1", responses=PROBLEM_RESPONSES)
 
@@ -1260,7 +1259,7 @@ async def readings(
 ) -> SeriesOut:
     d = get_device(s, device_id)
     start, end = query_window(from_, to, utcnow())
-    res: Resolution
+    res: series.Resolution
     if resolution == "auto":
         res, pts = await series.auto(s.storage, d.id, prop, start, end, limit)
     elif resolution == "raw":

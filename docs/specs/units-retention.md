@@ -60,8 +60,9 @@ how, what the API refuses, and what an admin sees before data is deleted.
    * `temperature`: `celsius` or `fahrenheit`.
    * `raw_messages`: a duration (`parse_duration`'s forms: `36h`, `30d`) from 1 day to 3650 days.
    * `readings`: a duration from 2 days to 3650 days. Charts of the last two days or less draw
-     raw readings (`route.py` in the chart kind), so less would leave the shortest presets
-     drawn hourly ([pruned-raw-window.md](pruned-raw-window.md)).
+     raw readings (`route.py` in the chart kind), and the bound keeps the shortest presets raw;
+     a longer window reaching past the period falls back to hourly averages
+     ([pruned-raw-window.md](pruned-raw-window.md)).
    * Neither may be null, and no other key is taken. A body holding `units` or `retention`, even
      `{}`, counts as holding it for the 409.
    * The file's `Retention` keeps its validation as it is, so no install that loads today stops
@@ -179,8 +180,9 @@ already holds (no warning for a file with neither section; an invalid body answe
 ## Deferred
 
 * A chart window of two days or less further back than the readings period draws nothing,
-  where an hourly fallback could draw averages: [#171](https://github.com/sjlxndr/zbui/issues/171),
-  done in [pruned-raw-window.md](pruned-raw-window.md).
+  where an hourly fallback could draw averages:
+  [#171](https://github.com/sjlxndr/sensable/issues/171), done in
+  [pruned-raw-window.md](pruned-raw-window.md).
 * `Storage.prune` deletes everything past the cutoff in one transaction, so a large shortening
   holds SQLite's write lock, or runs one long transaction over TimescaleDB's compressed
   chunks, as it does today for a shortening in the file. Pruning in batches:

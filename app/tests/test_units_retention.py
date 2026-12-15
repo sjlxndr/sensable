@@ -752,3 +752,25 @@ def test_a_pruned_window_keeps_its_last_limit_buckets_and_names_are_answered_as_
     assert (raw["resolution"], raw["items"]) == ("raw", [])
     hour = series(c, start, end, resolution="hour")
     assert hour["resolution"] == "hour" and len(hour["items"]) == 24
+
+
+def test_a_pruned_window_holding_no_whole_hour_stays_raw(c: TestClient) -> None:
+    # Out of scope in the spec: the bucket of its hour ends after `to`.
+    start = T0 - timedelta(days=5)
+    hourly_readings(c, start, 2)
+    roll_up_and_prune(c, timedelta(days=2))
+    j = series(c, start, start + timedelta(minutes=59))
+    assert (j["resolution"], j["items"]) == ("raw", [])
+
+
+def test_a_bucket_ending_on_the_first_raw_reading_counts_as_pruned(c: TestClient) -> None:
+    # The cutoff falls on the hour: the reading at half past before it is pruned, the one on
+    # the hour is kept, and the bucket before it ends exactly there.
+    start = T0 - timedelta(days=2, hours=1)
+    report(c, ID["greenhouse_th"], {"temperature": 1.0}, at=start + HOUR / 2)
+    report(c, ID["greenhouse_th"], {"temperature": 2.0}, at=start + HOUR)
+    roll_up_and_prune(c, timedelta(days=2))
+    assert series(c, start, start + HOUR, resolution="raw")["items"] == []
+    j = series(c, start, start + timedelta(days=1))
+    assert j["resolution"] == "hour"
+    assert buckets(j) == [(at(start), 1), (at(start + HOUR), 1)]
