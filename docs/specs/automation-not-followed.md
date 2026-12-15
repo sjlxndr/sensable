@@ -145,8 +145,8 @@ Conflicts among the stated constraints, and how this spec settles each:
     `web/src/lib/types.ts`; `AlertsAdmin.svelte`. `tick`'s reminder after an acknowledgement runs
     out skips by kind only `firmware`, so this alert reminds then as the others do, unchanged.
     The settings pass through `AlertsOut`, `alerts_out`, `AlertSettingsIn` and its `_not_null`,
-    and `update_settings`, and on the web through the `AlertSettings` type in `types.ts`, which
-    `saveSettings`'s body is.
+    and `update_settings`; on the web, `AlertsConfig` in `types.ts` gains `not_followed` beside
+    `settings`, and so does the body `saveSettings` sends.
     `listed_rules`, and so `GET /alert-rules` and the mute list, list the rule whenever it is on.
     Whether a device is an output reaches `_listed` through a hook set once the automation
     engine exists, false until then, as `firmware_offered` does.
