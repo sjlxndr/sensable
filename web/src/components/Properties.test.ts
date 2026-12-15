@@ -95,7 +95,7 @@ test('offers an admin Edit on each property that is not derived', () => {
 
 test('names the Actions column for screen readers only', () => {
   render(Properties, { device: device() });
-  // jsdom applies no stylesheet, so the class is what can be checked here; the e2e checks its size.
+  // The test loads no app.css (main.ts imports it), so the class is checked here; the e2e checks size.
   const header = screen.getByRole('columnheader', { name: 'Actions' });
   expect(header.querySelector('.sr-only')?.textContent).toBe('Actions');
 });

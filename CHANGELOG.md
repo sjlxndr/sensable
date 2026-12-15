@@ -38,7 +38,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - **Device page, Properties table.** The Actions column's header is for screen readers only, so
-  it no longer shows or widens the column (#311).
+  its text no longer shows or widens the column (#311).
 - **Automation rules.** A new rule, or a newly picked sensor, starts on the sensor's main reading,
   Temperature on a thermometer, rather than its first numeric property, which was often Battery.
   A rule's sentence leaves out only that main reading, so a rule on Battery now says so.
