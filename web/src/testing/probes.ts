@@ -66,3 +66,22 @@ export const probeTypeOther = defineDesignationType<ProbeDesignation, ProbeTypeW
   write: (w) => ({ kind: 'probe_type_other', name: w.name, source: w.source }),
   describe: (_device, d) => `${d.name} other-probes ${d.source}`,
 });
+
+export interface ProbeKindedDesignation extends ProbeDesignation {
+  device_kind: string;
+}
+
+/** A kinded type: offered once per device kind (docs/specs/designation-kinds.md). */
+export const probeKinded = defineDesignationType<ProbeKindedDesignation, ProbeTypeWorking>({
+  kind: 'probe_kinded',
+  label: 'Probe kind',
+  term: 'Probe kind',
+  hint: 'Unused: a kinded option shows core’s hint.',
+  kinded: true,
+  applies: () => true,
+  Fields: ProbeTypeFields,
+  empty: (device) => ({ name: '', source: device.properties[0]?.property ?? '' }),
+  edit: (d) => ({ name: d.name, source: d.source }),
+  write: (w) => ({ kind: 'probe_kinded', name: w.name, source: w.source }),
+  describe: (_device, d) => `${d.name} kinded-probes ${d.source}`,
+});

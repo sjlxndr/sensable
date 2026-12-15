@@ -13,6 +13,7 @@ const responses: Record<string, unknown> = {
   '/devices?limit=500': { items: [], next_cursor: null },
   '/panels': [],
   '/commands': [],
+  '/device-kinds': [],
 };
 
 // A throwaway transport's web code: it counts its loads and records the events it hears.
@@ -102,6 +103,23 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// docs/specs/designation-kinds.md, Behavior 12.
+describe('device kinds', () => {
+  afterEach(() => {
+    responses['/device-kinds'] = [];
+  });
+
+  test('load with the site, and reload on the site event', async () => {
+    responses['/device-kinds'] = [{ id: 'light', name: 'Light', used_by: 0 }];
+    const app = await started();
+    expect(app.kinds).toEqual([{ id: 'light', name: 'Light', used_by: 0 }]);
+    responses['/device-kinds'] = [{ id: 'light', name: 'Lamp', used_by: 1 }];
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.kinds).toEqual([{ id: 'light', name: 'Lamp', used_by: 1 }]);
+  });
 });
 
 describe('the device list', () => {

@@ -7,13 +7,14 @@ import type { DesignationType } from '../designations/kind';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
 import type { Device, Property, Series, Site } from '../lib/types';
-import type { ProbeDesignation } from '../testing/probes';
+import type { ProbeDesignation, ProbeKindedDesignation } from '../testing/probes';
 import { probeTransport, transportEntry } from '../testing/transports';
 import DevicePage from './Device.svelte';
 
 vi.mock('../designations/registry', async () => ({
   DESIGNATION_TYPES: {
     probe_type: (await import('../testing/probes')).probeType,
+    probe_kinded: (await import('../testing/probes')).probeKinded,
   } as Record<string, DesignationType>,
 }));
 
@@ -439,6 +440,27 @@ describe('designation', () => {
     render(DevicePage, { id: 'a' });
     const info = screen.getByRole('region', { name: 'Device' });
     expect(info.textContent?.replace(/\s+/g, ' ')).toContain('Probed Heater probes power');
+  });
+
+  // docs/specs/designation-kinds.md, Behavior 13.
+  test("a kinded designation's row is headed by its kind's name, or its id once removed", () => {
+    const d = device('a');
+    const lamp: ProbeKindedDesignation = {
+      kind: 'probe_kinded',
+      device_kind: 'light',
+      name: 'Porch light',
+      source: 'state',
+    };
+    d.designation = lamp;
+    app.devices = { a: d };
+    app.kinds = [{ id: 'light', name: 'Light', used_by: 1 }];
+    render(DevicePage, { id: 'a' });
+    const info = () => screen.getByRole('region', { name: 'Device' }).textContent ?? '';
+    expect(info().replace(/\s+/g, ' ')).toContain('Light Porch light kinded-probes state');
+    app.kinds = [];
+    return tick().then(() =>
+      expect(info().replace(/\s+/g, ' ')).toContain('light Porch light kinded-probes state'),
+    );
   });
 
   test('shows nothing for a device without one', () => {
