@@ -73,6 +73,7 @@ describe('the Administration page', () => {
       'Alerts',
       'Site',
       'Locations',
+      'Device kinds',
     ]);
   });
 

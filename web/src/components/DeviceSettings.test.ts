@@ -6,7 +6,13 @@ import type { DesignationType } from '../designations/kind';
 import { router } from '../lib/router.svelte';
 import { app } from '../lib/state.svelte';
 import type { Device, Property, Site } from '../lib/types';
-import { probeType, probeTypeOther, type ProbeDesignation } from '../testing/probes';
+import {
+  probeKinded,
+  probeType,
+  probeTypeOther,
+  type ProbeDesignation,
+  type ProbeKindedDesignation,
+} from '../testing/probes';
 import DeviceSettings from './DeviceSettings.svelte';
 
 const types = vi.hoisted(() => ({}) as Record<string, DesignationType>);
@@ -76,6 +82,7 @@ beforeEach(() => {
   for (const k of Object.keys(types)) delete types[k];
   types.probe_type = probeType;
   app.site = { stale_after_default: '2h', device_settings_source: 'database' } as unknown as Site;
+  app.kinds = [];
   vi.spyOn(app, 'reloadSite').mockResolvedValue();
 });
 
@@ -215,6 +222,127 @@ describe('designation', () => {
     expect(screen.queryByRole('form', { name: 'Designation' })).toBeNull();
     expect(screen.queryByLabelText('Designation kind')).toBeNull();
     expect(screen.getByRole('button', { name: 'Hide device' })).toBeTruthy();
+  });
+});
+
+// docs/specs/designation-kinds.md, Behaviors 13 to 15.
+describe('kinded designations', () => {
+  // In the server's order, by name.
+  const kinds = [
+    { id: 'fan', name: 'Fan', used_by: 1 },
+    { id: 'light', name: 'Light', used_by: 0 },
+  ];
+  const lamp: ProbeKindedDesignation = {
+    kind: 'probe_kinded',
+    device_kind: 'light',
+    name: 'Porch light',
+    source: 'state',
+  };
+  const kindList = () => screen.getByLabelText('Designation kind') as HTMLSelectElement;
+  const offered = () => [...kindList().options].map((o) => [o.value, o.textContent]);
+
+  beforeEach(() => {
+    types.probe_kinded = probeKinded;
+    app.kinds = kinds;
+  });
+
+  test('offers a kinded type once per kind, by name, after the other types', () => {
+    render(DeviceSettings, { device: plug(null) });
+    expect(offered()).toEqual([
+      ['probe_type', 'Probe type'],
+      ['probe_kinded:fan', 'Fan'],
+      ['probe_kinded:light', 'Light'],
+    ]);
+  });
+
+  test("a kind picked shows its type's hint, and saving sends its device_kind", async () => {
+    render(DeviceSettings, { device: plug(null) });
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
+    expect(screen.getByText('What kind of probe this device is.')).toBeTruthy();
+    await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save designation' }));
+    await settle();
+    expect(sent.at(-1)?.body).toEqual({
+      designation: {
+        kind: 'probe_kinded',
+        name: 'Porch light',
+        source: 'state',
+        device_kind: 'light',
+      },
+    });
+  });
+
+  test('preselects a stored kind, and a change of kind sends the new one', async () => {
+    render(DeviceSettings, { device: plug(lamp) });
+    expect(kindList().value).toBe('probe_kinded:light');
+    expect(field('Probe name').value).toBe('Porch light');
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:fan' } });
+    await fireEvent.input(field('Probe name'), { target: { value: 'Vent' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save designation' }));
+    await settle();
+    expect(sent.at(-1)?.body).toEqual({
+      designation: { kind: 'probe_kinded', name: 'Vent', source: 'state', device_kind: 'fan' },
+    });
+  });
+
+  test('a stored kind no longer in the list is offered by its id', () => {
+    render(DeviceSettings, { device: plug({ ...lamp, device_kind: 'gone' }) });
+    expect(kindList().value).toBe('probe_kinded:gone');
+    expect(kindList().selectedOptions[0]!.textContent).toBe('gone');
+  });
+
+  test('while no kind exists and no other type applies, points at the Admin page', () => {
+    delete types.probe_type;
+    app.kinds = [];
+    render(DeviceSettings, { device: plug(null) });
+    expect(screen.queryByLabelText('Designation kind')).toBeNull();
+    expect(
+      screen.getByText('Add a device kind on the Admin page to give this device one.'),
+    ).toBeTruthy();
+  });
+
+  // Kinds change under an edit when another admin adds or removes one.
+  describe('while kinds change under an edit', () => {
+    const only = () => {
+      delete types.probe_type;
+      return plug(null);
+    };
+
+    test('a kind added before the one picked keeps the pick and the fields', async () => {
+      app.kinds = [{ id: 'light', name: 'Light', used_by: 0 }];
+      const { rerender } = render(DeviceSettings, { device: only() });
+      await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
+      app.kinds = [{ id: 'fan', name: 'Fan', used_by: 0 }, ...app.kinds];
+      await rerender({ device: only() });
+      expect(kindList().value).toBe('probe_kinded:light');
+      expect(field('Probe name').value).toBe('Porch light');
+    });
+
+    test('the kind picked, removed meanwhile, falls back to the first option', async () => {
+      const { rerender } = render(DeviceSettings, { device: only() });
+      await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
+      app.kinds = [{ id: 'fan', name: 'Fan', used_by: 1 }];
+      await rerender({ device: only() });
+      expect(kindList().value).toBe('probe_kinded:fan');
+      expect(screen.getByRole('button', { name: 'Save designation' })).toBeTruthy();
+    });
+  });
+
+  test('another kind of the same type keeps the fields typed', async () => {
+    render(DeviceSettings, { device: plug(null) });
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
+    await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:fan' } });
+    expect(field('Probe name').value).toBe('Porch light');
+  });
+
+  test('without kinds, the other types are offered as before', () => {
+    app.kinds = [];
+    render(DeviceSettings, { device: plug(null) });
+    expect(offered()).toEqual([['probe_type', 'Probe type']]);
+    expect(
+      screen.queryByText('Add a device kind on the Admin page to give this device one.'),
+    ).toBeNull();
   });
 });
 

@@ -30,6 +30,7 @@ from ..config_refs import log_unresolved, unresolved
 from ..connections import Transports
 from ..designations import kind as designation_kinds
 from ..designations.kind import DesignationType
+from ..device_kinds import DeviceKinds
 from ..device_settings import DeviceSettings, DeviceSettingsAdmin
 from ..features import Features
 from ..firmware import Firmware
@@ -96,6 +97,7 @@ class Services:
     locations: Locations
     device_settings: DeviceSettings
     device_settings_admin: DeviceSettingsAdmin
+    device_kinds: DeviceKinds
     panels: Panels
     panel_context: PanelContext
     commands: CommandTracker
@@ -141,8 +143,10 @@ async def build_services(
     alert_admin = AlertConfigAdmin(cfg, alert_conf, storage, registry, alerts, bus, locations)
     await alert_admin.start()  # before locations: their start reads which rules are in force
     await locations.start()
+    device_kinds = DeviceKinds(storage, device_settings, registry, bus)
+    await device_kinds.start()
     device_settings_admin = DeviceSettingsAdmin(
-        cfg, device_settings, storage, registry, alerts, bus, locations
+        cfg, device_settings, storage, registry, alerts, bus, locations, device_kinds
     )
     await device_settings_admin.start()
     log_unresolved(
@@ -214,6 +218,7 @@ async def build_services(
         locations,
         device_settings,
         device_settings_admin,
+        device_kinds,
         panels,
         ctx,
         ingest.commands,

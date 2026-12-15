@@ -199,6 +199,16 @@ export interface Device {
 export interface Designation {
   kind: string;
   name: string;
+  /** The device kind's id, on a designation of a kinded type (docs/specs/designation-kinds.md). */
+  device_kind?: string;
+}
+
+/** A device kind an admin made (docs/specs/designation-kinds.md). */
+export interface DeviceKind {
+  id: string;
+  name: string;
+  /** How many devices in their transports' device lists carry a designation of the kind. */
+  used_by: number;
 }
 
 /**

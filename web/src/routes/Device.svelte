@@ -335,7 +335,10 @@
           <dd>{device.description}</dd>{/if}
         {#if device.designation}
           {@const type = DESIGNATION_TYPES[device.designation.kind]!}
-          <dt>{type.term}</dt>
+          {@const kindId = device.designation.device_kind}
+          <dt>
+            {type.kinded ? (app.kinds.find((k) => k.id === kindId)?.name ?? kindId) : type.term}
+          </dt>
           <dd>{type.describe(device, device.designation, app.tempUnit)}</dd>
         {/if}
       </dl>

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Editing and describing a powered-appliance designation (docs/specs/chart-panel.md).
-import { formatValue, label, type TempUnit } from '../../../lib/format';
+import type { TempUnit } from '../../../lib/format';
 import type { Device, Property } from '../../../lib/types';
+import { describeThreshold } from '../../threshold';
 import type { ApplianceWorking, PoweredAppliance } from './types';
 
 /** A device that supplies power: Zigbee2MQTT exposes a switch for it. */
@@ -28,9 +29,5 @@ export function write(w: ApplianceWorking): unknown {
 
 /** The device page's row: what the appliance is called and when it counts as running. */
 export function describe(device: Device, d: PoweredAppliance, temp: TempUnit): string {
-  const p = device.properties.find((x) => x.property === d.property);
-  return (
-    `${d.name}, running while ${label(p, d.property).toLowerCase()} is above ` +
-    formatValue(p, d.above, temp)
-  );
+  return describeThreshold(device, d, temp);
 }

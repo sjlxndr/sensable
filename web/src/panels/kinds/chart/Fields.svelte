@@ -137,9 +137,7 @@
     </div>
   {/each}
   {#if !appliances.length && !heldShade.length}
-    <p class="small muted">
-      No device carries a designation. Give one to a plug on its device page.
-    </p>
+    <p class="small muted">No device carries a designation. Give one on a device's page.</p>
   {/if}
 </fieldset>
 

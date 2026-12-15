@@ -13,6 +13,7 @@ const responses: Record<string, unknown> = {
   '/devices?limit=500': { items: [], next_cursor: null },
   '/panels': [],
   '/commands': [],
+  '/device-kinds': [],
 };
 
 // A throwaway transport's web code: it counts its loads and records the events it hears.
@@ -102,6 +103,36 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// docs/specs/designation-kinds.md, Behavior 12.
+describe('device kinds', () => {
+  afterEach(() => {
+    responses['/device-kinds'] = [];
+  });
+
+  test('load with the site, and reload on the site event', async () => {
+    responses['/device-kinds'] = [{ id: 'light', name: 'Light', used_by: 0 }];
+    const app = await started();
+    expect(app.kinds).toEqual([{ id: 'light', name: 'Light', used_by: 0 }]);
+    responses['/device-kinds'] = [{ id: 'light', name: 'Lamp', used_by: 1 }];
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.kinds).toEqual([{ id: 'light', name: 'Lamp', used_by: 1 }]);
+  });
+
+  // After a cutover back, the older color has no /device-kinds (ADR-0032).
+  test('a failed read leaves the page loaded and the rest of a reload done', async () => {
+    pending['/device-kinds'] = () => Promise.reject(new Error('Not Found'));
+    const app = await started();
+    expect(app.error).toBeNull();
+    expect(app.devicesLoaded).toBe(true);
+    expect(app.kinds).toEqual([]);
+    const before = api.calls.filter((p) => p === '/panels').length;
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.calls.filter((p) => p === '/panels').length).toBe(before + 1);
+  });
 });
 
 describe('the device list', () => {

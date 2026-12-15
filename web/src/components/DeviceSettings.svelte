@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
@@ -43,22 +43,67 @@
       (t) => t.applies(device) || t.kind === device.designation?.kind,
     ),
   );
-  // The designation fields' string holds the stored designation and the first type's empty value
-  // for the device.
+  // The kind list: each type, then each kinded type once per device kind, by the kind's name
+  // (docs/specs/designation-kinds.md, Behavior 13). A stored kind no longer listed shows its id.
+  const optionOf = (d: Designation) => (d.device_kind ? `${d.kind}:${d.device_kind}` : d.kind);
+  const options = $derived.by(() => {
+    const plain = types
+      .filter((t) => !t.kinded)
+      .map((t) => ({ value: t.kind, label: t.label, type: t, deviceKind: undefined }));
+    const kinded = types
+      .filter((t) => t.kinded)
+      .flatMap((t) => {
+        // In the server's order, by name; a stored kind no longer listed comes last.
+        const kinds = app.kinds.map((k) => ({ id: k.id, name: k.name }));
+        const held = device.designation?.kind === t.kind ? device.designation.device_kind : null;
+        if (held && !kinds.some((k) => k.id === held)) kinds.push({ id: held, name: held });
+        return kinds.map((k) => ({
+          value: `${t.kind}:${k.id}`,
+          label: k.name,
+          type: t,
+          deviceKind: k.id,
+        }));
+      });
+    return [...plain, ...kinded];
+  });
+  // A device a kinded type applies to, while it is offered no option.
+  const wantsKind = $derived(!options.length && types.some((t) => t.kinded && t.applies(device)));
+  // The designation fields' string holds the stored designation and the first option's empty
+  // value for the device.
   const stored = $derived(
-    types.length
-      ? JSON.stringify({ d: device.designation, empty: types[0]!.empty(device) })
+    options.length
+      ? JSON.stringify({ d: device.designation, empty: options[0]!.type.empty(device) })
       : 'null',
   );
   const held = $derived(JSON.parse(stored) as { d: Designation | null; empty: unknown } | null);
-  // A string, so a reload that offers the same types keeps the kind picked in the editor.
-  const firstKind = $derived(types[0]?.kind ?? '');
-  let kind = $derived(held?.d?.kind ?? firstKind);
+  // The option picked in the editor, else the stored one, else the first offered when the stored
+  // designation last changed; each kept until the stored designation changes, or until its option
+  // goes (a kind removed meanwhile), when the editor shows the first option.
+  let pick = $state<{ stored: string; value: string } | null>(null);
+  const first = $derived.by(() => {
+    void stored;
+    return untrack(() => options[0]?.value ?? '');
+  });
+  const choice = $derived.by(() => {
+    const want = pick && pick.stored === stored ? pick.value : held?.d ? optionOf(held.d) : first;
+    return options.some((o) => o.value === want) ? want : (options[0]?.value ?? '');
+  });
+  const option = $derived(options.find((o) => o.value === choice));
+  const type = $derived(option?.type);
+  // A string, so another kind of the same type keeps the fields as typed.
+  const typeKind = $derived(type?.kind ?? '');
   let working = $derived.by(() => {
-    const w = $state(held?.d ? DESIGNATION_TYPES[held.d.kind]!.edit(held.d) : held?.empty);
+    const k = typeKind;
+    const d = held?.d;
+    const w = $state(
+      d?.kind === k
+        ? DESIGNATION_TYPES[k]!.edit(d)
+        : k === untrack(() => options[0]?.type.kind)
+          ? held?.empty
+          : untrack(() => DESIGNATION_TYPES[k]?.empty(device)),
+    );
     return w;
   });
-  const type = $derived(DESIGNATION_TYPES[kind]);
 
   // The card's choice follows the stored list through a string, as the fields above do.
   const storedCard = $derived(JSON.stringify(device.card_properties));
@@ -91,10 +136,9 @@
     picks = w;
   }
 
-  /** A type picked in the editor starts from its own empty value. */
-  function pickKind(): void {
-    const w = $state(DESIGNATION_TYPES[kind]!.empty(device));
-    working = w;
+  /** An option of another type starts from that type's empty value (`working`). */
+  function pickKind(e: Event): void {
+    pick = { stored, value: (e.currentTarget as HTMLSelectElement).value };
   }
 
   /** Runs a write and reloads; answers whether it succeeded, putting a refusal in `fail`. */
@@ -160,7 +204,13 @@
   async function saveDesignation(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     await run(
-      () => send('PATCH', `${base}/settings`, { designation: type!.write(working) }),
+      () => {
+        const written = type!.write(working) as Record<string, unknown>;
+        const designation = option!.deviceKind
+          ? { ...written, device_kind: option!.deviceKind }
+          : written;
+        return send('PATCH', `${base}/settings`, { designation });
+      },
       'Designation saved.',
       (m) => (designationError = m),
     );
@@ -245,9 +295,9 @@
       <h4 id="designation-heading">Designation</h4>
       <p class="small muted">{type.hint}</p>
       <label for="designation-kind">Designation kind</label>
-      <select id="designation-kind" bind:value={kind} onchange={pickKind}>
-        {#each types as t (t.kind)}
-          <option value={t.kind}>{t.label}</option>
+      <select id="designation-kind" value={choice} onchange={pickKind}>
+        {#each options as o (o.value)}
+          <option value={o.value}>{o.label}</option>
         {/each}
       </select>
       <type.Fields
@@ -267,6 +317,9 @@
     {#if designationError}<div id="designation-error" class="banner crit" role="alert">
         {designationError}
       </div>{/if}
+  {:else if wantsKind}
+    <h4>Designation</h4>
+    <p class="small muted">Add a device kind on the Admin page to give this device one.</p>
   {/if}
 
   <form class="grid-form" onsubmit={saveCard}>

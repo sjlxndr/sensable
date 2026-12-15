@@ -50,7 +50,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    the installed types that apply to the device. A device with a stored designation is also
    offered that designation's type, whether or not it applies. With nothing to offer, the page
    shows no Designation form.
-3. The powered-appliance type applies to a device that supplies power.
+3. The powered-appliance type applies to a device that supplies power. The `running` type, which
+   kinds an admin makes use of, applies to a device with a numeric or binary property that is not
+   derived ([designation-kinds.md](designation-kinds.md)).
 4. The server refuses a powered-appliance designation for a device that does not supply power.
    `PATCH /devices/{id}/settings` answers 422 with the detail "designation: a powered appliance
    needs a device that supplies power (a switch)", raised by the type's `check`. The switch to

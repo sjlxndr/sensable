@@ -11,13 +11,11 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from sensable.config import _Strict, _text
 from sensable.designations.kind import DesignationType, Period
+from sensable.designations.running import PROPERTY_TYPES, running
 from sensable.panels.kind import PanelContext
 from sensable.registry import Device, check_property
 from sensable.text import clean_text
 
-from .cycles import running
-
-PROPERTY_TYPES = ("numeric", "binary")
 NEEDS_POWER = "a powered appliance needs a device that supplies power (a switch)"
 
 

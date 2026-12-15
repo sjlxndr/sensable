@@ -89,10 +89,12 @@ of a body whose `kind` is not an installed one and the field errors of a designa
 The folder name is the kind's `kind` value (`chart`) or the type's (`powered_appliance`). A
 folder holds the kind's code, its tests, and anything else only it uses. The chart's folders
 hold its settings models, its route, its colors and its editor fields; the powered-appliance
-type's hold its model, its editor fields, and the running periods with their queries
-(`cycles.py`, and `Storage.on_before`, `on_changes`, `first_off_from` and `last_reading`, which
-leave `storage/repo.py` and become functions over `Storage.engine` and `readings` in the type's
-folder), since a designation type answers its own periods and the chart only draws them.
+type's hold its model and its editor fields, and it answers its own periods, which the chart
+only draws. The running rule it shares with the `running` type, with its queries
+(`Storage.on_before`, `on_changes`, `first_off_from` and `last_reading`, which left
+`storage/repo.py` as functions over `Storage.engine` and `readings`), lives in core's
+`app/src/sensable/designations/running.py` and `queries.py`
+([designation-kinds.md](designation-kinds.md)).
 `rollup` and `prune`, under the same header in `repo.py`, are core and stay, and so does
 `latest_values`, which nothing calls (#102).
 
@@ -177,6 +179,9 @@ Constants a kind's tests patch, such as `CHART_RAW_LIMIT`, live in the kind's mo
 - `periods(ctx, dev, model, start, end) -> list[(start, end, ongoing)]`: running periods in the
   window, as chart-panel.md "Running periods" defines them, with `ctx.stale(dev)` and
   `ctx.now()`.
+- `kinded` (default false): offered once per device kind an admin makes; its `Model` and
+  `ModelIn` then declare `device_kind`, which core checks
+  ([designation-kinds.md](designation-kinds.md)).
 
 A designation's `name` and `periods` are all a panel kind may use of it.
 
@@ -208,8 +213,10 @@ typing of `PANELS`.
 heading); `applies(device)`, whether the type can be set on the device, which must agree with
 the server type's `check` ([designation-applies.md](designation-applies.md)); `Fields` (props
 `{ device; working: <bindable> }`); `empty(device)`;
-`edit(designation)`; `write(working)`; and `describe(device, designation, tempUnit)`, the row's
-text. Core keeps an edit in progress
+`edit(designation)`; `write(working)`; `describe(device, designation, tempUnit)`, the row's
+text; and `kinded` (optional), which must agree with the server type's, for a type offered once
+per device kind, core adding `device_kind` to what `write` returns
+([designation-kinds.md](designation-kinds.md)). Core keeps an edit in progress
 across device-list reloads, as `DeviceSettings.svelte` does today, by deriving the working
 value from the stored designation's JSON text and handing it to `edit`.
 
@@ -354,7 +361,9 @@ types are `kind: string` with `unknown` data.
   `app/tests/test_migrations.py` joins the listed files, in `local-suite` and AGENTS.md, so
   migration 0007's test keeps running there, marked `empty_schema` as it migrates for itself.
 - Core tests use `probe` and `probe_other`, throwaway panel kinds, and `probe_type`, a throwaway
-  designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests.
+  designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests;
+  `probe_kinded`, a throwaway kinded type, joined them with
+  [designation-kinds.md](designation-kinds.md).
   `test_migration_0007_keeps_settings_and_drops_the_other_kind` moves to
   `app/tests/test_migrations.py`, which names historical kinds as the migrations do.
 - `.github/kind-removal` copies the tracked tree to a temporary directory, hard-links
@@ -379,7 +388,9 @@ Acceptance criteria. Each is a test unless it says otherwise.
    `app/src/zbui/panels/kinds/chart/`, and the powered-appliance type's, with `cycles.py` and
    the running-period queries, in `app/src/zbui/designations/types/powered_appliance/`; their
    web code, styles and tests in `web/src/panels/kinds/chart/` and
-   `web/src/designations/types/powered_appliance/`. None of it is left in core.
+   `web/src/designations/types/powered_appliance/`. None of it is left in core. (The running
+   rule and its queries later moved to core's `app/src/sensable/designations/running.py` and
+   `queries.py`, shared with the `running` type: [designation-kinds.md](designation-kinds.md).)
 2. **Behavior kept.** The PR lists every test file the move touches with its disposition
    (moved, converted to a throwaway kind, or unchanged) and the test counts before and after;
    a moved test keeps its assertions. `make e2e` passes with `tests/e2e/test_e2e.py` unchanged.

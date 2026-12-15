@@ -12,7 +12,6 @@ committed, and only then replaces what ``DeviceSettings`` and ``Panels`` answer.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -31,6 +30,7 @@ from .text import clean_text, trim
 if TYPE_CHECKING:
     from .alerts import AlertEngine
     from .bus import Bus
+    from .device_kinds import DeviceKinds
     from .layout import Locations
     from .panels.kind import PanelKind
     from .registry import Device, Registry
@@ -139,7 +139,7 @@ class DeviceSettings:
         return self.of(dev).label if self.database else None
 
 
-def _row(device_id: str, e: Entry) -> dict[str, Any]:
+def settings_row(device_id: str, e: Entry) -> dict[str, Any]:
     return {
         "device_id": device_id,
         "hidden": e.hidden,
@@ -194,7 +194,8 @@ class DeviceSettingsAdmin:
     """The admin's write path for per-device settings and panels.
 
     Panel writes and the switch take the ``Locations`` lock, then this one, so a panel's location
-    cannot be deleted while the panel is written.
+    cannot be deleted while the panel is written. This lock is ``kinds``' lock, so a device kind
+    cannot be removed while a designation of it is written.
     """
 
     def __init__(
@@ -206,6 +207,7 @@ class DeviceSettingsAdmin:
         alerts: AlertEngine,
         bus: Bus,
         locations: Locations,
+        kinds: DeviceKinds,
     ) -> None:
         self.cfg = cfg
         self.settings = settings
@@ -217,7 +219,8 @@ class DeviceSettingsAdmin:
         self.panels = locations.panels
         self.ctx = self.panels.ctx
         self.layout = locations.layout
-        self.lock = asyncio.Lock()
+        self.kinds = kinds
+        self.lock = kinds.lock
 
     async def start(self) -> None:
         if await self.storage.device_settings_in_database():
@@ -296,7 +299,7 @@ class DeviceSettingsAdmin:
             )
         detail = {"copied": len(rows), "unresolved": unresolved, "invalid": invalid}
         await self.storage.copy_device_labels(
-            [_row(d, e) for d, e in rows.items()], "sensable", detail
+            [settings_row(d, e) for d, e in rows.items()], "sensable", detail
         )
         self.settings.load({**self.settings.rows, **rows})
 
@@ -376,7 +379,9 @@ class DeviceSettingsAdmin:
                     body,
                 )
             await self.storage.save_device_settings(
-                [_row(d, e) for d, e in rows.items()], panel_rows=panel_rows(panels), switch=True
+                [settings_row(d, e) for d, e in rows.items()],
+                panel_rows=panel_rows(panels),
+                switch=True,
             )
             self.panels.load(panels)
             self.settings.load(rows)
@@ -427,7 +432,10 @@ class DeviceSettingsAdmin:
                 given = fields["designation"]
                 d = None
                 if given is not None:
-                    d = self._refuse(self.ctx.types[given.kind].check, dev, given)
+                    t = self.ctx.types[given.kind]
+                    d = self._refuse(t.check, dev, given)
+                    if t.kinded and d.device_kind not in self.kinds.names:
+                        raise DeviceSettingsError(422, "designation.device_kind: no such kind")
                 e = replace(e, designation=d)
                 written["designation"] = raw_designation(d)
             if "card_properties" in fields:
@@ -444,7 +452,7 @@ class DeviceSettingsAdmin:
             if "label" in fields:
                 e = replace(e, label=fields["label"])
                 written["label"] = fields["label"]
-            await self.storage.save_device_settings([_row(dev.id, e)])
+            await self.storage.save_device_settings([settings_row(dev.id, e)])
             self.settings.load({**self.settings.rows, dev.id: e})
             await self.alerts.rescope()
             self.bus.publish("site", {})

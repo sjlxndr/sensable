@@ -36,6 +36,8 @@ the gate reviewer. Operators land here to learn where the admin sections went.
   4. **Device settings** (`DeviceSettingsSwitch.svelte`, its text as under "Text that names a
      place").
   5. **Locations** (`Locations.svelte`, unchanged).
+  6. **Device kinds**, while device settings are managed in Sensable (`DeviceKinds.svelte`,
+     [designation-kinds.md](designation-kinds.md)).
 * Once `app.me` is known and lacks the `admin` role: "Administration is for admins." and none of
   the sections. While `app.me` is not known, the page shows its `h1` and nothing else. The API's
   role checks are unchanged, so the page grants nothing the API did not.

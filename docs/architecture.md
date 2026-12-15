@@ -215,6 +215,13 @@ installed; a stored designation whose type is not installed is kept and reads as
 `.github/kind-removal` checks that the core passes its tests with every kind, type
 and transport folder deleted.
 
+A designation type may be **kinded**: offered once per device kind an admin adds on the
+Administration page, its designations carrying the kind's id as `device_kind`
+([spec](specs/designation-kinds.md)). Kinds are data in the `device_kinds` table, managed only
+while device settings are managed in Sensable; the core stores and checks them and names no type.
+The `running` type is the kinded one: a device of a kind runs while a stored property reads above
+a threshold, the rule it shares with the powered appliance in `designations/running.py`.
+
 ## 5. Storage
 
 - `devices` (ID, friendly name, owning transport, model, exposes JSON, last_seen, availability)
@@ -242,6 +249,7 @@ and transport folder deleted.
   [home page](specs/home-panels.md))
 - `property_overrides` (device, property, fields JSON): an admin's per-device, per-property
   override of a property's spec ([spec](specs/transports.md))
+- `device_kinds` (ID, name): the device kinds admins add ([spec](specs/designation-kinds.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

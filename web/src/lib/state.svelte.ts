@@ -17,6 +17,7 @@ import type {
   Clock,
   Device,
   Me,
+  DeviceKind,
   Page,
   Panel,
   PrefsPatch,
@@ -36,6 +37,8 @@ class AppState {
   devices = $state<Record<string, Device>>({});
   /** Whether the device list has loaded since the page opened: `devices` is empty until then. */
   devicesLoaded = $state(false);
+  /** The device kinds admins made, by name; reloaded with the site. */
+  kinds = $state<DeviceKind[]>([]);
   /** Every panel on the site, in order; replaced on each reload, so watchers see a `site` event. */
   panels = $state<Panel[]>([]);
   alerts = $state<Alert[]>([]);
@@ -155,6 +158,7 @@ class AppState {
   async load(): Promise<void> {
     const changed = this.transportChanges.begin();
     try {
+      const kinds = this.loadKinds();
       const [site, me, alerts, panels] = await Promise.all([
         get<Site>('/site'),
         get<Me>('/me'),
@@ -163,6 +167,7 @@ class AppState {
       ]);
       // Before the site: pages render once it is set, and a location page needs its panels.
       this.panels = panels;
+      await kinds;
       this.site = this.withChanges(site, changed);
       this.me = me;
       this.alerts = alerts;
@@ -221,6 +226,7 @@ class AppState {
   async reloadSite(): Promise<void> {
     try {
       await this.readSite();
+      await this.loadKinds();
       await this.loadDevices();
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
@@ -248,6 +254,16 @@ class AppState {
       () => get<Site>('/site'),
       (site, changed) => (this.site = this.withChanges(site, changed)),
     );
+  }
+
+  /** The device kinds. An older color after a cutover back has none to read, so a failure
+   * keeps the list it had (ADR-0032). */
+  private async loadKinds(): Promise<void> {
+    try {
+      this.kinds = await get<DeviceKind[]>('/device-kinds');
+    } catch {
+      /* next event or reconnect will retry */
+    }
   }
 
   async loadPanels(): Promise<void> {
