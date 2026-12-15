@@ -234,6 +234,20 @@ class FirmwareUpdate(_Model):
 FIRMWARE_DEFAULT = FirmwareUpdate.model_construct(on=False, severity="info")
 
 
+class NotFollowed(_Model):
+    """`automation-not-followed`'s settings, stored under a key of their own
+    (docs/specs/automation-not-followed.md, Behavior 2)."""
+
+    on: StrictBool
+    severity: Severity
+    after: Span = Field(description="How long a device may not follow before the alert fires.")
+
+
+NOT_FOLLOWED_DEFAULT = NotFollowed.model_construct(
+    on=True, severity="warning", after=timedelta(minutes=10)
+)
+
+
 class AlertSettings(_Model):
     offline: Offline
     stale: Stale
@@ -332,6 +346,7 @@ class AlertConfig:
         self.cfg = cfg
         self.database = False
         self._settings: AlertSettings | None = None
+        self._not_followed: NotFollowed | None = None
         self._rules: dict[str, Rule] = {}
         self._devices: dict[str, DeviceAlerts] = {}
 
@@ -349,6 +364,13 @@ class AlertConfig:
         if self._settings is not None:
             return self._settings
         return _file_settings(self.cfg)
+
+    @property
+    def not_followed(self) -> NotFollowed:
+        return self._not_followed or NOT_FOLLOWED_DEFAULT
+
+    def set_not_followed(self, value: NotFollowed | None) -> None:
+        self._not_followed = value
 
     @property
     def rules(self) -> list[Rule]:
@@ -542,6 +564,8 @@ class AlertConfigAdmin:
         self.conf.load(
             AlertSettings.model_validate(settings), [Rule.model_validate(r) for r in rules]
         )
+        nf = await self.storage.load_not_followed()
+        self.conf.set_not_followed(None if nf is None else NotFollowed.model_validate(nf))
         stored_devices = await self.storage.load_device_alerts()
         self.conf.set_devices({k: device_alerts_of(v) for k, v in stored_devices.items()})
         self.alerts.reload(fresh=True)  # the file's rules were never in force here
@@ -592,6 +616,7 @@ class AlertConfigAdmin:
         audit: Audit,
         unmute: list[str] | None = None,
         devices: dict[str, DeviceAlerts] | None = None,
+        not_followed: NotFollowed | None = None,
     ) -> None:
         devices = devices or {}
         await self.storage.save_alerts(
@@ -600,9 +625,12 @@ class AlertConfigAdmin:
             audits=[audit],
             unmute=unmute or [],
             devices={k: d.row() for k, d in devices.items()},
+            not_followed=None if not_followed is None else not_followed.model_dump(mode="json"),
         )
         self.conf.load(settings, rules)
         self.conf.set_devices(devices)
+        if not_followed is not None:
+            self.conf.set_not_followed(not_followed)
 
     def _overrides_of(self, rule_id: str) -> dict[str, DeviceAlerts]:
         """The devices holding an override of the rule, by id."""
@@ -612,11 +640,16 @@ class AlertConfigAdmin:
         async with self.lock:
             self.need_database()
             current = self.conf.settings
+            nf = fields.pop("not_followed", None)
             changed = {k: v for k, v in fields.items() if getattr(current, k) != v}
-            if changed:
+            new_nf = nf if nf is not None and nf != self.conf.not_followed else None
+            if changed or new_nf is not None:
                 new = current.model_copy(update=changed)
                 detail = {k: v for k, v in new.model_dump(mode="json").items() if k in changed}
-                await self._save(new, self.conf.rules, (actor, "alerts.settings", None, detail))
+                if new_nf is not None:
+                    detail["not_followed"] = new_nf.model_dump(mode="json")
+                audit = (actor, "alerts.settings", None, detail)
+                await self._save(new, self.conf.rules, audit, not_followed=new_nf)
                 await self._applied()
             return self.conf.settings
 
@@ -712,22 +745,26 @@ class AlertConfigAdmin:
 
     def _listed(self, rule_id: str, dev: Device) -> bool:
         """Whether a built-in is offered for the device: `battery-low` only to a battery one,
-        `firmware-update` only to one whose transport has firmware updates."""
+        `firmware-update` only to one whose transport has firmware updates,
+        `automation-not-followed` only to an automation's output."""
         if rule_id == "battery-low":
             return dev.battery_powered
         if rule_id == "firmware-update":
             return self.alerts.firmware_offered(dev)
+        if rule_id == "automation-not-followed":
+            return self.alerts.is_output(dev)
         return True
 
     def device_view(self, dev: Device) -> dict[str, Any]:
         """The device's alert settings as `GET /devices/{id}/alerts` answers them."""
         own = self._device(dev)
         s = self.conf.settings
-        built: dict[str, Offline | Stale | Battery | FirmwareUpdate] = {
+        built: dict[str, Offline | Stale | Battery | FirmwareUpdate | NotFollowed] = {
             "offline": s.offline,
             "stale": s.stale,
             "battery-low": s.battery_low,
             "firmware-update": s.firmware_update,
+            "automation-not-followed": self.conf.not_followed,
         }
         out = []
         for rule_id in BUILTIN_RULE_IDS:
@@ -801,6 +838,8 @@ class AlertConfigAdmin:
             if not self._listed(rule_id, dev):
                 if rule_id == "firmware-update":
                     raise AlertConfigError(409, "This device's transport has no firmware updates")
+                if rule_id == "automation-not-followed":
+                    raise AlertConfigError(409, "This device is not the output of an automation")
                 raise AlertConfigError(409, "the device has no battery")
             if ov.levels is not None:
                 raise AlertConfigError(422, "levels: only a rule has levels")

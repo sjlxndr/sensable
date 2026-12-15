@@ -110,6 +110,28 @@ test('each rule that applies shows the site line', async () => {
   ).toBeTruthy();
 });
 
+// docs/specs/automation-not-followed.md, Behavior 11.
+test('the not-followed alert shows as on/off with a severity, and saves those', async () => {
+  const id = 'automation-not-followed';
+  answer.rules.splice(3, 0, builtin(id, 'Device not following its automation', 'automation', {}));
+  await shown();
+  const name = 'Device not following its automation';
+  expect(within(group(name)).getByText('Site: on, warning')).toBeTruthy();
+  await fireEvent.click(own(name));
+  const g = within(group(name));
+  expect(g.queryByLabelText(/percent/i)).toBeNull();
+  expect(g.queryByLabelText(/after/i)).toBeNull();
+  await fireEvent.click(g.getByLabelText('On'));
+  await fireEvent.click(g.getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PUT', `/devices/0xsensor/alerts/${id}`, {
+    on: false,
+    severity: null,
+    percent: null,
+    levels: null,
+  });
+});
+
 test('turning the device off saves at once and is announced', async () => {
   await shown();
   const box = screen.getByLabelText('Raise alerts for this device') as HTMLInputElement;

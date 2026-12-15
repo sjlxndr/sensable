@@ -51,7 +51,7 @@ log = logging.getLogger(__name__)
 
 ALERTS_FIRING = Gauge("sensable_alerts_firing", "Alerts currently firing")
 
-Kind = Literal["threshold", "offline", "stale", "battery", "firmware"]
+Kind = Literal["threshold", "offline", "stale", "battery", "firmware", "automation"]
 State = Literal["ok", "pending", "firing"]
 EventKind = Literal["fired", "escalated", "eased", "resolved", "reminder"]
 
@@ -246,6 +246,9 @@ class AlertEngine:
         # each device's held firmware status, and whether its transport offers firmware updates.
         self.firmware: Callable[[Device], FirmwareStatus | None] = lambda dev: None
         self.firmware_offered: Callable[[Device], bool] = lambda dev: False
+        # Set once the automation engine exists (docs/specs/automation-not-followed.md,
+        # Behavior 12): whether the device is an automation's output.
+        self.is_output: Callable[[Device], bool] = lambda dev: False
         self.lock = asyncio.Lock()  # re-evaluation, and the rule swap before it
         self._save_lock = asyncio.Lock()  # every write of alert_state; never held across another
 
@@ -282,6 +285,13 @@ class AlertEngine:
                 "firmware",
                 "Firmware update available",
                 ((s.firmware_update.severity, None),),
+            ),
+            "automation-not-followed": Rule(
+                "automation-not-followed",
+                "automation",
+                "Device not following its automation",
+                ((self.conf.not_followed.severity, None),),
+                repeat=default,
             ),
         }
         rules = {r.id: _rule(r, default) for r in self.conf.rules}
@@ -608,8 +618,8 @@ class AlertEngine:
         return self.settings.of(dev).stale_after or self.conf.stale_after_default
 
     def _builtin_on(self, rule_id: str, dev: Device) -> bool:
-        """Whether a built-in rule (`offline`, `stale`, `battery-low`, `firmware-update`) is on
-        for the device.
+        """Whether a built-in rule (`offline`, `stale`, `battery-low`, `firmware-update`,
+        `automation-not-followed`) is on for the device.
         Not whether the device has a battery: a device its transport does not list learns that
         only from its own messages, which a restart forgets."""
         own = self._own(dev)
@@ -629,7 +639,11 @@ class AlertEngine:
             return s.stale.on
         if rule_id == "firmware-update":
             return s.firmware_update.on
-        return s.battery_low.on
+        if rule_id == "automation-not-followed":
+            return self.conf.not_followed.on
+        if rule_id == "battery-low":
+            return s.battery_low.on
+        raise KeyError(rule_id)
 
     async def rescope(self, now: datetime | None = None, *, reload: bool = False) -> None:
         """Re-evaluate every active alert against the rules in force (docs/specs/
@@ -675,7 +689,7 @@ class AlertEngine:
                     )
                 ):
                     await self._end(rule, dev, st, now)
-                elif rule.kind in ("offline", "stale", "battery", "firmware"):
+                elif rule.kind in ("offline", "stale", "battery", "firmware", "automation"):
                     await self._builtin_level(rule, dev, st, now)
                 elif st.value is not None:
                     await self._reevaluate(rule, dev, st, st.value, now)
@@ -728,6 +742,32 @@ class AlertEngine:
             await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
         elif not available and st.state == "firing":
             await self._set(rule, dev, st, "ok", None, now, None, "resolved")
+
+    async def on_try_ended(
+        self, dev: Device, prop: str, trying_since: datetime, now: datetime
+    ) -> None:
+        """A try to set the output ``prop`` has had its wait and the device has not followed:
+        fire `automation-not-followed` once `after` has passed since ``trying_since``
+        (docs/specs/automation-not-followed.md, Behavior 6)."""
+        rule_id = "automation-not-followed"
+        if dev.removed or self._quiet(dev) or not self._builtin_on(rule_id, dev):
+            return
+        if now - trying_since < self.conf.not_followed.after:
+            return
+        st = self._state(self.builtin_for(rule_id, dev), dev)
+        if st.state != "firing":
+            rule = replace(self.builtin_for(rule_id, dev), property=prop)
+            await self._set(rule, dev, st, "firing", rule.severity, now, None, "fired")
+
+    async def on_settled(self, dev: Device, now: datetime) -> None:
+        """No output of the device is left not following: resolve its
+        `automation-not-followed` (docs/specs/automation-not-followed.md, Behavior 7)."""
+        rule_id = "automation-not-followed"
+        st = self.states.get(f"{rule_id}|{dev.id}")
+        if st is None or st.state != "firing":
+            return
+        rule = self.builtin_for(rule_id, dev)
+        await self._set(rule, dev, st, "ok", None, now, None, "resolved")
 
     async def settle_firmware(self, now: datetime | None = None) -> None:
         """At start, once the statuses are computed: resolve each `firmware-update` alert whose

@@ -273,8 +273,11 @@ level ([spec](specs/alerts-switch.md)).
 - **Rule types:** threshold (any numeric property, `above`/`below` + clear bound), stale (no
   report from the device within `stale_after`; state Z2M only republishes does not count, see
   [the republished-state spec](specs/republished-state.md)), offline (Z2M availability),
-  battery low, and firmware update available (off by default; it notifies once and sends no
-  reminders, not even once an acknowledgement runs out, [spec](specs/firmware-updates.md)).
+  battery low, firmware update available (off by default; it notifies once and sends no
+  reminders, not even once an acknowledgement runs out, [spec](specs/firmware-updates.md)), and
+  device not following its automation (on by default; it fires at the first retry after an
+  automation's tries to set an output have gone unfollowed for a set time, 10 minutes by default,
+  [spec](specs/automation-not-followed.md)).
 - **Rate limiting:** notify on transition to firing, on escalation to a higher level and on
   resolve, not on easing to a lower one; re-notify at most every `repeat`; global per-user
   cap (e.g. 10/hour) with a digest when exceeded.

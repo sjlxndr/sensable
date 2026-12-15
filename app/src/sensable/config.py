@@ -259,7 +259,13 @@ class Match(_Strict):
     location: str | None = None
 
 
-BUILTIN_RULE_IDS = ("offline", "stale", "battery-low", "firmware-update")
+BUILTIN_RULE_IDS = (
+    "offline",
+    "stale",
+    "battery-low",
+    "firmware-update",
+    "automation-not-followed",
+)
 
 
 class ThresholdRule(_Strict):
@@ -267,7 +273,7 @@ class ThresholdRule(_Strict):
         None,
         pattern=_ID_RE,
         description="Defaults to a slug of name. The built-in rules hold `offline`, `stale`,"
-        " `battery-low` and `firmware-update`.",
+        " `battery-low`, `firmware-update` and `automation-not-followed`.",
     )
     name: str
     match: Match = Field(default_factory=Match)

@@ -10,6 +10,7 @@ import type {
   AlertSettings,
   AlertsImport,
   Device,
+  NotFollowed,
   Site,
 } from '../lib/types';
 import AlertsAdmin from './AlertsAdmin.svelte';
@@ -43,6 +44,7 @@ const SETTINGS: AlertSettings = {
   repeat: null,
   max_notifications_per_hour: 30,
 };
+const NOT_FOLLOWED: NotFollowed = { on: true, severity: 'warning', after: '10m' };
 
 const RULE: AlertRuleConfig = {
   id: 'greenhouse-heat',
@@ -65,6 +67,7 @@ const RULE: AlertRuleConfig = {
 const config = (over: Partial<AlertsConfig> = {}): AlertsConfig => ({
   source: 'database',
   settings: structuredClone(SETTINGS),
+  not_followed: structuredClone(NOT_FOLLOWED),
   rules: [structuredClone(RULE)],
   ...over,
 });
@@ -174,7 +177,7 @@ test('saving the settings sends them and shows them once the server confirms', a
     {
       method: 'PATCH',
       path: '/alerts/settings',
-      body: { ...saved, repeat: '4h' },
+      body: { ...saved, repeat: '4h', not_followed: NOT_FOLLOWED },
     },
   ]);
   expect(screen.getByRole('status').textContent).toBe('Alert settings saved.');
@@ -365,5 +368,34 @@ test('the firmware alert has its own group after Battery low', async () => {
   api.answer = config({ settings: saved as AlertSettings });
   await fireEvent.click(screen.getByRole('button', { name: 'Save alert settings' }));
   await settle();
-  expect(api.sent).toEqual([{ method: 'PATCH', path: '/alerts/settings', body: saved }]);
+  expect(api.sent).toEqual([
+    { method: 'PATCH', path: '/alerts/settings', body: { ...saved, not_followed: NOT_FOLLOWED } },
+  ]);
+});
+
+// docs/specs/automation-not-followed.md, Behavior 5.
+test('the not-followed alert has its own group after the firmware one, and saves', async () => {
+  await managed();
+  const groups = [...document.querySelectorAll('fieldset > legend')].map((l) => l.textContent);
+  expect(groups.indexOf('Device not following its automation')).toBe(
+    groups.indexOf('Firmware update available') + 1,
+  );
+  const g = within(screen.getByRole('group', { name: 'Device not following its automation' }));
+  const on = g.getByRole('checkbox', { name: 'On' }) as HTMLInputElement;
+  expect(on.checked).toBe(true);
+  const after = g.getByLabelText('After') as HTMLInputElement;
+  expect(after.value).toBe('10m');
+  expect(after.required).toBe(true);
+  const hint = document.getElementById(after.getAttribute('aria-describedby')!)!;
+  expect(hint.textContent).toBe('It fires at the first retry after this time.');
+  await fireEvent.click(on);
+  await fireEvent.change(g.getByLabelText('Severity'), { target: { value: 'critical' } });
+  await fireEvent.input(after, { target: { value: '30m' } });
+  const nf = { on: false, severity: 'critical', after: '30m' } as NotFollowed;
+  api.answer = config({ not_followed: nf });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save alert settings' }));
+  await settle();
+  expect(api.sent).toEqual([
+    { method: 'PATCH', path: '/alerts/settings', body: { ...SETTINGS, not_followed: nf } },
+  ]);
 });

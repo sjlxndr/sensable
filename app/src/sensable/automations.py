@@ -378,6 +378,9 @@ class Automations:
         out.deleted = True  # an evaluation already under way sends nothing more
         del self.outputs[(out.device, out.property)]
         self.bus.publish("automation", {"device": out.device})
+        dev = self.registry.get(out.device)
+        if dev is not None:
+            await self._settled(dev, utcnow())
 
     async def commanded(self, out: Output, actor: str) -> None:
         """A command from the app for the output's property: it drops the scheduled value and
@@ -557,8 +560,12 @@ class Automations:
             out.clear_tries()
             out.trying_value = status.value
         if status.value is None:
+            if dev is not None and not self._pending(out):
+                await self._settled(dev, now)
             return
         if dev is None or self._quiet(dev, now) or self.settings.hidden(dev):
+            if dev is not None and dev.removed:
+                await self.alerts.on_settled(dev, now)  # nothing waits on a removed device
             return
         spec = dev.properties.get(out.property)
         setting = spec is not None and setting_type(spec) is not None
@@ -569,6 +576,7 @@ class Automations:
             out.clear_tries()
             out.trying_value = status.value
             out.try_value = None  # followed: a later try starts at once
+            await self._settled(dev, now)
             return
         conn = self.transports.owner(dev)
         if conn is None or conn.client is None:
@@ -579,6 +587,8 @@ class Automations:
             assert out.try_at is not None
             if now - out.try_at < BACKOFF[out.step]:
                 return
+            if out.trying_since is not None:
+                await self.alerts.on_try_ended(dev, out.property, out.trying_since, now)
             out.step = min(out.step + 1, len(BACKOFF) - 1)
         else:
             out.step = 0
@@ -598,6 +608,34 @@ class Automations:
         self.commands.record(dev.id, out.property, wanted)
         if out.paused_until is not None:
             self.commands.replace(dev.id, out.property)
+
+    def _pending(self, out: Output) -> bool:
+        """Whether a rule of the output, idle, has its condition met on its sensor's latest
+        reading while its hold has not run: the output is still asking
+        (docs/specs/automation-not-followed.md, Terms)."""
+        if out.status is None or out.status.reason != "idle":
+            return False
+        for rule in out.rules:
+            sensor = self.registry.get(rule.sensor)
+            v = sensor.state.get(rule.property) if sensor is not None else None
+            if isinstance(v, int | float) and not isinstance(v, bool) and rule.past(float(v)):
+                return True
+        return False
+
+    async def _settled(self, dev: Device, now: datetime) -> None:
+        """One output of the device follows or asks nothing: tell the alert engine, unless
+        another of its outputs is still not following (docs/specs/automation-not-followed.md,
+        Behavior 7)."""
+        if any(o.trying_since is not None for o in self._outputs_of(dev.id)):
+            return
+        await self.alerts.on_settled(dev, now)
+
+    def is_output(self, dev: Device) -> bool:
+        """Whether the device is an automation's output."""
+        return bool(self._outputs_of(dev.id))
+
+    def _outputs_of(self, device: str) -> list[Output]:
+        return [o for o in self.outputs.values() if o.device == device]
 
     def _has(self, out: Output, dev: Device | None, now: datetime) -> bool:
         """Whether the device, not quiet, already has the scheduled value (Behavior 7)."""

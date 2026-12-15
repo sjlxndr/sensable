@@ -2,6 +2,9 @@
 
 Status: implemented (PR #183).
 
+Amended by [automation-not-followed.md](automation-not-followed.md): the
+`automation-not-followed` alert follows the same rules.
+
 Amended by [firmware-updates.md](firmware-updates.md): the `firmware-update` alert follows the same
 rule.
 

@@ -11,6 +11,7 @@
     AlertsConfig,
     AlertSettings,
     AlertsImport,
+    NotFollowed,
     Severity,
   } from '../lib/types';
   import AlertRuleForm from './AlertRuleForm.svelte';
@@ -23,7 +24,7 @@
 
   let config = $state<AlertsConfig | null>(null);
   /** The settings form's values; a reload leaves them alone while they hold unsaved edits. */
-  let draft = $state<AlertSettings | null>(null);
+  let draft = $state<Draft | null>(null);
   let dirty = $state(false);
   let preview = $state<AlertsImport | null>(null);
   let editing = $state<AlertRuleConfig | 'new' | null>(null);
@@ -38,13 +39,16 @@
   let heading = $state<HTMLHeadingElement>();
   let rulesHeading = $state<HTMLHeadingElement>();
 
-  const copy = (s: AlertSettings): AlertSettings => JSON.parse(JSON.stringify(s));
+  /** What `PATCH /alerts/settings` takes: the settings, and `not_followed` beside them. */
+  type Draft = AlertSettings & { not_followed: NotFollowed };
+  const copy = (c: AlertsConfig): Draft =>
+    JSON.parse(JSON.stringify({ ...c.settings, not_followed: c.not_followed }));
 
   /** Whether the reload succeeded; on failure the list is stale and `error` says why. */
   async function load(): Promise<boolean> {
     try {
       config = await get<AlertsConfig>('/alerts/settings');
-      if (!dirty) draft = copy(config.settings);
+      if (!dirty) draft = copy(config);
       return true;
     } catch (e) {
       error = refusal(e);
@@ -108,7 +112,7 @@
     e.preventDefault();
     if (!draft) return;
     const blank = (v: string | null) => (v && v.trim()) || null;
-    const body: AlertSettings = {
+    const body: Draft = {
       ...draft,
       stale: { ...draft.stale, after: blank(draft.stale.after) },
       battery_low: { ...draft.battery_low, repeat: blank(draft.battery_low.repeat) },
@@ -120,7 +124,7 @@
     try {
       config = await send<AlertsConfig>('PATCH', '/alerts/settings', body);
       dirty = false;
-      draft = copy(config.settings);
+      draft = copy(config);
       status = 'Alert settings saved.';
     } catch (err) {
       settingsError = `Not saved: ${refusal(err)}`;
@@ -275,6 +279,23 @@
           draft!.firmware_update.severity = v;
         })}
         <p class="small muted">Notifies once per update, with no reminders.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Device not following its automation</legend>
+        <label><input type="checkbox" bind:checked={draft.not_followed.on} /> On</label>
+        {@render severity('not-followed-severity', 'Severity', draft.not_followed.severity, (v) => {
+          draft!.not_followed.severity = v;
+        })}
+        <label for="not-followed-after">After</label>
+        <input
+          id="not-followed-after"
+          required
+          bind:value={draft.not_followed.after}
+          aria-describedby="not-followed-after-hint"
+        />
+        <p class="small muted" id="not-followed-after-hint">
+          It fires at the first retry after this time.
+        </p>
       </fieldset>
       <fieldset>
         <legend>Notifications</legend>

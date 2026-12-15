@@ -2,6 +2,9 @@
 
 Status: implemented (PR #154).
 
+Amended by [automation-not-followed.md](automation-not-followed.md): a fifth built-in alert,
+`automation-not-followed`, which a user can mute.
+
 Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`.
 
 **Audience:** whoever implements or reviews step 2 of

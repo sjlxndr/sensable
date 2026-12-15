@@ -140,6 +140,13 @@ def render(ev: AlertEvent, units_pref: str) -> dict[str, Any]:
             if ev.kind != "resolved"
             else f"{where}: no firmware update is waiting now."
         )
+    elif r.kind == "automation":
+        if ev.kind == "resolved":
+            body = f"{where}: no automation is waiting on it now"
+        elif ev.kind == "reminder":
+            body = f"{where} has still not followed its automation"
+        else:
+            body = f"{where}: {r.property} has not followed its automation"
     else:
         val = format_value(ev.value, ev.unit, units_pref)
         limit = format_value(r.value_of(ev.severity), ev.unit, units_pref)

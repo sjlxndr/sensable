@@ -204,6 +204,7 @@ async def build_services(
         site_settings.basis,
     )
     await automations.load()
+    alerts.is_output = automations.is_output
     site_settings.listeners.append(automations.basis_changed)
     ingest.automations = automations
     await automations.tick()  # not yet connected: works out each output's status, sends nothing
