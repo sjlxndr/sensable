@@ -74,8 +74,8 @@ def login(browser: Browser, email: str, **ctx: object) -> Page:
 
 def wait_until(page: Page, script: str, arg: object = None, timeout: float = 20) -> None:
     """Evaluate `script`, an async function, in the page every half second until it returns
-    true. `page.wait_for_function` does not await a returned Promise: it takes the Promise
-    itself as the truthy answer and returns at once (#230)."""
+    true. `page.wait_for_function` does not poll an async predicate: it returns once the first
+    call's Promise settles, whatever its value (#230)."""
     deadline = time.monotonic() + timeout
     while not page.evaluate(script, arg):
         if time.monotonic() > deadline:

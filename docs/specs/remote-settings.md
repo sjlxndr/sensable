@@ -148,8 +148,9 @@ transport.
    message carried the value, which may be Zigbee2MQTT's assumed state (ADR-0023); the page does not
    say the device confirmed it. Anyone else sees each setting's value read-only. The page reads the
    list on load and follows `remote-setting` events, and reads it again when the event stream
-   reconnects. It meets WCAG 2.2 AA: each control is labeled, a status change is announced in a
-   status region, and focus stays on the Save button used.
+   reconnects, which clears a choice not yet saved; a new copy of the device from a read of the
+   device list does neither (#230). It meets WCAG 2.2 AA: each control is labeled, a status
+   change is announced in a status region, and focus stays on the Save button used.
 9. **The simulator.** `on_set` in `simulator/src/zbsim/__main__.py` applies a set to any
    writable `config` property its device model lists, and `step` in `simulator/src/zbsim/sim.py`
    stops overwriting those properties each tick, so a running stack shows a setting applied.
