@@ -158,16 +158,15 @@ class AppState {
   async load(): Promise<void> {
     const changed = this.transportChanges.begin();
     try {
-      const [site, me, alerts, panels, kinds] = await Promise.all([
+      const [site, me, alerts, panels] = await Promise.all([
         get<Site>('/site'),
         get<Me>('/me'),
         get<Alert[]>('/alerts'),
         get<Panel[]>('/panels'),
-        get<DeviceKind[]>('/device-kinds'),
       ]);
       // Before the site: pages render once it is set, and a location page needs its panels.
       this.panels = panels;
-      this.kinds = kinds;
+      await this.loadKinds();
       this.site = this.withChanges(site, changed);
       this.me = me;
       this.alerts = alerts;
@@ -226,7 +225,7 @@ class AppState {
   async reloadSite(): Promise<void> {
     try {
       await this.readSite();
-      this.kinds = await get<DeviceKind[]>('/device-kinds');
+      await this.loadKinds();
       await this.loadDevices();
       this.panels = await get<Panel[]>('/panels');
       await this.refreshAlerts();
@@ -254,6 +253,16 @@ class AppState {
       () => get<Site>('/site'),
       (site, changed) => (this.site = this.withChanges(site, changed)),
     );
+  }
+
+  /** The device kinds. An older color after a cutover back has none to read, so a failure
+   * keeps the list it had (ADR-0032). */
+  private async loadKinds(): Promise<void> {
+    try {
+      this.kinds = await get<DeviceKind[]>('/device-kinds');
+    } catch {
+      /* next event or reconnect will retry */
+    }
   }
 
   async loadPanels(): Promise<void> {

@@ -249,6 +249,7 @@ a threshold, the rule it shares with the powered appliance in `designations/runn
   [home page](specs/home-panels.md))
 - `property_overrides` (device, property, fields JSON): an admin's per-device, per-property
   override of a property's spec ([spec](specs/transports.md))
+- `device_kinds` (ID, name): the device kinds admins add ([spec](specs/designation-kinds.md))
 
 Volume check: a few sensors reporting every 1–5 min ≈ 10k rows/day. SQLite (WAL mode) handles
 years of this on a Pi.

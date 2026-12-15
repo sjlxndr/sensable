@@ -120,6 +120,19 @@ describe('device kinds', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(app.kinds).toEqual([{ id: 'light', name: 'Lamp', used_by: 1 }]);
   });
+
+  // After a cutover back, the older color has no /device-kinds (ADR-0032).
+  test('a failed read leaves the page loaded and the rest of a reload done', async () => {
+    pending['/device-kinds'] = () => Promise.reject(new Error('Not Found'));
+    const app = await started();
+    expect(app.error).toBeNull();
+    expect(app.devicesLoaded).toBe(true);
+    expect(app.kinds).toEqual([]);
+    const before = api.calls.filter((p) => p === '/panels').length;
+    FakeEventSource.all[0]!.emit('site', {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.calls.filter((p) => p === '/panels').length).toBe(before + 1);
+  });
 });
 
 describe('the device list', () => {

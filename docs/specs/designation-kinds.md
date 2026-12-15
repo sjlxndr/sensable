@@ -266,6 +266,12 @@ None.
   repeat (409, naming the existing kind's stored name), the cap (409), and for `DELETE` the
   devices using it (409, their labels sorted ignoring case and joined with ", ").
 * `GET /device-kinds` answers `[]` while device settings are in the config file.
+* The web reads the kinds apart from the rest of the site, and a failed read keeps the list it
+  had, so a page still on this release after a `cutover` back, whose server has no
+  `/device-kinds`, loads (ADR-0032).
+* In the Designation form, the option picked holds while kinds are added or removed elsewhere,
+  until the stored designation changes or its kind goes; another kind of the same type keeps the
+  fields typed.
 * `used_by` and the in-use refusal also count a stored designation whose type is not installed
   but whose JSON names the kind, and hidden devices, which are still listed.
 * Removing a kind clears the designations on unlisted devices, deletes the kind and writes the

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { DESIGNATION_TYPES } from '../designations/registry';
   import { send } from '../lib/api';
   import { refusal } from '../lib/deviceSettings';
@@ -53,6 +53,7 @@
     const kinded = types
       .filter((t) => t.kinded)
       .flatMap((t) => {
+        // In the server's order, by name; a stored kind no longer listed comes last.
         const kinds = app.kinds.map((k) => ({ id: k.id, name: k.name }));
         const held = device.designation?.kind === t.kind ? device.designation.device_kind : null;
         if (held && !kinds.some((k) => k.id === held)) kinds.push({ id: held, name: held });
@@ -62,8 +63,7 @@
           type: t,
           deviceKind: k.id,
         }));
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
+      });
     return [...plain, ...kinded];
   });
   // A device a kinded type applies to, while it is offered no option.
@@ -76,15 +76,34 @@
       : 'null',
   );
   const held = $derived(JSON.parse(stored) as { d: Designation | null; empty: unknown } | null);
-  // A string, so a reload that offers the same options keeps the one picked in the editor.
-  const firstOption = $derived(options[0]?.value ?? '');
-  let choice = $derived(held?.d ? optionOf(held.d) : firstOption);
-  let working = $derived.by(() => {
-    const w = $state(held?.d ? DESIGNATION_TYPES[held.d.kind]!.edit(held.d) : held?.empty);
-    return w;
+  // The option picked in the editor, else the stored one, else the first offered when the stored
+  // designation last changed; each kept until the stored designation changes, or until its option
+  // goes (a kind removed meanwhile), when the editor shows the first option.
+  let pick = $state<{ stored: string; value: string } | null>(null);
+  const first = $derived.by(() => {
+    void stored;
+    return untrack(() => options[0]?.value ?? '');
+  });
+  const choice = $derived.by(() => {
+    const want = pick && pick.stored === stored ? pick.value : held?.d ? optionOf(held.d) : first;
+    return options.some((o) => o.value === want) ? want : (options[0]?.value ?? '');
   });
   const option = $derived(options.find((o) => o.value === choice));
   const type = $derived(option?.type);
+  // A string, so another kind of the same type keeps the fields as typed.
+  const typeKind = $derived(type?.kind ?? '');
+  let working = $derived.by(() => {
+    const k = typeKind;
+    const d = held?.d;
+    const w = $state(
+      d?.kind === k
+        ? DESIGNATION_TYPES[k]!.edit(d)
+        : k === untrack(() => options[0]?.type.kind)
+          ? held?.empty
+          : untrack(() => DESIGNATION_TYPES[k]?.empty(device)),
+    );
+    return w;
+  });
 
   // The card's choice follows the stored list through a string, as the fields above do.
   const storedCard = $derived(JSON.stringify(device.card_properties));
@@ -117,10 +136,9 @@
     picks = w;
   }
 
-  /** An option picked in the editor starts from its type's empty value. */
-  function pickKind(): void {
-    const w = $state(option!.type.empty(device));
-    working = w;
+  /** An option of another type starts from that type's empty value (`working`). */
+  function pickKind(e: Event): void {
+    pick = { stored, value: (e.currentTarget as HTMLSelectElement).value };
   }
 
   /** Runs a write and reloads; answers whether it succeeded, putting a refusal in `fail`. */
@@ -277,7 +295,7 @@
       <h4 id="designation-heading">Designation</h4>
       <p class="small muted">{type.hint}</p>
       <label for="designation-kind">Designation kind</label>
-      <select id="designation-kind" bind:value={choice} onchange={pickKind}>
+      <select id="designation-kind" value={choice} onchange={pickKind}>
         {#each options as o (o.value)}
           <option value={o.value}>{o.label}</option>
         {/each}

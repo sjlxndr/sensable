@@ -361,7 +361,9 @@ types are `kind: string` with `unknown` data.
   `app/tests/test_migrations.py` joins the listed files, in `local-suite` and AGENTS.md, so
   migration 0007's test keeps running there, marked `empty_schema` as it migrates for itself.
 - Core tests use `probe` and `probe_other`, throwaway panel kinds, and `probe_type`, a throwaway
-  designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests.
+  designation type, under `app/tests/kinds/`, and fixtures of their own in the web core tests;
+  `probe_kinded`, a throwaway kinded type, joined them with
+  [designation-kinds.md](designation-kinds.md).
   `test_migration_0007_keeps_settings_and_drops_the_other_kind` moves to
   `app/tests/test_migrations.py`, which names historical kinds as the migrations do.
 - `.github/kind-removal` copies the tracked tree to a temporary directory, hard-links

@@ -227,9 +227,10 @@ describe('designation', () => {
 
 // docs/specs/designation-kinds.md, Behaviors 13 to 15.
 describe('kinded designations', () => {
+  // In the server's order, by name.
   const kinds = [
-    { id: 'light', name: 'Light', used_by: 0 },
     { id: 'fan', name: 'Fan', used_by: 1 },
+    { id: 'light', name: 'Light', used_by: 0 },
   ];
   const lamp: ProbeKindedDesignation = {
     kind: 'probe_kinded',
@@ -298,6 +299,41 @@ describe('kinded designations', () => {
     expect(
       screen.getByText('Add a device kind on the Admin page to give this device one.'),
     ).toBeTruthy();
+  });
+
+  // Kinds change under an edit when another admin adds or removes one.
+  describe('while kinds change under an edit', () => {
+    const only = () => {
+      delete types.probe_type;
+      return plug(null);
+    };
+
+    test('a kind added before the one picked keeps the pick and the fields', async () => {
+      app.kinds = [{ id: 'light', name: 'Light', used_by: 0 }];
+      const { rerender } = render(DeviceSettings, { device: only() });
+      await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
+      app.kinds = [{ id: 'fan', name: 'Fan', used_by: 0 }, ...app.kinds];
+      await rerender({ device: only() });
+      expect(kindList().value).toBe('probe_kinded:light');
+      expect(field('Probe name').value).toBe('Porch light');
+    });
+
+    test('the kind picked, removed meanwhile, falls back to the first option', async () => {
+      const { rerender } = render(DeviceSettings, { device: only() });
+      await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
+      app.kinds = [{ id: 'fan', name: 'Fan', used_by: 1 }];
+      await rerender({ device: only() });
+      expect(kindList().value).toBe('probe_kinded:fan');
+      expect(screen.getByRole('button', { name: 'Save designation' })).toBeTruthy();
+    });
+  });
+
+  test('another kind of the same type keeps the fields typed', async () => {
+    render(DeviceSettings, { device: plug(null) });
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
+    await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
+    await fireEvent.change(kindList(), { target: { value: 'probe_kinded:fan' } });
+    expect(field('Probe name').value).toBe('Porch light');
   });
 
   test('without kinds, the other types are offered as before', () => {
