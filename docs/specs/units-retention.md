@@ -61,7 +61,7 @@ how, what the API refuses, and what an admin sees before data is deleted.
    * `raw_messages`: a duration (`parse_duration`'s forms: `36h`, `30d`) from 1 day to 3650 days.
    * `readings`: a duration from 2 days to 3650 days. Charts of the last two days or less draw
      raw readings (`route.py` in the chart kind), so less would leave the shortest presets
-     empty.
+     drawn hourly ([pruned-raw-window.md](pruned-raw-window.md)).
    * Neither may be null, and no other key is taken. A body holding `units` or `retention`, even
      `{}`, counts as holding it for the 409.
    * The file's `Retention` keeps its validation as it is, so no install that loads today stops
@@ -99,8 +99,8 @@ how, what the API refuses, and what an admin sees before data is deleted.
      shown) first asks for confirmation, from `GET .../impact` with the values being saved. It
      names the counts, then, only when readings shorten, what goes with them: "This deletes
      about 1,234 raw messages and 56,789 readings within 10 minutes. Readings older than 90
-     days are gone: charts of two days or less further back, and appliance cycles before then,
-     show nothing. Hourly averages are kept. It cannot be undone." When only raw messages
+     days are gone: charts further back show hourly averages, and appliance cycles before then
+     show nothing. It cannot be undone." When only raw messages
      shorten it reads "This deletes about 1,234 raw messages within 10 minutes. It cannot be
      undone." **Delete and save** saves; Cancel keeps the form as typed. A save that shortens
      nothing, or only changes the unit, asks nothing.
@@ -179,7 +179,8 @@ already holds (no warning for a file with neither section; an invalid body answe
 ## Deferred
 
 * A chart window of two days or less further back than the readings period draws nothing,
-  where an hourly fallback could draw averages: [#171](https://github.com/sjlxndr/zbui/issues/171).
+  where an hourly fallback could draw averages: [#171](https://github.com/sjlxndr/zbui/issues/171),
+  done in [pruned-raw-window.md](pruned-raw-window.md).
 * `Storage.prune` deletes everything past the cutoff in one transaction, so a large shortening
   holds SQLite's write lock, or runs one long transaction over TimescaleDB's compressed
   chunks, as it does today for a shortening in the file. Pruning in batches:

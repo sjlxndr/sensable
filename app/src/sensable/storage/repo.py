@@ -356,6 +356,28 @@ class Storage:
         async with self.engine.connect() as conn:
             return [Point(ts=r.ts, value=r.value) for r in await conn.execute(q)]
 
+    async def raw_pruned(
+        self, device_id: str, prop: str, start: datetime, end: datetime, first: datetime | None
+    ) -> bool:
+        """Whether a stored hourly bucket lies wholly inside ``[start, end)`` and wholly before
+        ``first``, the earliest raw reading there (anywhere inside with none): its readings
+        were in the window and only pruning removes them (docs/specs/pruned-raw-window.md)."""
+        last = (first or end) - timedelta(hours=1)
+        if last < start:
+            return False
+        q = (
+            select(readings_hourly.c.bucket)
+            .where(
+                readings_hourly.c.device_id == device_id,
+                readings_hourly.c.property == prop,
+                readings_hourly.c.bucket >= start,
+                readings_hourly.c.bucket <= last,
+            )
+            .limit(1)
+        )
+        async with self.engine.connect() as conn:
+            return (await conn.execute(q)).first() is not None
+
     async def readings_hourly(
         self, device_id: str, prop: str, start: datetime, end: datetime
     ) -> list[Point]:

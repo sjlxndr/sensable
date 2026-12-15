@@ -4030,7 +4030,7 @@
           "devices"
         ],
         "summary": "Readings",
-        "description": "`auto` answers raw readings for a window of up to 2 days, and hourly for a longer one or for a window holding more than `limit` raw readings. `raw` answers the first `limit` readings of the window; `hour` the last `limit` hours.",
+        "description": "`auto` answers raw readings for a window of up to 2 days, and hourly for a longer one, for a window holding more than `limit` raw readings, or for one whose raw readings were pruned (older than the readings period) while their hourly averages remain. `raw` answers the first `limit` readings of the window; `hour` the last `limit` hours.",
         "operationId": "readings_api_v1_devices__device_id__properties__prop__readings_get",
         "parameters": [
           {
@@ -6752,7 +6752,7 @@
           "panels"
         ],
         "summary": "Panel Chart",
-        "description": "A chart panel's lines and shading in a window of up to 366 days: each line raw up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and shade entries appear. 404 for an unavailable panel.",
+        "description": "A chart panel's lines and shading in a window of up to 366 days: each line raw up to 2 days, else hourly, and hourly too past 9,000 raw readings or where the window's raw readings were pruned while their hourly averages remain. Only available lines and shade entries appear. 404 for an unavailable panel.",
         "operationId": "panel_chart_api_v1_panels__panel_id__chart_get",
         "parameters": [
           {

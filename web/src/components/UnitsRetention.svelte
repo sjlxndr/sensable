@@ -227,9 +227,8 @@
     {#if readingsShorten}
       <p>
         This deletes about {fmt(impact.raw_messages)} raw messages and {fmt(impact.readings)}
-        readings within 10 minutes. Readings older than {days.readings} days are gone: charts of two days
-        or less further back, and appliance cycles before then, show nothing. Hourly averages are kept.
-        It cannot be undone.
+        readings within 10 minutes. Readings older than {days.readings} days are gone: charts further
+        back show hourly averages, and appliance cycles before then show nothing. It cannot be undone.
       </p>
     {:else}
       <p>

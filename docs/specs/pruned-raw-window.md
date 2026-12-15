@@ -1,6 +1,6 @@
 # Spec: a short window past the readings period answers hourly
 
-Status: draft
+Status: implemented (PR #320)
 
 Issue: [#171](https://github.com/sjlxndr/sensable/issues/171), deferred by
 [units-retention.md](units-retention.md).
