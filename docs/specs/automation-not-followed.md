@@ -32,10 +32,10 @@ Conflicts among the stated constraints, and how this spec settles each:
   alert and its acknowledgement survive in `alert_state`. Resolving from "no output is trying"
   would resolve every firing alert at each start. The alert resolves only on an event, a device
   that holds the wanted value or an output that wants nothing, never from the absence of tries
-  (Behavior 5).
+  (Behaviors 7 and 8).
 * **An offline device is already alerted.** Time not following runs on while the device is
   quiet. The alert fires only when a try has had its full wait and the device still did not
-  follow, so a device back from quiet gets a fresh try first (Behavior 4).
+  follow, so a device back from quiet gets a fresh try first (Behavior 5).
 * **Alerts are keyed by rule and device; outputs by device and property.** A device with two
   on/off outputs has one alert, naming the output that fired it (Behavior 6).
 
@@ -84,8 +84,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    Behavior 9), and only that try's wait running out can fire the alert.
 6. **What it names.** The alert's event and push name the output that fired it: the push body
    reads "{where}: {property} has not followed its automation", with `where` as `render` builds
-   it for every built-in (the device's label, then its location in parentheses). An output of the
-   same device that stops following while the alert fires adds nothing.
+   it for every built-in (the device's label, then its location in parentheses). Another output
+   of the same device that does not follow while the alert fires adds nothing.
 7. **Resolve.** Every evaluation of an output that finds the device holding the wanted value, or
    the output wanting nothing (idle, paused, control off), and every deletion of an output, tells
    the alert engine, which resolves a firing alert of that device when no other output of the
@@ -173,7 +173,7 @@ validated by the same strict models; the alert reads only the engine's own state
 
 * On by default: the owner asked for the alert, unlike the firmware one, which nobody had asked
   to hear about.
-* Warning by default, like `offline` and `stale` on this site.
+* Warning by default, the severity `offline` and `stale` have on the owner's site.
 * Ten minutes by default (issue #317): the back-off's tries at 0, 1, 3, 7 and 15 minutes mean the
   first chance to fire is at 15 minutes.
 * "Not following" for another output of the same device reads `trying_since`, so in the
