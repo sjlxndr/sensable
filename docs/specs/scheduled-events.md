@@ -101,8 +101,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    * `GET /site`, which every signed-in user reads, answers only `has_location`, a boolean.
    * The Administration page's Site section shows them in its group, renamed "Name, time zone and
      location", as Latitude and Longitude, with a note that sunrise and sunset events need them.
-     Its "Manage name and time zone" switch becomes "Manage name, time zone and location", and its
-     confirmation lists the location.
+     Every string naming the group follows: "Manage name and time zone in Sensable" (the switch and
+     its dialog), "Save name and time zone" and "The name and time zone are managed in Sensable
+     now." each say "name, time zone and location" instead, and the dialog lists the location.
 2. Sunrise and sunset are computed with the NOAA solar position equations
    (`app/src/sensable/sun.py`, no new dependency), as the instant the sun's center is 0.833°
    below the horizon. A date with no sunrise or no sunset at that location, the poles included,
@@ -129,8 +130,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    do. `AutomationOut` gains `events`, each with its `id`, in position order; `scheduled`,
    `{"value", "at"}` or `null`; and `next`, the output's next occurrence after now, `{"value",
    "at"}`, or `null` when it has none within 8 days; `next` is worked out when occurrences are taken
-   (Behavior 6) and kept, not in report handling. `DELETE` deletes the output's event rows
-   explicitly, as it does its rules.
+   (Behavior 6) and on a basis change (Behavior 3), and kept, not in report handling; it is answered
+   while device control is off too. `DELETE` deletes the output's event rows explicitly, as it does
+   its rules.
 5. Times are in the site's time zone (`site.timezone`). A local time that does not exist on a date
    (skipped when clocks go forward) occurs later by the length of the shift, Python's `zoneinfo`
    reading with `fold=0`: 02:30 in America/Chicago on 2026-03-08 occurs at 03:30 CDT. One that
@@ -148,8 +150,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    then stores the new ones with `events_through` set to the save's time, so an event added for a
    time already past today first occurs tomorrow.
 7. **Dropping.** The scheduled value stays wanted until:
-   * the device follows it, that is, reports it, or is not quiet with it as its stored value,
-     whether or not a rule outranks it then;
+   * the device reports the scheduled value, or is not quiet with it as its stored value, whether
+     or not a rule outranks it then (this is not Following, which compares the wanted value);
    * a hand switch, which also starts the pause, as before;
    * an app command for the property through the command route, which also ends any pause, as
      before;
@@ -236,8 +238,9 @@ Conflicts among the stated constraints, and how this spec settles each:
 ### Containment
 
 18. Each output's evaluation in a tick is its own: an exception in one is logged and the tick goes
-    on to the next output. Taking and `next` are worked out only in a tick, at startup and in a
-    save (Behavior 6), so report handling never computes an occurrence.
+    on to the next output. Taking happens only in a tick, at startup and in a save (Behavior 6), and
+    `next` is worked out only then and on a basis change (Behavior 3), so report handling never
+    computes an occurrence.
 
 ## Storage
 
@@ -275,17 +278,17 @@ beside their component.
    days; with device control off nothing is set and no row written, and nothing is taken later.
 4. Wanted value and drops: a scheduled value is sent when no rule holds, `reason` `"event"`; a
    holding rule, the fallback and the winner come first, and the scheduled value is sent once they
-   stop; an occurrence ends a hand switch's pause with `ended_pause` true; each drop in Behavior 7
-   clears it in memory and in storage, a failed write is retried at the next tick, and none of
-   them comes back after a restart; a save keeping events keeps it; a stored value not followed
-   is wanted after a restart; a device stored at the value while offline that returns at the
-   other value is sent the value.
+   stop; a scheduled value the device reports while a rule outranks it is dropped; an occurrence
+   ends a hand switch's pause with `ended_pause` true; each drop in Behavior 7 clears it in memory
+   and in storage, a failed write is retried at the next tick, and none of them comes back after a
+   restart; a save keeping events keeps it; a stored value not followed is wanted after a restart; a
+   device stored at the value while offline that returns at the other value is sent the value.
 5. Tries (#193): a device that keeps reporting another value gets tries 1, 2, 4, 8, 16 and 30
-   minutes apart and no sooner, one `automation.set` each; one that sends nothing after a try,
-   while not yet stale, gets them on the same back-off; a wanted value going to none and back to
-   the same value does not bring a try sooner; a different value, following, the first report
-   after quiet and startup each make the next try start at once; a pending command delays a try;
-   nothing is tried while the device is quiet, hidden or not connected; a failed publish is a try;
+   minutes apart and no sooner, one `automation.set` each; one that sends nothing after a try, while
+   not yet stale, gets them on the same back-off; a wanted value going to none and back to the same
+   value does not bring a try sooner; a different value, following, the first report after quiet, a
+   save and startup each make the next try start at once; a pending command delays a try; nothing is
+   tried while the device is quiet, hidden or not connected; a failed publish is a try;
    `trying_since` and `tries` are answered and cleared as Behavior 10 says.
 6. Publishing: each change in Behavior 11 publishes one `automation` event, and a basis change
    re-evaluates every output.
@@ -307,24 +310,25 @@ beside their component.
     and one with only events, starts, answers `GET` for both, shows both device pages, saves a rule
     change and deletes an output.
 13. Web: the Events fieldsets, their labels and legends, and their `PUT` body (`rules` and
-    `events`); Edit rules on an event-only output adds no rule; Sunrise and Sunset not offered for
-    a new event without a location, with the note tied by `aria-describedby`; the Remove all
-    question; each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page
-    showing an event-only output with its sentences, without the winner line; the site location
-    fields, the renamed group and switch, the confirmation, and their `PATCH`.
+    `events`); Edit rules on an event-only output adds no rule; Sunrise and Sunset not offered for a
+    new event without a location, with the note tied by `aria-describedby`; the Remove all question;
+    each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page showing an
+    event-only output with its sentences, without the winner line; the site location fields, the
+    renamed group, switch, dialog, save button and status, and their `PATCH`, with the existing
+    tests in `web/src/components/SiteSettings.test.ts` moved to the new strings.
 14. `tests/e2e/test_e2e.py`: after `test_rename_the_site_in_sensable` (the area is in Sensable
     then), an admin sets made-up coordinates in Site settings, adds a sunset event on the
     simulator's plug through the form, sees its sentence and the Next line, removes it, and clears
-    the coordinates.
+    the coordinates; `test_rename_the_site_in_sensable` moves to the renamed strings.
 15. Docs: ADR-0034; architecture.md's automations section and a decision row (D25);
     `docs/api/openapi.json` and `config/sensable.schema.json` regenerated;
     `config/sensable.example.yaml` shows the two keys commented out, so a new install has no
     location; CHANGELOG lines under *Unreleased*. In [automations.md](automations.md),
     [site-area.md](site-area.md) and [automations-by-location.md](automations-by-location.md), every
     passage this spec changes points here: the implementation searches each for "has rules", "while
-    it has rules", its rules count, its status reasons, its tries, its form, "time of day and
-    schedules", its #193 Deferred item, "name and time zone" and "`site` takes no other key", and
-    the PR lists the passages edited.
+    it has rules", "property with rules", "no rules", "line naming its winner", its rules count, its
+    status reasons, its tries, its form, "time of day and schedules", its #193 Deferred item, "name
+    and time zone" and "`site` takes no other key", and the PR lists the passages edited.
 
 ### Out of scope
 
