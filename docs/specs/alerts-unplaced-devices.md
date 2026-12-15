@@ -2,6 +2,9 @@
 
 Status: implemented (PR #183).
 
+Amended by [automation-not-followed.md](automation-not-followed.md): a fifth built-in alert,
+`automation-not-followed`, with its settings under a `kv` key of its own.
+
 Amended by [firmware-updates.md](firmware-updates.md): the `firmware-update` alert follows the same
 rule.
 

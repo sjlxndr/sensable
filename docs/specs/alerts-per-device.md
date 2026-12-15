@@ -4,6 +4,9 @@ Status: implemented (PR #163). Builds on [alerts-switch.md](alerts-switch.md) (P
 [alerts-ack.md](alerts-ack.md) (PR #162), and decision D7 of
 [the configurability plan](../plans/configurability.md).
 
+Amended by [automation-not-followed.md](automation-not-followed.md): a fifth built-in alert,
+`automation-not-followed`, with its settings under a `kv` key of its own.
+
 Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`,
 listed after the other built-ins and refused as an override for a device whose transport has no
 firmware updates.

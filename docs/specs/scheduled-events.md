@@ -339,7 +339,8 @@ beside their component.
 
 ### Out of scope
 
-* The alert for a device that does not follow (#317).
+* The alert for a device that does not follow: [automation-not-followed.md](automation-not-followed.md)
+  (#317).
 * Windows that hold an output for a period (decision 1).
 * Dates and one-off events ("on 24 December"); events repeat by day of the week only.
 * Outputs other than on/off, as in [automations.md](automations.md).
