@@ -30,7 +30,9 @@ const KINDS: DeviceKind[] = [
 const settle = () => new Promise((done) => setTimeout(done));
 const section = () => within(screen.getByRole('region', { name: 'Device kinds' }));
 const item = (name: string) =>
-  section().getByRole('button', { name: `Rename ${name}` }).closest('li') as HTMLLIElement;
+  section()
+    .getByRole('button', { name: `Rename ${name}` })
+    .closest('li') as HTMLLIElement;
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
 beforeEach(() => {
@@ -80,8 +82,9 @@ test('Remove is disabled while a kind is in use, with the reason', () => {
   expect(fan.disabled).toBe(true);
   expect(fan.getAttribute('aria-describedby')).toBe('kind-use-fan');
   expect(document.getElementById('kind-use-fan')!.textContent).toBe('Used by 2 devices');
-  expect((section().getByRole('button', { name: 'Remove Light' }) as HTMLButtonElement).disabled)
-    .toBe(false);
+  expect(
+    (section().getByRole('button', { name: 'Remove Light' }) as HTMLButtonElement).disabled,
+  ).toBe(false);
 });
 
 test('adds a kind and announces it', async () => {

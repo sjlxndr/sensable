@@ -171,7 +171,7 @@ describe('editing a chart panel', () => {
   // docs/specs/designation-kinds.md, Behavior 16: more than plugs carry one now.
   test('with no device carrying a designation, says where to give one', async () => {
     app.devices = { '0xth': { ...app.devices['0xth']!, designation: null } };
-    app.panels = [{ ...PANEL, settings: { ...PANEL.settings, shade: [] } }];
+    app.panels = [{ ...PANEL, settings: { lines: [], shade: [] } }];
     render(PanelEditor, { start: 'greenhouse' });
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Temperatures' }));
     expect(

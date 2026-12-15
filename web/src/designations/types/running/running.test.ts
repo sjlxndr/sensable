@@ -7,7 +7,11 @@ import type { Device, Property } from '../../../lib/types';
 import running from './index';
 import type { RunningDesignation } from './types';
 
-const prop = (property: string, type: Property['type'], over: Partial<Property> = {}): Property => ({
+const prop = (
+  property: string,
+  type: Property['type'],
+  over: Partial<Property> = {},
+): Property => ({
   property,
   source: 'self-description',
   type,

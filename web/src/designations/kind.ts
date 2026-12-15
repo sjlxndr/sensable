@@ -28,6 +28,11 @@ export interface DesignationTypeOf<D extends Designation, W> {
   /** The line under the editor's heading, while this type is picked. */
   hint: string;
   /**
+   * Offered once per device kind an admin made; core adds the picked kind's id to what `write`
+   * returns as `device_kind`. It must agree with the server type's (docs/specs/designation-kinds.md).
+   */
+  kinded?: true;
+  /**
    * Whether the type can be set on the device. It must agree with the server type's `check`
    * (docs/specs/designation-applies.md).
    */

@@ -254,12 +254,10 @@ describe('kinded designations', () => {
     ]);
   });
 
-  test('a kind picked shows the kinds hint, and saving sends its device_kind', async () => {
+  test("a kind picked shows its type's hint, and saving sends its device_kind", async () => {
     render(DeviceSettings, { device: plug(null) });
     await fireEvent.change(kindList(), { target: { value: 'probe_kinded:light' } });
-    expect(
-      screen.getByText('What this device is, named on charts that shade the periods it is on.'),
-    ).toBeTruthy();
+    expect(screen.getByText('What kind of probe this device is.')).toBeTruthy();
     await fireEvent.input(field('Probe name'), { target: { value: 'Porch light' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save designation' }));
     await settle();

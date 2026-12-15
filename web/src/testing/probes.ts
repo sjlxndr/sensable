@@ -76,7 +76,7 @@ export const probeKinded = defineDesignationType<ProbeKindedDesignation, ProbeTy
   kind: 'probe_kinded',
   label: 'Probe kind',
   term: 'Probe kind',
-  hint: 'Unused: a kinded option shows core’s hint.',
+  hint: 'What kind of probe this device is.',
   kinded: true,
   applies: () => true,
   Fields: ProbeTypeFields,

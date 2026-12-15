@@ -134,10 +134,10 @@ Conflicts among the stated constraints, and how this spec settles each:
     device, as today, except that a kinded type is offered once per kind, labeled with the
     kind's name, sorted by name, after the other types. Each option's value is the type, or
     `<type>:<kind id>` for a kinded one. A stored kinded designation preselects its own option;
-    one whose kind is not in the list (removed meanwhile) is offered under its kind's id. The
-    hint for a kinded option is "What this device is, named on charts that shade the periods it
-    is on." The device page's row heading for a kinded designation is its kind's name, or its id
-    when the kind is not in the list.
+    one whose kind is not in the list (removed meanwhile) is offered under its kind's id. A kinded
+    option's hint is its type's `hint`, which for `running` is "What this device is, named on
+    charts that shade the periods it is on." The device page's row heading for a kinded
+    designation is its kind's name, or its id when the kind is not in the list.
 14. Saving a kinded designation sends `PATCH /devices/{id}/settings` with the type's `write`
     result and `device_kind`, which core adds. The server refuses with 422:
     * `device_kind` on a type that is not kinded: "designation.device_kind: only a kind made in
@@ -259,6 +259,8 @@ None.
 * A kinded designation in the config file fails startup whatever the settings source, as an
   uninstalled type's does today, so a file error never hides.
 * The two sides' `kinded` flags agree by review and by the e2e; no test compares them.
+* A kinded option's hint is the type's own `hint`, as for every type, so core holds no wording
+  of a kinded type's.
 * That a kind is not removed while a designation of it is being saved holds by the shared lock
   and by review; no test races the two.
 * No ADR: ADR-0014 stands, and this spec records how kinds made at runtime fit it.
