@@ -20,8 +20,7 @@ All notable changes to this project are documented here. The format follows
 - **An alert when a device does not follow its automation.** When an automation has been trying
   to turn a control on or off for longer than a set time, 10 minutes by default, an alert fires
   at the next retry, naming the control, and it resolves once the device follows or nothing is
-  asked of it. It is
-  on by default, set on the Alerts settings page and per device
+  asked of it. It is on by default, set on the Alerts settings page and per device
   ([spec](docs/specs/automation-not-followed.md), #317).
 
 ### Changed
