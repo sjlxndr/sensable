@@ -230,7 +230,7 @@
             <th scope="col">Range or values</th>
             <th scope="col">Settable</th>
             <th scope="col">Layer</th>
-            {#if canEdit}<th scope="col"><span class="visually-hidden">Actions</span></th>{/if}
+            {#if canEdit}<th scope="col"><span class="sr-only">Actions</span></th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -377,7 +377,10 @@
 </section>
 
 <style>
+  /* Positioned, so the Actions header's sr-only text is clipped with the table rather than
+     widening the page. */
   .scroll {
+    position: relative;
     overflow-x: auto;
   }
   /* Whole words: a narrow screen scrolls the table rather than breaking them mid-letter. */

@@ -752,6 +752,10 @@ def test_override_a_property(browser: Browser) -> None:
         return section.get_by_role("row").filter(has=header)
 
     expect(row(shown)).to_contain_text(before["unit"])
+    # The Actions header is read by screen readers only, so it takes up no width.
+    actions = section.get_by_role("columnheader", name="Actions", exact=True).locator("span")
+    box = actions.bounding_box()
+    assert box is not None and box["width"] <= 1 and box["height"] <= 1, box
 
     section.get_by_role("button", name=f"Edit {shown}", exact=True).click()
     form = section.get_by_role("form", name=f"Override {shown}", exact=True)
