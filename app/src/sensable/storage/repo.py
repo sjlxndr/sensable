@@ -77,6 +77,7 @@ FEATURES_KEY = "features"
 FEATURES_SOURCE_KEY = "features.source"
 USERS_SOURCE_KEY = "users.source"
 ALERTS_KEY = "alerts.settings"
+NOT_FOLLOWED_KEY = "alerts.not_followed"
 ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SOURCE_KEY = "site.source"
 SITE_LOCATION_KEY = "site.location"  # docs/specs/scheduled-events.md, Behavior 1
@@ -969,6 +970,12 @@ class Storage:
             rows = (await conn.execute(select(alert_rules.c.id, alert_rules.c.spec))).all()
         return settings, [{**spec, "id": rule_id} for rule_id, spec in rows]
 
+    async def load_not_followed(self) -> dict[str, Any] | None:
+        """`automation-not-followed`'s stored settings, or None when none were ever saved
+        (docs/specs/automation-not-followed.md, Behavior 2)."""
+        value: dict[str, Any] | None = await self._get_kv(NOT_FOLLOWED_KEY)
+        return value
+
     async def save_alerts(
         self,
         settings: dict[str, Any],
@@ -978,14 +985,17 @@ class Storage:
         switch: bool = False,
         unmute: Sequence[str] = (),
         devices: dict[str, dict[str, Any] | None] | None = None,
+        not_followed: dict[str, Any] | None = None,
     ) -> None:
         """Replace the settings and every rule, remove ``unmute`` from every user's muted
-        rules, write each of ``devices``' alert settings (``_write_device_alerts``), and write
-        the audit rows, in one transaction."""
+        rules, write each of ``devices``' alert settings (``_write_device_alerts``) and
+        ``not_followed`` when given, and write the audit rows, in one transaction."""
         async with self.engine.begin() as conn:
             for device_id, row in (devices or {}).items():
                 await self._write_device_alerts(conn, device_id, row)
             await self._set_kv(conn, ALERTS_KEY, settings)
+            if not_followed is not None:
+                await self._set_kv(conn, NOT_FOLLOWED_KEY, not_followed)
             if switch:
                 await self._set_kv(conn, ALERTS_SOURCE_KEY, "database")
             await conn.execute(delete(alert_rules))

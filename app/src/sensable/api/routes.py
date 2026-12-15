@@ -291,6 +291,7 @@ def alerts_out(s: Any) -> AlertsOut:
     return AlertsOut(
         source=conf.source,
         settings=conf.settings,
+        not_followed=conf.not_followed,
         rules=[
             AlertRuleConfigOut.model_construct(**dict(r), device_found=found(r)) for r in conf.rules
         ],

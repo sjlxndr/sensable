@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   switch stands until the next event. Sunrise and sunset need the site's latitude and
   longitude, set in Site settings once the name, time zone and location are managed in Sensable
   ([spec](docs/specs/scheduled-events.md)).
+- **An alert when a device does not follow its automation.** When an automation has been trying
+  to turn a control on or off for longer than a set time, 10 minutes by default, an alert fires
+  naming the control, and it resolves once the device follows or nothing is asked of it. It is
+  on by default, set on the Alerts settings page and per device
+  ([spec](docs/specs/automation-not-followed.md), #317).
 
 ### Changed
 

@@ -465,6 +465,7 @@ def test_alert_rules_lists_what_can_be_muted(settings: Settings) -> None:
         assert got == [
             ("offline", "warning"),
             ("stale", "warning"),
+            ("automation-not-followed", "warning"),
             ("aardvark", "info"),
             ("greenhouse-too-cold", "warning"),
             ("zebra", "critical"),

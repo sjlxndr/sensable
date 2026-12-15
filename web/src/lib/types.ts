@@ -421,9 +421,17 @@ export interface AlertSettings {
   max_notifications_per_hour: number;
 }
 
+/** `automation-not-followed`'s settings, held apart from the others (docs/specs/automation-not-followed.md). */
+export interface NotFollowed {
+  on: boolean;
+  severity: Severity;
+  after: string;
+}
+
 export interface AlertsConfig {
   source: 'config' | 'database';
   settings: AlertSettings;
+  not_followed: NotFollowed;
   rules: AlertRuleConfig[];
 }
 
@@ -439,7 +447,7 @@ export interface AlertOverride {
 export interface DeviceAlertRule {
   id: string;
   name: string;
-  kind: 'threshold' | 'offline' | 'stale' | 'battery' | 'firmware';
+  kind: 'threshold' | 'offline' | 'stale' | 'battery' | 'firmware' | 'automation';
   property: string | null;
   direction: 'above' | 'below' | null;
   /** Whether the rule matches the device. */

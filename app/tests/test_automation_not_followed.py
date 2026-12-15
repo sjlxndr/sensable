@@ -29,11 +29,13 @@ from .test_automations import (
     TH,
     VIEWER,
     Rig,
+    catalog,
     ends_quickly,
     rule,
     settle,
     started,
 )
+from .test_commands import describe
 from .transports import ID, listed
 
 RULE = "automation-not-followed"
@@ -109,7 +111,7 @@ def rig(settings: Settings) -> Iterator[Rig]:
 
 
 def test_a_file_rule_may_not_take_the_id() -> None:
-    cold = {"id": RULE, "match": {}, "property": "temperature", "below": 4}
+    cold = {"id": RULE, "name": "Cold", "property": "temperature", "below": 4}
     with pytest.raises(ValidationError, match="reserved for the built-in rules"):
         site_config(alerts={"rules": [cold]})
 
@@ -290,6 +292,7 @@ def test_off_for_the_site_nothing_fires(rig: Rig) -> None:
 
 @pytest.mark.parametrize("how", ["device off", "override off"])
 def test_off_for_the_device_nothing_fires(rig: Rig, how: str) -> None:
+    rig.rules(rule())
     if how == "device off":
         r = rig.c.patch(f"/api/v1/devices/{PLUG}/alerts", json={"off": True}, headers=ADMIN)
     else:
@@ -328,10 +331,10 @@ def test_a_removed_device_fires_nothing(rig: Rig) -> None:
     events = capture(rig)
     t0 = utcnow()
     tried(rig, t0)
-    alerts = rig.svc.alerts
+    listed(rig.c, [i for i in ID.values() if i != PLUG])
     dev = rig.svc.registry.by_id[PLUG]
-    dev.removed = True
-    rig.c.portal.call(alerts.on_try_ended, dev, "state", t0, t0 + timedelta(minutes=5))
+    assert dev.removed
+    rig.c.portal.call(rig.svc.alerts.on_try_ended, dev, "state", t0, t0 + timedelta(minutes=5))
     assert seen(events) == []
 
 
@@ -408,19 +411,31 @@ def test_deleting_the_output_resolves_it(rig: Rig) -> None:
     assert seen(events) == [(PLUG, "fired"), (PLUG, "resolved")]
 
 
-LOCK = f"{AUTO}/child_lock"
+L2 = f"{AUTO}/state_l2"
 
 
 def test_a_second_output_not_following_keeps_it_firing(rig: Rig) -> None:
+    entries = catalog()
+    plug = next(d for d in entries if d["id"] == PLUG)
+    plug["specs"]["state_l2"] = {
+        "type": "binary",
+        "access": 7,
+        "value_on": "ON",
+        "value_off": "OFF",
+    }
+    describe(rig.c, entries)
     t0 = utcnow()
-    rig.report(PLUG, {"child_lock": "UNLOCK"}, t0 - timedelta(seconds=1))
+    rig.report(PLUG, {"state_l2": "OFF"}, t0 - timedelta(seconds=1))
     body = {"winner": "off", "fallback": "on", "rules": [rule()], "events": []}
-    assert rig.c.put(LOCK, json=body, headers=ADMIN).status_code == 200
+    assert rig.c.put(L2, json=body, headers=ADMIN).status_code == 200
     events = capture(rig)
     ends_quickly(rig)
     rig.rules(rule())
     rig.report(TH, {"temperature": 10.0}, t0)  # both outputs tried
-    assert [p for t, p in rig.mqtt.sent if t == SET] == [{"state": "ON"}, {"child_lock": "LOCK"}]
+    assert sorted(map(str, (p for t, p in rig.mqtt.sent if t == SET))) == [
+        "{'state': 'ON'}",
+        "{'state_l2': 'ON'}",
+    ]
     settle(rig)
     waits(rig, t0, 1, 3)
     assert seen(events) == [(PLUG, "fired")]
@@ -428,7 +443,7 @@ def test_a_second_output_not_following_keeps_it_firing(rig: Rig) -> None:
     assert seen(events) == [(PLUG, "fired")]
     waits(rig, t0, 7)  # the lock's own wait runs out
     assert seen(events) == [(PLUG, "fired")]
-    rig.report(PLUG, {"child_lock": "LOCK"}, t0 + timedelta(minutes=8))
+    rig.report(PLUG, {"state_l2": "ON"}, t0 + timedelta(minutes=8))
     assert seen(events) == [(PLUG, "fired"), (PLUG, "resolved")]
 
 

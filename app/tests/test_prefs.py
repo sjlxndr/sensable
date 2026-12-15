@@ -151,6 +151,12 @@ RULES = [
     {"id": "stale", "name": "No recent data", "kind": "stale", "severity": "warning"},
     {"id": "battery-low", "name": "Battery low", "kind": "battery", "severity": "info"},
     {
+        "id": "automation-not-followed",
+        "name": "Device not following its automation",
+        "kind": "automation",
+        "severity": "warning",
+    },
+    {
         "id": "greenhouse-too-cold",
         "name": "Greenhouse too cold",
         "kind": "threshold",
@@ -170,7 +176,7 @@ def test_alert_rules_leaves_out_built_ins_the_config_turns_off(settings: Setting
     alerts = site_config().alerts.model_dump(by_alias=True, mode="json")
     alerts["defaults"] = {**alerts["defaults"], "offline": False, "battery_low": None}
     with stack(settings, site_config(alerts=alerts)) as c:
-        assert c.get("/api/v1/alert-rules").json() == [RULES[1], RULES[3]]
+        assert c.get("/api/v1/alert-rules").json() == [RULES[1], RULES[3], RULES[4]]
 
 
 def test_alert_rules_needs_a_signed_in_user(client: TestClient) -> None:

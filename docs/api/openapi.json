@@ -7340,6 +7340,10 @@
             "$ref": "#/components/schemas/FirmwareUpdate",
             "title": "Firmware Update"
           },
+          "not_followed": {
+            "$ref": "#/components/schemas/NotFollowed-Input",
+            "title": "Not Followed"
+          },
           "repeat": {
             "anyOf": [
               {
@@ -7515,6 +7519,10 @@
           "settings": {
             "$ref": "#/components/schemas/AlertSettings"
           },
+          "not_followed": {
+            "$ref": "#/components/schemas/NotFollowed-Output",
+            "description": "`automation-not-followed`'s settings (docs/specs/automation-not-followed.md)."
+          },
           "rules": {
             "items": {
               "$ref": "#/components/schemas/AlertRuleConfigOut"
@@ -7527,6 +7535,7 @@
         "required": [
           "source",
           "settings",
+          "not_followed",
           "rules"
         ],
         "title": "AlertsOut"
@@ -8481,7 +8490,8 @@
               "offline",
               "stale",
               "battery",
-              "firmware"
+              "firmware",
+              "automation"
             ],
             "title": "Kind"
           },
@@ -9902,6 +9912,69 @@
           "payload"
         ],
         "title": "MessageOut"
+      },
+      "NotFollowed-Input": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity"
+          },
+          "after": {
+            "type": "string",
+            "format": "duration",
+            "title": "After",
+            "description": "How long a device may not follow before the alert fires."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "severity",
+          "after"
+        ],
+        "title": "NotFollowed",
+        "description": "`automation-not-followed`'s settings, stored apart from `AlertSettings` so that a\ncolor without them still reads those (docs/specs/automation-not-followed.md, Behavior 2)."
+      },
+      "NotFollowed-Output": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity"
+          },
+          "after": {
+            "type": "string",
+            "title": "After",
+            "description": "How long a device may not follow before the alert fires."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on",
+          "severity",
+          "after"
+        ],
+        "title": "NotFollowed",
+        "description": "`automation-not-followed`'s settings, stored apart from `AlertSettings` so that a\ncolor without them still reads those (docs/specs/automation-not-followed.md, Behavior 2)."
       },
       "Offline": {
         "properties": {

@@ -28,6 +28,7 @@ from ..alert_config import (
     Battery,
     FirmwareUpdate,
     Levels,
+    NotFollowed,
     Offline,
     Override,
     Rule,
@@ -905,7 +906,7 @@ class AlertSiteOut(BaseModel):
 class DeviceAlertRuleOut(BaseModel):
     id: str
     name: str
-    kind: Literal["threshold", "offline", "stale", "battery", "firmware"]
+    kind: Literal["threshold", "offline", "stale", "battery", "firmware", "automation"]
     property: str | None
     direction: Literal["above", "below"] | None
     applies: bool = Field(description="Whether the rule matches the device.")
@@ -924,6 +925,9 @@ class DeviceAlertsOut(BaseModel):
 class AlertsOut(BaseModel):
     source: Literal["config", "database"]
     settings: AlertSettings
+    not_followed: NotFollowed = Field(
+        description="`automation-not-followed`'s settings (docs/specs/automation-not-followed.md)."
+    )
     rules: list[AlertRuleConfigOut]
 
 
@@ -959,6 +963,7 @@ class AlertSettingsIn(BaseModel):
     stale: Stale | SkipJsonSchema[None] = None
     battery_low: Battery | SkipJsonSchema[None] = None
     firmware_update: FirmwareUpdate | SkipJsonSchema[None] = None
+    not_followed: NotFollowed | SkipJsonSchema[None] = None
     repeat: Span | None = Field(None, description="Null: no reminders.")
     max_notifications_per_hour: StrictInt | SkipJsonSchema[None] = Field(None, ge=1, le=1000)
 
@@ -969,6 +974,7 @@ class AlertSettingsIn(BaseModel):
         "stale",
         "battery_low",
         "firmware_update",
+        "not_followed",
         "max_notifications_per_hour",
         mode="before",
     )
