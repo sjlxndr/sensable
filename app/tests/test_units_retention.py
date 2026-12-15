@@ -9,9 +9,10 @@ import logging
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,7 +26,7 @@ from sensable.storage.repo import ROLLUP_KEY, utcnow
 from sensable.storage.tables import audit_log, kv, messages, readings
 
 from .conftest import HeaderVerifier, site_config
-from .transports import ID, TRANSPORTS, devices, message
+from .transports import ID, TRANSPORTS, devices, message, report
 
 H = {"X-Requested-With": "sensable", "Origin": "https://sensable.test"}
 URL = "/api/v1/site/settings"
@@ -643,3 +644,111 @@ def test_prune_drops_whole_timescaledb_chunks_before_the_cutoff(c: TestClient) -
         partial(storage.prune, now=now), timedelta(days=20), now - cutoff
     )
     assert c.portal.call(state) == (0, 1, 0, newer)  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------- a pruned short window
+# (docs/specs/pruned-raw-window.md)
+T0 = datetime(2026, 11, 1, 12, tzinfo=UTC)
+HOUR = timedelta(hours=1)
+SERIES = f"/api/v1/devices/{quote(ID['greenhouse_th'], safe='')}/properties/temperature/readings"
+
+
+def hourly_readings(c: TestClient, first: datetime, hours: int) -> None:
+    """One temperature reading at half past each hour, starting at `first`'s hour."""
+    for i in range(hours):
+        report(c, ID["greenhouse_th"], {"temperature": float(i)}, at=first + i * HOUR + HOUR / 2)
+
+
+def roll_up_and_prune(c: TestClient, keep: timedelta | None) -> None:
+    """Roll up to `T0`, then, with `keep`, prune readings older than `T0 - keep`."""
+    c.portal.call(svc(c).storage.rollup, T0)  # type: ignore[union-attr]
+    if keep is not None:
+        c.portal.call(svc(c).storage.prune, timedelta(days=3650), keep, T0)  # type: ignore[union-attr]
+
+
+def series(c: TestClient, start: datetime, end: datetime, **params: Any) -> Any:
+    r = c.get(SERIES, params={"from": start.isoformat(), "to": end.isoformat(), **params})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def buckets(j: Any) -> list[tuple[str, int]]:
+    return [(p["ts"], p["count"]) for p in j["items"]]
+
+
+def at(ts: datetime) -> str:
+    return ts.isoformat().replace("+00:00", "Z")
+
+
+def test_a_short_window_wholly_past_the_cutoff_answers_hourly(c: TestClient) -> None:
+    # Criterion 1.
+    start = T0 - timedelta(days=5)
+    hourly_readings(c, start, 24)
+    roll_up_and_prune(c, timedelta(days=2))
+    j = series(c, start, start + timedelta(days=1))
+    assert j["resolution"] == "hour"
+    assert buckets(j) == [(at(start + i * HOUR), 1) for i in range(24)]
+
+
+def test_a_short_window_straddling_the_cutoff_answers_hourly_across_it(c: TestClient) -> None:
+    # Criterion 2: the first day's readings are pruned, the second day's kept.
+    start = T0 - timedelta(days=3)
+    hourly_readings(c, start, 48)
+    roll_up_and_prune(c, timedelta(days=2))
+    j = series(c, start, start + timedelta(days=2))
+    assert j["resolution"] == "hour"
+    assert buckets(j) == [(at(start + i * HOUR), 1) for i in range(48)]
+
+
+def first_reading_inside(c: TestClient) -> tuple[datetime, datetime]:
+    hourly_readings(c, T0 - timedelta(hours=20), 20)
+    return T0 - timedelta(days=1), T0
+
+
+def hours_without_a_reading(c: TestClient) -> tuple[datetime, datetime]:
+    report(c, ID["greenhouse_th"], {"temperature": 1.0}, at=T0 - timedelta(hours=23, minutes=30))
+    report(c, ID["greenhouse_th"], {"temperature": 2.0}, at=T0 - timedelta(hours=5, minutes=30))
+    return T0 - timedelta(days=1), T0
+
+
+def from_mid_hour(c: TestClient) -> tuple[datetime, datetime]:
+    # The bucket of `from`'s hour holds only a reading from before `from`.
+    report(c, ID["greenhouse_th"], {"temperature": 1.0}, at=T0 - timedelta(hours=23, minutes=50))
+    report(c, ID["greenhouse_th"], {"temperature": 2.0}, at=T0 - timedelta(hours=18, minutes=30))
+    return T0 - timedelta(hours=23, minutes=45), T0
+
+
+def nothing(c: TestClient) -> tuple[datetime, datetime]:
+    # One reading, long before the window, so the device is listed.
+    report(c, ID["greenhouse_th"], {"temperature": 1.0}, at=T0 - timedelta(days=10))
+    return T0 - timedelta(days=1), T0
+
+
+@pytest.mark.parametrize(
+    "scenario", [first_reading_inside, hours_without_a_reading, from_mid_hour, nothing]
+)
+def test_a_short_window_nothing_was_pruned_from_stays_raw(c: TestClient, scenario: Any) -> None:
+    # Criterion 3.
+    start, end = scenario(c)
+    roll_up_and_prune(c, None)
+    j = series(c, start, end)
+    assert j["resolution"] == "raw"
+    raw = series(c, start, end, resolution="raw")
+    assert j["items"] == raw["items"]
+
+
+def test_a_pruned_window_keeps_its_last_limit_buckets_and_names_are_answered_as_asked(
+    c: TestClient,
+) -> None:
+    # Criterion 5.
+    start = T0 - timedelta(days=5)
+    hourly_readings(c, start, 24)
+    roll_up_and_prune(c, timedelta(days=2))
+    end = start + timedelta(days=1)
+    j = series(c, start, end, limit=5)
+    assert j["resolution"] == "hour"
+    assert buckets(j) == [(at(start + i * HOUR), 1) for i in range(19, 24)]
+    raw = series(c, start, end, resolution="raw")
+    assert (raw["resolution"], raw["items"]) == ("raw", [])
+    hour = series(c, start, end, resolution="hour")
+    assert hour["resolution"] == "hour" and len(hour["items"]) == 24
