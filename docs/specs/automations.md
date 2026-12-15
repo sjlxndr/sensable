@@ -2,6 +2,9 @@
 
 Status: implemented (PR #192).
 
+Amended by [scheduled-events.md](scheduled-events.md): an output takes scheduled events beside its
+rules, and Behavior 3's one try per report becomes a back-off with an alert (#193).
+
 ## Requirements as stated by the owner
 
 * "enable conditional changes to the controls. Example: Lower thermometer goes below 55, heater

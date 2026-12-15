@@ -2,6 +2,9 @@
 
 Status: implemented (PR #167).
 
+Amended by [scheduled-events.md](scheduled-events.md): the site area gains an optional latitude and
+longitude, which move with the name and time zone.
+
 **Audience:** whoever implements or reviews items S1 and S2 of
 [the configurability plan](../plans/configurability.md) (decision D3), and later whoever moves
 another area of `config/zbui.yaml` behind its switch. It says what moves, how, what the API
