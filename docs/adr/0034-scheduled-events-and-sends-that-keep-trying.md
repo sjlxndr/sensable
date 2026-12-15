@@ -26,7 +26,7 @@ every 45 s with no end (#193).
 ## Considered Options
 
 * Events that set the output once at their time, beside the rules; one back-off for every
-  automation send; an alert after a set time without the device following.
+  automation send; later, an alert after a set time without the device following (#317).
 * Windows that hold the output for a period, as rules do.
 * Events only retried, leaving rules as they are.
 

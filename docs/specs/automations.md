@@ -3,8 +3,8 @@
 Status: implemented (PR #192).
 
 Amended by [scheduled-events.md](scheduled-events.md): an output takes scheduled events beside its
-rules, and Behavior 3's one try per report becomes a back-off with an alert (#193). Its criterion
-13 lists the passages here that change.
+rules, and Behavior 3's one try per report becomes a back-off (#193). The PR that implements it
+lists the passages here it edited.
 
 ## Requirements as stated by the owner
 

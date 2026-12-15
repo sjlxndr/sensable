@@ -3,7 +3,8 @@
 Status: implemented (PR #195).
 
 Amended by [scheduled-events.md](scheduled-events.md): an output is a property with rules or events
-(Behaviors 1 and 2), and its summary lists its events after its rules (its criterion 13).
+(Behaviors 1 and 2), and its summary lists its events after its rules (scheduled-events.md,
+Behaviors 14 to 17).
 
 Builds on [automations.md](automations.md), whose rules stay per device: this changes only where
 they are shown.

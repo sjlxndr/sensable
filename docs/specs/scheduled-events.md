@@ -90,8 +90,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    * Stored, they are one settings row of their own, key `site.location`, value `{"latitude",
      "longitude"}`, and no row when unset. The stored `site` value keeps only the name and time
      zone, so a color without this change reads it as before.
-   * `GET /site/settings`, `GET /site/import` and `POST /site/import`'s answer carry them in
-     `site`, `null` when unset.
+   * `GET /site/settings` carries them in `site`, and `GET /site/import` and `POST /site/import`
+     answer them beside the name and time zone; `null` when unset.
    * `PATCH /site/settings` takes them in `site` once the area is in Sensable (409 before, as for
      the name), as numbers, or both `null` to clear them. Both-or-neither is judged on the values
      the `PATCH` would leave in force, so a body changing one coordinate of a site that has both is
@@ -111,39 +111,45 @@ Conflicts among the stated constraints, and how this spec settles each:
    saved and kept, and the device page says so beside each (Behavior 15).
 3. The schedule basis in force is stored (settings key `schedule.basis`). Whenever it differs from
    the stored one, at a `PATCH` and at startup (after a file edit), every output's
-   `events_through` becomes that time and the new basis is stored, so a change makes no occurrence
-   act that the new basis puts in the past.
+   `events_through` becomes that time, the new basis is stored, and every output is evaluated
+   again, so a change makes no occurrence act that the new basis puts in the past and every page
+   gets the new `next`. With no stored basis (the first start with this change) the basis is
+   stored and nothing else happens; an output whose `events_through` is null (every output then)
+   takes its value from the startup time.
 
 ### Events
 
 4. `AutomationIn` gains `events`, required: 0 to 20 events. `rules` may now be empty; an output
    needs at least one rule or one event (422). An event is `{"set", "at", "time", "offset",
-   "days"}`: `set` is `on` or `off`; `at` is `time`, `sunrise` or `sunset`; `time` is `HH:MM`
-   (00:00 to 23:59), required for `at: time` and refused otherwise; `offset` is an integer from
-   -180 to 180, default 0, refused for `at: time` unless 0; `days` is a non-empty list of distinct
-   `mon` to `sun`, default all seven; an unknown field is refused (422), as for rules. Events get
-   new ids on every save, as rules do. `AutomationOut` gains `events`, each with its `id`, in
-   position order; `scheduled`, `{"value", "at"}` or `null`; and `next`, the output's next
-   occurrence after now, `{"value", "at"}`, or `null` when it has none within 8 days. `DELETE`
-   removes the output's events with its rules.
+   "days"}`: `set` is `on` or `off`; `at` is `time`, `sunrise` or `sunset`; `time` is `HH:MM` (00:00
+   to 23:59), required for `at: time` and refused otherwise; `offset` is an integer from -180 to
+   180, default 0, refused for `at: time` unless 0; `days` is a non-empty list of distinct `mon` to
+   `sun`, default all seven; an unknown field is refused (422), as for rules. `time: null` counts as
+   absent, so an event read from `GET` can be sent back. Events get new ids on every save, as rules
+   do. `AutomationOut` gains `events`, each with its `id`, in position order; `scheduled`,
+   `{"value", "at"}` or `null`; and `next`, the output's next occurrence after now, `{"value",
+   "at"}`, or `null` when it has none within 8 days; `next` is worked out when occurrences are taken
+   (Behavior 6) and kept, not in report handling. `DELETE` deletes the output's event rows
+   explicitly, as it does its rules.
 5. Times are in the site's time zone (`site.timezone`). A local time that does not exist on a date
    (skipped when clocks go forward) occurs later by the length of the shift, Python's `zoneinfo`
    reading with `fold=0`: 02:30 in America/Chicago on 2026-03-08 occurs at 03:30 CDT. One that
    occurs twice (repeated when clocks go back) occurs at the first.
 6. **Taking.** Each output stores `events_through`, the instant up to which its occurrences have
-   been taken. On each tick and at startup, and only then, inside the output's evaluation under its
-   lock: of the occurrences in (`events_through`, now], looking back no more than 7 days, the
-   latest (by instant, then by event position) becomes the scheduled value, and it ends the
-   output's pause, if any, as an app command does. `events_through` becomes now. The scheduled
+   been taken. Taking happens on each tick, at startup and at the start of a save, and only then,
+   under the output's lock: of the occurrences in (`events_through`, now], looking back no more than
+   7 days, the latest (by instant, then by event position) becomes the scheduled value, and it ends
+   the output's pause, if any, as an app command does. `events_through` becomes now. The scheduled
    value and `events_through` are stored with an `automation.event` audit row (actor `sensable`,
-   detail `{"property", "value", "at", "ended_pause"}`) in one transaction. Occurrences missed
-   while Sensable was down are taken this way at startup: only the latest acts. While device
-   control is off, `events_through` moves and is stored, and nothing else happens: no scheduled
-   value, no audit row. A save first takes what is due under the output's old events, then stores
-   the new ones with `events_through` set to the save's time, so an event added for a time already
-   past today first occurs tomorrow.
+   detail `{"property", "value", "at", "ended_pause"}`) in one transaction. Occurrences missed while
+   Sensable was down are taken this way at startup: only the latest acts. While device control is
+   off, taking moves `events_through` past the occurrences and stores it, and nothing else happens:
+   no scheduled value, no audit row. A save first takes what is due under the output's old events,
+   then stores the new ones with `events_through` set to the save's time, so an event added for a
+   time already past today first occurs tomorrow.
 7. **Dropping.** The scheduled value stays wanted until:
-   * the device follows it;
+   * the device follows it, that is, reports it, or is not quiet with it as its stored value,
+     whether or not a rule outranks it then;
    * a hand switch, which also starts the pause, as before;
    * an app command for the property through the command route, which also ends any pause, as
      before;
@@ -184,11 +190,13 @@ Conflicts among the stated constraints, and how this spec settles each:
 
    A report from the device does not bring a try sooner, and neither does the wanted value going
    to none and back to the same value. The step goes back to the first at the device's first
-   report after being quiet and at startup. Each try writes one `automation.set` row, so a device
+   report after being quiet and at startup, and a save clears the last try, so the next try
+   starts at once. Each try writes one `automation.set` row, so a device
    that never follows adds about 50 a day.
 10. The output keeps, in memory, `trying_since`, when the first of the tries for its current wanted
     value started, and `tries`, their count. Both clear when the device follows, the wanted value
-    changes or becomes none, or the output is saved or deleted. `AutomationStatusOut` gains them.
+    changes or becomes none, or the output is saved or deleted; they stay while the device is
+    quiet, since it has still not followed. `AutomationStatusOut` gains them.
 11. The engine publishes `automation` for the output when its status, pause, scheduled value,
     `next`, `trying_since` or `tries` changes, as it does today for status and pause.
 
@@ -218,7 +226,9 @@ Conflicts among the stated constraints, and how this spec settles each:
     `at` and the status's start. While `trying_since` is set, any status sentence adds ", not
     followed since 7:02 PM". An idle output with events and no rules reads "Waiting for the next
     event" rather than "No rule holds". A line under the status reads "Next: off at 11:00 PM" from
-    `next`, with the day when it is not today ("Next: on Tue at 7:00 PM").
+    `next`, with the day when it is not today ("Next: on Tue at 7:00 PM"). The line naming the
+    winner, the fallback and the pause shows only while the output has rules; `PUT` still takes
+    `winner` and `fallback` for an output with only events, and the form keeps their fields.
 17. These are in the shared summary, so a location's page shows them too
     ([automations-by-location.md](automations-by-location.md)), where an output is a property with
     rules or events and a device with only events shows the section.
@@ -226,8 +236,8 @@ Conflicts among the stated constraints, and how this spec settles each:
 ### Containment
 
 18. Each output's evaluation in a tick is its own: an exception in one is logged and the tick goes
-    on to the next output. Taking happens only in a tick and at startup (Behavior 6), so report
-    handling never computes an occurrence.
+    on to the next output. Taking and `next` are worked out only in a tick, at startup and in a
+    save (Behavior 6), so report handling never computes an occurrence.
 
 ## Storage
 
@@ -239,8 +249,8 @@ Migration `0021_automation_events`, which only adds (expand-contract, ADR-0032):
   `automation_outputs.scheduled_at`, all nullable.
 
 Settings rows `site.location` and `schedule.basis` (Behaviors 1 and 3). Tries, `trying_since` and
-the back-off live in memory. Loading attaches events to the outputs that exist, so an event row
-left by a delete where cascades are not enforced (SQLite) is ignored.
+the back-off live in memory. A delete removes the output's event rows itself, since SQLite here
+does not enforce cascades.
 
 ## Scope
 
@@ -277,33 +287,44 @@ beside their component.
    after quiet and startup each make the next try start at once; a pending command delays a try;
    nothing is tried while the device is quiet, hidden or not connected; a failed publish is a try;
    `trying_since` and `tries` are answered and cleared as Behavior 10 says.
-6. Publishing: each change in Behavior 11 publishes one `automation` event.
-7. Site location: `GET` and `PATCH /site/settings`, `GET /site/import` and the import's answer
-   carry `latitude` and `longitude`, stored under `site.location`, with the stored `site` value
-   unchanged; both `null` clears them and removes the row; one changed alone is accepted where the
-   other is set; each writes its audit row; `GET /site` answers only `has_location`; the file's
-   `site:` sets them; the area's move copies them; a sun event kept after the location is cleared
-   has no occurrence and saves.
-8. A tick in which one output's evaluation raises still evaluates the others.
-9. Every refusal in the threat model, each its own test.
-10. `app/tests/test_migrations.py` covers `0021` upgrading and downgrading.
-11. Web: the Events fieldsets, their labels and legends, and their `PUT` body (`rules` and
+6. Publishing: each change in Behavior 11 publishes one `automation` event, and a basis change
+   re-evaluates every output.
+7. API: `rules: []` with events is accepted; `offset` and `days` take their defaults; each save
+   gives events new ids, answered in position order, `time: null` on sun events, and an event
+   read from `GET` saves unchanged; `DELETE` removes the events; `scheduled` and `next` are
+   answered.
+8. Site location: `GET` and `PATCH /site/settings`, `GET /site/import` and the import's answer carry
+   `latitude` and `longitude`, stored under `site.location`, with the stored `site` value unchanged;
+   a `PATCH` of them before the switch answers 409; both `null` clears them and removes the row; one
+   changed alone is accepted where the other is set; each writes its audit row; `GET /site` answers
+   only `has_location`; the file's `site:` sets them; the area's move copies them; a sun event kept
+   after the location is cleared has no occurrence and saves.
+9. A tick in which one output's evaluation raises still evaluates the others.
+10. Every refusal in the threat model, each its own test.
+11. `app/tests/test_migrations.py` covers `0021` upgrading and downgrading.
+12. Rollback, checked by hand before the merge and recorded in the PR: the image of `main` before
+    this change, run against a database migrated to `0021` holding an output with rules and events
+    and one with only events, starts, answers `GET` for both, shows both device pages, saves a rule
+    change and deletes an output.
+13. Web: the Events fieldsets, their labels and legends, and their `PUT` body (`rules` and
     `events`); Edit rules on an event-only output adds no rule; Sunrise and Sunset not offered for
     a new event without a location, with the note tied by `aria-describedby`; the Remove all
     question; each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page
-    showing an event-only output with its sentences; the site location fields, the renamed group
-    and switch, the confirmation, and their `PATCH`.
-12. `tests/e2e/test_e2e.py`: an admin sets the site's location in Site settings (made-up
-    coordinates), adds a sunset event on the simulator's plug through the form, sees its sentence
-    and the Next line, and removes it.
-13. Docs: ADR-0034; architecture.md's automations section and a decision row (D25);
+    showing an event-only output with its sentences, without the winner line; the site location
+    fields, the renamed group and switch, the confirmation, and their `PATCH`.
+14. `tests/e2e/test_e2e.py`: after `test_rename_the_site_in_sensable` (the area is in Sensable
+    then), an admin sets made-up coordinates in Site settings, adds a sunset event on the
+    simulator's plug through the form, sees its sentence and the Next line, removes it, and clears
+    the coordinates.
+15. Docs: ADR-0034; architecture.md's automations section and a decision row (D25);
     `docs/api/openapi.json` and `config/sensable.schema.json` regenerated;
-    `config/sensable.example.yaml` shows the two keys; CHANGELOG lines under *Unreleased*. In
-    [automations.md](automations.md), [site-area.md](site-area.md) and
-    [automations-by-location.md](automations-by-location.md), every passage this spec changes
-    points here: the implementation searches each for its rules count, its status reasons, its
-    tries, its form, "name and time zone" and "`site` takes no other key", and the PR lists the
-    passages edited.
+    `config/sensable.example.yaml` shows the two keys commented out, so a new install has no
+    location; CHANGELOG lines under *Unreleased*. In [automations.md](automations.md),
+    [site-area.md](site-area.md) and [automations-by-location.md](automations-by-location.md), every
+    passage this spec changes points here: the implementation searches each for "has rules", "while
+    it has rules", its rules count, its status reasons, its tries, its form, "time of day and
+    schedules", its #193 Deferred item, "name and time zone" and "`site` takes no other key", and
+    the PR lists the passages edited.
 
 ### Out of scope
 
@@ -364,11 +385,15 @@ audit`) and secret scanning (gitleaks).
 * An occurrence ends a pause because a pause exists to protect a hand switch from the rules, and
   the owner wants the next event to override a hand switch. An app command drops the scheduled
   value for the same reason: the person's choice stands until the next event.
-* `events_through` is stored when an occurrence is taken, on a save and on a basis change, not
-  every tick; with control off it is stored at each tick that moves it past an occurrence.
+* `events_through` is stored when taking moves it past an occurrence, control on or off, on a
+  save and on a basis change, not every tick.
 * The back-off steps (1, 2, 4, 8, 16, 30 minutes) are chosen here, not settings.
 * A device that comes back online but sends no report stays quiet and is not tried until it
   reports, as for rules today.
+* With Zigbee2MQTT's `optimistic` echo, a try ends as applied on the echo, and a later real
+  report of the old value is a hand switch, which pauses the output and drops the scheduled
+  value, as [automations.md](automations.md) accepts for rules; such a device is not tried again
+  until the next occurrence or a rule asks.
 * `events` is required on `PUT`, so a page from before this change gets a 422 and reloads, rather
   than saving the output without its events.
 * The sun math is written here rather than taken from a package, to add no dependency; NOAA's
