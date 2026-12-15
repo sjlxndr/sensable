@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The readings queries running periods are built from (``cycles.py``).
+"""The readings queries running periods are built from (``running.py``).
 
 Readings are ordered by (ts, value): of two readings with the same ts, the higher is later.
 """

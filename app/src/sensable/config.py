@@ -229,7 +229,7 @@ class DeviceOverride(_Strict):
     @field_validator("designation")
     @classmethod
     def _designation(cls, v: Any, info: ValidationInfo) -> Any:
-        return validate_designation(v, types_from_context(info), "Model")
+        return validate_designation(v, types_from_context(info), "Model", config=True)
 
 
 class Match(_Strict):
@@ -404,9 +404,11 @@ def load_site_config(
 
 
 def site_config_schema(kinds: list[Any], types: list[Any]) -> dict[str, Any]:
-    """The JSON Schema of ``config/sensable.yaml`` with these kinds' and types' models."""
+    """The JSON Schema of ``config/sensable.yaml`` with these kinds' and types' models; a kinded
+    type's are left out, since the file may not hold one (docs/specs/designation-kinds.md)."""
     from .kind_schemas import designation_place, panel_variants, put_models
 
+    types = [t for t in types if not t.kinded]
     schema = SiteConfig.model_json_schema(by_alias=True)
     defs = schema["$defs"]
     put_models(defs, [k.Settings for k in kinds], "#/$defs/{model}", "validation")

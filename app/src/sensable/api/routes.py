@@ -53,6 +53,8 @@ from .schemas import (
     CommandOut,
     DeviceAlertsIn,
     DeviceAlertsOut,
+    DeviceKindIn,
+    DeviceKindOut,
     DeviceLocationIn,
     DeviceNameOut,
     DeviceOut,
@@ -1056,6 +1058,72 @@ async def list_hidden_devices(_: Admin, s: Annotated[Any, Depends(svc)]) -> list
     devs = [d for d in s.registry.by_id.values() if d.in_catalog and s.device_settings.hidden(d)]
     out = [HiddenDeviceOut(id=d.id, label=device_label(s, d)) for d in devs]
     return sorted(out, key=lambda x: x.label.lower())
+
+
+# ---------------------------------------------------------------- device kinds
+def kind_out(k: Any) -> DeviceKindOut:
+    return DeviceKindOut(id=k.id, name=k.name, used_by=k.used_by)
+
+
+@router.get(
+    "/device-kinds",
+    response_model=list[DeviceKindOut],
+    tags=["devices"],
+    description="Every device kind made in Sensable, sorted by name ignoring case "
+    "(docs/specs/designation-kinds.md).",
+)
+async def list_device_kinds(_: Viewer, s: Annotated[Any, Depends(svc)]) -> list[DeviceKindOut]:
+    return [kind_out(k) for k in s.device_kinds.all()]
+
+
+@router.post(
+    "/device-kinds",
+    response_model=DeviceKindOut,
+    status_code=201,
+    tags=["devices"],
+    description="Add a device kind; its id derives from the name. 409 for a name another kind "
+    "has, ignoring case, or a 101st kind. Requires the admin role and device settings managed in "
+    "Sensable.",
+)
+async def add_device_kind(
+    body: DeviceKindIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceKindOut:
+    try:
+        return kind_out(await s.device_kinds.add(p.email, body.name))
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+
+
+@router.patch(
+    "/device-kinds/{kind_id}",
+    response_model=DeviceKindOut,
+    tags=["devices"],
+    description="Rename a device kind; its id stays. Requires the admin role and device settings "
+    "managed in Sensable.",
+)
+async def rename_device_kind(
+    kind_id: str, body: DeviceKindIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> DeviceKindOut:
+    try:
+        return kind_out(await s.device_kinds.rename(p.email, kind_id, body.name))
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+
+
+@router.delete(
+    "/device-kinds/{kind_id}",
+    status_code=204,
+    tags=["devices"],
+    description="Remove a device kind; 409 while a device in its transport's device list carries "
+    "a designation of it. One on a device no longer listed is removed with the kind. Requires the "
+    "admin role and device settings managed in Sensable.",
+)
+async def remove_device_kind(kind_id: str, p: Admin, s: Annotated[Any, Depends(svc)]) -> Response:
+    try:
+        await s.device_kinds.remove(p.email, kind_id)
+    except DeviceSettingsError as exc:
+        raise settings_error(exc) from None
+    return Response(status_code=204)
 
 
 @router.patch(
