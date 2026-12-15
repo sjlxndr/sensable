@@ -261,6 +261,19 @@ None.
 * The two sides' `kinded` flags agree by review and by the e2e; no test compares them.
 * A kinded option's hint is the type's own `hint`, as for every type, so core holds no wording
   of a kinded type's.
+* Kind writes check, in order: the role (401, 403), the body (422, `{name}` only, a string),
+  device settings in Sensable (409), the id (404), the name's length and characters (422), the
+  repeat (409, naming the existing kind's stored name), the cap (409), and for `DELETE` the
+  devices using it (409, their labels sorted ignoring case and joined with ", ").
+* `GET /device-kinds` answers `[]` while device settings are in the config file.
+* `used_by` and the in-use refusal also count a stored designation whose type is not installed
+  but whose JSON names the kind, and hidden devices, which are still listed.
+* Removing a kind clears the designations on unlisted devices, deletes the kind and writes the
+  audit row (`designations_removed`) in one transaction; a rename's audit row carries `from`.
+* The lock is `DeviceKinds`' (`app/src/sensable/device_kinds.py`), which `DeviceSettingsAdmin`
+  takes as its own, so both write under one lock.
+* `validate` is told by its caller that a designation comes from the config file, rather than
+  inferring it from the model's name.
 * That a kind is not removed while a designation of it is being saved holds by the shared lock
   and by review; no test races the two.
 * No ADR: ADR-0014 stands, and this spec records how kinds made at runtime fit it.
