@@ -23,6 +23,9 @@ that does not follow is #317, built on what this exposes (Behavior 10).
   certain period of time" (2026-12-14).
 * Asked whether that covers only events or every automation send, the owner chose **every
   send** (2026-12-14), which fixes #193 here.
+* On Add rules opening the form with a rule already in it: "Neither should show at this point
+  without clicking their respective buttons. Just the higher level conditions plus the buttons"
+  (2026-12-15).
 
 ## Audience
 
@@ -210,9 +213,11 @@ Conflicts among the stated constraints, and how this spec settles each:
     time, read in the site's time zone, "Offset (minutes, before is negative)" for Sunrise and
     Sunset, and seven day checkboxes, all checked for a new event. While the site has no location
     (`has_location`), Sunrise and Sunset cannot be chosen for a new event, with a note naming the
-    Site settings; an event saved with one keeps it. Add rules opens the form with one rule, as
-    before; Edit rules on an output with events and no rules opens it with none. Save sends `rules`
-    and `events`. Remove all asks "Remove every rule and event for <property>?". Beside the control,
+    Site settings; an event saved with one keeps it. Add rules opens the form with no rule and no
+    event: the output's settings, Add a rule and Add an event (amended 2026-12-15, superseding one
+    rule "as before"); Save with neither sends nothing and says "Add a rule or an event to save."
+    Edit rules on an output with events and no rules opens it with none. Save sends `rules` and
+    `events`. Remove all asks "Remove every rule and event for <property>?". Beside the control,
     the note of [automations.md](automations.md), Behavior 19, reads "Scheduled events control this;
     a change here lasts until the next event." for an output with only events, and "Automation rules
     and events control this; a change here lasts until a rule holds or the next event." for one with

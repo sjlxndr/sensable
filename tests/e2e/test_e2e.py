@@ -305,6 +305,7 @@ def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) 
     wanted = "Off" if was_on else "On"
     rules = page.get_by_role("region", name="Automation rules")
     rules.get_by_role("button", name="Add rules").click()
+    rules.get_by_role("button", name="Add a rule").click()
     rules.get_by_label("Turn", exact=True).select_option(wanted.lower())
     rules.get_by_label("When", exact=True).select_option(value=th)
     # The simulated thermometer lists Battery first; a rule starts on its main reading (#197).
@@ -923,7 +924,6 @@ def test_a_sunset_event_on_the_plug(browser: Browser) -> None:
     admin.goto(f"{BASE}/devices/{plug}")
     rules = admin.get_by_role("region", name="Automation rules")
     rules.get_by_role("button", name="Add rules").click()
-    rules.get_by_role("button", name="Remove rule").click()
     rules.get_by_role("button", name="Add an event").click()
     event = rules.get_by_role("group", name="Event 1")
     event.get_by_label("Turn", exact=True).select_option("off")

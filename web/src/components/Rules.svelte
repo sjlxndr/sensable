@@ -65,9 +65,7 @@
   }
 
   function edit(prop: string): void {
-    const d = draftOf(output(prop), show);
-    if (!d.rules.length && !d.events.length) addRule(d);
-    drafts[prop] = d;
+    drafts[prop] = draftOf(output(prop), show);
   }
 
   function addEvent(d: Draft): void {
@@ -110,6 +108,10 @@
 
   function save(prop: string, d: Draft, ev: SubmitEvent): Promise<void> {
     ev.preventDefault();
+    if (!d.rules.length && !d.events.length) {
+      errors[prop] = 'Add a rule or an event to save.';
+      return Promise.resolve();
+    }
     return run(prop, async () => {
       const a = await send<Automation>('PUT', path(prop), bodyOf(d, show));
       outputs = [...outputs.filter((o) => o.property !== prop), a];
