@@ -96,7 +96,7 @@
         {/if}
         {#if status.source !== null}
           <dt>Source</dt>
-          <dd class="source">
+          <dd>
             {#if https}<a href={status.source} rel="noreferrer noopener" target="_blank">
                 {status.source}
               </a>{:else}{status.source}{/if}
@@ -139,7 +139,7 @@
   }
   dl {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
     gap: 0.25rem 1rem;
   }
   dd {
@@ -147,9 +147,6 @@
   }
   .notes {
     white-space: pre-line;
-  }
-  .source {
-    overflow-wrap: anywhere;
   }
   dialog {
     max-width: 32rem;

@@ -382,7 +382,7 @@
     margin: 20px 0 10px;
   }
   .about :global(dl.kv) {
-    grid-template-columns: minmax(8rem, max-content) 1fr;
+    grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
   }
   .transports {
     list-style: none;

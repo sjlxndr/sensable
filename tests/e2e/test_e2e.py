@@ -1251,6 +1251,8 @@ OVERFLOWING = """() => {
   const root = document.documentElement;
   if (root.scrollWidth > root.clientWidth) out.push(`page ${root.scrollWidth} > ${root.clientWidth}`);
   for (const el of document.querySelectorAll('body *')) {
+    // Text for screen readers only sits in a 1 px box that clips it on purpose.
+    if (el.closest('.sr-only')) continue;
     const s = getComputedStyle(el);
     if (['inline', 'contents', 'none'].includes(s.display) || s.overflowX !== 'visible') continue;
     if (el.scrollWidth > el.clientWidth + 1) {
