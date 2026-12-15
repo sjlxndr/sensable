@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Device kinds.** Admins add kinds such as Light on the Administration page and give one to any
+  device that reports a number or an on/off value, bulbs included, from its Designation. Charts
+  shade the periods a device of a kind is on, as they do for a powered appliance
+  ([spec](docs/specs/designation-kinds.md)).
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a self-hosted dashboard, alerting and phone app for your sensors.
