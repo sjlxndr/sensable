@@ -186,4 +186,4 @@ validated by the same strict models; the alert reads only the engine's own state
 * "Not following" for another output of the same device reads `trying_since`, so in the
   seconds after a restart before that output's first try, it does not hold the alert open.
 * The reminder and resolve bodies name no output: the alert's stored state does not keep which
-  one fired it, and storing it would add a column the previous color does not know.
+  one fired it, and keeping it would take a migration for the wording of a reminder.
