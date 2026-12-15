@@ -386,7 +386,9 @@ Acceptance criteria. Each is a test unless it says otherwise.
    `app/src/zbui/panels/kinds/chart/`, and the powered-appliance type's, with `cycles.py` and
    the running-period queries, in `app/src/zbui/designations/types/powered_appliance/`; their
    web code, styles and tests in `web/src/panels/kinds/chart/` and
-   `web/src/designations/types/powered_appliance/`. None of it is left in core.
+   `web/src/designations/types/powered_appliance/`. None of it is left in core. (The running
+   rule and its queries later moved to core's `app/src/sensable/designations/running.py` and
+   `queries.py`, shared with the `running` type: [designation-kinds.md](designation-kinds.md).)
 2. **Behavior kept.** The PR lists every test file the move touches with its disposition
    (moved, converted to a throwaway kind, or unchanged) and the test counts before and after;
    a moved test keeps its assertions. `make e2e` passes with `tests/e2e/test_e2e.py` unchanged.

@@ -64,8 +64,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    `app/src/sensable/designations/running.py` and `app/src/sensable/designations/queries.py`;
    the web helpers the two types share (the property-and-threshold fields and the row text) move
    to `web/src/designations/threshold.ts` and `web/src/designations/ThresholdFields.svelte`,
-   whose field labels are props. The powered-appliance type uses them and behaves exactly as
-   before; `appliance.ts` keeps exporting what its tests import, so they pass unchanged.
+   whose field labels and property choices are props (the appliance passes its
+   `designationProperties`, the `running` type its stored ones). The powered-appliance type uses
+   them and behaves exactly as before; `appliance.ts` keeps exporting what its tests import, so
+   they pass unchanged.
 
 ### The `running` designation type
 
@@ -89,9 +91,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    and off is 0." for a binary property). For a device without a designation the working value
    is: name empty; the first non-diagnostic binary property, else the first non-diagnostic
    numeric one, else the first choice; and `above` 0.
-5. Its device page row reads `<name>, running while <property> is above <value>`, the
-   appliance's text (`describe` in its `appliance.ts`); the row's heading is the kind's name
-   (Behavior 13).
+5. Its device page row is the appliance's text (`describe` in its `appliance.ts`): the name,
+   then "running while", the property's label in lower case, "is above" and the threshold with
+   its unit, as in "Grow light, running while temperature is above 0 °C"; the row's heading is
+   the kind's name (Behavior 13).
 
 ### Device kinds
 
@@ -104,7 +107,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    characters (422 "name: must be 1 to 40 characters", checked first), have no control
    characters (`clean_text`'s refusal), and be unlike every other kind's name ignoring case (409
    "a kind named <name> exists"). The id is `slug(name, "kind")` (`app/src/sensable/slug.py`),
-   with `-2`, `-3` and so on added while taken. At most 100 kinds: the 101st answers 409 "at most 100 kinds".
+   with `-2`, `-3` and so on added while taken. At most 100 kinds: the 101st answers 409 "at
+   most 100 kinds".
 9. `PATCH /device-kinds/{id}` with `{name}` renames a kind under the same rules, the kind
    itself excluded from the repeat check, so a change of case alone is a rename. The id stays,
    so every designation of the kind shows the new name.
@@ -200,7 +204,8 @@ Acceptance criteria, each with a test:
    * `PATCH /devices/{id}/settings` with a kinded designation, valid and each refusal in
      Behavior 14;
    * removal with a designation on a device off the device lists (Behavior 10);
-   * `installed()` refusing a kinded type without `device_kind`;
+   * `installed()` refusing a kinded type without `device_kind` (the test patches `discover`,
+     since the throwaway type reaches the app through `create_app(types=...)`);
    * the web app state reloading the kinds on the `site` event;
    * a kinded designation in the config file refused (Behavior 17), and the config schema
      without kinded types.
