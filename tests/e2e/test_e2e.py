@@ -696,7 +696,7 @@ def test_device_kinds(browser: Browser) -> None:
     page.get_by_role("button", name="Save designation").click()
     expect(page.get_by_role("status").filter(has_text="Designation saved.")).to_be_visible()
     info = page.get_by_role("region", name="Device", exact=True)
-    expect(info.get_by_text("Light", exact=True)).to_be_visible()
+    expect(info.get_by_role("term").filter(has_text="Light")).to_have_text("Light")
     expect(info).to_contain_text("Grow light, running while temperature is above 0 °C")
 
     page.goto(f"{BASE}/admin")
