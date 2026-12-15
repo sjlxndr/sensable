@@ -202,6 +202,7 @@ test('a new rule starts on the first sensor’s main reading, not its battery', 
   app.devices = { plug: PLUG, attic: ATTIC };
   const section = await show();
   await fireEvent.click(within(section).getByRole('button', { name: 'Add rules' }));
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add a rule' }));
   expect(within(section).getByRole('combobox', { name: 'When' })).toHaveProperty('value', 'attic');
   expect(within(section).getByRole('combobox', { name: 'Reading' })).toHaveProperty(
     'value',
@@ -630,10 +631,39 @@ test('Edit rules on an output with events and no rules opens with no rule', asyn
   expect(within(section).getByRole('button', { name: 'Add a rule' })).toBeTruthy();
 });
 
-test('Add rules opens the form with one rule and no event', async () => {
+test('Add rules opens the form with the output’s settings and no rule or event', async () => {
   const section = await editing([]);
-  expect(groupNames(section)).toEqual(['Rule 1']);
+  expect(groupNames(section)).toEqual([]);
+  expect(within(section).getByRole('combobox', { name: 'When rules disagree' })).toBeTruthy();
+  expect(within(section).getByRole('button', { name: 'Add a rule' })).toBeTruthy();
   expect(within(section).getByRole('button', { name: 'Add an event' })).toBeTruthy();
+});
+
+test('Save with no rule and no event asks for one and sends nothing', async () => {
+  const section = await editing([]);
+  await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  await settle();
+  expect(api.sent).toEqual([]);
+  expect(within(section).getByRole('alert').textContent).toBe('Add a rule or an event to save.');
+});
+
+test('the ask for a rule or event goes once one is added, and on Cancel', async () => {
+  const section = await editing([]);
+  const save = async () => {
+    await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+    expect(within(section).getByRole('alert').textContent).toBe('Add a rule or an event to save.');
+  };
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove event' }));
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Add a rule' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Remove rule' }));
+  await save();
+  await fireEvent.click(within(section).getByRole('button', { name: 'Cancel' }));
+  expect(within(section).queryByRole('alert')).toBeNull();
 });
 
 test('an event-only output saves with no rules, and keeps its winner and fallback fields', async () => {

@@ -65,9 +65,12 @@
   }
 
   function edit(prop: string): void {
-    const d = draftOf(output(prop), show);
-    if (!d.rules.length && !d.events.length) addRule(d);
-    drafts[prop] = d;
+    drafts[prop] = draftOf(output(prop), show);
+  }
+
+  function close(prop: string): void {
+    delete errors[prop];
+    delete drafts[prop];
   }
 
   function addEvent(d: Draft): void {
@@ -110,6 +113,10 @@
 
   function save(prop: string, d: Draft, ev: SubmitEvent): Promise<void> {
     ev.preventDefault();
+    if (!d.rules.length && !d.events.length) {
+      errors[prop] = 'Add a rule or an event to save.';
+      return Promise.resolve();
+    }
     return run(prop, async () => {
       const a = await send<Automation>('PUT', path(prop), bodyOf(d, show));
       outputs = [...outputs.filter((o) => o.property !== prop), a];
@@ -271,12 +278,28 @@
                 </fieldset>
               {/each}
               <div class="row">
-                <button type="button" onclick={() => addRule(d)}>Add a rule</button>
-                <button type="button" onclick={() => addEvent(d)}>Add an event</button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    delete errors[p.property];
+                    addRule(d);
+                  }}
+                >
+                  Add a rule
+                </button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    delete errors[p.property];
+                    addEvent(d);
+                  }}
+                >
+                  Add an event
+                </button>
                 <button type="submit" class="primary" aria-disabled={busy === p.property}>
                   Save
                 </button>
-                <button type="button" onclick={() => delete drafts[p.property]}>Cancel</button>
+                <button type="button" onclick={() => close(p.property)}>Cancel</button>
               </div>
             </form>
           {:else}

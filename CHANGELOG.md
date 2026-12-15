@@ -16,7 +16,8 @@ All notable changes to this project are documented here. The format follows
   sunrise or sunset plus an offset, on chosen days, beside or instead of its rules. A hand
   switch stands until the next event. Sunrise and sunset need the site's latitude and
   longitude, set in Site settings once the name, time zone and location are managed in Sensable
-  ([spec](docs/specs/scheduled-events.md)).
+  ([spec](docs/specs/scheduled-events.md)). Add rules opens the form with no rule or event in
+  it, so a schedule needs no rule removed first.
 - **An alert when a device does not follow its automation.** When an automation has been trying
   to turn a control on or off for longer than a set time, 10 minutes by default, an alert fires
   at the next retry, naming the control, and it resolves once the device follows or nothing is

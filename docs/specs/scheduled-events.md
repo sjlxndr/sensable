@@ -1,6 +1,6 @@
 # Spec: scheduled events, and automation sends that keep trying
 
-Status: implemented (PR #316) (issue #315; fixes #193).
+Status: implemented (PR #316) (issue #315; fixes #193); Behavior 12 amended (PR #323).
 
 Builds on [automations.md](automations.md). Amends it (an output takes events beside its rules,
 and Behavior 3's one try per report becomes the back-off below),
@@ -23,6 +23,9 @@ that does not follow is #317, built on what this exposes (Behavior 10).
   certain period of time" (2026-12-14).
 * Asked whether that covers only events or every automation send, the owner chose **every
   send** (2026-12-14), which fixes #193 here.
+* On Add rules opening the form with a rule already in it: "Neither should show at this point
+  without clicking their respective buttons. Just the higher level conditions plus the buttons"
+  (2026-12-15).
 
 ## Audience
 
@@ -210,13 +213,15 @@ Conflicts among the stated constraints, and how this spec settles each:
     time, read in the site's time zone, "Offset (minutes, before is negative)" for Sunrise and
     Sunset, and seven day checkboxes, all checked for a new event. While the site has no location
     (`has_location`), Sunrise and Sunset cannot be chosen for a new event, with a note naming the
-    Site settings; an event saved with one keeps it. Add rules opens the form with one rule, as
-    before; Edit rules on an output with events and no rules opens it with none. Save sends `rules`
-    and `events`. Remove all asks "Remove every rule and event for <property>?". Beside the control,
-    the note of [automations.md](automations.md), Behavior 19, reads "Scheduled events control this;
-    a change here lasts until the next event." for an output with only events, and "Automation rules
-    and events control this; a change here lasts until a rule holds or the next event." for one with
-    both.
+    Site settings; an event saved with one keeps it. Add rules opens the form with no rule and no
+    event: the output's settings, Add a rule and Add an event (amended 2026-12-15, superseding one
+    rule "as before"); Save with neither sends nothing and says "Add a rule or an event to save."
+    until a rule or event is added or the form is canceled. Edit rules on an output with events and
+    no rules opens it with none. Save sends `rules` and `events`. Remove all asks "Remove every rule
+    and event for <property>?". Beside the control, the note of [automations.md](automations.md),
+    Behavior 19, reads "Scheduled events control this; a change here lasts until the next event."
+    for an output with only events, and "Automation rules and events control this; a change here
+    lasts until a rule holds or the next event." for one with both.
 13. The fields meet WCAG 2.2 AA as the rest of the form does: each has a label, each event is a
     fieldset with a legend ("Event 1") and its day checkboxes a fieldset with the legend "Days", and
     the note on Sunrise and Sunset is tied to the field with `aria-describedby`.
@@ -317,8 +322,10 @@ beside their component.
     and one with only events, starts, answers `GET` for both, shows both device pages, saves a rule
     change and deletes an output.
 13. Web: the Events fieldsets, their labels and legends, and their `PUT` body (`rules` and
-    `events`); Edit rules on an event-only output adds no rule; Sunrise and Sunset not offered for a
-    new event without a location, with the note tied by `aria-describedby`; the Remove all question;
+    `events`); Add rules opens with no rule and no event, and a Save with neither sends nothing
+    and asks for one until a rule or event is added or the form is canceled; Edit rules on an
+    event-only output adds no rule; Sunrise and Sunset not offered for a new event without a
+    location, with the note tied by `aria-describedby`; the Remove all question;
     each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page showing an
     event-only output with its sentences, without the winner line; the site location fields, the
     renamed group, switch, dialog, save button and both statuses, and their `PATCH`, with the
