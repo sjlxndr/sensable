@@ -193,9 +193,18 @@ async def build_services(
     ingest.remote = remote
     features.listeners.append(remote.on_features)
     automations = Automations(
-        registry, device_settings, storage, bus, alerts, features, transports, ingest.commands
+        registry,
+        device_settings,
+        storage,
+        bus,
+        alerts,
+        features,
+        transports,
+        ingest.commands,
+        site_settings.basis,
     )
     await automations.load()
+    site_settings.listeners.append(automations.basis_changed)
     ingest.automations = automations
     await automations.tick()  # not yet connected: works out each output's status, sends nothing
     firmware = Firmware(registry, transports, alerts, bus)

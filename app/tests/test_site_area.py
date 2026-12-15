@@ -108,9 +108,11 @@ def audits(c: TestClient) -> list[tuple[str, str, str | None, Any]]:
 
 
 def kv_rows(c: TestClient) -> dict[str, Any]:
+    """The stored settings rows, but the schedule basis the automation engine keeps."""
+
     async def rows() -> dict[str, Any]:
         async with svc(c).storage.engine.connect() as conn:
-            res = await conn.execute(select(kv))
+            res = await conn.execute(select(kv).where(kv.c.key != "schedule.basis"))
             return {r.key: r.value for r in res}
 
     return c.portal.call(rows)  # type: ignore[union-attr,no-any-return]

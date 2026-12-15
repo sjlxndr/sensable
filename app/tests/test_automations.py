@@ -1171,6 +1171,15 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     return c
 
 
+def when(iso: str) -> datetime:
+    return datetime.fromisoformat(iso)
+
+
+def occurrence(o: dict[str, Any] | None) -> tuple[str, datetime] | None:
+    """An answered `scheduled` or `next`, its instant parsed."""
+    return None if o is None else (o["value"], when(o["at"]))
+
+
 def scheduled(rig: Rig) -> Any:
     return rig.output()["scheduled"]
 
@@ -1197,7 +1206,7 @@ def test_a_tick_at_an_occurrence_sets_the_scheduled_value_once(rig: Rig, clock: 
     rig.tick(at - timedelta(seconds=1))
     assert scheduled(rig) is None and rig.sets() == []
     rig.tick(at + timedelta(seconds=5))
-    assert scheduled(rig) == {"value": "on", "at": at.isoformat()}
+    assert occurrence(scheduled(rig)) == ("on", at)
     assert stored_scheduled(rig)[0] == "on"
     rows = rig.acted("automation.event")
     assert [(r["actor"], r["target"]) for r in rows] == [("sensable", PLUG)]
@@ -1227,7 +1236,7 @@ def test_a_save_takes_what_was_due_then_nothing_already_past(rig: Rig, clock: Cl
     rig.rules(events=(ev("on", t0 + timedelta(minutes=1)),))
     clock.t = t0 + timedelta(minutes=2)  # the occurrence is due; no tick has taken it
     rig.rules(events=(ev("off", t0 + timedelta(minutes=1)), ev("on", t0 + timedelta(minutes=10))))
-    assert scheduled(rig) == {"value": "on", "at": (t0 + timedelta(minutes=1)).isoformat()}
+    assert occurrence(scheduled(rig)) == ("on", (t0 + timedelta(minutes=1)))
     rig.tick(t0 + timedelta(minutes=3))  # the new "off" at t0+1 is already past
     assert scheduled(rig)["value"] == "on"
     assert [r["detail"]["value"] for r in rig.acted("automation.event")] == ["on"]
@@ -1272,7 +1281,7 @@ def test_after_a_restart_only_the_latest_missed_occurrence_acts(
         )
     clock.t = t0 + timedelta(minutes=5)
     with started(settings) as rig:
-        assert scheduled(rig) == {"value": "off", "at": (t0 + timedelta(minutes=2)).isoformat()}
+        assert occurrence(scheduled(rig)) == ("off", (t0 + timedelta(minutes=2)))
         assert [r["detail"]["value"] for r in rig.acted("automation.event")] == ["off"]
 
 
@@ -1381,13 +1390,13 @@ def test_an_app_command_drops_the_scheduled_value(rig: Rig, clock: Clock) -> Non
 
 def test_the_next_occurrence_replaces_the_scheduled_value(rig: Rig, clock: Clock) -> None:
     t0 = clock.t
-    rig.mqtt.fail = aiomqtt.MqttError("down")
-    rig.rules(events=(ev("on", t0 + timedelta(minutes=1)), ev("off", t0 + timedelta(minutes=2))))
+    rig.mqtt.fail = aiomqtt.MqttError("down")  # the plug stays off, not following
+    rig.rules(events=(ev("on", t0 + timedelta(minutes=1)), ev("on", t0 + timedelta(minutes=2))))
     rig.tick(t0 + timedelta(minutes=1))
-    assert scheduled(rig)["value"] == "on"
+    assert occurrence(scheduled(rig)) == ("on", t0 + timedelta(minutes=1))
     rig.tick(t0 + timedelta(minutes=2))
-    assert scheduled(rig)["value"] == "off"
-    assert stored_scheduled(rig)[0] == "off"
+    assert occurrence(scheduled(rig)) == ("on", t0 + timedelta(minutes=2))
+    assert stored_scheduled(rig) == ("on", t0 + timedelta(minutes=2))
 
 
 @pytest.mark.parametrize("how", ["no-events", "delete", "control-off"])
@@ -1467,6 +1476,7 @@ def test_a_device_back_at_the_other_value_is_sent_the_scheduled_value(
     rig.avail(PLUG, "offline")
     rig.tick(at)  # quiet with ON stored: not dropped
     assert scheduled(rig)["value"] == "on"
+    rig.avail(PLUG, "online", at + timedelta(minutes=1))
     rig.report(PLUG, {"state": "OFF"}, at + timedelta(minutes=1))  # back, at the other value
     assert rig.output()["paused_until"] is None
     assert rig.sets() == ["ON"]
@@ -1540,6 +1550,7 @@ def test_the_first_report_after_quiet_makes_the_next_try_start_at_once(rig: Rig)
     t0 = utcnow()
     tried(rig, t0)
     rig.avail(PLUG, "offline", t0 + timedelta(seconds=5))
+    rig.avail(PLUG, "online", t0 + timedelta(seconds=9))
     rig.report(PLUG, {"state": "OFF"}, t0 + timedelta(seconds=10))
     assert len(rig.sets()) == 2
 
@@ -1576,12 +1587,13 @@ def test_trying_since_and_tries_are_answered_and_cleared(rig: Rig) -> None:
     t0 = utcnow()
     tried(rig, t0)
     status = rig.output()["status"]
-    assert (status["trying_since"], status["tries"]) == (t0.isoformat(), 1)
+    assert (when(status["trying_since"]), status["tries"]) == (t0, 1)
     rig.avail(PLUG, "offline", t0 + timedelta(seconds=5))
     assert rig.output()["status"]["tries"] == 1  # still not following while quiet
+    rig.avail(PLUG, "online", t0 + timedelta(seconds=9))
     rig.report(PLUG, {"state": "OFF"}, t0 + timedelta(seconds=10))
     status = rig.output()["status"]
-    assert (status["trying_since"], status["tries"]) == (t0.isoformat(), 2)
+    assert (when(status["trying_since"]), status["tries"]) == (t0, 2)
     rig.report(PLUG, {"state": "ON"}, t0 + timedelta(seconds=20))
     status = rig.output()["status"]
     assert (status["trying_since"], status["tries"]) == (None, 0)
@@ -1649,7 +1661,7 @@ def test_an_output_with_only_events_is_saved_and_answered(rig: Rig, clock: Clock
         "days": ["sat"],
     }
     assert out["scheduled"] is None
-    assert out["next"] == {"value": "on", "at": at.isoformat()}
+    assert occurrence(out["next"]) == ("on", at)
     assert rig.output() == out
 
 

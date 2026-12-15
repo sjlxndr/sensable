@@ -35,10 +35,11 @@ from ..alert_config import (
     Span,
     Stale,
 )
-from ..config import check_timezone, fmt_duration, parse_duration
+from ..config import Latitude, Longitude, check_timezone, fmt_duration, parse_duration
 from ..designations.kind import from_context as types_from_context
 from ..designations.kind import validate as validate_designation
 from ..panels.kind import check_kind, check_settings
+from ..schedule import DAYS, Day
 from ..text import clean_text
 
 T = TypeVar("T")
@@ -242,6 +243,10 @@ class SiteOut(BaseModel):
     )
     name: str
     timezone: str
+    has_location: bool = Field(
+        description="Whether the site has a latitude and longitude, which sunrise and sunset "
+        "events need; the coordinates themselves are for admins (`GET /site/settings`)."
+    )
     units: dict[str, str]
     features: dict[str, bool]
     locations: list[LocationOut]
@@ -589,6 +594,41 @@ class AutomationRuleIn(BaseModel):
     set: OnOff = Field(description="The output value the rule asks for while it holds.")
 
 
+class AutomationEventIn(BaseModel):
+    """One scheduled event of an output (docs/specs/scheduled-events.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    set: OnOff = Field(description="The value the event sets.")
+    at: Literal["time", "sunrise", "sunset"]
+    time: str | None = Field(
+        None,
+        pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
+        description="`HH:MM` in the site's time zone, for `at: time` only.",
+    )
+    offset: StrictInt = Field(
+        0, ge=-180, le=180, description="Minutes after sunrise or sunset; negative is before."
+    )
+    days: list[Day] = Field(
+        default_factory=lambda: list(DAYS),
+        min_length=1,
+        description="The days of the week it occurs on.",
+    )
+
+    @model_validator(mode="after")
+    def _fits(self) -> AutomationEventIn:
+        if self.at == "time":
+            if self.time is None:
+                raise ValueError("`time` is required for at: time")
+            if self.offset != 0:
+                raise ValueError("`offset` is for sunrise and sunset")
+        elif self.time is not None:
+            raise ValueError("`time` is for at: time")
+        if len(set(self.days)) != len(self.days):
+            raise ValueError("`days` repeats a day")
+        return self
+
+
 class AutomationIn(BaseModel):
     """An output's settings and rules, replacing any it has."""
 
@@ -599,7 +639,18 @@ class AutomationIn(BaseModel):
     pause_for: int = Field(
         3600, ge=60, le=86400, description="Seconds a hand switch pauses the rules for."
     )
-    rules: list[AutomationRuleIn] = Field(min_length=1, max_length=20)
+    rules: list[AutomationRuleIn] = Field(max_length=20)
+    events: list[AutomationEventIn] = Field(
+        max_length=20,
+        description="Scheduled events (docs/specs/scheduled-events.md); an output needs at least "
+        "one rule or one event.",
+    )
+
+    @model_validator(mode="after")
+    def _something(self) -> AutomationIn:
+        if not self.rules and not self.events:
+            raise ValueError("an output needs at least one rule or one event")
+        return self
 
 
 class AutomationRuleOut(BaseModel):
@@ -612,12 +663,31 @@ class AutomationRuleOut(BaseModel):
     set: OnOff
 
 
+class AutomationEventOut(BaseModel):
+    id: int
+    set: OnOff
+    at: Literal["time", "sunrise", "sunset"]
+    time: str | None
+    offset: int
+    days: list[Day]
+
+
+class AutomationOccurrenceOut(BaseModel):
+    value: OnOff
+    at: datetime
+
+
 class AutomationStatusOut(BaseModel):
-    reason: Literal["rule", "fallback", "winner", "idle", "paused", "control_off"]
+    reason: Literal["rule", "fallback", "winner", "event", "idle", "paused", "control_off"]
     value: OnOff | None = Field(description="The wanted value; null when there is none.")
     rule: int | None = Field(description="The first holding rule asking for it, for `rule`.")
     sensor: str | None = Field(description="The quiet sensor, for `fallback`.")
     since: datetime | None = Field(description="When this status began.")
+    trying_since: datetime | None = Field(
+        description="When the first try for the wanted value started, while the device has not "
+        "followed it (docs/specs/scheduled-events.md)."
+    )
+    tries: int = Field(description="Tries for the wanted value since `trying_since`.")
 
 
 class AutomationOut(BaseModel):
@@ -629,6 +699,13 @@ class AutomationOut(BaseModel):
     pause_for: int
     paused_until: datetime | None
     rules: list[AutomationRuleOut]
+    events: list[AutomationEventOut]
+    scheduled: AutomationOccurrenceOut | None = Field(
+        description="The value the last occurrence set, while it is still wanted."
+    )
+    next: AutomationOccurrenceOut | None = Field(
+        description="The next occurrence, or null when there is none within 8 days."
+    )
     status: AutomationStatusOut
 
 
@@ -929,6 +1006,11 @@ class Branding(BaseModel):
 class SiteValues(BaseModel):
     name: str
     timezone: str
+    latitude: float | None = Field(
+        description="Degrees north; null while the site has no location "
+        "(docs/specs/scheduled-events.md)."
+    )
+    longitude: float | None = Field(description="Degrees east; null with latitude.")
 
 
 class UnitsValues(BaseModel):
@@ -1051,6 +1133,8 @@ class BrandingIn(_Partial):
 
 
 class SiteIn(_Partial):
+    nullable: ClassVar[frozenset[str]] = frozenset({"latitude", "longitude"})
+
     name: str | SkipJsonSchema[None] = Field(
         None,
         min_length=1,
@@ -1060,6 +1144,14 @@ class SiteIn(_Partial):
     timezone: str | SkipJsonSchema[None] = Field(
         None,
         description="`UTC`, or a zone name such as `America/Chicago`, for every displayed time.",
+    )
+    latitude: Latitude | None = Field(
+        None,
+        description="Degrees north, -90 to 90; null clears it. Set with longitude, or where the "
+        "site has one (docs/specs/scheduled-events.md).",
+    )
+    longitude: Longitude | None = Field(
+        None, description="Degrees east, -180 to 180; null clears it. Set with latitude."
     )
 
     @field_validator("name")

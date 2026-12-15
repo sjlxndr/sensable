@@ -363,6 +363,36 @@
           "description": "UTC, or an IANA zone name such as America/Chicago, for display. Storage and API are UTC. Seeds a fresh install, as the name does.",
           "title": "Timezone",
           "type": "string"
+        },
+        "latitude": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Degrees north, -90 to 90; with longitude, for sunrise and sunset events. Both or neither. Seeds a fresh install, as the name does.",
+          "title": "Latitude"
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Degrees east, -180 to 180; with latitude. Both or neither.",
+          "title": "Longitude"
         }
       },
       "title": "Site",

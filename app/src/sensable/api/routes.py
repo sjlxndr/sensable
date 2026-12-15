@@ -254,6 +254,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         app_name=s.site_settings.app_name,
         name=s.site_name,
         timezone=s.site_settings.site["timezone"],
+        has_location=s.site_settings.has_location,
         units=dict(s.site_settings.units),
         features={
             "control": s.features.control,
@@ -1489,8 +1490,9 @@ async def command(
             s.commands.record(d.id, body.property, body.value).out()
         )
     if output is not None:
-        # A command from the app ends a pause and starts none (docs/specs/automations.md).
-        await s.automations.resume(output, p.email)
+        # A command from the app ends a pause and starts none (docs/specs/automations.md), and
+        # stands until the next event (docs/specs/scheduled-events.md, Behavior 7).
+        await s.automations.commanded(output, p.email)
     if intent is None:
         return CommandOut(status="sent", payload=payload, intent=None)
     return CommandOut(status="pending", payload=payload, intent=intent)
@@ -1510,9 +1512,9 @@ def _output(s: Any, p: Principal, device_id: str, prop: str) -> Output:
     "/devices/{device_id}/automation",
     response_model=list[AutomationOut],
     tags=["automations"],
-    description="The device's outputs: its on/off properties that rules set, each with its "
-    "rules and its status. Empty for a device with none. A hidden device is 404 but for an "
-    "admin.",
+    description="The device's outputs: its on/off properties that rules or events set, each "
+    "with its rules, events and status. Empty for a device with none. A hidden device is 404 "
+    "but for an admin.",
 )
 async def list_automation(
     device_id: str, p: Viewer, s: Annotated[Any, Depends(svc)]
@@ -1525,10 +1527,11 @@ async def list_automation(
     "/devices/{device_id}/automation/{prop}",
     response_model=AutomationOut,
     tags=["automations"],
-    description="Create or replace an output's settings and rules; a pause it has is kept. "
-    "The property must be a writable on/off property that is not a setting on the device; "
+    description="Create or replace an output's settings, rules and events; a pause it has is "
+    "kept. The property must be a writable on/off property that is not a setting on the device; "
     "each rule's sensor must be a device Sensable has, not removed, and its property numeric. "
-    "Requires the admin role.",
+    "An event added for a time already past today first occurs tomorrow. Requires the admin "
+    "role.",
 )
 async def put_automation(
     device_id: str, prop: str, body: AutomationIn, p: Admin, s: Annotated[Any, Depends(svc)]
@@ -1552,6 +1555,7 @@ async def put_automation(
         body.fallback,
         body.pause_for,
         rules,
+        [e.model_dump() for e in body.events],
         p.email,
         {"property": prop, **body.model_dump()},
     )
@@ -1562,8 +1566,8 @@ async def put_automation(
     "/devices/{device_id}/automation/{prop}",
     status_code=204,
     tags=["automations"],
-    description="Remove an output's rules; the device keeps whatever value it has. Requires "
-    "the admin role.",
+    description="Remove an output's rules and events; the device keeps whatever value it has. "
+    "Requires the admin role.",
 )
 async def delete_automation(
     device_id: str, prop: str, p: Admin, s: Annotated[Any, Depends(svc)]

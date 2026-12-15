@@ -37,7 +37,12 @@ BUILT_IN = {
 BRANDING = {"description": "Sensor monitoring and alerts", "theme_color": "#0f1416"}
 # The areas with their own switches (site-area.md, units-retention.md), as the file sets them.
 SITE = {
-    "site": {"name": "Test Site", "timezone": "America/Chicago"},
+    "site": {
+        "name": "Test Site",
+        "timezone": "America/Chicago",
+        "latitude": None,
+        "longitude": None,
+    },
     "site_source": "config",
     "units": {"temperature": "celsius"},
     "retention": {"raw_messages": "30d", "readings": "365d"},
