@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -69,6 +70,17 @@ def login(browser: Browser, email: str, **ctx: object) -> Page:
     page.goto(f"{IDP}/_test/set-email?email={email}")
     page.goto(BASE + "/")
     return page
+
+
+def wait_until(page: Page, script: str, arg: object = None, timeout: float = 20) -> None:
+    """Evaluate `script`, an async function, in the page every half second until it returns
+    true. `page.wait_for_function` does not poll an async predicate: it returns once the first
+    call's Promise settles, whatever its value (#230)."""
+    deadline = time.monotonic() + timeout
+    while not page.evaluate(script, arg):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"not true within {timeout} s: {script}")
+        page.wait_for_timeout(500)
 
 
 def test_login_dashboard_and_live_updates(browser: Browser) -> None:
@@ -259,15 +271,14 @@ def test_device_setting_shows_applied(browser: Browser) -> None:
         units.select_option(value)
         form.get_by_role("button", name="Save").click()
         # This round's own request, not the last round's, which also reads "Applied".
-        page.wait_for_function(
+        wait_until(
+            page,
             """async ([id, v]) => {
                 const r = await fetch(`/api/v1/devices/${id}/remote-settings`);
                 const s = (await r.json()).find((x) => x.key === 'temperature_units');
                 return s.request?.value === v && s.request.status === 'applied';
             }""",
-            arg=[th, value],
-            polling=500,
-            timeout=20000,
+            [th, value],
         )
         expect(form.get_by_role("status")).to_contain_text("Applied", timeout=5000)
         expect(form.get_by_role("button", name="Save")).to_be_focused()
@@ -1669,13 +1680,14 @@ def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
     sensable("cutover", "green")
 
     # Criterion 6: the session survives; a read returns 200 on the same cookie once the pause ends.
-    page.wait_for_function(
+    wait_until(
+        page,
         """async () => {
             const r = await fetch('/api/v1/me', {headers: {Accept: 'application/json'}});
             if (r.status !== 200) return false;
             return (await r.json()).email === 'you@example.com';
         }""",
-        timeout=30000,
+        timeout=30,
     )
 
     # Criterion 7: the held stream ended (old color demoted), then resumed with fresh live events from

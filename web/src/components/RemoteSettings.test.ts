@@ -166,6 +166,22 @@ test('save sends the value, keeps focus on Save, and announces the request', asy
   expect(status.textContent).toContain('Applied');
 });
 
+test('a read of the device list keeps a choice not yet saved (#230)', async () => {
+  // The device list's reads (the stream's first open, a catalog or site event) give the page a
+  // new copy of the same device.
+  const { rerender } = render(RemoteSettings, { device: device() });
+  await settle();
+  const section = screen.getByRole('region', { name: 'Settings on the device' });
+  const units = within(section).getByRole('combobox', { name: 'Temperature units' });
+  await fireEvent.change(units, { target: { value: 'fahrenheit' } });
+  await rerender({ device: device() });
+  await settle();
+  api.answer = req();
+  await fireEvent.submit(units.closest('form')!);
+  await settle();
+  expect(api.sent[0]!.body).toEqual({ value: 'fahrenheit' });
+});
+
 test('while a save runs, its Save button stays focusable rather than disabled', async () => {
   // A disabled button drops focus in browsers, which jsdom does not model.
   const section = await show();
