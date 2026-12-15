@@ -3,7 +3,8 @@
 Status: implemented (PR #192).
 
 Amended by [scheduled-events.md](scheduled-events.md): an output takes scheduled events beside its
-rules, and Behavior 3's one try per report becomes a back-off with an alert (#193).
+rules (the Terms, Behaviors 2, 11 and 12, the Threat model's "No rules" refusal and Out of scope),
+and Behavior 3's one try per report becomes a back-off with an alert (#193, the Deferred item).
 
 ## Requirements as stated by the owner
 

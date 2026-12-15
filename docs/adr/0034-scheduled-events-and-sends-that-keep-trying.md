@@ -47,9 +47,10 @@ back-off and the device.
 ### Consequences
 
 * Good: a missed event (a bulb without power, Sensable down) is put right when the device returns
-  or at startup, where the latest missed event acts.
+  or at startup: the value an event set is stored until the device follows it, and the latest
+  event missed while Sensable was down acts at startup.
 * Good: `automation.set` rows are bounded, about 50 a day for a device that never follows.
 * Bad: sunrise and sunset need the site's latitude and longitude, a setting the site did not have
   and which only admins see.
-* Bad: a device that follows slowly is tried less often than before; the first retry comes a
-  minute after the first try ends.
+* Bad: a device that follows slowly is tried less often than before: the second try starts a
+  minute after the first did, about 15 s after the tracker's three sends end.
