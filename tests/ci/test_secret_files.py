@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 from setup_root import SIGN_IN, setup_root
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +39,7 @@ def services(tmp_path_factory: pytest.TempPathFactory) -> dict:
     shutil.copy2(ROOT / "compose.yaml", d / "compose.yaml")
     (d / "data").mkdir()
     (d / "data/app.env").touch()
+    (d / "data/pomerium.env").write_text("SENSABLE_INPUTS_SHA256=from-data\n")
     return json.loads(_compose(d, "--profile", "*", "config", "--format", "json"))["services"]
 
 
@@ -47,10 +49,14 @@ def test_pomerium_reads_its_secrets_from_files(services: dict) -> None:
     for name, var in POMERIUM_SECRETS.items():
         assert pom["environment"][var] == f"/run/secrets/{name}"
     assert not {"SHARED_SECRET", "COOKIE_SECRET", "IDP_CLIENT_SECRET"} & pom["environment"].keys()
-    assert [(Path(e["path"]).name, e["required"]) for e in pom["env_file"]] == [
-        ("pomerium.env", False)
-    ]
-    assert Path(pom["env_file"][0]["path"]).parent.name == "data"
+    # `config` folds an env_file into the environment: this value is data/pomerium.env's.
+    assert pom["environment"]["SENSABLE_INPUTS_SHA256"] == "from-data"
+
+
+def test_pomeriums_env_file_is_optional() -> None:
+    # The property is the file's own declaration: `config` drops an env_file it folded in.
+    pom = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["pomerium"]
+    assert pom["env_file"] == [{"path": "./data/pomerium.env", "required": False}]
 
 
 @pytest.mark.parametrize("color", ["app-blue", "app-green"])

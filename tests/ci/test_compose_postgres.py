@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _timescale(tmp_path: Path, env: str) -> dict:
     shutil.copy2(ROOT / "compose.yaml", tmp_path / "compose.yaml")
-    for stub in ("secrets/pomerium.env", "data/app.env"):
+    for stub in ("data/app.env",):
         (tmp_path / stub).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / stub).touch()
     (tmp_path / ".env").write_text(env)

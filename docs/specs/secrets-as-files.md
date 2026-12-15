@@ -105,6 +105,19 @@ Conflicts among the stated constraints, and how this spec settles each:
    whose client secret, sent either way its discovery document offers, is not the one the e2e
    stack configures.
 
+## Upgrading
+
+`./sensable standup` does not run setup, and Docker refuses to start the new color while
+`secrets/pgpass` is missing ("bind source path does not exist"). An install upgrades in this
+order:
+
+1. `./sensable setup`, which writes the new files. A running Pomerium keeps the environment it
+   started with, so deleting `secrets/pomerium.env` does not stop it.
+2. `./sensable standup`, `cutover` and `retire`, as for any release.
+3. `./sensable up`, which recreates Pomerium from its files; sign-in pauses while it restarts.
+
+The changelog entry says so.
+
 ## Acceptance criteria
 
 1. Setup under `timescale` writes a `data/app.env` whose `SENSABLE_DATABASE_URL` has no password,
