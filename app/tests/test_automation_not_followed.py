@@ -305,6 +305,17 @@ def test_off_for_the_device_nothing_fires(rig: Rig, how: str) -> None:
     assert seen(events) == []
 
 
+def test_the_engine_fires_nothing_for_a_hidden_device(rig: Rig) -> None:
+    assert rig.c.post("/api/v1/device-settings/import", headers=ADMIN).status_code == 200
+    hide = {"hidden": True}
+    assert rig.c.patch(f"/api/v1/devices/{PLUG}/settings", json=hide, headers=ADMIN).is_success
+    events = capture(rig)
+    t0 = utcnow()
+    dev = rig.svc.registry.by_id[PLUG]
+    rig.c.portal.call(rig.svc.alerts.on_try_ended, dev, "state", t0, t0 + timedelta(minutes=5))
+    assert seen(events) == []
+
+
 def test_a_hidden_device_fires_nothing(rig: Rig) -> None:
     assert rig.c.post("/api/v1/device-settings/import", headers=ADMIN).status_code == 200
     events = capture(rig)
@@ -490,6 +501,30 @@ def test_turning_it_off_ends_it_and_back_on_fires_at_the_next_wait(rig: Rig) -> 
     assert seen(events)[2:] == []
     waits(rig, t0, 7)
     assert seen(events)[2:] == [(PLUG, "fired")]
+
+
+@pytest.mark.parametrize("how", ["device off", "override off"])
+def test_turning_it_off_for_the_device_ends_it(rig: Rig, how: str) -> None:
+    t0 = utcnow()
+    events = fired(rig, t0)
+    if how == "device off":
+        r = rig.c.patch(f"/api/v1/devices/{PLUG}/alerts", json={"off": True}, headers=ADMIN)
+    else:
+        r = rig.c.put(f"/api/v1/devices/{PLUG}/alerts/{RULE}", json={"on": False}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert seen(events) == [(PLUG, "fired"), (PLUG, "resolved")]
+
+
+def test_a_new_severity_moves_a_firing_alert_without_an_event(rig: Rig) -> None:
+    t0 = utcnow()
+    events = fired(rig, t0)
+    set_to(rig, severity="critical")
+    assert [a["severity"] for a in firing(rig)] == ["critical"]
+    body = {"on": True, "severity": "info"}
+    r = rig.c.put(f"/api/v1/devices/{PLUG}/alerts/{RULE}", json=body, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert [a["severity"] for a in firing(rig)] == ["info"]
+    assert seen(events) == [(PLUG, "fired")]
 
 
 # ---------------------------------------------------------------- criterion 8: restart

@@ -235,8 +235,8 @@ FIRMWARE_DEFAULT = FirmwareUpdate.model_construct(on=False, severity="info")
 
 
 class NotFollowed(_Model):
-    """`automation-not-followed`'s settings, stored apart from `AlertSettings` so that a
-    color without them still reads those (docs/specs/automation-not-followed.md, Behavior 2)."""
+    """`automation-not-followed`'s settings, stored under a key of their own
+    (docs/specs/automation-not-followed.md, Behavior 2)."""
 
     on: StrictBool
     severity: Severity

@@ -1474,6 +1474,15 @@ def test_manage_alerts_last(browser: Browser) -> None:
     dialog.get_by_role("button", name="Switch").click()
     expect(section.get_by_role("status")).to_contain_text("Alerts are managed in Sensable")
     expect(section.get_by_role("group", name="Device offline")).to_be_visible()
+    # automation-not-followed.md criterion 11: its group saves with the other settings.
+    not_followed = section.get_by_role("group", name="Device not following its automation")
+    not_followed.get_by_label("After").fill("15m")
+    section.get_by_role("button", name="Save alert settings").click()
+    expect(section.get_by_role("status")).to_contain_text("Alert settings saved.")
+    saved = page.evaluate(
+        "fetch('/api/v1/alerts/settings',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    assert saved["not_followed"] == {"on": True, "severity": "warning", "after": "15m"}
 
     devices = page.evaluate(
         "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"

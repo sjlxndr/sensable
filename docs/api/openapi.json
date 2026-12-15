@@ -9943,7 +9943,7 @@
           "after"
         ],
         "title": "NotFollowed",
-        "description": "`automation-not-followed`'s settings, stored apart from `AlertSettings` so that a\ncolor without them still reads those (docs/specs/automation-not-followed.md, Behavior 2)."
+        "description": "`automation-not-followed`'s settings, stored under a key of their own\n(docs/specs/automation-not-followed.md, Behavior 2)."
       },
       "NotFollowed-Output": {
         "properties": {
@@ -9974,7 +9974,7 @@
           "after"
         ],
         "title": "NotFollowed",
-        "description": "`automation-not-followed`'s settings, stored apart from `AlertSettings` so that a\ncolor without them still reads those (docs/specs/automation-not-followed.md, Behavior 2)."
+        "description": "`automation-not-followed`'s settings, stored under a key of their own\n(docs/specs/automation-not-followed.md, Behavior 2)."
       },
       "Offline": {
         "properties": {

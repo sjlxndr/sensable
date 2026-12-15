@@ -1,6 +1,6 @@
 # Spec: an alert when a device does not follow its automation
 
-Status: draft (issue #317).
+Status: implemented (PR #321) (issue #317).
 
 Builds on [scheduled-events.md](scheduled-events.md), whose Behavior 10 exposes `trying_since`
 and `tries`, and implements the alert that
