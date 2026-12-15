@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Rules that switch a device's on/off property from sensor readings (docs/specs/automations.md).
-import { convert, formatNumber, label, primaryProperties, type TempUnit } from './format';
+import { convert, formatNumber, label, rankedMeasurements, type TempUnit } from './format';
 import type { Clock, Device, Property } from './types';
 
 export type OnOff = 'on' | 'off';
@@ -84,11 +84,11 @@ export function numericProperties(d: Device | undefined): Property[] {
   return (d?.properties ?? []).filter((p) => p.type === 'numeric');
 }
 
-/** The reading a new rule on the sensor starts on, and its sentence leaves unnamed: the first
- * numeric one in `primaryProperties` order, else its first numeric property. */
+/** The reading a new rule on the sensor starts on, and its sentence leaves unnamed: its first
+ * numeric measurement in `rankedMeasurements` order, else its first numeric property. */
 export function mainReading(d: Device | undefined): string {
-  const card = d && primaryProperties(d).find((p) => p.type === 'numeric');
-  return (card ?? numericProperties(d)[0])?.property ?? '';
+  const ranked = d && rankedMeasurements(d).find((p) => p.type === 'numeric');
+  return (ranked ?? numericProperties(d)[0])?.property ?? '';
 }
 
 function sensorProperty(r: { sensor: string; property: string }, devices: Record<string, Device>) {

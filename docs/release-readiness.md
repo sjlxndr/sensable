@@ -70,7 +70,7 @@ suite and gitleaks.
   (fixed by the Dependabot bundle, PR #283)
 - [ ] [#171](https://github.com/sjlxndr/sensable/issues/171) Charts: a short window older than the readings period draws nothing
 - [x] [#185](https://github.com/sjlxndr/sensable/issues/185) fix(web): the Alerts page shows an acknowledgement past its until
-- [ ] [#197](https://github.com/sjlxndr/sensable/issues/197) Automation rules: a new rule's Reading defaults to the sensor's first numeric property, often Battery
+- [x] [#197](https://github.com/sjlxndr/sensable/issues/197) Automation rules: a new rule's Reading defaults to the sensor's first numeric property, often Battery
 - [ ] [#230](https://github.com/sjlxndr/sensable/issues/230) e2e: test_device_setting_shows_applied is flaky: the form's status stays empty after the request is applied
 - [x] Merge or close the open Dependabot PRs before tagging: [#236](https://github.com/sjlxndr/sensable/issues/236), [#237](https://github.com/sjlxndr/sensable/issues/237) and [#238](https://github.com/sjlxndr/sensable/issues/238) merged with PR #283, and #288 to #291 and #293 with PR #305; [#6](https://github.com/sjlxndr/sensable/issues/6) (TypeScript 7) waits for its tools to accept it.
 
