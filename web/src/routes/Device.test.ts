@@ -635,7 +635,18 @@ test.each([
           pause_for: 3600,
           paused_until: null,
           rules: [],
-          status: { reason: 'idle', value: null, rule: null, sensor: null, since: null },
+          events: [],
+          scheduled: null,
+          next: null,
+          status: {
+            reason: 'idle',
+            value: null,
+            rule: null,
+            sensor: null,
+            since: null,
+            trying_since: null,
+            tries: 0,
+          },
         },
       ]
     : [];

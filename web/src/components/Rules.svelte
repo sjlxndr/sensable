@@ -10,6 +10,8 @@
     numericProperties,
     outputCandidates,
     sensors,
+    DAY_NAMES,
+    WEEK,
     type Automation,
     type Display,
     type Draft,
@@ -35,7 +37,9 @@
     temp: app.tempUnit,
     tz: app.site?.timezone,
     clock: app.clock,
+    hasLocation: app.site?.has_location,
   });
+  const hasLocation = $derived(!!app.site?.has_location);
   const sensorList = $derived(sensors(app.devices));
 
   $effect(() => {
@@ -60,8 +64,12 @@
 
   function edit(prop: string): void {
     const d = draftOf(output(prop), show);
-    if (!d.rules.length) addRule(d);
+    if (!d.rules.length && !d.events.length) addRule(d);
     drafts[prop] = d;
+  }
+
+  function addEvent(d: Draft): void {
+    d.events.push({ set: 'on', at: 'time', time: '', offset: 0, days: [...WEEK] });
   }
 
   function addRule(d: Draft): void {
@@ -110,7 +118,7 @@
 
   function removeAll(prop: string): Promise<void> {
     return run(prop, async () => {
-      if (!confirm(`Remove every rule for ${label(propOf(prop), prop)}?`)) return;
+      if (!confirm(`Remove every rule and event for ${label(propOf(prop), prop)}?`)) return;
       await send('DELETE', path(prop));
       outputs = outputs.filter((o) => o.property !== prop);
       ruled = outputs.map((o) => o.property);
@@ -205,8 +213,64 @@
                   <button type="button" onclick={() => d.rules.splice(i, 1)}>Remove rule</button>
                 </fieldset>
               {/each}
+              {#each d.events as e, i (i)}
+                {@const eid = `${id}-event-${i}`}
+                <fieldset>
+                  <legend>Event {i + 1}</legend>
+                  <label for="{eid}-set">Turn</label>
+                  <select id="{eid}-set" bind:value={e.set}>
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select>
+                  <label for="{eid}-at">At</label>
+                  <select
+                    id="{eid}-at"
+                    bind:value={e.at}
+                    aria-describedby={hasLocation ? undefined : `${eid}-sun-note`}
+                  >
+                    <option value="time">A time</option>
+                    <option value="sunrise" disabled={!hasLocation && e.at !== 'sunrise'}>
+                      Sunrise
+                    </option>
+                    <option value="sunset" disabled={!hasLocation && e.at !== 'sunset'}>
+                      Sunset
+                    </option>
+                  </select>
+                  {#if !hasLocation}
+                    <p id="{eid}-sun-note" class="small muted note">
+                      Sunrise and Sunset need the site's location, which is set in Site settings.
+                    </p>
+                  {/if}
+                  {#if e.at === 'time'}
+                    <label for="{eid}-time">Time</label>
+                    <input id="{eid}-time" type="time" required bind:value={e.time} />
+                  {:else}
+                    <label for="{eid}-offset">Offset (minutes, before is negative)</label>
+                    <input
+                      id="{eid}-offset"
+                      type="number"
+                      min="-180"
+                      max="180"
+                      step="1"
+                      required
+                      bind:value={e.offset}
+                    />
+                  {/if}
+                  <span class="days-label">Days</span>
+                  <div class="days">
+                    {#each WEEK as w (w)}
+                      <label class="day">
+                        <input type="checkbox" value={w} bind:group={e.days} />
+                        {DAY_NAMES[w]}
+                      </label>
+                    {/each}
+                  </div>
+                  <button type="button" onclick={() => d.events.splice(i, 1)}>Remove event</button>
+                </fieldset>
+              {/each}
               <div class="row">
                 <button type="button" onclick={() => addRule(d)}>Add a rule</button>
+                <button type="button" onclick={() => addEvent(d)}>Add an event</button>
                 <button type="submit" class="primary" aria-disabled={busy === p.property}>
                   Save
                 </button>
@@ -261,6 +325,20 @@
   legend {
     font-weight: 600;
     padding: 0 6px;
+  }
+  .note {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .day {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
   fieldset > button,
   .grid-form > .row {

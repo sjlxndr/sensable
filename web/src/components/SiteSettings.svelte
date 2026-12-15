@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The site's name and time zone (docs/specs/site-area.md), its unit and retention
+<!-- The site's name, time zone and location (docs/specs/site-area.md), its unit and retention
      (docs/specs/units-retention.md), its default preferences and how the installed app presents
      itself (docs/specs/site-settings.md). -->
 <script lang="ts">
@@ -82,7 +82,7 @@
       siteDirty = false;
       await app.reloadSite();
       load();
-      status = `The name and time zone are managed in ${app.appName} now.`;
+      status = `The name, time zone and location are managed in ${app.appName} now.`;
     } catch (e) {
       siteError = refusal(e);
     } finally {
@@ -101,7 +101,7 @@
       site = s.site;
       zoneInForce = s.site.timezone;
       siteDirty = false;
-      status = 'Name and time zone saved.';
+      status = 'Name, time zone and location saved.';
     } catch (e) {
       siteError = `Not saved: ${refusal(e)}`;
     } finally {
@@ -155,7 +155,7 @@
   {#if loadError}<p role="alert">{loadError}</p>{/if}
   {#if site}
     <fieldset>
-      <legend>Name and time zone</legend>
+      <legend>Name, time zone and location</legend>
       {#if siteSource === 'database'}
         <label class="row">
           Name
@@ -167,13 +167,45 @@
             {#each zones as z (z)}<option value={z}>{z}</option>{/each}
           </select>
         </label>
+        <label class="row">
+          Latitude
+          <input
+            type="number"
+            min="-90"
+            max="90"
+            step="any"
+            bind:value={site.latitude}
+            oninput={editSite}
+          />
+        </label>
+        <label class="row">
+          Longitude
+          <input
+            type="number"
+            min="-180"
+            max="180"
+            step="any"
+            bind:value={site.longitude}
+            oninput={editSite}
+          />
+        </label>
+        <p class="small muted">
+          Sunrise and sunset events need the latitude and longitude. Set both or neither.
+        </p>
         {#if siteError}<p role="alert">{siteError}</p>{/if}
-        <button class="primary" disabled={busy} onclick={saveSite}>Save name and time zone</button>
+        <button class="primary" disabled={busy} onclick={saveSite}>
+          Save name, time zone and location
+        </button>
       {:else}
-        <p>{site.name}, with times shown in {site.timezone}, from config/sensable.yaml.</p>
+        <p>
+          {site.name}, with times shown in {site.timezone}{site.latitude !== null &&
+          site.longitude !== null
+            ? `, at ${site.latitude}, ${site.longitude}`
+            : ''}, from config/sensable.yaml.
+        </p>
         {#if siteError}<p role="alert">{siteError}</p>{/if}
         <button disabled={busy} onclick={openSwitch}>
-          Manage name and time zone in {app.appName}
+          Manage name, time zone and location in {app.appName}
         </button>
       {/if}
     </fieldset>
@@ -270,7 +302,7 @@
   <Confirm
     bind:this={switchConfirm}
     id="site-switch"
-    title="Manage name and time zone in {app.appName}"
+    title="Manage name, time zone and location in {app.appName}"
     action="Switch"
     onconfirm={doSwitch}
   >
@@ -279,6 +311,8 @@
       <ul>
         <li>Name: {preview.name}</li>
         <li>Time zone: {preview.timezone}</li>
+        <li>Latitude: {preview.latitude ?? 'not set'}</li>
+        <li>Longitude: {preview.longitude ?? 'not set'}</li>
       </ul>
       <p>From then on admins change them here, and editing config/sensable.yaml no longer does.</p>
       <p><strong>This is one-way: there is no switch back to the file.</strong></p>
