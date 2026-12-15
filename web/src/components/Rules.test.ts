@@ -649,7 +649,10 @@ test('Save with no rule and no event asks for one and sends nothing', async () =
 
 test('the ask for a rule or event goes once one is added, and on Cancel', async () => {
   const section = await editing([]);
-  const save = () => fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+  const save = async () => {
+    await fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+    expect(within(section).getByRole('alert').textContent).toBe('Add a rule or an event to save.');
+  };
   await save();
   await fireEvent.click(within(section).getByRole('button', { name: 'Add an event' }));
   expect(within(section).queryByRole('alert')).toBeNull();

@@ -216,12 +216,12 @@ Conflicts among the stated constraints, and how this spec settles each:
     Site settings; an event saved with one keeps it. Add rules opens the form with no rule and no
     event: the output's settings, Add a rule and Add an event (amended 2026-12-15, superseding one
     rule "as before"); Save with neither sends nothing and says "Add a rule or an event to save."
-    Edit rules on an output with events and no rules opens it with none. Save sends `rules` and
-    `events`. Remove all asks "Remove every rule and event for <property>?". Beside the control,
-    the note of [automations.md](automations.md), Behavior 19, reads "Scheduled events control this;
-    a change here lasts until the next event." for an output with only events, and "Automation rules
-    and events control this; a change here lasts until a rule holds or the next event." for one with
-    both.
+    until a rule or event is added or the form is canceled. Edit rules on an output with events and
+    no rules opens it with none. Save sends `rules` and `events`. Remove all asks "Remove every rule
+    and event for <property>?". Beside the control, the note of [automations.md](automations.md),
+    Behavior 19, reads "Scheduled events control this; a change here lasts until the next event."
+    for an output with only events, and "Automation rules and events control this; a change here
+    lasts until a rule holds or the next event." for one with both.
 13. The fields meet WCAG 2.2 AA as the rest of the form does: each has a label, each event is a
     fieldset with a legend ("Event 1") and its day checkboxes a fieldset with the legend "Days", and
     the note on Sunrise and Sunset is tied to the field with `aria-describedby`.

@@ -65,7 +65,6 @@
   }
 
   function edit(prop: string): void {
-    delete errors[prop];
     drafts[prop] = draftOf(output(prop), show);
   }
 
