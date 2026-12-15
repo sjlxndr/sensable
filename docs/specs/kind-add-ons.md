@@ -178,7 +178,9 @@ Constants a kind's tests patch, such as `CHART_RAW_LIMIT`, live in the kind's mo
   window, as chart-panel.md "Running periods" defines them, with `ctx.stale(dev)` and
   `ctx.now()`.
 
-A designation's `name` and `periods` are all a panel kind may use of it.
+A designation's `name` and `periods` are all a panel kind may use of it. A type may also be
+`kinded`, offered once per device kind an admin makes, with core owning the designation's
+`device_kind` field ([designation-kinds.md](designation-kinds.md)).
 
 #### Web panel kind
 
