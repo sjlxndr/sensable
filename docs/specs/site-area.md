@@ -3,8 +3,8 @@
 Status: implemented (PR #167).
 
 Amended by [scheduled-events.md](scheduled-events.md): the site area gains an optional latitude and
-longitude, which move with the name and time zone; Behavior 5's `site` takes them too, with both
-`null` clearing them, and Behavior 8's group becomes "Name, time zone and location".
+longitude, which move with the name and time zone. Its criterion 13 lists the passages here that
+change.
 
 **Audience:** whoever implements or reviews items S1 and S2 of
 [the configurability plan](../plans/configurability.md) (decision D3), and later whoever moves
