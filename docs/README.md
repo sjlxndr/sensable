@@ -40,5 +40,3 @@ A newcomer can skip these. They record how Sensable came to be the way it is.
   paragraph headed "Requirements as stated by the owner" is the owner's request as given, kept
   as a working note; the rest of the spec is the agreed design.
 - [plans/](plans/): working plans for work done in several steps.
-- [release-readiness.md](release-readiness.md): the to-do list before v0.1.0, deleted when the
-  last item is done.

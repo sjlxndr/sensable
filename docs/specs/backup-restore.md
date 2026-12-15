@@ -6,7 +6,7 @@ Status: implemented (PR #268)
 ## Requirement
 
 Issues #245 and #246: step 1 of the release-readiness list
-([release-readiness.md](../release-readiness.md), tracking issue #266), both under its heading
+(`docs/release-readiness.md`, since deleted; tracking issue #266), both under its heading
 "Must fix before going public".
 
 `./sensable backup` must produce an archive that restores to a working stack even when it was
@@ -192,7 +192,7 @@ Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (bel
     keeps the command's errors (only its standard output is discarded); the `./sensable` usage
     text; a `CHANGELOG.md` line; the `tests/ci/` row in AGENTS.md's Layout table, which today
     names fakes and `docker compose config` as the only Docker the tests there use; and #245 and
-    #246 ticked in [release-readiness.md](../release-readiness.md).
+    #246 ticked in `docs/release-readiness.md`.
 
 The round-trip tests live in `tests/ci/`, which the local suite runs. They run `./sensable`
 against real Docker on a small Compose file whose services carry the real ones' names, profiles,

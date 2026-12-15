@@ -247,7 +247,9 @@ It answers:
 
 - Each line's `resolution` is `raw` for a window up to 2 days and `hour` beyond it, as the
   readings route picks it, except that a line with more than 9,000 raw readings in a window up
-  to 2 days is answered `hour`. So no line is cut short: a 366-day window is 8,784 hours.
+  to 2 days is answered `hour`, and so is one whose raw readings there were pruned while their
+  hourly averages remain ([pruned-raw-window.md](pruned-raw-window.md)). So no line is cut
+  short: a 366-day window is 8,784 hours.
 - Only available lines and shade entries appear. `axis` is `left` or `right` as "A chart
   panel" says.
 - 422 for `from` or `to` without a UTC offset, `from` not before `to`, or a window over 366

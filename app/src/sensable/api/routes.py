@@ -7,7 +7,7 @@ import asyncio
 import base64
 import json
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlparse
 
@@ -34,6 +34,7 @@ from ..site_settings import SiteSettingsError
 from ..storage.repo import utcnow
 from ..transports import Capability, Removes, Renames, TransportError, Updates
 from ..users import UsersError
+from . import series
 from .deps import Admin, Operator, Viewer, query_window, svc
 from .problems import PROBLEM_RESPONSES, ApiError
 from .schemas import (
@@ -1242,8 +1243,9 @@ async def delete_device_alert(
     response_model=SeriesOut,
     tags=["devices"],
     description="`auto` answers raw readings for a window of up to 2 days, and hourly for a "
-    "longer one or for a window holding more than `limit` raw readings. `raw` answers the "
-    "first `limit` readings of the window; `hour` the last `limit` hours.",
+    "longer one, for a window holding more than `limit` raw readings, or for one whose raw "
+    "readings were pruned (older than the readings period) while their hourly averages remain. "
+    "`raw` answers the first `limit` readings of the window; `hour` the last `limit` hours.",
 )
 async def readings(
     device_id: str,
@@ -1257,17 +1259,15 @@ async def readings(
 ) -> SeriesOut:
     d = get_device(s, device_id)
     start, end = query_window(from_, to, utcnow())
-    res = resolution
-    if res == "auto":
-        res = "raw" if end - start <= timedelta(days=2) else "hour"
-        if res == "raw":
-            pts = await s.storage.readings_raw(d.id, prop, start, end, limit + 1)
-            if len(pts) > limit:
-                res = "hour"
-    elif res == "raw":
-        pts = await s.storage.readings_raw(d.id, prop, start, end, limit)
+    res: series.Resolution
+    if resolution == "auto":
+        res, pts = await series.auto(s.storage, d.id, prop, start, end, limit)
+    elif resolution == "raw":
+        res, pts = "raw", await s.storage.readings_raw(d.id, prop, start, end, limit)
+    else:
+        res, pts = "hour", await s.storage.readings_hourly(d.id, prop, start, end)
     if res == "hour":
-        pts = (await s.storage.readings_hourly(d.id, prop, start, end))[-limit:]
+        pts = pts[-limit:]
     spec = d.properties.get(prop)
     return SeriesOut(
         device_id=d.id,

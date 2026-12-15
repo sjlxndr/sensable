@@ -676,6 +676,76 @@ def test_a_crowded_raw_line_falls_back_to_hourly(
         assert (b["resolution"], len(b["items"])) == ("raw", 1)
 
 
+# ---------------------------------------------------------------- a pruned short window
+# (docs/specs/pruned-raw-window.md)
+HOUR = timedelta(hours=1)
+
+
+def hourly_readings(c: TestClient, first: datetime, hours: int) -> None:
+    """One temperature reading at half past each hour, starting at `first`'s hour."""
+    for i in range(hours):
+        handle(c, "greenhouse_th", {"temperature": float(i)}, first + i * HOUR + HOUR / 2)
+
+
+def roll_up_and_prune(c: TestClient, keep: timedelta | None) -> None:
+    """Roll up to `NOW`, then, with `keep`, prune readings older than `NOW - keep`."""
+    c.portal.call(svc(c).storage.rollup, NOW)  # type: ignore[union-attr]
+    if keep is not None:
+        c.portal.call(svc(c).storage.prune, timedelta(days=3650), keep, NOW)  # type: ignore[union-attr]
+
+
+def first_line(c: TestClient, start: datetime, end: datetime) -> Any:
+    return chart(c, **{"from": iso(start), "to": iso(end)})["lines"][0]
+
+
+@pytest.mark.parametrize(
+    ("days_back", "days"),
+    [(5, 1), (3, 2)],
+    ids=["wholly past the cutoff", "straddling the cutoff"],
+)
+def test_a_pruned_short_window_answers_hourly(
+    settings: Settings, now: list[datetime], days_back: int, days: int
+) -> None:
+    # Criteria 1 and 2.
+    start = NOW - timedelta(days=days_back)
+    with stack(settings) as c:
+        hourly_readings(c, start, 24 * days)
+        roll_up_and_prune(c, timedelta(days=2))
+        x = first_line(c, start, start + timedelta(days=days))
+        assert x["resolution"] == "hour"
+        assert [(p["ts"], p["count"]) for p in x["items"]] == [
+            (iso(start + i * HOUR), 1) for i in range(24 * days)
+        ]
+
+
+@pytest.mark.parametrize(
+    ("readings", "back"),
+    [
+        ([timedelta(hours=20 - i, minutes=-30) for i in range(20)], timedelta(days=1)),
+        ([timedelta(hours=23, minutes=30), timedelta(hours=5, minutes=30)], timedelta(days=1)),
+        (
+            [timedelta(hours=23, minutes=50), timedelta(hours=18, minutes=30)],
+            timedelta(hours=23, minutes=45),
+        ),
+        ([timedelta(days=10)], timedelta(days=1)),
+    ],
+    ids=["first reading inside", "hours without a reading", "from mid-hour", "nothing"],
+)
+def test_a_short_window_nothing_was_pruned_from_stays_raw(
+    settings: Settings, now: list[datetime], readings: list[timedelta], back: timedelta
+) -> None:
+    # Criterion 3: each reading is that long before NOW; the window is the last `back`.
+    with stack(settings) as c:
+        for i, age in enumerate(readings):
+            handle(c, "greenhouse_th", {"temperature": float(i)}, NOW - age)
+        roll_up_and_prune(c, None)
+        x = first_line(c, NOW - back, NOW)
+        assert x["resolution"] == "raw"
+        assert [p["ts"] for p in x["items"]] == sorted(
+            iso(NOW - age) for age in readings if age <= back
+        )
+
+
 # ---------------------------------------------------------------- panel writes (criterion 7)
 def test_add_change_move_order_remove(settings: Settings) -> None:
     with stack(settings) as c:

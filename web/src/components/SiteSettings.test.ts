@@ -362,9 +362,10 @@ test('shortening readings names what is deleted before saving', async () => {
   expect(flat(d)).toContain(
     'This deletes about 1,234 raw messages and 56,789 readings within 10 minutes.',
   );
-  expect(flat(d)).toContain('Readings older than 30 days are gone');
-  expect(flat(d)).toContain('appliance cycles');
-  expect(flat(d)).toContain('Hourly averages are kept. It cannot be undone.');
+  expect(flat(d)).toContain(
+    'Readings older than 30 days are gone: charts further back show hourly averages, and ' +
+      'appliance cycles before then show nothing. It cannot be undone.',
+  );
   await fireEvent.click(within(d).getByRole('button', { name: 'Delete and save' }));
   await settle();
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {

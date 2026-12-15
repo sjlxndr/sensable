@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from sensable.api import series
 from sensable.api.deps import query_window
 from sensable.api.problems import ApiError
 from sensable.api.schemas import PointOut
@@ -64,8 +65,9 @@ router = APIRouter()
     response_model=ChartOut,
     tags=["panels"],
     description="A chart panel's lines and shading in a window of up to 366 days: each line raw "
-    "up to 2 days, else hourly, and hourly too past 9,000 raw readings. Only available lines and "
-    "shade entries appear. 404 for an unavailable panel.",
+    "up to 2 days, else hourly, and hourly too past 9,000 raw readings or where the window's raw "
+    "readings were pruned while their hourly averages remain. Only available lines and shade "
+    "entries appear. 404 for an unavailable panel.",
 )
 async def panel_chart(
     p: Annotated[Any, Depends(this_panel)],
@@ -85,13 +87,7 @@ async def panel_chart(
     for x in shown:
         assert x.device is not None and x.axis is not None
         prop = x.ref.property
-        res: Literal["raw", "hour"] = "raw" if end - start <= timedelta(days=2) else "hour"
-        if res == "raw":
-            pts = await ctx.storage.readings_raw(x.device.id, prop, start, end, CHART_RAW_LIMIT + 1)
-            if len(pts) > CHART_RAW_LIMIT:
-                res = "hour"
-        if res == "hour":
-            pts = await ctx.storage.readings_hourly(x.device.id, prop, start, end)
+        res, pts = await series.auto(ctx.storage, x.device.id, prop, start, end, CHART_RAW_LIMIT)
         label = x.ref.label or ctx.label(x.device)
         if x.ref.label is None and per_device[x.device_ref] > 1:
             label = f"{label} {prop}"
