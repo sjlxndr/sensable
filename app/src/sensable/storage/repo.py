@@ -34,6 +34,7 @@ from .tables import (
     alert_rules,
     alert_state,
     audit_log,
+    automation_events,
     automation_outputs,
     automation_rules,
     device_alerts,
@@ -78,6 +79,8 @@ USERS_SOURCE_KEY = "users.source"
 ALERTS_KEY = "alerts.settings"
 ALERTS_SOURCE_KEY = "alerts.source"
 SITE_SOURCE_KEY = "site.source"
+SITE_LOCATION_KEY = "site.location"  # docs/specs/scheduled-events.md, Behavior 1
+SCHEDULE_BASIS_KEY = "schedule.basis"  # docs/specs/scheduled-events.md, Behavior 3
 UNITS_RETENTION_SOURCE_KEY = "units_retention.source"
 SITE_SETTINGS_KEYS = (
     "app_name",
@@ -85,6 +88,7 @@ SITE_SETTINGS_KEYS = (
     "branding",
     "site",
     SITE_SOURCE_KEY,
+    SITE_LOCATION_KEY,
     "units",
     "retention",
     UNITS_RETENTION_SOURCE_KEY,
@@ -903,13 +907,16 @@ class Storage:
         audits: Sequence[tuple[str, str, str | None, dict[str, Any]]],
         *,
         switch: str | None = None,
+        remove: Sequence[str] = (),
     ) -> None:
-        """Store each of ``values`` under its key with the audit rows, in one transaction;
-        ``switch``, a source key, also marks that area as set in Sensable
-        (docs/specs/site-area.md, docs/specs/units-retention.md)."""
+        """Store each of ``values`` under its key and remove the keys in ``remove``, with the
+        audit rows, in one transaction; ``switch``, a source key, also marks that area as set
+        in Sensable (docs/specs/site-area.md, docs/specs/units-retention.md)."""
         async with self.engine.begin() as conn:
             for key, value in values.items():
                 await self._set_kv(conn, key, value)
+            for key in remove:
+                await conn.execute(delete(kv).where(kv.c.key == key))
             if switch is not None:
                 await self._set_kv(conn, switch, "database")
             now = utcnow()
@@ -1057,11 +1064,24 @@ class Storage:
             )
             return [dict(r) for r in outs.mappings()], [dict(r) for r in rules.mappings()]
 
+    async def load_automation_events(self) -> list[dict[str, Any]]:
+        """Every output's events in position order (docs/specs/scheduled-events.md)."""
+        async with self.engine.connect() as conn:
+            res = await conn.execute(
+                select(automation_events).order_by(automation_events.c.position)
+            )
+            return [dict(r) for r in res.mappings()]
+
     async def save_automation(
-        self, output: dict[str, Any], rules: list[dict[str, Any]], audit: Audit
-    ) -> list[int]:
-        """Create or replace an output's settings and rules, keeping its pause, with the audit
-        row, in one transaction. Answers the new rules' ids in order."""
+        self,
+        output: dict[str, Any],
+        rules: list[dict[str, Any]],
+        events: list[dict[str, Any]],
+        audit: Audit,
+    ) -> tuple[list[int], list[int]]:
+        """Create or replace an output's settings, rules and events, keeping its pause and its
+        scheduled value, with the audit row, in one transaction. Answers the new rules' and
+        events' ids in order."""
         key = (output["device_id"], output["property"])
         async with self.engine.begin() as conn:
             where = and_(
@@ -1072,29 +1092,29 @@ class Storage:
                 await conn.execute(insert(automation_outputs).values(**output, paused_until=None))
             else:
                 await conn.execute(update(automation_outputs).where(where).values(**output))
-            await conn.execute(
-                delete(automation_rules).where(
-                    automation_rules.c.device_id == key[0], automation_rules.c.property == key[1]
+            ids: list[list[int]] = []
+            for table, rows in ((automation_rules, rules), (automation_events, events)):
+                await conn.execute(
+                    delete(table).where(table.c.device_id == key[0], table.c.property == key[1])
                 )
-            )
-            ids: list[int] = []
-            for position, rule in enumerate(rules):
-                res = await conn.execute(
-                    insert(automation_rules).values(
-                        device_id=key[0], property=key[1], position=position, **rule
+                made: list[int] = []
+                for position, row in enumerate(rows):
+                    res = await conn.execute(
+                        insert(table).values(
+                            device_id=key[0], property=key[1], position=position, **row
+                        )
                     )
-                )
-                ids.append(int(res.inserted_primary_key[0]))  # type: ignore[index]
+                    made.append(int(res.inserted_primary_key[0]))  # type: ignore[index]
+                ids.append(made)
             await self._audit_in(conn, *audit)
-            return ids
+            return ids[0], ids[1]
 
     async def delete_automation(self, device_id: str, prop: str, audit: Audit) -> None:
         async with self.engine.begin() as conn:
-            await conn.execute(
-                delete(automation_rules).where(
-                    automation_rules.c.device_id == device_id, automation_rules.c.property == prop
+            for table in (automation_rules, automation_events):
+                await conn.execute(
+                    delete(table).where(table.c.device_id == device_id, table.c.property == prop)
                 )
-            )
             await conn.execute(
                 delete(automation_outputs).where(
                     automation_outputs.c.device_id == device_id,
@@ -1108,6 +1128,24 @@ class Storage:
     ) -> None:
         """Store an output's pause (None: no pause), with the audit row if any, in one
         transaction."""
+        await self._update_output(device_id, prop, {"paused_until": until}, audit)
+
+    async def set_automation_scheduled(
+        self, device_id: str, prop: str, value: str | None, at: datetime | None
+    ) -> None:
+        """Store an output's scheduled value and the instant of the occurrence that set it."""
+        await self._update_output(device_id, prop, {"scheduled": value, "scheduled_at": at}, None)
+
+    async def take_automation_event(
+        self, device_id: str, prop: str, values: dict[str, Any], audit: Audit | None
+    ) -> None:
+        """Store what taking an output's occurrences changed (`events_through`, and its
+        scheduled value and pause when one acted), with its audit row, in one transaction."""
+        await self._update_output(device_id, prop, values, audit)
+
+    async def _update_output(
+        self, device_id: str, prop: str, values: dict[str, Any], audit: Audit | None
+    ) -> None:
         async with self.engine.begin() as conn:
             await conn.execute(
                 update(automation_outputs)
@@ -1115,10 +1153,31 @@ class Storage:
                     automation_outputs.c.device_id == device_id,
                     automation_outputs.c.property == prop,
                 )
-                .values(paused_until=until)
+                .values(**values)
             )
             if audit is not None:
                 await self._audit_in(conn, *audit)
+
+    async def schedule_basis(self) -> Any:
+        return await self._get_kv(SCHEDULE_BASIS_KEY)
+
+    async def set_schedule_basis(self, basis: dict[str, Any], through: datetime | None) -> None:
+        """Store the schedule basis in force and, when ``through`` is given, set every output's
+        `events_through` to it, in one transaction (docs/specs/scheduled-events.md, Behavior
+        3)."""
+        async with self.engine.begin() as conn:
+            await self._set_kv(conn, SCHEDULE_BASIS_KEY, basis)
+            if through is not None:
+                await conn.execute(update(automation_outputs).values(events_through=through))
+
+    async def fill_events_through(self, through: datetime) -> None:
+        """Set `events_through` where it is not set yet."""
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(automation_outputs)
+                .where(automation_outputs.c.events_through.is_(None))
+                .values(events_through=through)
+            )
 
     # ---------------------------------------------------------------- audit
     async def audit(

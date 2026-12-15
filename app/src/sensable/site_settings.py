@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Site settings (docs/specs/site-settings.md): the defaults each user's preferences start
-from and how the installed app presents itself, which have no `config/sensable.yaml` key and take
-the built-in values until stored; and the site's name and time zone (docs/specs/site-area.md)
-and its temperature unit and retention (docs/specs/units-retention.md), which the file sets
-until an admin moves each area into Sensable; and the app's own name (docs/specs/app-name.md), which
-only the file sets and the database keeps.
+"""Site settings (docs/specs/site-settings.md): the defaults each user's preferences start from and
+how the installed app presents itself, which have no `config/sensable.yaml` key and take the
+built-in values until stored; and the site's name, time zone and location (docs/specs/site-area.md,
+docs/specs/scheduled-events.md) and its temperature unit and retention
+(docs/specs/units-retention.md), which the file sets until an admin moves each area into Sensable;
+and the app's own name (docs/specs/app-name.md), which only the file sets and the database keeps.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
 from .bus import Bus
 from .config import SiteConfig, fmt_duration, parse_duration
 from .push import DEFAULT_PREFS
-from .storage.repo import SITE_SOURCE_KEY, UNITS_RETENTION_SOURCE_KEY, Storage
+from .schedule import Basis
+from .storage.repo import SITE_LOCATION_KEY, SITE_SOURCE_KEY, UNITS_RETENTION_SOURCE_KEY, Storage
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +28,7 @@ DEFAULT_KEYS = {
     "push": ("enabled", "min_severity", "resolved", "sticky_critical"),
     "display": ("theme", "clock", "range_hours"),
 }
+LOCATION_KEYS = ("latitude", "longitude")
 BRANDING = {"description": "Sensor monitoring and alerts", "theme_color": "#0f1416"}
 DEFAULT_APP_NAME = "Sensable"
 
@@ -34,7 +37,9 @@ def built_in_defaults() -> dict[str, dict[str, Any]]:
     return {g: {k: DEFAULT_PREFS[g][k] for k in keys} for g, keys in DEFAULT_KEYS.items()}
 
 
-SWITCH_FIRST = "the name and time zone are set in config/sensable.yaml; move them here first"
+SWITCH_FIRST = (
+    "the name, time zone and location are set in config/sensable.yaml; move them here first"
+)
 UNITS_RETENTION_FIRST = (
     "the temperature unit and retention are set in config/sensable.yaml; move them here first"
 )
@@ -58,6 +63,7 @@ class SiteSettings:
         self.user_defaults = built_in_defaults()
         self.branding = dict(BRANDING)
         self.site = {"name": cfg.site.name, "timezone": cfg.site.timezone}
+        self.location = {"latitude": cfg.site.latitude, "longitude": cfg.site.longitude}
         self.site_database = False
         self.units = {"temperature": cfg.units.temperature}
         self.retention = {
@@ -66,6 +72,16 @@ class SiteSettings:
         }
         self.units_retention_database = False
         self.lock = asyncio.Lock()
+        # Called after a change to the site's time zone or location, under no lock.
+        self.listeners: list[Callable[[], Awaitable[None]]] = []
+
+    @property
+    def has_location(self) -> bool:
+        return self.location["latitude"] is not None
+
+    def basis(self) -> Basis:
+        """What the site's scheduled events are computed from."""
+        return Basis(self.site["timezone"], self.location["latitude"], self.location["longitude"])
 
     @property
     def site_source(self) -> str:
@@ -95,10 +111,12 @@ class SiteSettings:
             self.branding = {**BRANDING, **b}
         if stored.get(SITE_SOURCE_KEY) == "database":
             self.site = dict(stored["site"])
+            self.location = dict(stored.get(SITE_LOCATION_KEY) or dict.fromkeys(LOCATION_KEYS))
             self.site_database = True
             if "site" in self.cfg.model_fields_set:
                 log.warning(
-                    "ignoring site in config/sensable.yaml: the name and time zone are set in Sensable "
+                    "ignoring site in config/sensable.yaml: the name, time zone and location are "
+                    "set in Sensable "
                     "(docs/specs/site-area.md)"
                 )
         if stored.get(UNITS_RETENTION_SOURCE_KEY) == "database":
@@ -117,23 +135,28 @@ class SiteSettings:
         return {
             "user_defaults": {g: dict(v) for g, v in self.user_defaults.items()},
             "branding": dict(self.branding),
-            "site": dict(self.site),
+            "site": {**self.site, **self.location},
             "site_source": self.site_source,
             "units": dict(self.units),
             "retention": dict(self.retention),
             "units_retention_source": self.units_retention_source,
         }
 
-    def plan_import(self) -> dict[str, str]:
+    def plan_import(self) -> dict[str, Any]:
         if self.site_database:
-            raise SiteSettingsError(409, "the name and time zone are already managed here")
-        return dict(self.site)
+            raise SiteSettingsError(
+                409, "the name, time zone and location are already managed here"
+            )
+        return {**self.site, **self.location}
 
-    async def import_(self, actor: str) -> dict[str, str]:
+    async def import_(self, actor: str) -> dict[str, Any]:
         async with self.lock:
             values = self.plan_import()
+            rows: dict[str, Any] = {"site": dict(self.site)}
+            if self.has_location:
+                rows[SITE_LOCATION_KEY] = dict(self.location)
             await self.storage.save_site_settings(
-                {"site": values}, [(actor, "site.import", None, values)], switch=SITE_SOURCE_KEY
+                rows, [(actor, "site.import", None, values)], switch=SITE_SOURCE_KEY
             )
             self.site_database = True
             self.bus.publish("site", {})
@@ -179,13 +202,31 @@ class SiteSettings:
                         new[area][key] = value
                         detail = {"value": value, **({"was": was} if area == "retention" else {})}
                         changed.append((f"{area}.{key}", detail))
+            site = {k: new["site"][k] for k in ("name", "timezone")}
+            location = {k: new["site"][k] for k in LOCATION_KEYS}
+            if (location["latitude"] is None) != (location["longitude"] is None):
+                raise SiteSettingsError(
+                    422, "latitude and longitude are set together or not at all"
+                )
             if not changed:
                 return
-            areas = {target.split(".")[0] for target, _ in changed}
+            targets = {target for target, _ in changed}
+            rows = {a: new[a] for a in sorted({t.split(".")[0] for t in targets} - {"site"})}
+            if targets & {"site.name", "site.timezone"}:
+                rows["site"] = site
+            moved = bool(targets & {"site.latitude", "site.longitude"})
+            unset = location["latitude"] is None
+            if moved and not unset:
+                rows[SITE_LOCATION_KEY] = location
             await self.storage.save_site_settings(
-                {a: new[a] for a in sorted(areas)},
+                rows,
                 [(actor, "site_settings.update", t, d) for t, d in changed],
+                remove=[SITE_LOCATION_KEY] if moved and unset else [],
             )
             self.user_defaults, self.branding = new["user_defaults"], new["branding"]
-            self.site, self.units, self.retention = new["site"], new["units"], new["retention"]
+            self.site, self.location = site, location
+            self.units, self.retention = new["units"], new["retention"]
             self.bus.publish("site", {})
+        if targets & {"site.timezone", "site.latitude", "site.longitude"}:
+            for listener in self.listeners:
+                await listener()

@@ -25,7 +25,7 @@ const BUILT_IN: SiteSettings = {
     display: { theme: 'system', clock: null, range_hours: 24 },
   },
   branding: { description: 'Zigbee sensor monitoring and alerts', theme_color: '#0f1416' },
-  site: { name: 'Test Site', timezone: 'America/Chicago' },
+  site: { name: 'Test Site', timezone: 'America/Chicago', latitude: null, longitude: null },
   site_source: 'config',
   units: { temperature: 'fahrenheit' },
   retention: { raw_messages: '20d', readings: '100d' },
@@ -139,8 +139,9 @@ test('a reload on the site event keeps a group with unsaved edits', async () => 
   expect((defaults().getByLabelText('Theme') as HTMLSelectElement).value).toBe('dark');
 });
 
-// ---------------------------------------------------------------- name and time zone
-const naming = () => group('Name and time zone');
+// ---------------------------------------------------------------- name, time zone and location
+// docs/specs/scheduled-events.md, Behavior 1.
+const naming = () => group('Name, time zone and location');
 const dialog = (text: string) =>
   [...document.querySelectorAll('dialog')].find((d) => d.textContent!.includes(text))!;
 const flat = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
@@ -151,28 +152,35 @@ test('before the switch it shows the values in force and offers the switch', asy
       path === '/site/import' ? structuredClone(answer.site) : structuredClone(answer),
     ),
   );
+  answer.site = { ...answer.site, latitude: 41.88, longitude: -87.63 };
   await shown();
   const n = naming();
   expect(n.queryByRole('textbox')).toBeNull();
   expect(flat(n.getByText(/Test Site/).closest('fieldset')!)).toContain('America/Chicago');
-  await fireEvent.click(n.getByRole('button', { name: 'Manage name and time zone in Sensable' }));
+  await fireEvent.click(
+    n.getByRole('button', { name: 'Manage name, time zone and location in Sensable' }),
+  );
   await settle();
   expect(calls.get).toHaveBeenCalledWith('/site/import');
   const d = dialog('This copies these values');
   expect(d.open).toBe(true);
   expect(flat(d)).toContain('Name: Test Site');
   expect(flat(d)).toContain('Time zone: America/Chicago');
+  expect(flat(d)).toContain('Latitude: 41.88');
+  expect(flat(d)).toContain('Longitude: -87.63');
   expect(flat(d)).toContain('This is one-way');
   await fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
   await settle();
   expect(calls.send).toHaveBeenCalledWith('POST', '/site/import');
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toContain('managed in Sensable now');
+  expect(screen.getByRole('status').textContent).toBe(
+    'The name, time zone and location are managed in Sensable now.',
+  );
 });
 
 test('after the switch, a name field and a zone list with UTC first', async () => {
   answer.site_source = 'database';
-  answer.site = { name: 'Test Site', timezone: 'Etc/GMT+5' };
+  answer.site = { name: 'Test Site', timezone: 'Etc/GMT+5', latitude: 41.88, longitude: -87.63 };
   await shown();
   const n = naming();
   expect((n.getByLabelText('Name') as HTMLInputElement).value).toBe('Test Site');
@@ -183,23 +191,57 @@ test('after the switch, a name field and a zone list with UTC first', async () =
   expect(options).toEqual(expect.arrayContaining(['America/Chicago', 'Europe/Paris', 'Etc/GMT+5']));
   expect(options.filter((o) => o === 'UTC')).toHaveLength(1);
   expect(n.queryByRole('button', { name: /manage name/i })).toBeNull();
+  expect((n.getByLabelText('Latitude') as HTMLInputElement).value).toBe('41.88');
+  expect((n.getByLabelText('Longitude') as HTMLInputElement).value).toBe('-87.63');
+  expect(n.getByText(/sunrise and sunset events need/i)).toBeTruthy();
+});
+
+test('with no location set the fields are empty', async () => {
+  answer.site_source = 'database';
+  await shown();
+  const n = naming();
+  expect((n.getByLabelText('Latitude') as HTMLInputElement).value).toBe('');
+  expect((n.getByLabelText('Longitude') as HTMLInputElement).value).toBe('');
 });
 
 test('saving sends the name and zone, and UTC can be chosen after another zone', async () => {
   answer.site_source = 'database';
-  answer.site = { name: 'Test Site', timezone: 'Europe/Paris' };
+  answer.site = { name: 'Test Site', timezone: 'Europe/Paris', latitude: null, longitude: null };
   await shown();
   const n = naming();
   await fireEvent.input(n.getByLabelText('Name'), { target: { value: 'Greenhouse' } });
   await fireEvent.change(n.getByLabelText('Time zone'), { target: { value: 'UTC' } });
-  answer.site = { name: 'Greenhouse', timezone: 'UTC' };
-  await fireEvent.click(n.getByRole('button', { name: 'Save name and time zone' }));
+  answer.site = { name: 'Greenhouse', timezone: 'UTC', latitude: null, longitude: null };
+  await fireEvent.click(n.getByRole('button', { name: 'Save name, time zone and location' }));
   await settle();
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
-    site: { name: 'Greenhouse', timezone: 'UTC' },
+    site: { name: 'Greenhouse', timezone: 'UTC', latitude: null, longitude: null },
   });
-  expect(screen.getByRole('status').textContent).toBe('Name and time zone saved.');
+  expect(screen.getByRole('status').textContent).toBe('Name, time zone and location saved.');
   expect((n.getByLabelText('Time zone') as HTMLSelectElement).value).toBe('UTC');
+});
+
+test('saving sends the latitude and longitude as numbers, and clearing them sends null', async () => {
+  answer.site_source = 'database';
+  await shown();
+  const n = naming();
+  await fireEvent.input(n.getByLabelText('Latitude'), { target: { value: '41.88' } });
+  await fireEvent.input(n.getByLabelText('Longitude'), { target: { value: '-87.63' } });
+  answer.site = { ...answer.site, latitude: 41.88, longitude: -87.63 };
+  await fireEvent.click(n.getByRole('button', { name: 'Save name, time zone and location' }));
+  await settle();
+  expect(calls.send).toHaveBeenLastCalledWith('PATCH', '/site/settings', {
+    site: { name: 'Test Site', timezone: 'America/Chicago', latitude: 41.88, longitude: -87.63 },
+  });
+  expect((n.getByLabelText('Latitude') as HTMLInputElement).value).toBe('41.88');
+  await fireEvent.input(n.getByLabelText('Latitude'), { target: { value: '' } });
+  await fireEvent.input(n.getByLabelText('Longitude'), { target: { value: '' } });
+  answer.site = { ...answer.site, latitude: null, longitude: null };
+  await fireEvent.click(n.getByRole('button', { name: 'Save name, time zone and location' }));
+  await settle();
+  expect(calls.send).toHaveBeenLastCalledWith('PATCH', '/site/settings', {
+    site: { name: 'Test Site', timezone: 'America/Chicago', latitude: null, longitude: null },
+  });
 });
 
 test('a refused name shows the reason in its group and keeps what was typed', async () => {
@@ -208,7 +250,7 @@ test('a refused name shows the reason in its group and keeps what was typed', as
   calls.send.mockRejectedValueOnce(new ApiError(422, 'name: must be one line of printable text'));
   const n = naming();
   await fireEvent.input(n.getByLabelText('Name'), { target: { value: 'Bad\u202ename' } });
-  await fireEvent.click(n.getByRole('button', { name: 'Save name and time zone' }));
+  await fireEvent.click(n.getByRole('button', { name: 'Save name, time zone and location' }));
   await settle();
   expect(n.getByRole('alert').textContent).toContain('Not saved');
   expect((n.getByLabelText('Name') as HTMLInputElement).value).toBe('Bad\u202ename');
@@ -218,7 +260,7 @@ test('a reload on the site event keeps an unsaved name', async () => {
   answer.site_source = 'database';
   await shown();
   await fireEvent.input(naming().getByLabelText('Name'), { target: { value: 'Mine' } });
-  answer.site = { name: 'Theirs', timezone: 'UTC' };
+  answer.site = { name: 'Theirs', timezone: 'UTC', latitude: null, longitude: null };
   app.site = { name: 'Theirs' } as unknown as Site;
   await settle();
   expect((naming().getByLabelText('Name') as HTMLInputElement).value).toBe('Mine');

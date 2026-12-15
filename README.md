@@ -129,7 +129,7 @@ version beside the running one (the app runs as two colors, `app-blue` and `app-
 | File | What goes there | In git? |
 |---|---|---|
 | `.env` | domain, TLS mode, sign-in provider, coordinator port and type, Zigbee channel | **no** |
-| `config/sensable.yaml` | **admins**, the app's own name, and other users, the site name and time zone, temperature unit, retention, locations, device settings and labels, and alert rules until an admin moves each into Sensable | **no** |
+| `config/sensable.yaml` | **admins**, the app's own name, and other users, the site name, time zone and location, temperature unit, retention, locations, device settings and labels, and alert rules until an admin moves each into Sensable | **no** |
 | `secrets/` | generated passwords and keys | **no** |
 | `data/` | databases, Zigbee network state, certificates | **no** |
 
@@ -139,8 +139,8 @@ sees raw messages and the optional Z2M route, and pairs and removes devices when
 Device control, pairing and firmware updates come from `features` in `config/sensable.yaml`, and
 metrics from `SENSABLE_METRICS_ENABLED`, until an admin moves them into Sensable under **Admin →
 Features**; from then on admins turn each on and off there ([spec](docs/specs/features-switch.md)). **Admin → Site**
-sets the site's name and time zone ([spec](docs/specs/site-area.md)) and its temperature unit and
-how long raw messages and readings are kept ([spec](docs/specs/units-retention.md)), each once an
+sets the site's name, time zone and location ([spec](docs/specs/site-area.md)) and its
+temperature unit and how long raw messages and readings are kept ([spec](docs/specs/units-retention.md)), each once an
 admin moves it there from the file. It also sets the defaults for each user's notification and
 display preferences, which a user's own choice overrides, and the installed app's description and
 theme color ([spec](docs/specs/site-settings.md)). **Admin → Users** moves viewers and operators

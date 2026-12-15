@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rules that set a device's on/off property from sensor readings.
+"""Rules and scheduled events that set a device's on/off property.
 
-Spec: docs/specs/automations.md. Rules act while their condition holds; each output names the
-value that wins when its rules disagree and a fallback for when a sensor goes quiet; a hand
-switch pauses an output for a while, and a command from the app ends the pause.
+Specs: docs/specs/automations.md and docs/specs/scheduled-events.md. Rules act while their
+condition holds; each output names the value that wins when its rules disagree and a fallback
+for when a sensor goes quiet; an event sets the output once, at its time, and its value is
+wanted while no rule asks for anything. A hand switch pauses an output for a while, and a
+command from the app ends the pause. A value the device does not follow is tried again on a
+back-off.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from .remote import setting_type
+from .schedule import DAYS, Basis, Event, Occurrence, due, next_occurrence
 from .storage.repo import utcnow
 
 if TYPE_CHECKING:
@@ -30,8 +35,11 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 OnOff = Literal["on", "off"]
-Reason = Literal["rule", "fallback", "winner", "idle", "paused", "control_off"]
+Reason = Literal["rule", "fallback", "winner", "event", "idle", "paused", "control_off"]
 TICK = 30.0
+# The wait after each try of the same value before the next (docs/specs/scheduled-events.md,
+# Behavior 9); the last repeats.
+BACKOFF = tuple(timedelta(minutes=m) for m in (1, 2, 4, 8, 16, 30))
 
 
 @dataclass(eq=False)
@@ -77,17 +85,46 @@ class Output:
     pause_for: int
     paused_until: datetime | None
     rules: list[Rule]
+    events: list[Event] = field(default_factory=list)
+    events_through: datetime | None = None  # occurrences up to here have been taken
+    scheduled: OnOff | None = None  # the last occurrence's value, while it is wanted
+    scheduled_at: datetime | None = None
+    next: Occurrence | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Evaluate once more, at this time, when the evaluation holding the lock ends.
     again: datetime | None = None
+    take: bool = False  # take due occurrences in the next evaluation
     # Serializes the pause's writes, so they commit in the order memory changed.
     writes: asyncio.Lock = field(default_factory=asyncio.Lock)
     deleted: bool = False
-    tried: Any = None  # the raw value sent since the device last reported
     unwritten: bool = False  # a pause set in memory and not yet stored
+    dropped: bool = False  # a scheduled value dropped in memory and not yet stored
+    # The last try: its raw value, its start and its back-off step (Behavior 9).
+    try_value: Any = None
+    try_at: datetime | None = None
+    step: int = 0
+    # Tries for the current wanted value the device has not followed (Behavior 10).
+    trying_value: OnOff | None = None
+    trying_since: datetime | None = None
+    tries: int = 0
     status: Status | None = None
     since: datetime | None = None  # when the status last changed
-    published: tuple[Status | None, datetime | None] | None = None
+    published: tuple[Any, ...] | None = None
+
+    def snapshot(self) -> tuple[Any, ...]:
+        """What a page shows: a change publishes `automation` (Behavior 11)."""
+        return (
+            self.status,
+            self.paused_until,
+            self.scheduled,
+            self.scheduled_at,
+            self.next,
+            self.trying_since,
+            self.tries,
+        )
+
+    def clear_tries(self) -> None:
+        self.trying_value, self.trying_since, self.tries = None, None, 0
 
     def out(self) -> dict[str, Any]:
         status = self.status or Status("idle")
@@ -98,14 +135,35 @@ class Output:
             "pause_for": self.pause_for,
             "paused_until": self.paused_until.isoformat() if self.paused_until else None,
             "rules": [r.out() for r in self.rules],
+            "events": [e.out() for e in self.events],
+            "scheduled": (
+                {"value": self.scheduled, "at": self.scheduled_at}
+                if self.scheduled is not None
+                else None
+            ),
+            "next": {"value": self.next.value, "at": self.next.at} if self.next else None,
             "status": {
                 "reason": status.reason,
                 "value": status.value,
                 "rule": status.rule,
                 "sensor": status.sensor,
                 "since": self.since.isoformat() if self.since else None,
+                "trying_since": self.trying_since,
+                "tries": self.tries,
             },
         }
+
+
+def event_of(row: dict[str, Any]) -> Event:
+    days = row["days"].split(",") if isinstance(row["days"], str) else row["days"]
+    return Event(
+        row["set"], row["at"], row["time"], row["offset"], frozenset(days), row.get("id", 0)
+    )
+
+
+def event_row(e: dict[str, Any]) -> dict[str, Any]:
+    days = ",".join(d for d in DAYS if d in e["days"])
+    return {"set": e["set"], "at": e["at"], "time": e["time"], "offset": e["offset"], "days": days}
 
 
 def raw_value(dev: Device, prop: str, value: OnOff) -> Any:
@@ -137,6 +195,7 @@ class Automations:
         features: Features,
         transports: Transports,
         commands: CommandTracker,
+        basis: Callable[[], Basis],
     ) -> None:
         self.registry = registry
         self.settings = settings
@@ -146,6 +205,7 @@ class Automations:
         self.features = features
         self.transports = transports
         self.commands = commands
+        self.basis = basis
         self.outputs: dict[tuple[str, str], Output] = {}
         self._awaiting: set[str] = set()  # quiet until their next real report
         self._seen: set[str] = set()  # devices that have reported since startup
@@ -166,6 +226,9 @@ class Automations:
                     r["set"],
                 )
             )
+        events: dict[tuple[str, str], list[Event]] = {}
+        for e in await self.storage.load_automation_events():
+            events.setdefault((e["device_id"], e["property"]), []).append(event_of(e))
         self.outputs = {
             (o["device_id"], o["property"]): Output(
                 o["device_id"],
@@ -175,9 +238,44 @@ class Automations:
                 o["pause_for"],
                 o["paused_until"],
                 by_key.get((o["device_id"], o["property"]), []),
+                events.get((o["device_id"], o["property"]), []),
+                o["events_through"],
+                o["scheduled"],
+                o["scheduled_at"],
             )
             for o in outs
         }
+        now = utcnow()
+        await self._check_basis(now)
+        if any(o.events_through is None for o in self.outputs.values()):
+            await self.storage.fill_events_through(now)
+            for o in self.outputs.values():
+                o.events_through = o.events_through or now
+
+    async def _check_basis(self, now: datetime) -> bool:
+        """Store the schedule basis in force; when it differs from the stored one, every
+        output's events are taken from ``now`` on (Behavior 3). Whether it differed."""
+        current = self.basis().out()
+        stored = await self.storage.schedule_basis()
+        if stored == current:
+            return False
+        if stored is None:
+            await self.storage.set_schedule_basis(current, None)
+            return False
+        await self.storage.set_schedule_basis(current, now)
+        for out in self.outputs.values():
+            out.events_through = now
+        return True
+
+    async def basis_changed(self) -> None:
+        """After a change to the site's time zone or location (Behavior 3)."""
+        now = utcnow()
+        if not await self._check_basis(now):
+            return
+        basis = self.basis()
+        for out in list(self.outputs.values()):
+            out.next = next_occurrence(out.events, basis, now) if out.events else None
+            await self.evaluate(out, now)
 
     async def run(self, interval: float = TICK) -> None:
         while True:
@@ -188,10 +286,17 @@ class Automations:
                 log.exception("automation tick failed")
 
     async def tick(self, now: datetime | None = None) -> None:
+        """Take due occurrences and evaluate each output; a failure stays with its output
+        (Behavior 18)."""
         now = now or utcnow()
         for out in list(self.outputs.values()):
-            await self._write_pause(out)
-            await self.evaluate(out, now)
+            try:
+                await self._write_pause(out)
+                await self._write_drop(out)
+                await self.evaluate(out, now, take=True)
+                await self._write_drop(out)
+            except Exception:
+                log.exception("automation for %s %s failed", out.device, out.property)
 
     # ------------------------------------------------------------------ managing
     def for_device(self, device: str) -> list[Output]:
@@ -207,9 +312,12 @@ class Automations:
         fallback: OnOff,
         pause_for: int,
         rules: list[dict[str, Any]],
+        events: list[dict[str, Any]],
         actor: str,
         detail: dict[str, Any],
     ) -> Output:
+        """Store the output's settings, rules and events. What its old events made due is
+        taken first; the new ones are taken from now on (Behavior 6)."""
         rows = [
             {
                 "sensor_id": r["sensor"],
@@ -221,29 +329,45 @@ class Automations:
             }
             for r in rules
         ]
-        ids = await self.storage.save_automation(
-            {
-                "device_id": device,
-                "property": prop,
-                "winner": winner,
-                "fallback": fallback,
-                "pause_for": pause_for,
-            },
-            rows,
-            (actor, "automation.update", device, detail),
-        )
-        new = [
-            Rule(i, r["sensor"], r["property"], r["op"], r["value"], r["hold"], r["set"])
-            for i, r in zip(ids, rules, strict=True)
-        ]
+        event_rows = [event_row(e) for e in events]
         out = self.outputs.get((device, prop))
+        now = utcnow()
         if out is None:
-            out = Output(device, prop, winner, fallback, pause_for, None, new)
+            out = Output(device, prop, winner, fallback, pause_for, None, [])
+        async with out.lock:
+            if out.events:
+                await self._take(out, now)
+            rule_ids, event_ids = await self.storage.save_automation(
+                {
+                    "device_id": device,
+                    "property": prop,
+                    "winner": winner,
+                    "fallback": fallback,
+                    "pause_for": pause_for,
+                    "events_through": now,
+                },
+                rows,
+                event_rows,
+                (actor, "automation.update", device, detail),
+            )
+            out.winner, out.fallback, out.pause_for = winner, fallback, pause_for
+            out.rules = [
+                Rule(i, r["sensor"], r["property"], r["op"], r["value"], r["hold"], r["set"])
+                for i, r in zip(rule_ids, rules, strict=True)
+            ]
+            out.events = [
+                event_of({**r, "id": i}) for i, r in zip(event_ids, event_rows, strict=True)
+            ]
+            out.events_through = now
+            out.next = next_occurrence(out.events, self.basis(), now) if out.events else None
+            out.try_value = None
+            out.clear_tries()
+            if not out.events and out.scheduled is not None:
+                self._drop(out)
             self.outputs[(device, prop)] = out
-        else:
-            out.winner, out.fallback, out.pause_for, out.rules = winner, fallback, pause_for, new
+        await self._write_drop(out)
         out.published = None  # one event for the save, below, not a second for its status
-        await self.evaluate(out, utcnow())
+        await self.evaluate(out, now)
         self.bus.publish("automation", {"device": device})
         return out
 
@@ -254,6 +378,15 @@ class Automations:
         out.deleted = True  # an evaluation already under way sends nothing more
         del self.outputs[(out.device, out.property)]
         self.bus.publish("automation", {"device": out.device})
+
+    async def commanded(self, out: Output, actor: str) -> None:
+        """A command from the app for the output's property: it drops the scheduled value and
+        ends the pause (Behavior 7)."""
+        if out.scheduled is not None:
+            self._drop(out)
+            await self._write_drop(out)
+        await self.resume(out, actor)
+        await self.evaluate(out, utcnow())
 
     async def resume(self, out: Output, actor: str) -> None:
         """End the output's pause, if it has one, and evaluate it."""
@@ -279,7 +412,8 @@ class Automations:
         for out in self.outputs.values():
             if out.device != dev.id:
                 continue
-            out.tried = None
+            if was_quiet:
+                out.try_value = None  # back from quiet: the next try starts at once
             prop = out.property
             if (
                 prop in payload
@@ -293,6 +427,8 @@ class Automations:
                 out.paused_until = now + timedelta(seconds=out.pause_for)
                 out.unwritten = True
                 self.commands.replace(dev.id, prop)
+                if out.scheduled is not None:
+                    self._drop(out)
         self._seen.add(dev.id)
         self._awaiting.discard(dev.id)
 
@@ -309,6 +445,8 @@ class Automations:
             await self._write_pause(out)
         for out in self._touching(dev.id):
             await self.evaluate(out, now)
+        for out in self._touching(dev.id):
+            await self._write_drop(out)
 
     async def on_availability(self, dev: Device, state: str, now: datetime) -> None:
         if state == "offline":
@@ -317,19 +455,84 @@ class Automations:
             await self.evaluate(out, now)
 
     # ------------------------------------------------------------------ evaluation
-    async def evaluate(self, out: Output, now: datetime) -> None:
-        """Evaluate the output; one evaluation at a time, and a request made meanwhile runs
-        once more after it rather than waiting (Behavior 3)."""
+    async def evaluate(self, out: Output, now: datetime, take: bool = False) -> None:
+        """Evaluate the output, first taking its due occurrences when ``take``; one evaluation
+        at a time, and a request made meanwhile runs once more after it rather than waiting
+        (docs/specs/automations.md, Behavior 3)."""
+        if take:
+            out.take = True
         if out.lock.locked():
             out.again = now
             return
         async with out.lock:
             while True:
                 out.again = None
+                if out.take:
+                    out.take = False
+                    await self._take(out, now)
                 await self._evaluate(out, now)
+                self._publish(out)
                 if out.again is None:
                     return
                 now = out.again
+
+    def _publish(self, out: Output) -> None:
+        snap = out.snapshot()
+        if out.deleted or out.published == snap:
+            return
+        if out.published is not None:
+            self.bus.publish("automation", {"device": out.device})
+        out.published = snap
+
+    async def _take(self, out: Output, now: datetime) -> None:
+        """Make the latest due occurrence the scheduled value, ending any pause, and work out
+        the next one (docs/specs/scheduled-events.md, Behavior 6). Called under the output's
+        lock."""
+        if not out.events:
+            out.next = None
+            return
+        basis = self.basis()
+        out.next = next_occurrence(out.events, basis, now)
+        after = out.events_through or now
+        occ = due(out.events, basis, after, now)
+        if occ is None:
+            out.events_through = max(after, now)
+            return
+        async with out.writes:
+            if not self.features.control:
+                values: dict[str, Any] = {"events_through": now}
+                await self.storage.take_automation_event(out.device, out.property, values, None)
+                out.events_through = now
+                return
+            had_pause = out.paused_until is not None
+            ended = out.paused_until is not None and out.paused_until > now
+            values = {"events_through": now, "scheduled": occ.value, "scheduled_at": occ.at}
+            if had_pause:
+                values["paused_until"] = None
+            detail = {
+                "property": out.property,
+                "value": occ.value,
+                "at": occ.at.isoformat(),
+                "ended_pause": ended,
+            }
+            audit = ("sensable", "automation.event", out.device, detail)
+            await self.storage.take_automation_event(out.device, out.property, values, audit)
+            out.events_through = now
+            out.scheduled, out.scheduled_at, out.dropped = occ.value, occ.at, False
+            if had_pause:
+                out.paused_until, out.unwritten = None, False
+
+    def _drop(self, out: Output) -> None:
+        """Drop the scheduled value in memory; `_write_drop` stores it (Behavior 7)."""
+        out.scheduled, out.scheduled_at, out.dropped = None, None, True
+
+    async def _write_drop(self, out: Output) -> None:
+        async with out.writes:
+            if not out.dropped or out.deleted:
+                return
+            if out.scheduled is None:
+                await self.storage.set_automation_scheduled(out.device, out.property, None, None)
+            out.dropped = False
 
     async def _evaluate(self, out: Output, now: datetime) -> None:
         if out.deleted:
@@ -344,16 +547,17 @@ class Automations:
                         )
                     if out.paused_until == until:
                         out.paused_until, out.unwritten = None, False
+        dev = self.registry.get(out.device)
+        if out.scheduled is not None and (not self.features.control or self._has(out, dev, now)):
+            self._drop(out)
         status = self._status(out, now)
         if status != out.status:
             out.status, out.since = status, now
-        if out.published != (out.status, out.paused_until):
-            if out.published is not None:
-                self.bus.publish("automation", {"device": out.device})
-            out.published = (out.status, out.paused_until)
+        if out.trying_value != status.value:
+            out.clear_tries()
+            out.trying_value = status.value
         if status.value is None:
             return
-        dev = self.registry.get(out.device)
         if dev is None or self._quiet(dev, now) or self.settings.hidden(dev):
             return
         spec = dev.properties.get(out.property)
@@ -362,13 +566,25 @@ class Automations:
             return  # an override made it something else; it acts once it qualifies again
         wanted = raw_value(dev, out.property, status.value)
         if dev.state.get(out.property) == wanted:
+            out.clear_tries()
+            out.trying_value = status.value
+            out.try_value = None  # followed: a later try starts at once
             return
         conn = self.transports.owner(dev)
         if conn is None or conn.client is None:
             return  # not connected: the first tick after connecting acts
-        if self.commands.pending(dev.id, out.property) is not None or out.tried == wanted:
+        if self.commands.pending(dev.id, out.property) is not None:
             return
-        out.tried = wanted
+        if out.try_value == wanted:
+            assert out.try_at is not None
+            if now - out.try_at < BACKOFF[out.step]:
+                return
+            out.step = min(out.step + 1, len(BACKOFF) - 1)
+        else:
+            out.step = 0
+        out.try_value, out.try_at = wanted, now
+        out.trying_since = out.trying_since or now
+        out.tries += 1
         reason = status.rule if status.reason == "rule" else status.reason
         detail = {"property": out.property, "value": wanted, "reason": reason}
         await self.storage.audit("sensable", "automation.set", dev.id, detail)
@@ -383,6 +599,14 @@ class Automations:
         if out.paused_until is not None:
             self.commands.replace(dev.id, out.property)
 
+    def _has(self, out: Output, dev: Device | None, now: datetime) -> bool:
+        """Whether the device, not quiet, already has the scheduled value (Behavior 7)."""
+        if dev is None or out.scheduled is None or out.property not in dev.properties:
+            return False
+        if self._quiet(dev, now):
+            return False
+        return dev.state.get(out.property) == raw_value(dev, out.property, out.scheduled)
+
     def _status(self, out: Output, now: datetime) -> Status:
         if not self.features.control:
             return Status("control_off")
@@ -395,6 +619,8 @@ class Automations:
         holding = [r for r in out.rules if self._holds(r, now)]
         values = {r.set for r in holding}
         if not values:
+            if out.scheduled is not None:
+                return Status("event", out.scheduled)
             return Status("idle")
         if len(values) == 1:
             first = holding[0]

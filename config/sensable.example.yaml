@@ -20,6 +20,8 @@ version: 1
 site:                           # seeds a fresh install; Admin -> Site sets these once switched
   name: My Garden               # shown in the UI title and in notifications
   timezone: UTC                 # or a zone name such as America/Chicago, for display (storage is UTC)
+  # latitude: 41.9              # degrees north; with longitude, for sunrise and sunset events
+  # longitude: -87.6            # degrees east (west is negative); both or neither
 
 units:                          # seeds a fresh install; Admin -> Site sets these once switched
   temperature: celsius          # default display unit: celsius | fahrenheit (per-user override in UI)

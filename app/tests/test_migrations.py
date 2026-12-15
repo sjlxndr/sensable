@@ -1310,3 +1310,44 @@ def test_migration_0020_adds_device_kinds_and_its_downgrade_drops_them(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- 0021: automation events
+@pytest.mark.empty_schema
+def test_migration_0021_adds_events_and_scheduled_columns_and_its_downgrade_drops_them(
+    settings: Settings,
+) -> None:
+    """docs/specs/scheduled-events.md, Storage: the migration only adds."""
+    new_columns = {"events_through", "scheduled", "scheduled_at"}
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0020")
+            before = await conn.run_sync(names)
+            outputs = await conn.run_sync(columns, "automation_outputs")
+            assert "automation_events" not in before and not outputs & new_columns
+            await conn.run_sync(migrate, command.upgrade, "0021")
+            assert await conn.run_sync(names) == before | {"automation_events"}
+            assert await conn.run_sync(columns, "automation_outputs") == outputs | new_columns
+            assert await conn.run_sync(columns, "automation_events") == {
+                "id",
+                "device_id",
+                "property",
+                "position",
+                "at",
+                "time",
+                "offset",
+                "days",
+                "set",
+            }
+            await conn.run_sync(migrate, command.downgrade, "0020")
+            assert await conn.run_sync(names) == before
+            assert await conn.run_sync(columns, "automation_outputs") == outputs
+            await conn.run_sync(migrate, command.upgrade, "0021")
+        await eng.dispose()
+
+    asyncio.run(go())

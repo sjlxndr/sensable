@@ -12,6 +12,17 @@ All notable changes to this project are documented here. The format follows
   device that reports a number or an on/off value, bulbs included, from its Designation. Charts
   shade the periods a device of a kind is on, as they do for a powered appliance
   ([spec](docs/specs/designation-kinds.md)).
+- **Scheduled events.** An on/off control can be turned on or off at a time of day, or at
+  sunrise or sunset plus an offset, on chosen days, beside or instead of its rules. A hand
+  switch stands until the next event. Sunrise and sunset need the site's latitude and
+  longitude, set in Site settings once the name, time zone and location are managed in Sensable
+  ([spec](docs/specs/scheduled-events.md)).
+
+### Changed
+
+- **Automation sends keep trying.** A control that does not take a value an automation sent is
+  sent it again after waits of 1, 2, 4, 8 and 16 minutes between tries and then every 30 minutes,
+  rather than at each of its reports, and its rules say since when it has not followed (#193).
 
 ### Fixed
 

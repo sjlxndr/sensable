@@ -2,6 +2,10 @@
 
 Status: implemented (PR #192).
 
+Amended by [scheduled-events.md](scheduled-events.md): an output takes scheduled events beside its
+rules, and Behavior 3's one try per report becomes a back-off (#193). The PR that implements it
+lists the passages here it edited.
+
 ## Requirements as stated by the owner
 
 * "enable conditional changes to the controls. Example: Lower thermometer goes below 55, heater
@@ -62,10 +66,11 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ## Terms
 
-* An **output** is a property of a device that has rules. It must be a writable `binary`
-  property with both `value_on` and `value_off`, and not a setting on the device
-  (`RemoteSettings.is_setting`), so it is one the command route would send. Its two values are
-  **on** (`value_on`) and **off** (`value_off`).
+* An **output** is a property of a device that has rules (or events,
+  [scheduled-events.md](scheduled-events.md)). It must be a writable `binary` property with both
+  `value_on` and `value_off`, and not a setting on the device (`RemoteSettings.is_setting`), so it
+  is one the command route would send. Its two values are **on** (`value_on`) and **off**
+  (`value_off`).
 * A **rule** belongs to one output: a **sensor** device and one of its `numeric` properties
   (derived ones included, such as dew point, and the output device's own, such as a plug's
   `power`), `below` or `above`, a **value** in that property's unit, a **hold** from 0 to 24
@@ -100,22 +105,24 @@ Conflicts among the stated constraints, and how this spec settles each:
    2. the output's **fallback** while any of its rules reads a quiet sensor;
    3. the value its holding rules ask for, when they agree;
    4. the output's **winner** value, when they disagree;
-   5. none when no rule holds: the output stays as it is.
-3. Evaluation of one output is serialized by a lock per output. When the wanted value is not
-   none, differs from the output's last reported value, the output device is not quiet and not
-   hidden, zbui has no pending command for that device and property (`CommandTracker.pending`, a
-   new lookup), and zbui has not already tried this wanted value since the output device's last
-   real report, zbui sends it as the command route does: audited first as `automation.set`,
-   actor `zbui`, target the output device, detail `{"property", "value", "reason"}`; then
-   `Ingest.publish_set`; then `CommandTracker.record`, with no await between the two. After the
-   audit and again after the publish, the output's pause is checked in memory: a pause that
-   began meanwhile stops the send before the publish, or, after it, the new command is recorded
-   and at once ended as replaced, so it is not resent and its value, still on the wire, is not
-   taken for a hand switch when the device reports it. One try is one tracked command, with
-   `CommandTracker`'s own resends; no new one follows until the device reports or the wanted
-   value changes. A publish that fails is logged as a warning and counts as the try. `reason` is
-   the id of the first holding rule, by position, that asks for the value, `"winner"` when the
-   holding rules disagree, or `"fallback"`.
+   5. none when no rule holds: the output stays as it is (amended by
+      [scheduled-events.md](scheduled-events.md), Behavior 8: the scheduled value comes first).
+3. Evaluation of one output is serialized by a lock per output. When the wanted value is not none,
+   differs from the output's last reported value, the output device is not quiet and not hidden,
+   zbui has no pending command for that device and property (`CommandTracker.pending`, a new
+   lookup), and zbui has not already tried this wanted value since the output device's last real
+   report, zbui sends it as the command route does: audited first as `automation.set`, actor `zbui`,
+   target the output device, detail `{"property", "value", "reason"}`; then `Ingest.publish_set`;
+   then `CommandTracker.record`, with no await between the two. After the audit and again after the
+   publish, the output's pause is checked in memory: a pause that began meanwhile stops the send
+   before the publish, or, after it, the new command is recorded and at once ended as replaced, so
+   it is not resent and its value, still on the wire, is not taken for a hand switch when the device
+   reports it. One try is one tracked command, with `CommandTracker`'s own resends; no new one
+   follows until the device reports or the wanted value changes. A publish that fails is logged as a
+   warning and counts as the try. `reason` is the id of the first holding rule, by position, that
+   asks for the value, `"winner"` when the holding rules disagree, or `"fallback"`. Amended by
+   [scheduled-events.md](scheduled-events.md), Behavior 9: a try no longer waits for a report; the
+   same value is tried again on a back-off, and `reason` may be `"event"`.
 4. Outputs are evaluated after every real report from a sensor any rule reads or from an output
    device, after every availability change of either, on the engine's own tick (`run`, every
    30 s, calling `tick(now)`, which tests call directly), and at once after an output's rules
@@ -165,22 +172,23 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ### Managing rules
 
-11. `GET /api/v1/devices/{id}/automation` (viewer) lists the device's outputs, an empty list
-    for a device with none: for each, its property, winner, fallback, pause length,
-    `paused_until`, its rules with their ids in position order, and its **status**: the wanted
-    value and why (`rule` and the rule's id, `fallback` and the quiet sensor, `winner`, `idle`
-    when no rule holds, `paused`, `control_off`).
+11. `GET /api/v1/devices/{id}/automation` (viewer) lists the device's outputs, an empty list for a
+    device with none: for each, its property, winner, fallback, pause length, `paused_until`, its
+    rules with their ids in position order, and its **status**: the wanted value and why (`rule` and
+    the rule's id, `fallback` and the quiet sensor, `winner`, `idle` when no rule holds, `paused`,
+    `control_off`; `event` and its events, [scheduled-events.md](scheduled-events.md)).
 12. `PUT /api/v1/devices/{id}/automation/{property}` (admin) creates or replaces the output's
     settings and rules in one request: `{"winner", "fallback", "pause_for", "rules": [{"sensor",
-    "property", "op", "value", "hold", "set"}]}`, values `on`/`off`, `op` `below`/`above`,
-    durations in seconds. `pause_for` defaults to 3600 and `hold` to 0; every other field is
-    required, and an unknown field is refused. `rules` holds 1 to 20 rules. Rules get new ids
-    on every save; a pause the output has is kept. Audited as `automation.update` with the body
-    as detail. It answers the output as `GET` shows it, and evaluates the output.
-13. `DELETE /api/v1/devices/{id}/automation/{property}` (admin) removes the output and its
-    rules, audited as `automation.delete`. The device keeps whatever value it has. Once the
-    delete completes, an evaluation of the output already under way sends nothing more, and
-    one that starts after it does nothing.
+    "property", "op", "value", "hold", "set"}]}`, values `on`/`off`, `op` `below`/`above`, durations
+    in seconds. `pause_for` defaults to 3600 and `hold` to 0; every other field is required, and an
+    unknown field is refused. `rules` holds 1 to 20 rules (0 to 20 beside 0 to 20 events, at least
+    one of either: [scheduled-events.md](scheduled-events.md), Behavior 4). Rules get new ids on
+    every save; a pause the output has is kept. Audited as `automation.update` with the body as
+    detail. It answers the output as `GET` shows it, and evaluates the output.
+13. `DELETE /api/v1/devices/{id}/automation/{property}` (admin) removes the output and its rules
+    (and events, [scheduled-events.md](scheduled-events.md)), audited as `automation.delete`. The
+    device keeps whatever value it has. Once the delete completes, an evaluation of the output
+    already under way sends nothing more, and one that starts after it does nothing.
 14. Resume and `DELETE` for a property that is not an output of the device answer 404.
 15. Rules are stored whether or not device control is on, and keyed by device id, so a rename
     keeps them. A removed device keeps its rules: as a sensor it is quiet, and as an output it
@@ -191,24 +199,26 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ### Device page
 
-16. A device with an output-capable property shows an **Automation rules** section to everyone
-    while device control is on, or while it has rules. For each output it shows the status in a
-    sentence ("On: Thermometer Lower below 55 °F since 4:02 pm", "Paused until 5:30 pm",
-    "At its fallback, on: Thermometer Lower is quiet", "No rule holds", "Device control is
-    off"), and each rule in a sentence.
+16. A device with an output-capable property shows an **Automation rules** section to everyone while
+    device control is on, or while it has rules (or events:
+    [scheduled-events.md](scheduled-events.md)). For each output it shows the status in a sentence
+    ("On: Thermometer Lower below 55 °F since 4:02 pm", "Paused until 5:30 pm", "At its fallback,
+    on: Thermometer Lower is quiet", "No rule holds", "Device control is off"), and each rule in a
+    sentence.
 17. Operators and admins see **Resume** while the output is paused.
-18. Admins edit an output's rules in a form: winner, fallback, pause length, and a list of rules
-    with add and remove, each with a sensor (devices with a numeric property, by label), a
-    property, below or above, a value in the viewer's unit, a hold, and on or off. Save sends
-    the `PUT`; Remove all sends the `DELETE`. A new rule starts on the first sensor. Its
-    property, and the property set when a sensor is picked, is that sensor's **main reading**:
-    its first numeric measurement in the order an automatic card ranks them
-    (`rankedMeasurements`: published, not config, diagnostic or derived; temperature, then
-    humidity and the rest), whether or not it has reported yet, else its first numeric
-    property. A thermometer then starts on Temperature rather than Battery (issue #197). A
-    rule's sentence names the property only when it is not the sensor's main reading.
-19. Next to an output's control, the page says "Automation rules control this; a change here
-    lasts only while no rule holds."
+18. Admins edit an output's rules (and events, [scheduled-events.md](scheduled-events.md), Behavior
+    12) in a form: winner, fallback, pause length, and a list of rules with add and remove, each
+    with a sensor (devices with a numeric property, by label), a property, below or above, a value
+    in the viewer's unit, a hold, and on or off. Save sends the `PUT`; Remove all sends the
+    `DELETE`. A new rule starts on the first sensor. Its property, and the property set when a
+    sensor is picked, is that sensor's **main reading**: its first numeric measurement in the order
+    an automatic card ranks them (`rankedMeasurements`: published, not config, diagnostic or
+    derived; temperature, then humidity and the rest), whether or not it has reported yet, else its
+    first numeric property. A thermometer then starts on Temperature rather than Battery (issue
+    #197). A rule's sentence names the property only when it is not the sensor's main reading.
+19. Next to an output's control, the page says "Automation rules control this; a change here lasts
+    only while no rule holds." (for an output with events,
+    [scheduled-events.md](scheduled-events.md), Behavior 12).
 
 ## Storage
 
@@ -219,7 +229,8 @@ Migration `0017_automations`:
 * `automation_rules`: `id`, `device_id` and `property` of the output (foreign key, cascade),
   `position`, `sensor_id`, `sensor_property`, `op`, `value`, `hold` (seconds), `set`.
 
-Hold progress, awaiting-report flags and tried values live in memory and start over at startup.
+Hold progress, awaiting-report flags and tries live in memory and start over at startup; events and
+the scheduled value are stored ([scheduled-events.md](scheduled-events.md), Storage).
 
 ## Scope
 
@@ -238,13 +249,13 @@ their component.
    reading, and acts on its next report.
 3. Hold: nothing is sent until readings stay past the value for the hold (driven with the
    tick's `now`); a reading not past it, the sensor going quiet, and a save each reset it.
-4. Sending: an output already at the wanted value is sent nothing; a pending command is not
-   doubled, also when a report and a tick evaluate at once; an output device that is quiet or
-   hidden is sent nothing; a plug that ignores `/set` gets one tracked command (its resends
-   are `CommandTracker`'s) and no new one until it reports; a failed publish is not retried
-   each tick; each send writes `automation.set` before the publish, with the reason Behavior 3
-   names; a hand switch arriving while a send awaits its publish leaves that command ended as
-   replaced, not resent, and the device's report of its value does not pause again.
+4. Sending: an output already at the wanted value is sent nothing; a pending command is not doubled,
+   also when a report and a tick evaluate at once; an output device that is quiet or hidden is sent
+   nothing; a plug that ignores `/set` gets tracked commands on a back-off (amended by
+   [scheduled-events.md](scheduled-events.md), criterion 5); a failed publish is not retried each
+   tick; each send writes `automation.set` before the publish, with the reason Behavior 3 names; a
+   hand switch arriving while a send awaits its publish leaves that command ended as replaced, not
+   resent, and the device's report of its value does not pause again.
 5. Startup: an output whose sensors' stored reports are fresh is sent the value its rules want
    from their stored readings, without waiting for the plug to report, and not its fallback;
    an output device's first report after startup does not pause it; a pause left unwritten by
@@ -290,7 +301,8 @@ their component.
 
 ### Out of scope
 
-* Conditions combining readings (and, or), time of day and schedules.
+* Conditions combining readings (and, or). Time of day and schedules are
+  [scheduled-events.md](scheduled-events.md).
 * Outputs other than on/off: brightness, setpoints, enums.
 * Actions other than setting an output, such as a notification when a rule acts.
 * Rules in `config/zbui.yaml`: rules live in the database only.
@@ -300,9 +312,9 @@ their component.
 
 * A push notification when a rule switches an output, or when an output goes to its fallback.
 * Shading periods under rule control on charts.
-* Fewer tries for a plug that ignores `/set` but keeps reporting: today each report allows a new
-  try, so such a plug gets one `automation.set` row per tracker cycle
-  ([#193](https://github.com/sjlxndr/zbui/issues/193)).
+* Fewer tries for a plug that ignores `/set` but keeps reporting
+  ([#193](https://github.com/sjlxndr/zbui/issues/193)): done by
+  [scheduled-events.md](scheduled-events.md), Behavior 9.
 
 ## Threat model
 
@@ -323,7 +335,8 @@ Refused, each an acceptance criterion with its own test:
 * A value that is not a finite number; a hold outside 0 to 86 400 s; a pause length outside
   60 to 86 400 s; `winner`, `fallback` or `set` not `on` or `off`; `op` not `below` or
   `above`: 422.
-* No rules, or more than 20, on one output: 422.
+* No rules, or more than 20, on one output: 422 (no rules and no events, amended by
+  [scheduled-events.md](scheduled-events.md)).
 * Resume or `DELETE` for a property that is not an output: 404.
 * An unknown device: 404.
 

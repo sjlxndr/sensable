@@ -304,6 +304,11 @@ automation_outputs = Table(
     Column("fallback", String(3), nullable=False),  # on | off
     Column("pause_for", Integer, nullable=False),  # seconds
     Column("paused_until", UTCDateTime(), nullable=True),
+    # docs/specs/scheduled-events.md: how far its events have been taken, and the value the
+    # last occurrence set while it is still wanted.
+    Column("events_through", UTCDateTime(), nullable=True),
+    Column("scheduled", String(3), nullable=True),  # on | off
+    Column("scheduled_at", UTCDateTime(), nullable=True),
 )
 
 automation_rules = Table(
@@ -325,5 +330,26 @@ automation_rules = Table(
         ondelete="CASCADE",
     ),
     # Ids are never reused, so a saved rule set never takes a deleted rule's id.
+    sqlite_autoincrement=True,
+)
+
+# An output's scheduled events (docs/specs/scheduled-events.md).
+automation_events = Table(
+    "automation_events",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("device_id", String(64), nullable=False),
+    Column("property", String(128), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("at", String(7), nullable=False),  # time | sunrise | sunset
+    Column("time", String(5), nullable=True),  # HH:MM, for `time`
+    Column("offset", Integer, nullable=False),  # minutes
+    Column("days", String(27), nullable=False),  # comma-separated, mon to sun
+    Column("set", String(3), nullable=False),  # on | off
+    ForeignKeyConstraint(
+        ["device_id", "property"],
+        ["automation_outputs.device_id", "automation_outputs.property"],
+        ondelete="CASCADE",
+    ),
     sqlite_autoincrement=True,
 )

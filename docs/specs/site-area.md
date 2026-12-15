@@ -2,6 +2,10 @@
 
 Status: implemented (PR #167).
 
+Amended by [scheduled-events.md](scheduled-events.md): the site area gains an optional latitude and
+longitude, which move with the name and time zone. The PR that implements it lists the passages
+here it edited.
+
 **Audience:** whoever implements or reviews items S1 and S2 of
 [the configurability plan](../plans/configurability.md) (decision D3), and later whoever moves
 another area of `config/zbui.yaml` behind its switch. It says what moves, how, what the API
@@ -78,16 +82,18 @@ refuses, and what an admin sees.
      today `ZoneInfo` alone) uses it too, so the switch never copies a zone `PATCH` would refuse.
      A file naming `GMT`, `EST` or `Factory` now fails `./zbui check` and the app's start, with
      a message stating the rule (`UTC`, or a zone name such as `America/Chicago`).
-   * Neither may be null, and `site` takes no other key. A body holding `site`, even `{}`,
-     counts as holding it for the 409 before the switch.
+   * Neither may be null, and `site` takes no other key but `latitude` and `longitude`, which may be
+     null ([scheduled-events.md](scheduled-events.md), Behavior 1). A body holding `site`, even
+     `{}`, counts as holding it for the 409 before the switch.
 6. **Effects.** Every reader takes the value in force at the time of the request, with no
    restart: `site_name` (the title through `GET /site`, the manifest, the test notification), the
    start log line, and `GET /site`'s `timezone`. Open pages reload `GET /site` on the `site`
    event, as today, so the title and every time shown follow at once.
 7. **Setup.** `Plan.timezone` and its assignment are removed from `app/src/zbui/setup.py`. Setup
    reads nothing else of `site`, and the stack's `TZ` in `.env` is untouched.
-8. **The UI.** The Admin page's Site section gains a "Name and time zone" group, first in the
-   section.
+8. **The UI.** The Admin page's Site section gains a "Name and time zone" group (with the location,
+   "Name, time zone and location", and every string naming it to match:
+   [scheduled-events.md](scheduled-events.md), Behavior 1), first in the section.
    * Before the switch it shows the name and zone in force and says they come from
      `config/zbui.yaml`, with "Manage name and time zone in zbui". That opens a confirmation
      listing the values to be copied and saying the switch is one-way.

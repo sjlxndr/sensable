@@ -25,6 +25,7 @@ from pydantic import (
     EmailStr,
     Field,
     PlainSerializer,
+    StrictFloat,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -87,6 +88,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# docs/specs/scheduled-events.md, Behavior 1: numbers only, never a boolean or a string.
+Latitude = Annotated[StrictFloat, Field(ge=-90, le=90, allow_inf_nan=False)]
+Longitude = Annotated[StrictFloat, Field(ge=-180, le=180, allow_inf_nan=False)]
+
+
 def check_timezone(v: str) -> str:
     """``UTC``, or a zone name with a ``/`` that loads, outside the ``posix/`` and ``right/``
     trees: the names a browser can format (docs/specs/site-area.md)."""
@@ -105,18 +111,32 @@ class Site(_Strict):
     name: str = Field(
         "Sensable",
         description="Shown in the UI title and notifications. Seeds a fresh install; once an "
-        "admin moves the name and time zone into Sensable, the file no longer sets them.",
+        "admin moves the name, time zone and location into Sensable, the file no longer sets them.",
     )
     timezone: str = Field(
         "UTC",
         description="UTC, or an IANA zone name such as America/Chicago, for display. Storage and "
         "API are UTC. Seeds a fresh install, as the name does.",
     )
+    latitude: Latitude | None = Field(
+        None,
+        description="Degrees north, -90 to 90; with longitude, for sunrise and sunset events. "
+        "Both or neither. Seeds a fresh install, as the name does.",
+    )
+    longitude: Longitude | None = Field(
+        None, description="Degrees east, -180 to 180; with latitude. Both or neither."
+    )
 
     @field_validator("timezone")
     @classmethod
     def _zone(cls, v: str) -> str:
         return check_timezone(v)
+
+    @model_validator(mode="after")
+    def _both_or_neither(self) -> Site:
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("site: latitude and longitude are set together or not at all")
+        return self
 
 
 class Units(_Strict):

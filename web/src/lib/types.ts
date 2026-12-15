@@ -36,6 +36,8 @@ export interface Site {
   app_name: string;
   name: string;
   timezone: string;
+  /** Whether the site has a latitude and longitude, which sunrise and sunset events need. */
+  has_location: boolean;
   units: { temperature: 'celsius' | 'fahrenheit' };
   features: { control: boolean; pairing: boolean; firmware: boolean; push: boolean };
   locations: Location[];
@@ -106,7 +108,7 @@ export interface SiteSettings {
     display: DisplayPrefs;
   };
   branding: Branding;
-  site: { name: string; timezone: string };
+  site: { name: string; timezone: string; latitude: number | null; longitude: number | null };
   site_source: 'config' | 'database';
   units: { temperature: 'celsius' | 'fahrenheit' };
   retention: { raw_messages: string; readings: string };
