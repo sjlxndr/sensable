@@ -8,8 +8,9 @@ import copy
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiomqtt
 import pytest
@@ -123,8 +124,18 @@ class Rig:
     def put(self, body: dict[str, Any], headers: dict[str, str] = ADMIN) -> Any:
         return self.c.put(OUTPUT, json=body, headers=headers)
 
-    def rules(self, *rules: dict[str, Any], **over: Any) -> dict[str, Any]:
-        r = self.put({"winner": "off", "fallback": "on", "rules": list(rules), **over})
+    def rules(
+        self, *rules: dict[str, Any], events: tuple[dict[str, Any], ...] = (), **over: Any
+    ) -> dict[str, Any]:
+        r = self.put(
+            {
+                "winner": "off",
+                "fallback": "on",
+                "rules": list(rules),
+                "events": list(events),
+                **over,
+            }
+        )
         assert r.status_code == 200, r.text
         out: dict[str, Any] = r.json()
         return out
@@ -408,30 +419,34 @@ def test_a_hidden_output_is_404_but_for_an_admin(settings: Settings, who: dict[s
             assert rig.c.post(f"{OUTPUT}/resume", headers=ADMIN).status_code == 204
 
 
-def test_a_plug_that_ignores_set_is_tried_once_until_it_reports(rig: Rig) -> None:
-    rig.svc.commands.resend_after = 0.05
-    rig.svc.commands.max_sends = 1
+def test_a_report_from_a_plug_that_ignores_set_brings_no_try_sooner(rig: Rig) -> None:
+    """#193: a plug that reports often is not tried at each report."""
+    ends_quickly(rig)
+    t0 = utcnow()
     rig.rules(LOWER_ON)
-    rig.report(TH, {"temperature": 10.0})
+    rig.report(TH, {"temperature": 10.0}, t0)
     assert rig.sets() == ["ON"]
-    rig.c.portal.call(asyncio.sleep, 0.2)  # the command ends not confirmed
-    rig.tick(utcnow())
-    rig.report(TH, {"temperature": 9.0})
+    settle(rig)
+    for s in (10, 20, 30, 40, 50):
+        rig.report(PLUG, {"state": "OFF", "power": 0}, t0 + timedelta(seconds=s))
     assert rig.sets() == ["ON"]
-    rig.report(PLUG, {"state": "OFF", "power": 0})
+    rig.tick(t0 + timedelta(seconds=61))
     assert rig.sets() == ["ON", "ON"]
 
 
-def test_a_failed_publish_is_not_retried_each_tick(rig: Rig) -> None:
+def test_a_failed_publish_is_a_try_and_waits_its_step(rig: Rig) -> None:
     rig.mqtt.fail = aiomqtt.MqttError("Operation timed out")
+    t0 = utcnow()
     rig.rules(LOWER_ON)
-    rig.report(TH, {"temperature": 10.0})
-    rig.tick(utcnow())
-    rig.tick(utcnow() + timedelta(seconds=30))
+    rig.report(TH, {"temperature": 10.0}, t0)
+    rig.tick(t0 + timedelta(seconds=30))
     assert len(rig.acted("automation.set")) == 1
     rig.mqtt.fail = None
-    rig.report(PLUG, {"state": "OFF", "power": 0})
+    rig.report(PLUG, {"state": "OFF", "power": 0}, t0 + timedelta(seconds=40))
+    assert rig.sets() == []
+    rig.tick(t0 + timedelta(seconds=61))
     assert rig.sets() == ["ON"]
+    assert len(rig.acted("automation.set")) == 2
 
 
 def test_each_send_is_audited_first_with_its_reason(rig: Rig) -> None:
@@ -756,6 +771,7 @@ def test_put_applies_defaults_and_answers_the_output(rig: Rig) -> None:
             "winner": "off",
             "fallback": "on",
             "rules": [{k: v for k, v in LOWER_ON.items() if k != "hold"}],
+            "events": [],
         }
     )
     assert r.status_code == 200, r.text
@@ -770,6 +786,7 @@ def test_put_applies_defaults_and_answers_the_output(rig: Rig) -> None:
     assert detail["property"] == "state" and detail["winner"] == "off"
     assert detail["fallback"] == "on" and detail["pause_for"] == 3600
     assert detail["rules"] == [{**LOWER_ON, "hold": 0}]
+    assert detail["events"] == []
 
 
 def test_put_keeps_an_existing_pause(rig: Rig) -> None:
@@ -832,7 +849,12 @@ def test_status_changes_and_pauses_publish_one_event_each(rig: Rig) -> None:
 
 @pytest.mark.parametrize("who", [VIEWER, OP])
 def test_put_and_delete_need_an_admin(rig: Rig, who: dict[str, str]) -> None:
-    assert rig.put({"winner": "off", "fallback": "on", "rules": [LOWER_ON]}, who).status_code == 403
+    assert (
+        rig.put(
+            {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": []}, who
+        ).status_code
+        == 403
+    )
     assert rig.c.delete(OUTPUT, headers=who).status_code == 403
 
 
@@ -844,7 +866,7 @@ def test_resume_needs_an_operator(rig: Rig) -> None:
 def test_writes_need_the_csrf_header(rig: Rig) -> None:
     rig.rules(LOWER_ON)
     bare = {"X-Test-User": "admin@example.com"}
-    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON]}
+    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": []}
     assert rig.c.put(OUTPUT, json=body, headers=bare).status_code == 403
     assert rig.c.delete(OUTPUT, headers=bare).status_code == 403
     assert rig.c.post(f"{OUTPUT}/resume", headers=bare).status_code == 403
@@ -861,31 +883,44 @@ def test_requests_need_an_identity(rig: Rig) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "extra": 1},
-        {"fallback": "on", "rules": [LOWER_ON]},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "extra": 1}]},
+        {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": [], "extra": 1},
+        {"fallback": "on", "rules": [LOWER_ON], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "extra": 1}], "events": []},
         {
             "winner": "off",
             "fallback": "on",
             "rules": [{k: v for k, v in LOWER_ON.items() if k != "sensor"}],
+            "events": [],
         },
-        {"winner": "maybe", "fallback": "on", "rules": [LOWER_ON]},
-        {"winner": "off", "fallback": "ON", "rules": [LOWER_ON]},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "set": "toggle"}]},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "op": "equals"}]},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "hold": -1}]},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "hold": 86401}]},
-        {"winner": "off", "fallback": "on", "pause_for": 59, "rules": [LOWER_ON]},
-        {"winner": "off", "fallback": "on", "pause_for": 86401, "rules": [LOWER_ON]},
-        {"winner": "off", "fallback": "on", "rules": []},
-        {"winner": "off", "fallback": "on", "rules": [LOWER_ON] * 21},
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "sensor": "0xnothere"}]},
+        {"winner": "maybe", "fallback": "on", "rules": [LOWER_ON], "events": []},
+        {"winner": "off", "fallback": "ON", "rules": [LOWER_ON], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "set": "toggle"}], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "op": "equals"}], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "hold": -1}], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "hold": 86401}], "events": []},
+        {"winner": "off", "fallback": "on", "pause_for": 59, "rules": [LOWER_ON], "events": []},
+        {"winner": "off", "fallback": "on", "pause_for": 86401, "rules": [LOWER_ON], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [], "events": []},
+        {"winner": "off", "fallback": "on", "rules": [LOWER_ON] * 21, "events": []},
+        {
+            "winner": "off",
+            "fallback": "on",
+            "rules": [{**LOWER_ON, "sensor": "0xnothere"}],
+            "events": [],
+        },
         {
             "winner": "off",
             "fallback": "on",
             "rules": [{**LOWER_ON, "property": "state", "sensor": PLUG}],
+            "events": [],
         },
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "property": "nothing"}]},
+        {
+            "winner": "off",
+            "fallback": "on",
+            "rules": [{**LOWER_ON, "property": "nothing"}],
+            "events": [],
+        },
+        {"winner": "off", "fallback": "on", "rules": [LOWER_ON]},
     ],
     ids=[
         "unknown-field",
@@ -900,11 +935,12 @@ def test_requests_need_an_identity(rig: Rig) -> None:
         "hold-over-a-day",
         "pause-under-a-minute",
         "pause-over-a-day",
-        "no-rules",
+        "no-rules-and-no-events",
         "21-rules",
         "unknown-sensor",
         "sensor-property-not-numeric",
         "sensor-property-unknown",
+        "missing-events",
     ],
 )
 def test_put_refuses_a_bad_body(rig: Rig, body: dict[str, Any]) -> None:
@@ -914,7 +950,12 @@ def test_put_refuses_a_bad_body(rig: Rig, body: dict[str, Any]) -> None:
 
 def test_put_refuses_a_value_that_is_not_finite(rig: Rig) -> None:
     body = json.dumps(
-        {"winner": "off", "fallback": "on", "rules": [{**LOWER_ON, "value": float("nan")}]}
+        {
+            "winner": "off",
+            "fallback": "on",
+            "rules": [{**LOWER_ON, "value": float("nan")}],
+            "events": [],
+        }
     )
     assert "NaN" in body
     r = rig.c.put(OUTPUT, content=body, headers={**ADMIN, "Content-Type": "application/json"})
@@ -924,14 +965,17 @@ def test_put_refuses_a_value_that_is_not_finite(rig: Rig) -> None:
 def test_put_refuses_a_removed_sensor(rig: Rig) -> None:
     rig.report(OUT, {"temperature": 1.0})
     describe(rig.c, catalog(without=OUT))
-    assert rig.put({"winner": "off", "fallback": "on", "rules": [UPPER_OFF]}).status_code == 422
+    assert (
+        rig.put({"winner": "off", "fallback": "on", "rules": [UPPER_OFF], "events": []}).status_code
+        == 422
+    )
 
 
 @pytest.mark.parametrize(
     "prop", ["power", "power_on_behavior", "child_lock", "overload", "pulse", "nothing"], ids=str
 )
 def test_put_refuses_a_property_that_cannot_be_an_output(rig: Rig, prop: str) -> None:
-    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON]}
+    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": []}
     assert rig.c.put(f"{AUTO}/{prop}", json=body, headers=ADMIN).status_code == 422
 
 
@@ -945,7 +989,7 @@ def test_an_unknown_device_is_404(rig: Rig) -> None:
     gone = "/api/v1/devices/0xnothere/automation/state"
     assert rig.c.post(f"{gone}/resume", headers=OP).status_code == 404
     assert rig.c.delete(gone, headers=ADMIN).status_code == 404
-    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON]}
+    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": []}
     assert (
         rig.c.put(
             "/api/v1/devices/0xnothere/automation/state", json=body, headers=ADMIN
@@ -1069,3 +1113,672 @@ def test_a_sensor_back_from_stale_acts_only_on_its_next_report(rig: Rig) -> None
     assert rig.output()["status"]["reason"] == "fallback"
     rig.report(TH, {"temperature": 20.0}, t0 + timedelta(minutes=32))
     assert rig.sets() == ["OFF"]
+
+
+# ================================================================ scheduled events
+# docs/specs/scheduled-events.md. The site's zone is America/Chicago (`site_config`).
+CHI = ZoneInfo("America/Chicago")
+SITE = "/api/v1/site/settings"
+
+
+def ends_quickly(rig: Rig) -> None:
+    """A tracked command ends `not_confirmed` after one send, within a fraction of a second."""
+    rig.svc.commands.resend_after = 0.05
+    rig.svc.commands.max_sends = 1
+
+
+def settle(rig: Rig) -> None:
+    rig.c.portal.call(asyncio.sleep, 0.2)
+
+
+def minute(t: datetime) -> datetime:
+    return t.replace(second=0, microsecond=0)
+
+
+def hhmm(t: datetime) -> str:
+    return t.astimezone(CHI).strftime("%H:%M")
+
+
+def ev(
+    set: str = "on",
+    at: datetime | None = None,
+    sun: str | None = None,
+    offset: int | None = None,
+    days: list[str] | None = None,
+) -> dict[str, Any]:
+    """An event at ``at``'s local minute, or at ``sun``."""
+    e: dict[str, Any] = {"set": set, "at": sun or "time"}
+    if sun is None:
+        assert at is not None
+        e["time"] = hhmm(at)
+    if offset is not None:
+        e["offset"] = offset
+    if days is not None:
+        e["days"] = days
+    return e
+
+
+class Clock:
+    def __init__(self, t: datetime) -> None:
+        self.t = t
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """The engine's own `utcnow` (saves, startup), set by the test; ticks take their time."""
+    c = Clock(minute(utcnow()) + timedelta(minutes=1))
+    monkeypatch.setattr("sensable.automations.utcnow", lambda: c.t)
+    return c
+
+
+def scheduled(rig: Rig) -> Any:
+    return rig.output()["scheduled"]
+
+
+def stored_scheduled(rig: Rig) -> Any:
+    async def row() -> Any:
+        outs, _ = await rig.svc.storage.load_automations()
+        o = next(o for o in outs if o["device_id"] == PLUG and o["property"] == "state")
+        return o["scheduled"], o["scheduled_at"]
+
+    return rig.c.portal.call(row)
+
+
+def move_site(rig: Rig) -> None:
+    assert rig.c.post("/api/v1/site/import", headers=ADMIN).status_code == 200
+
+
+# ---------------------------------------------------------------- criterion 3: taking
+
+
+def test_a_tick_at_an_occurrence_sets_the_scheduled_value_once(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=2)
+    rig.rules(events=(ev("on", at),))
+    rig.tick(at - timedelta(seconds=1))
+    assert scheduled(rig) is None and rig.sets() == []
+    rig.tick(at + timedelta(seconds=5))
+    assert scheduled(rig) == {"value": "on", "at": at.isoformat()}
+    assert stored_scheduled(rig)[0] == "on"
+    rows = rig.acted("automation.event")
+    assert [(r["actor"], r["target"]) for r in rows] == [("sensable", PLUG)]
+    assert rows[0]["detail"] == {
+        "property": "state",
+        "value": "on",
+        "at": at.isoformat(),
+        "ended_pause": False,
+    }
+    assert rig.sets() == ["ON"]
+    rig.tick(at + timedelta(seconds=35))
+    assert len(rig.acted("automation.event")) == 1
+
+
+def test_a_report_takes_no_occurrence(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=2)
+    rig.rules(events=(ev("on", at),))
+    rig.report(PLUG, {"state": "OFF", "power": 0}, at + timedelta(seconds=1))
+    rig.report(TH, {"temperature": 20.0}, at + timedelta(seconds=2))
+    assert scheduled(rig) is None and rig.acted("automation.event") == []
+    rig.tick(at + timedelta(seconds=3))
+    assert scheduled(rig) is not None
+
+
+def test_a_save_takes_what_was_due_then_nothing_already_past(rig: Rig, clock: Clock) -> None:
+    t0 = clock.t
+    rig.rules(events=(ev("on", t0 + timedelta(minutes=1)),))
+    clock.t = t0 + timedelta(minutes=2)  # the occurrence is due; no tick has taken it
+    rig.rules(events=(ev("off", t0 + timedelta(minutes=1)), ev("on", t0 + timedelta(minutes=10))))
+    assert scheduled(rig) == {"value": "on", "at": (t0 + timedelta(minutes=1)).isoformat()}
+    rig.tick(t0 + timedelta(minutes=3))  # the new "off" at t0+1 is already past
+    assert scheduled(rig)["value"] == "on"
+    assert [r["detail"]["value"] for r in rig.acted("automation.event")] == ["on"]
+
+
+def test_a_basis_change_by_patch_takes_nothing_already_past(rig: Rig, clock: Clock) -> None:
+    t0 = clock.t
+    move_site(rig)
+    utc_time = (t0 + timedelta(minutes=1)).astimezone(UTC).strftime("%H:%M")
+    rig.rules(events=({"set": "on", "at": "time", "time": utc_time},))
+    clock.t = t0 + timedelta(minutes=3)
+    r = rig.c.patch(SITE, json={"site": {"timezone": "UTC"}}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    rig.tick(t0 + timedelta(minutes=4))  # the occurrence at t0+1 in UTC is past
+    assert scheduled(rig) is None
+
+
+def test_a_basis_change_in_the_file_takes_nothing_already_past(
+    settings: Settings, clock: Clock
+) -> None:
+    t0 = clock.t
+    utc_time = (t0 + timedelta(minutes=1)).astimezone(UTC).strftime("%H:%M")
+    with started(settings) as rig:
+        rig.rules(events=({"set": "on", "at": "time", "time": utc_time},))
+    clock.t = t0 + timedelta(minutes=3)
+    cfg = config()
+    cfg.site.timezone = "UTC"
+    with started(settings, cfg) as rig:
+        rig.tick(t0 + timedelta(minutes=4))
+        assert scheduled(rig) is None
+        assert rig.acted("automation.event") == []
+
+
+def test_after_a_restart_only_the_latest_missed_occurrence_acts(
+    settings: Settings, clock: Clock
+) -> None:
+    t0 = clock.t
+    with started(settings) as rig:
+        rig.report(PLUG, {"state": "ON"})
+        rig.rules(
+            events=(ev("on", t0 + timedelta(minutes=1)), ev("off", t0 + timedelta(minutes=2)))
+        )
+    clock.t = t0 + timedelta(minutes=5)
+    with started(settings) as rig:
+        assert scheduled(rig) == {"value": "off", "at": (t0 + timedelta(minutes=2)).isoformat()}
+        assert [r["detail"]["value"] for r in rig.acted("automation.event")] == ["off"]
+
+
+def test_with_control_off_nothing_is_taken_then_or_later(settings: Settings, clock: Clock) -> None:
+    t0 = clock.t
+    at = t0 + timedelta(minutes=1)
+    with started(settings, config(control=False)) as rig:
+        rig.report(PLUG, {"state": "OFF"})
+        rig.rules(events=(ev("on", at),))
+        rig.tick(at + timedelta(seconds=5))
+        assert scheduled(rig) is None and rig.acted("automation.event") == []
+        assert rig.output()["next"] is not None
+    clock.t = at + timedelta(minutes=1)
+    with started(settings) as rig:
+        rig.tick(at + timedelta(minutes=1, seconds=30))
+        assert scheduled(rig) is None and rig.acted("automation.event") == []
+
+
+# ---------------------------------------------------------------- criterion 4: wanted, drops
+
+
+def test_a_scheduled_value_is_sent_when_no_rule_holds(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    rig.tick(at)
+    assert rig.sets() == ["ON"]
+    assert rig.acted("automation.set")[0]["detail"]["reason"] == "event"
+    assert rig.output()["status"]["reason"] == "event"
+    assert rig.output()["status"]["value"] == "on"
+
+
+def test_a_holding_rule_comes_first_and_the_event_follows_it(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.report(OUT, {"temperature": 20.0})
+    rig.rules(UPPER_OFF, events=(ev("on", at),))
+    rig.tick(at)
+    assert scheduled(rig)["value"] == "on"
+    assert rig.output()["status"]["reason"] == "rule" and rig.sets() == []
+    rig.report(OUT, {"temperature": 15.0})
+    assert rig.output()["status"]["reason"] == "event"
+    assert rig.sets() == ["ON"]
+
+
+def test_the_fallback_comes_before_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(rule(OUT, "above", 18.3, "on"), events=(ev("off", at),), fallback="on")
+    rig.report(PLUG, {"state": "ON"})
+    rig.avail(OUT, "offline")
+    rig.tick(at)
+    assert rig.output()["status"]["reason"] == "fallback"
+    assert rig.sets() == []
+
+
+def test_a_scheduled_value_the_device_has_under_a_rule_is_dropped(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(LOWER_ON, events=(ev("on", at),))
+    rig.report(TH, {"temperature": 10.0})
+    rig.report(PLUG, {"state": "ON"})  # applies the rule's ON
+    rig.tick(at)
+    assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+    rig.report(TH, {"temperature": 15.0})
+    assert rig.output()["status"]["reason"] == "idle"
+
+
+def test_an_occurrence_ends_a_hand_switchs_pause(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("off", at),))
+    rig.report(PLUG, {"state": "ON"})  # by hand
+    assert rig.output()["paused_until"] is not None
+    rig.tick(at)
+    assert rig.output()["paused_until"] is None
+    assert rig.acted("automation.event")[0]["detail"]["ended_pause"] is True
+    assert rig.sets() == ["OFF"]
+
+
+def test_the_device_following_drops_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    rig.tick(at)
+    rig.report(PLUG, {"state": "ON"})
+    assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+    assert rig.output()["status"]["reason"] == "idle"
+
+
+def test_a_hand_switch_drops_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.report(OUT, {"temperature": 20.0})
+    rig.rules(UPPER_OFF, events=(ev("on", at),))  # the rule holds off over the event's on
+    rig.tick(at)
+    assert scheduled(rig)["value"] == "on"
+    rig.report(PLUG, {"state": "ON"})  # by hand
+    assert rig.output()["paused_until"] is not None
+    assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+
+
+def test_an_app_command_drops_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    rig.mqtt.fail = aiomqtt.MqttError("down")  # the scheduled ON is not delivered
+    rig.tick(at)
+    rig.mqtt.fail = None
+    r = rig.c.post(CMD, json={"property": "state", "value": "OFF"}, headers=OP)
+    assert r.status_code == 202, r.text
+    assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+
+
+def test_the_next_occurrence_replaces_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    t0 = clock.t
+    rig.mqtt.fail = aiomqtt.MqttError("down")
+    rig.rules(events=(ev("on", t0 + timedelta(minutes=1)), ev("off", t0 + timedelta(minutes=2))))
+    rig.tick(t0 + timedelta(minutes=1))
+    assert scheduled(rig)["value"] == "on"
+    rig.tick(t0 + timedelta(minutes=2))
+    assert scheduled(rig)["value"] == "off"
+    assert stored_scheduled(rig)[0] == "off"
+
+
+@pytest.mark.parametrize("how", ["no-events", "delete", "control-off"])
+def test_a_save_without_events_a_delete_or_control_off_drops_it(
+    settings: Settings, clock: Clock, how: str
+) -> None:
+    at = clock.t + timedelta(minutes=1)
+    with started(settings) as rig:
+        rig.report(PLUG, {"state": "OFF"})
+        rig.mqtt.fail = aiomqtt.MqttError("down")
+        rig.rules(LOWER_ON, events=(ev("on", at),))
+        rig.tick(at)
+        assert scheduled(rig) is not None
+        if how == "no-events":
+            rig.rules(LOWER_ON)
+            assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+        elif how == "delete":
+            assert rig.c.delete(OUTPUT, headers=ADMIN).status_code == 204
+            rig.rules(LOWER_ON)
+            assert scheduled(rig) is None
+    if how == "control-off":
+        with started(settings, config(control=False)) as rig:
+            rig.tick(at + timedelta(seconds=30))
+    with started(settings) as rig:
+        assert scheduled(rig) is None and stored_scheduled(rig)[0] is None
+
+
+def test_a_failed_drop_write_is_retried_at_the_next_tick(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    rig.tick(at)
+    write = rig.svc.storage.set_automation_scheduled
+
+    async def broken(*args: Any) -> None:
+        raise RuntimeError("database gone")
+
+    rig.svc.storage.set_automation_scheduled = broken
+    with pytest.raises(RuntimeError):
+        rig.report(PLUG, {"state": "ON"})
+    rig.svc.storage.set_automation_scheduled = write
+    assert scheduled(rig) is None and stored_scheduled(rig)[0] == "on"
+    rig.tick(at + timedelta(seconds=30))
+    assert stored_scheduled(rig)[0] is None
+
+
+def test_a_save_keeping_events_keeps_the_scheduled_value(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.mqtt.fail = aiomqtt.MqttError("down")
+    rig.rules(events=(ev("on", at),))
+    rig.tick(at)
+    rig.rules(LOWER_ON, events=(ev("on", at),))
+    assert scheduled(rig)["value"] == "on"
+
+
+def test_a_scheduled_value_not_dropped_is_wanted_after_a_restart(
+    settings: Settings, clock: Clock
+) -> None:
+    at = clock.t + timedelta(minutes=1)
+    with started(settings) as rig:
+        rig.report(PLUG, {"state": "OFF"})
+        rig.mqtt.fail = aiomqtt.MqttError("down")
+        rig.rules(events=(ev("on", at),))
+        rig.tick(at)
+    with started(settings) as rig:
+        assert scheduled(rig)["value"] == "on"
+        rig.report(PLUG, {"state": "OFF"})
+        rig.tick(at + timedelta(minutes=1))
+        assert rig.sets() == ["ON"]
+
+
+def test_a_device_back_at_the_other_value_is_sent_the_scheduled_value(
+    rig: Rig, clock: Clock
+) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.report(PLUG, {"state": "ON"})
+    rig.rules(events=(ev("on", at),))
+    rig.avail(PLUG, "offline")
+    rig.tick(at)  # quiet with ON stored: not dropped
+    assert scheduled(rig)["value"] == "on"
+    rig.report(PLUG, {"state": "OFF"}, at + timedelta(minutes=1))  # back, at the other value
+    assert rig.output()["paused_until"] is None
+    assert rig.sets() == ["ON"]
+
+
+# ---------------------------------------------------------------- criterion 5: tries (#193)
+
+
+def tried(rig: Rig, t0: datetime) -> None:
+    rig.rules(LOWER_ON)
+    rig.report(TH, {"temperature": 10.0}, t0)
+    assert rig.sets() == ["ON"]
+    settle(rig)
+
+
+def test_tries_back_off_whatever_the_device_reports(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    t = t0
+    for n, wait in enumerate((1, 2, 4, 8, 16, 30, 30), start=2):
+        rig.report(PLUG, {"state": "OFF", "power": 0}, t + timedelta(minutes=wait, seconds=-5))
+        rig.report(TH, {"temperature": 10.0}, t + timedelta(minutes=wait, seconds=-4))
+        rig.tick(t + timedelta(minutes=wait, seconds=-1))
+        assert len(rig.sets()) == n - 1, (n, wait)
+        t = t + timedelta(minutes=wait)
+        rig.tick(t)
+        assert len(rig.sets()) == n, (n, wait)
+        settle(rig)
+    assert len(rig.acted("automation.set")) == 8
+
+
+def test_a_silent_device_is_tried_on_the_same_back_off(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.tick(t0 + timedelta(seconds=59))
+    assert len(rig.sets()) == 1
+    rig.tick(t0 + timedelta(minutes=1))
+    assert len(rig.sets()) == 2
+    settle(rig)
+    rig.tick(t0 + timedelta(minutes=2, seconds=59))
+    assert len(rig.sets()) == 2
+    rig.tick(t0 + timedelta(minutes=3))
+    assert len(rig.sets()) == 3
+
+
+def test_the_wanted_value_flapping_through_none_brings_no_try_sooner(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.report(TH, {"temperature": 15.0}, t0 + timedelta(seconds=10))
+    rig.report(TH, {"temperature": 10.0}, t0 + timedelta(seconds=20))
+    assert len(rig.sets()) == 1
+    rig.tick(t0 + timedelta(minutes=1))
+    assert len(rig.sets()) == 2
+
+
+def test_following_since_the_last_try_makes_the_next_try_start_at_once(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.report(PLUG, {"state": "ON"}, t0 + timedelta(seconds=5))  # follows, late
+    rig.report(PLUG, {"state": "OFF"}, t0 + timedelta(seconds=10))  # by hand: a pause
+    rig.c.post(f"{OUTPUT}/resume", headers=OP)
+    assert len(rig.sets()) == 2
+
+
+def test_the_first_report_after_quiet_makes_the_next_try_start_at_once(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.avail(PLUG, "offline", t0 + timedelta(seconds=5))
+    rig.report(PLUG, {"state": "OFF"}, t0 + timedelta(seconds=10))
+    assert len(rig.sets()) == 2
+
+
+def test_a_save_makes_the_next_try_start_at_once(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.rules(LOWER_ON)
+    assert len(rig.sets()) == 2
+
+
+def test_startup_makes_the_next_try_start_at_once(settings: Settings) -> None:
+    with started(settings) as rig:
+        rig.report(PLUG, {"state": "OFF"})
+        ends_quickly(rig)
+        tried(rig, utcnow())
+    with started(settings) as rig:
+        rig.report(TH, {"temperature": 10.0})
+        rig.tick(utcnow())
+        assert rig.sets() == ["ON"]
+
+
+def test_a_pending_command_delays_a_try(rig: Rig) -> None:
+    t0 = utcnow()
+    rig.rules(LOWER_ON)
+    rig.report(TH, {"temperature": 10.0}, t0)  # its command stays pending (resend_after 1h)
+    rig.tick(t0 + timedelta(minutes=5))
+    assert rig.sets() == ["ON"]
+
+
+def test_trying_since_and_tries_are_answered_and_cleared(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    status = rig.output()["status"]
+    assert (status["trying_since"], status["tries"]) == (t0.isoformat(), 1)
+    rig.avail(PLUG, "offline", t0 + timedelta(seconds=5))
+    assert rig.output()["status"]["tries"] == 1  # still not following while quiet
+    rig.report(PLUG, {"state": "OFF"}, t0 + timedelta(seconds=10))
+    status = rig.output()["status"]
+    assert (status["trying_since"], status["tries"]) == (t0.isoformat(), 2)
+    rig.report(PLUG, {"state": "ON"}, t0 + timedelta(seconds=20))
+    status = rig.output()["status"]
+    assert (status["trying_since"], status["tries"]) == (None, 0)
+
+
+def test_a_new_wanted_value_clears_trying_since(rig: Rig) -> None:
+    ends_quickly(rig)
+    t0 = utcnow()
+    tried(rig, t0)
+    rig.report(TH, {"temperature": 15.0}, t0 + timedelta(seconds=10))  # wanted: none
+    status = rig.output()["status"]
+    assert (status["trying_since"], status["tries"]) == (None, 0)
+
+
+# ---------------------------------------------------------------- criterion 6: publishing
+
+
+def test_a_scheduled_value_and_a_try_publish_one_event_each(rig: Rig, clock: Clock) -> None:
+    ends_quickly(rig)
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    rig.events.clear()
+    rig.tick(at)  # the scheduled value, its status and the first try: one event
+    assert rig.events == [{"device": PLUG}]
+    settle(rig)
+    rig.events.clear()
+    rig.tick(at + timedelta(seconds=30))  # nothing changes
+    assert rig.events == []
+    rig.tick(at + timedelta(minutes=1))  # a second try: tries changes
+    assert rig.events == [{"device": PLUG}]
+
+
+def test_a_basis_change_publishes_the_new_next(rig: Rig, clock: Clock) -> None:
+    move_site(rig)
+    rig.rules(events=(ev("on", clock.t + timedelta(hours=2)),))
+    before = rig.output()["next"]
+    rig.events.clear()
+    r = rig.c.patch(SITE, json={"site": {"timezone": "Asia/Tokyo"}}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert {"device": PLUG} in rig.events
+    assert rig.output()["next"] != before
+
+
+# ---------------------------------------------------------------- criterion 7: API
+
+
+def test_an_output_with_only_events_is_saved_and_answered(rig: Rig, clock: Clock) -> None:
+    at = clock.t + timedelta(minutes=30)
+    out = rig.rules(events=(ev("on", at), ev("off", sun="sunset", offset=-15, days=["sat"])))
+    assert out["rules"] == []
+    first, second = out["events"]
+    assert isinstance(first["id"], int)
+    assert {k: v for k, v in first.items() if k != "id"} == {
+        "set": "on",
+        "at": "time",
+        "time": hhmm(at),
+        "offset": 0,
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    }
+    assert {k: v for k, v in second.items() if k != "id"} == {
+        "set": "off",
+        "at": "sunset",
+        "time": None,
+        "offset": -15,
+        "days": ["sat"],
+    }
+    assert out["scheduled"] is None
+    assert out["next"] == {"value": "on", "at": at.isoformat()}
+    assert rig.output() == out
+
+
+def test_each_save_gives_events_new_ids_in_position_order(rig: Rig, clock: Clock) -> None:
+    a, b = ev("on", clock.t + timedelta(hours=1)), ev("off", clock.t + timedelta(hours=2))
+    first = [e["id"] for e in rig.rules(events=(a, b))["events"]]
+    second = rig.rules(events=(b, a))["events"]
+    assert not set(first) & {e["id"] for e in second}
+    assert [e["set"] for e in second] == ["off", "on"]
+
+
+def test_an_event_read_from_get_saves_unchanged(rig: Rig, clock: Clock) -> None:
+    out = rig.rules(events=(ev("on", clock.t + timedelta(hours=1)), ev("off", sun="sunrise")))
+    events = [{k: v for k, v in e.items() if k != "id"} for e in out["events"]]
+    again = rig.rules(events=tuple(events))
+    assert [{k: v for k, v in e.items() if k != "id"} for e in again["events"]] == events
+
+
+def test_delete_removes_the_events(rig: Rig, clock: Clock) -> None:
+    rig.rules(events=(ev("on", clock.t + timedelta(hours=1)),))
+    assert rig.c.delete(OUTPUT, headers=ADMIN).status_code == 204
+    assert rig.rules(LOWER_ON)["events"] == []
+
+
+def test_a_sun_event_without_a_location_saves_and_has_no_next(rig: Rig) -> None:
+    out = rig.rules(events=(ev("on", sun="sunset"),))
+    assert out["next"] is None
+
+
+# ---------------------------------------------------------------- criterion 9: containment
+
+
+def test_an_output_whose_evaluation_raises_does_not_stop_the_others(
+    rig: Rig, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at = clock.t + timedelta(minutes=1)
+    rig.rules(events=(ev("on", at),))
+    engine = rig.svc.automations
+    real = engine._evaluate
+    ghost = copy.copy(engine.outputs[(PLUG, "state")])
+    ghost.device = "0xghost"
+
+    async def flaky(out: Any, now: datetime) -> None:
+        if out.device == "0xghost":
+            raise RuntimeError("bad event")
+        await real(out, now)
+
+    monkeypatch.setattr(engine, "_evaluate", flaky)
+    engine.outputs = {("0xghost", "state"): ghost, **engine.outputs}
+    rig.tick(at)
+    assert rig.sets() == ["ON"]
+
+
+# ---------------------------------------------------------------- criterion 10: refusals
+
+
+@pytest.mark.parametrize("who", [VIEWER, OP])
+def test_putting_events_needs_an_admin(rig: Rig, clock: Clock, who: dict[str, str]) -> None:
+    body = {"winner": "off", "fallback": "on", "rules": [], "events": [ev("on", clock.t)]}
+    assert rig.put(body, who).status_code == 403
+    assert rig.acted("automation.update") == []
+
+
+GOOD = {"set": "on", "at": "time", "time": "19:00"}
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [GOOD] * 21,
+        [{**GOOD, "time": "7pm"}],
+        [{**GOOD, "time": "24:00"}],
+        [{**GOOD, "time": "19:60"}],
+        [{**GOOD, "time": "9:00"}],
+        [{**GOOD, "time": 1900}],
+        [{"set": "on", "at": "sunset", "time": "19:00"}],
+        [{"set": "on", "at": "time"}],
+        [{"set": "on", "at": "time", "time": None}],
+        [{**GOOD, "set": "toggle"}],
+        [{**GOOD, "set": "ON"}],
+        [{**GOOD, "at": "noon"}],
+        [{**GOOD, "extra": 1}],
+        [{"set": "on", "at": "sunset", "offset": 181}],
+        [{"set": "on", "at": "sunset", "offset": -181}],
+        [{"set": "on", "at": "sunset", "offset": 1.5}],
+        [{"set": "on", "at": "sunset", "offset": "10"}],
+        [{"set": "on", "at": "sunset", "offset": True}],
+        [{**GOOD, "offset": 5}],
+        [{**GOOD, "days": "mon"}],
+        [{**GOOD, "days": []}],
+        [{**GOOD, "days": ["monday"]}],
+        [{**GOOD, "days": ["mon", "mon"]}],
+        "on at 7",
+        None,
+    ],
+    ids=[
+        "21-events",
+        "time-not-hh-mm",
+        "time-24",
+        "time-minute-60",
+        "time-one-digit-hour",
+        "time-a-number",
+        "time-on-a-sun-event",
+        "time-missing",
+        "time-null-on-a-time-event",
+        "set-toggle",
+        "set-upper-case",
+        "at-unknown",
+        "unknown-field",
+        "offset-over-180",
+        "offset-under-180",
+        "offset-not-an-integer",
+        "offset-a-string",
+        "offset-a-boolean",
+        "offset-on-a-time-event",
+        "days-not-a-list",
+        "days-empty",
+        "days-unknown",
+        "days-repeated",
+        "events-not-a-list",
+        "events-null",
+    ],
+)
+def test_put_refuses_bad_events(rig: Rig, events: Any) -> None:
+    body = {"winner": "off", "fallback": "on", "rules": [LOWER_ON], "events": events}
+    assert rig.put(body).status_code == 422
+    assert rig.acted("automation.update") == []
+
+
+def test_a_null_time_on_a_sun_event_is_accepted(rig: Rig) -> None:
+    out = rig.rules(events=({"set": "on", "at": "sunset", "time": None},))
+    assert out["events"][0]["time"] is None
