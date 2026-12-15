@@ -4,10 +4,11 @@
 Status: proposed (issue #270)
 
 Amends [lan-only-stack.md](lan-only-stack.md) (its Out of scope item on `jwt-header`),
-[env-passthrough.md](env-passthrough.md) (its Deferred item on whether `jwt-header` starts
+[env-passthrough.md](env-passthrough.md) (its Out of scope item on whether `jwt-header` starts
 Pomerium), [https-port.md](https-port.md) (setup now renders Pomerium routes under `jwt-header`
-too) and [secrets-as-files.md](secrets-as-files.md) (Behavior 3 and criterion 3: under
-`jwt-header` the shared and cookie secrets are generated, as under the other verifiers).
+too, and the operator's proxy sits in front of Pomerium) and
+[secrets-as-files.md](secrets-as-files.md) (Behavior 3 and criterion 3: under `jwt-header` the
+shared and cookie secrets are generated, as under the other verifiers).
 
 ## Requirements as stated by the owner
 
@@ -21,24 +22,32 @@ too) and [secrets-as-files.md](secrets-as-files.md) (Behavior 3 and criterion 3:
 
 Whoever implements or reviews #270, and the gate reviewer. An operator running another
 identity-aware proxy (Cloudflare Access is the example `.env.example` gives) reads the result in
-`.env.example` and the CHANGELOG.
+`docs/exposure.md`, `.env.example` and the CHANGELOG.
 
 Conflicts among the stated constraints, and how this spec settles each:
 
-* **Public routes against a proxy that is supposed to be the only way in.** Pomerium publishes its
-  ports in every TLS mode but `proxy`, so a client that skips the operator's proxy reaches
-  Pomerium directly. The app checks the token on every API route, but not on `/metrics`, the
-  web app's files, the health routes or the API's description (readme-presentation.md, claim 6).
-  Settled: Pomerium refuses `/metrics` under `jwt-header`; the rest carries no site data and stays
-  public, as it is under lan-only.
+* **Public routes against a proxy that is supposed to be the only way in.** Compose publishes
+  Pomerium's ports in every TLS mode but `proxy`, so wherever the bind address is one the
+  operator's proxy does not guard, a client that skips that proxy reaches Pomerium directly. The
+  app checks the token on every route in `app/src/sensable/api/routes.py`, but not on `/metrics`,
+  the web app's files, the health routes or the API's description (readme-presentation.md,
+  claim 6). Settled: Pomerium refuses `/metrics` under `jwt-header`; the rest carries no site data
+  and stays public, as it is under lan-only.
 * **The app's default header against Pomerium in front.** `auth_jwt_header` defaults to
   `X-Pomerium-Jwt-Assertion`, and the pinned Pomerium image removes that header from every request
-  it passes on, in any letter case (checked on `pomerium/pomerium:nonroot-v0.34.2`, 2026-12-15).
-  Other headers, other `X-Pomerium-*` names among them, pass through. Settled: setup refuses
-  `jwt-header` unless `SENSABLE_AUTH_JWT_HEADER` names another header.
+  it passes on, in any letter case. Other headers, other `X-Pomerium-*` names among them, pass
+  through. Settled: setup refuses `jwt-header` unless `SENSABLE_AUTH_JWT_HEADER` names another
+  header.
 * **lan-only's renderer against transport routes.** Under lan-only every transport route is
   public. A transport's frontend cannot check the operator's token, so under `jwt-header` it would
   be open to anyone reaching Pomerium. Settled: no transport route under `jwt-header`.
+
+What was checked on `pomerium/pomerium:nonroot-v0.34.2` (2026-12-15), with a stand-in upstream
+that echoes what it receives: the header behavior above; a route whose policy denies every request
+loads with no authenticate service or IdP and answers 403; Pomerium normalizes the path before it
+matches a route (`//metrics`, `/%6Detrics`, `/./metrics` and `/x/../metrics` all match `/metrics`);
+an exact `path: /metrics` leaves `/metrics/` and `/metrics;x` to the next route; a host with no
+route gets 404.
 
 ## Current behavior
 
@@ -53,30 +62,45 @@ Conflicts among the stated constraints, and how this spec settles each:
 ## Behaviors
 
 1. **Setup renders Pomerium's config under `jwt-header`.** `run` calls `render_pomerium` for every
-   verifier. Under `jwt-header`, `pomerium_base` returns the verifier, the domain and the TLS mode,
-   and `render_pomerium` reads no users list. The config replaces whatever an earlier verifier
-   left, so a switch from `pomerium` leaves no `authenticate_service_url`, `idp_provider` or
-   policy behind.
+   verifier. Under `jwt-header`, `pomerium_base` returns the verifier, the domain, the TLS mode and
+   the ACME email (`_listen` reads it under `acme`), and `render_pomerium` reads no users list. The
+   config replaces whatever an earlier verifier left, so a switch from `pomerium` leaves no
+   `authenticate_service_url`, `idp_provider` or user policy behind.
 2. **The config.** `pomerium.config_text` for `jwt-header` renders, in this order:
-   * `/metrics` on the app's domain, refused for everyone (a policy that rejects every request);
+   * `prefix: /metrics` on the app's domain, with a policy that denies every request, so Pomerium
+     answers 403 and passes nothing on;
    * `/api/v1/events` to the ingress with no request or idle timeout, public, as lan-only has it;
    * every other path on the app's domain to the ingress, public;
-   * no transport route;
+   * no transport route, whatever the base's routes;
    * where Pomerium listens, for the TLS mode, as for the other verifiers (`_listen`).
 
    No route sets `pass_identity_headers`, and no IdP or authenticate setting is written.
 3. **Requests pass through.** Pomerium passes the operator's header to the app unchanged, so the
    `jwt-header` verifier checks it as today.
 4. **The header must be the operator's.** Setup refuses `jwt-header`, exit 2, when
-   `SENSABLE_AUTH_JWT_HEADER` is unset, empty, or `X-Pomerium-Jwt-Assertion` in any letter case,
-   with the message "SENSABLE_AUTH_JWT_HEADER must name your proxy's header for
-   SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes X-Pomerium-Jwt-Assertion".
+   `SENSABLE_AUTH_JWT_HEADER`, with surrounding spaces removed, is unset, empty, or
+   `X-Pomerium-Jwt-Assertion` in any letter case, with the message "SENSABLE_AUTH_JWT_HEADER must
+   name your proxy's header for SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes
+   X-Pomerium-Jwt-Assertion".
 5. **Secrets.** Under `jwt-header` the shared and cookie secrets are generated as under the other
    verifiers: kept when present and non-empty, generated when missing or empty. The IdP client
    secret file stays empty.
-6. **Docs.** `.env.example` marks `SENSABLE_AUTH_JWT_HEADER` as required with `jwt-header`, with
-   `Cf-Access-Jwt-Assertion` as its example, and says Pomerium stays in front with public routes
-   and refuses `/metrics`. The CHANGELOG says the same under Fixed.
+6. **Docs.**
+   * `docs/exposure.md` gains a section on `jwt-header`: Pomerium stays in front with public routes
+     and refuses `/metrics`; the app checks the operator's token on its API; the web app's files,
+     health routes, the API's description and Pomerium's own endpoints are public; the operator's
+     proxy must send the original `Host` and its token header; and where Pomerium's ports are
+     published on an address the proxy does not guard, anyone can reach those public routes. Option
+     A's "Unauthenticated requests never reach the app" is qualified to the `pomerium` verifier.
+   * `.env.example` marks `SENSABLE_AUTH_JWT_HEADER` as required with `jwt-header`, with
+     `Cf-Access-Jwt-Assertion` as its example.
+   * The CHANGELOG has a Fixed entry, and a Changed entry with the upgrade steps below.
+
+## Upgrading
+
+An install already on `jwt-header`: set `SENSABLE_AUTH_JWT_HEADER` in `.env` to the header the
+proxy sends, run `./sensable setup`, then `./sensable up`, which recreates Pomerium with the new
+config. Pomerium keeps the ports it was already published on; only what it serves changes.
 
 ## Threat model
 
@@ -87,13 +111,15 @@ Conflicts among the stated constraints, and how this spec settles each:
 * **Who controls it:** the operator's proxy for requests it sends; anyone else for requests that
   skip it.
 * **What must be refused:**
-  1. An API request without a valid token in the operator's header: the app refuses it, as the
-     `jwt-header` verifier does today (criterion 6).
-  2. `/metrics` through Pomerium: refused by Pomerium under `jwt-header` (criterion 4).
-  3. A transport's frontend through Pomerium: no route for its host, so Pomerium passes nothing
-     to it (criterion 2).
+  1. An API request without a valid token in the operator's header, including a valid token sent
+     in `X-Pomerium-Jwt-Assertion` instead: the app refuses it (criterion 6).
+  2. `/metrics` through Pomerium, in any of the path forms above: refused by Pomerium (criterion 4).
+  3. A transport's frontend through Pomerium: no route for its host (criteria 2 and 4).
   4. A setup whose token header Pomerium would remove, which would leave every request without a
      token: refused at setup (criterion 5).
+* **Public by design, as under lan-only:** the web app's files, `/healthz`, `/readyz`, the
+  manifest, icons and favicon, `/api/v1/openapi.json` and `/api/v1/docs` where enabled, and
+  Pomerium's own endpoints (`/.well-known/pomerium/jwks.json`, `/.pomerium/`).
 * The repository's local suite runs `pip-audit`, `npm audit` and gitleaks (AGENTS.md,
   Dependencies), so dependency and secret scanning are in place.
 
@@ -101,25 +127,40 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 1. Setup under `jwt-header` on a fresh root writes `data/pomerium/config.yaml`; run after a
    `pomerium` setup on the same root, it replaces that config with one holding no
-   `authenticate_service_url`, `idp_provider`, `policy` naming a user, or `pass_identity_headers`
+   `authenticate_service_url`, `idp_provider`, user policy or `pass_identity_headers`
    (`app/tests/test_setup.py`).
 2. `config_text` for `jwt-header` renders the routes of Behavior 2 in that order, for each TLS
-   mode's listener, and no transport route even when the base names one
-   (`app/tests/test_pomerium_render.py`).
-3. `pomerium_base` under `jwt-header` returns the verifier, domain and TLS mode, and no users or
-   IdP settings.
+   mode's listener, and no transport route when the base names one
+   (`app/tests/test_pomerium_render.py`). The property is the config's text, so the test reads it;
+   criterion 4 serves it.
+3. `pomerium_base` under `jwt-header` returns the verifier, domain, TLS mode and ACME email, and no
+   users or IdP settings; under `acme`, `config_text` renders from it.
 4. On the Pomerium image `compose.yaml` pins, serving the config setup renders under `jwt-header`
-   with the secret files setup writes, a request to `/` reaches the stand-in ingress with the
-   operator's header (`Cf-Access-Jwt-Assertion`) unchanged, and `/metrics` is refused without
-   reaching it (`tests/ci/test_jwt_header_pomerium.py`, real Docker).
+   and `SENSABLE_TLS=local`, with the secret files setup writes
+   (`tests/ci/test_jwt_header_pomerium.py`, real Docker):
+   * `/` reaches the stand-in ingress with `Cf-Access-Jwt-Assertion` unchanged;
+   * a request carrying `X-Pomerium-Jwt-Assertion` reaches the stand-in without it;
+   * `/metrics`, `/metrics/`, `/metrics;x`, `//metrics` and `/%6Detrics` answer 403 and the
+     stand-in sees none of them;
+   * a host with no route answers 404.
 5. Setup under `jwt-header` exits 2 with Behavior 4's message when `SENSABLE_AUTH_JWT_HEADER` is
-   unset, empty, `X-Pomerium-Jwt-Assertion` or `x-pomerium-jwt-assertion`, and accepts
+   unset, empty, `X-Pomerium-Jwt-Assertion` or ` x-pomerium-jwt-assertion `, and accepts
    `Cf-Access-Jwt-Assertion`.
-6. The app under `jwt-header` refuses an API request with no token or a forged one:
-   `test_rejections` and `test_hs256_alg_confusion_rejected` in `app/tests/test_auth.py`, which run
-   `JwtHeaderVerifier`, the class `build_verifier` returns for `jwt-header`. Unchanged.
+6. The verifier `build_verifier` returns for `jwt-header` settings with `Cf-Access-Jwt-Assertion`
+   accepts a valid token in that header and refuses, with 401, no token, a forged one, and a valid
+   one sent only in `X-Pomerium-Jwt-Assertion` (`app/tests/test_auth.py`). The existing
+   `test_rejections` and `test_hs256_alg_confusion_rejected` cover the other rejections of
+   `JwtHeaderVerifier`, unchanged.
 7. Setup under `jwt-header` generates the shared and cookie secrets on a fresh root and keeps
    values an earlier run generated; the IdP client secret file is empty.
+
+## Existing tests that change
+
+In `app/tests/test_setup.py`: `JWT_ENV` gains `SENSABLE_AUTH_JWT_HEADER=Cf-Access-Jwt-Assertion`;
+`test_another_verifiers_base_names_only_the_verifier` pins the base of criterion 3;
+`test_jwt_header_writes_empty_files_that_pomerium_later_fills` becomes criterion 7's generation
+test; `test_jwt_header_keeps_the_secrets_already_generated` still holds. In
+`app/tests/test_pomerium_render.py`, `test_another_verifier_exits` still holds.
 
 ## Out of scope
 
@@ -137,8 +178,12 @@ None.
 ## Assumptions
 
 * `/metrics` is refused rather than routed to the ingress: no documented scraper reaches it
-  through Pomerium under any verifier, so nothing that works today stops working.
+  through Pomerium under any verifier.
 * The API's description and docs stay public under `jwt-header`: they describe the open-source
   API and carry no site data.
 * The secrets are generated under `jwt-header` because Pomerium now runs there with a real config,
   as under lan-only.
+* No new ADR: this applies [ADR-0033](../adr/0033-lan-only-behind-a-sign-in-free-pomerium.md)'s
+  decision, a Pomerium config with public routes in front of the app, to `jwt-header`, and this
+  spec records the differences.
+* `/METRICS` reaches the app, whose routes match case-sensitively, so it serves no metrics there.

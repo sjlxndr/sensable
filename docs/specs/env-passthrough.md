@@ -16,7 +16,8 @@ Amended by [remote-settings.md](remote-settings.md): `ZBUI_REMOTE_RESEND_AFTER`,
 
 Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): `jwt-header` needs
 `SENSABLE_AUTH_JWT_HEADER` set to a header other than `X-Pomerium-Jwt-Assertion`, and Pomerium
-stays in front of it with public routes (this spec's Deferred item on whether it starts Pomerium).
+stays in front of it with public routes (this spec's Out of scope item on whether it starts
+Pomerium).
 
 **Audience:** whoever implements or reviews step 1 of
 [the configurability plan](../plans/configurability.md) (items X1, E2 and X4, issues #147 and
