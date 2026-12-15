@@ -3,7 +3,6 @@
 Status: implemented (PR #154).
 
 Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`.
-Amended by [scheduled-events.md](scheduled-events.md): a fifth, `automation-not-followed`.
 
 **Audience:** whoever implements or reviews step 2 of
 [the configurability plan](../plans/configurability.md) (items N1, N8, U2, U5 and T1, and

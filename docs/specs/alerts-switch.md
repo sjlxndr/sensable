@@ -5,8 +5,6 @@ land with PR #158.
 
 Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`,
 with its own settings (`firmware_update`) copied by the switch.
-Amended by [scheduled-events.md](scheduled-events.md): a fifth, `automation-not-followed`, with its
-own settings (`automation_not_followed`) copied by the switch.
 
 **Audience:** whoever implements or reviews the first part of step 3 of
 [the configurability plan](../plans/configurability.md) (items S5, N2 and N3, the built-in

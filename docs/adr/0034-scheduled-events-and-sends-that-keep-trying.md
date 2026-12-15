@@ -39,10 +39,10 @@ coming first: an event's value is wanted only while no rule, fallback or winner 
 so ADR-0027's guarantees for a heater hold.
 
 Every send uses one back-off (1, 2, 4, 8, 16, then every 30 minutes), whatever the device
-reports, so a silent device is still tried and a chatty one is not flooded. An alert,
-`automation-not-followed`, fires when the device has not followed for a set time, 10 minutes by
-default; a time rather than a count, since the count of tries in a given time depends on the
-back-off and the device.
+reports, so a silent device is still tried and a chatty one is not flooded. Each output records
+when it started trying and how many tries it has made. An alert on that, fired when a device has
+not followed for a set time rather than after a count of tries (the count in a given time depends
+on the back-off and the device), follows in #317.
 
 ### Consequences
 
@@ -54,3 +54,4 @@ back-off and the device.
   and which only admins see.
 * Bad: a device that follows slowly is tried less often than before: the second try starts a
   minute after the first did, about 15 s after the tracker's three sends end.
+* Bad: until #317, a device that does not follow is visible only on its device page.

@@ -4,7 +4,6 @@ Status: implemented (PR #183).
 
 Amended by [firmware-updates.md](firmware-updates.md): the `firmware-update` alert follows the same
 rule.
-Amended by [scheduled-events.md](scheduled-events.md): so does `automation-not-followed`.
 
 **Audience:** whoever reviews this change, and later whoever changes which devices the alert
 engine evaluates (`AlertEngine` in `app/src/zbui/alerts.py`). It says which devices raise no
