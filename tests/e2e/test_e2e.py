@@ -1246,6 +1246,66 @@ def test_navigation_stays_in_view(browser: Browser) -> None:
     expect(nav.get_by_role("link", name="Home")).to_be_focused()
 
 
+OVERFLOWING = """() => {
+  const out = [];
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth) out.push(`page ${root.scrollWidth} > ${root.clientWidth}`);
+  for (const el of document.querySelectorAll('body *')) {
+    const s = getComputedStyle(el);
+    if (['inline', 'contents', 'none'].includes(s.display) || s.overflowX !== 'visible') continue;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      const name = el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '');
+      out.push(`${name}.${[...el.classList].join('.')} ${el.scrollWidth} > ${el.clientWidth}`);
+    }
+  }
+  return out;
+}"""
+
+
+def test_no_box_overflows_on_a_phone(browser: Browser) -> None:
+    """Issue #309 (CONTRIBUTING, UI): at 360 px no box's content runs past its edge and the page
+    does not scroll sideways, with the plug's `update` state shown as JSON and the outdoor
+    sensor's label one unbroken word. Sets that label back afterwards."""
+    page = login(browser, "you@example.com", viewport={"width": 360, "height": 740})
+    expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    devices = page.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    outdoor = next(d for d in devices["items"] if d["friendly_name"] == "outdoor_th")
+    long_label = "Outdoor" + "_ambient" * 6
+
+    def relabel(text: str) -> None:
+        page.goto(f"{BASE}/devices/{outdoor['id']}")
+        page.get_by_label("Label", exact=True).fill(text)
+        page.get_by_role("button", name="Save label").click()
+        expect(page.get_by_role("status").filter(has_text="Label saved.")).to_be_visible()
+
+    relabel(long_label)
+    try:
+        # Each page with what shows it has loaded: its data, and on the device page its charts.
+        pages = {
+            "/": [page.get_by_role("heading", name=long_label)],
+            "/devices": [page.get_by_text(long_label).first],
+            f"/devices/{plug['id']}": [
+                page.get_by_text("installed_version"),
+                page.locator(".uplot").first,
+            ],
+            "/alerts": [page.get_by_role("heading", level=1)],
+            "/settings": [page.get_by_role("heading", level=1)],
+            "/admin": [page.get_by_role("region", name="Locations")],
+        }
+        overflowing = {}
+        for path, ready in pages.items():
+            page.goto(BASE + path)
+            for shown in ready:
+                expect(shown).to_be_visible(timeout=20000)
+            overflowing[path] = page.evaluate(OVERFLOWING)
+        assert overflowing == {path: [] for path in pages}
+    finally:
+        relabel(outdoor["stored_label"] or "")
+
+
 def test_manage_alerts_last(browser: Browser) -> None:
     """alerts-switch.md criterion 12: an admin switches alerts to Sensable, adds a rule with three
     levels, sees it fire and escalate on simulated readings, and deletes it; alerts-ack.md
