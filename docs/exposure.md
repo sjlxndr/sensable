@@ -16,7 +16,8 @@ Needs a public IPv4 address (not CGNAT) or IPv6 reachability.
 3. `.env`: `SENSABLE_TLS=acme`, `SENSABLE_DOMAIN=<domain>`, `SENSABLE_ACME_EMAIL=<you>`, then
    `./sensable up`. Pomerium gets and renews certificates itself (`data/pomerium/autocert`).
 
-What's exposed: Pomerium only. Unauthenticated requests never reach the app.
+What's exposed: Pomerium only. With the default `pomerium` verifier, unauthenticated requests never
+reach the app.
 
 ## Option B: Cloudflare Tunnel (`SENSABLE_TLS=tunnel`)
 
@@ -160,6 +161,33 @@ suite as `tests/e2e/proxy.sh`.
 Anything else on the shared network can reach Pomerium without TLS, so attach only the proxy.
 Pomerium still requires sign-in for every route except the public PWA files and its own signing
 keys (`/.well-known/pomerium/jwks.json`).
+
+## Another identity-aware proxy signs in (`SENSABLE_AUTH_VERIFIER=jwt-header`)
+
+For an identity-aware proxy you already run, such as Cloudflare Access in front of option B's
+tunnel. Your proxy signs people in and puts a signed token in a request header; the app checks
+that token's signature, audience and expiry on every API request. Pomerium stays in front, in any
+of the options above, but with every route public: it passes each request on to the app, and
+refuses `/metrics`, which the app does not guard. It serves no Zigbee2MQTT frontend in this mode.
+
+`.env`:
+
+```bash
+SENSABLE_AUTH_VERIFIER=jwt-header
+SENSABLE_AUTH_JWKS_URL=https://<team>.cloudflareaccess.com/cdn-cgi/access/certs
+SENSABLE_AUTH_AUDIENCE=<the audience your proxy puts in its tokens>
+SENSABLE_AUTH_JWT_HEADER=Cf-Access-Jwt-Assertion
+```
+
+`SENSABLE_AUTH_JWT_HEADER` must name your proxy's header: Pomerium removes
+`X-Pomerium-Jwt-Assertion` from every request it passes on, so setup refuses that name. Your proxy
+must send the original `Host` (`<domain>`) to Pomerium.
+
+What's exposed: whoever reaches Pomerium without going through your proxy gets the web app's files,
+the health checks (`/healthz`, `/readyz`), the API's description and Pomerium's own endpoints, but
+no data: every API request without a valid token is refused. Publish Pomerium only where your
+proxy is the way in (`SENSABLE_HTTPS_BIND=127.0.0.1` with the tunnel, or option C's network).
+Behavior and threat model: [docs/specs/jwt-header-pomerium.md](specs/jwt-header-pomerium.md).
 
 ## Not on the Internet: lan-only (no sign-in)
 

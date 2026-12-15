@@ -127,7 +127,9 @@ def test_pinned_pomerium_passes_the_proxys_header_and_refuses_metrics(tmp_path: 
             time.sleep(1)
         logs = subprocess.run(["docker", "logs", proxy], capture_output=True, text=True)
         assert status == 200, (status, body, logs.stdout + logs.stderr)
-        assert body.startswith("PATH /\n") and "Cf-Access-Jwt-Assertion: aaa.bbb.ccc" in body
+        assert (
+            body.startswith("PATH /\n") and "cf-access-jwt-assertion: aaa.bbb.ccc" in body.lower()
+        )
 
         status, body = _curl(https, "/", "X-Pomerium-Jwt-Assertion: ddd.eee.fff")
         assert status == 200 and "ddd.eee.fff" not in body

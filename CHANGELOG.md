@@ -34,9 +34,16 @@ All notable changes to this project are documented here. The format follows
 - **Automation sends keep trying.** A control that does not take a value an automation sent is
   sent it again after waits of 1, 2, 4, 8 and 16 minutes between tries and then every 30 minutes,
   rather than at each of its reports, and its rules say since when it has not followed (#193).
+- **`SENSABLE_AUTH_VERIFIER=jwt-header` needs `SENSABLE_AUTH_JWT_HEADER`** set to your proxy's own
+  header, such as `Cf-Access-Jwt-Assertion`: Pomerium removes `X-Pomerium-Jwt-Assertion`. To
+  upgrade, set it in `.env`, run `./sensable setup` and then `./sensable up`, and point your proxy
+  at Pomerium ([spec](docs/specs/jwt-header-pomerium.md), #270).
 
 ### Fixed
 
+- **jwt-header and Pomerium.** Under `SENSABLE_AUTH_VERIFIER=jwt-header`, setup now gives Pomerium
+  a config with every route public but `/metrics`, rather than none, which stopped Pomerium on a
+  fresh install and left an earlier sign-in config serving after a switch (#270).
 - **Device page, Properties table.** The Actions column's header is for screen readers only, so
   its text no longer shows or widens the column (#311).
 - **Automation rules.** A new rule, or a newly picked sensor, starts on the sensor's main reading,

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: Pomerium fronts jwt-header with public routes, and the header must be the proxy's own
 
-Status: proposed (issue #270)
+Status: implemented (PR #325) (issue #270)
 
 Amends [lan-only-stack.md](lan-only-stack.md) (its Out of scope item on `jwt-header`),
 [env-passthrough.md](env-passthrough.md) (its Out of scope item on whether `jwt-header` starts
@@ -164,10 +164,14 @@ An install already on `jwt-header`:
 ## Existing tests that change
 
 In `app/tests/test_setup.py`: `JWT_ENV` gains `SENSABLE_AUTH_JWT_HEADER=Cf-Access-Jwt-Assertion`;
-`test_another_verifiers_base_names_only_the_verifier` pins the base of criterion 3;
-`test_jwt_header_writes_empty_files_that_pomerium_later_fills` becomes criterion 7's generation
-test; `test_jwt_header_keeps_the_secrets_already_generated` still holds. In
-`app/tests/test_pomerium_render.py`, `test_another_verifier_exits` still holds.
+`test_another_verifiers_base_names_only_the_verifier` gives way to
+`test_jwt_header_pomerium_passes_every_route_but_metrics`, which pins the base of criterion 3;
+`test_jwt_header_writes_empty_files_that_pomerium_later_fills` and
+`test_lan_only_generates_the_shared_and_cookie_secrets` become one test for both verifiers,
+`test_other_verifiers_generate_the_shared_and_cookie_secrets` (criterion 7);
+`test_jwt_header_keeps_the_secrets_already_generated` still holds. In
+`app/tests/test_pomerium_render.py`, `test_another_verifier_exits` still holds, with the
+`jwt-header` base as setup now writes it.
 
 ## Out of scope
 

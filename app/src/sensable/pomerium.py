@@ -85,9 +85,13 @@ def read_list(path: Path) -> list[dict[str, str]] | None:
 def config_text(base: dict[str, Any], listed: list[dict[str, str]] | None) -> str:
     """Pomerium's config.yaml. With no list, the base's users; with one, the base's admins and
     the listed users. Only the base's admins reach the transports' routes. Under lan-only, every
-    route is public and the list plays no part (docs/specs/lan-only-stack.md)."""
+    route is public and the list plays no part (docs/specs/lan-only-stack.md); under jwt-header,
+    every app route but /metrics is public and no transport has one
+    (docs/specs/jwt-header-pomerium.md)."""
     if base["verifier"] == "lan-only":
         return _lan_only_text(base)
+    if base["verifier"] == "jwt-header":
+        return _jwt_header_text(base)
     admins = [u["email"] for u in base["users"] if u["role"] == "admin"]
     if listed is None:
         everyone = [u["email"] for u in base["users"]]
@@ -166,6 +170,26 @@ def _lan_only_text(base: dict[str, Any]) -> str:
             {"from": f"https://{r['host']}", "to": r["to"], "allow_websockets": r["websockets"]}
             | public
         )
+    conf: dict[str, Any] = {"log_level": "info", "routes": routes}
+    conf.update(_listen(base))
+    return HEADER + yaml.safe_dump(conf, sort_keys=False)
+
+
+def _jwt_header_text(base: dict[str, Any]) -> str:
+    """The operator's proxy signs in; the app checks its token, which Pomerium passes on."""
+    app = f"https://{base['domain']}"
+    public = {"to": "http://ingress:8000", "allow_public_unauthenticated_access": True}
+    routes: list[dict[str, Any]] = [
+        # The app checks no token on /metrics, so nothing reaches it through Pomerium.
+        {
+            "from": app,
+            "prefix": "/metrics",
+            "to": "http://ingress:8000",
+            "policy": [{"deny": {"or": [{"accept": True}]}}],
+        },
+        {"from": app, "path": "/api/v1/events", "timeout": "0s", "idle_timeout": "0s", **public},
+        {"from": app, **public},
+    ]
     conf: dict[str, Any] = {"log_level": "info", "routes": routes}
     conf.update(_listen(base))
     return HEADER + yaml.safe_dump(conf, sort_keys=False)
