@@ -5,9 +5,10 @@ Status: draft (issue #317).
 Builds on [scheduled-events.md](scheduled-events.md), whose Behavior 10 exposes `trying_since`
 and `tries`, and implements the alert that
 [ADR-0034](../adr/0034-scheduled-events-and-sends-that-keep-trying.md) names. Amends
-[alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md) and
-[alerts-unplaced-devices.md](alerts-unplaced-devices.md) (a fifth built-in alert), and
-[scheduled-events.md](scheduled-events.md) (its Out of scope line for this alert).
+[alerts-switch.md](alerts-switch.md), [alerts-per-device.md](alerts-per-device.md),
+[alerts-unplaced-devices.md](alerts-unplaced-devices.md) and [user-prefs.md](user-prefs.md) (a
+fifth built-in alert), and [scheduled-events.md](scheduled-events.md) (its Out of scope line for
+this alert).
 
 ## Requirements as stated by the owner
 
@@ -31,23 +32,25 @@ Conflicts among the stated constraints, and how this spec settles each:
 * **Tries and holds live in memory; alerts are stored.** A restart forgets `trying_since` and
   every rule's hold progress, while a firing alert and its acknowledgement survive in
   `alert_state`. Resolving from "no output is trying", or from "the output wants nothing" while
-  a hold starts over, would resolve firing alerts at each start. The alert resolves only on an
-  output's evaluation that finds the device holding the value or nothing asked of it, where a
-  rule whose condition is met but whose hold is not counts as asking (Behaviors 7 and 8).
+  a hold starts over, would resolve firing alerts at each start. An output's evaluation resolves
+  the alert only when it finds the device holding the value or nothing asked of it, where a rule
+  whose condition is met but whose hold is not counts as asking (Behaviors 7 and 8); the other
+  ends are events too (a device removed or hidden, an output deleted, the rule turned off).
 * **An offline device is already alerted.** Time not following runs on while the device is
   quiet. The alert fires only when a try has had its full wait and the device still did not
   follow, so a device back from quiet gets a fresh try first (Behavior 6).
 * **Alerts are keyed by rule and device; outputs by device and property.** A device with two
-  on/off outputs has one alert, naming the output that fired it (Behavior 6).
+  on/off outputs has one alert, whose fire push names the output that fired it (Behavior 6).
 * **The issue asks that a restart neither resolve nor re-fire the alert; a hand switch pauses
   the output.** A hand switch, a rule that stops holding and control turned off all leave the
   automation asking nothing, and the alert resolves: it reports that an automation is waiting on
-  the device, and none is (Behavior 7). A restart is not one of those, by the hold rule above.
+  the device, and none is (Behavior 7). A restart is not one of those, by the hold rule above,
+  except for a device with a second output not following (Assumptions).
 
 ## Terms
 
 * **Wanted value**: the value an output's status asks for (automations.md, scheduled-events.md
-  Behavior 7); none while idle, paused or with control off.
+  Behavior 8); none while idle, paused or with control off.
 * **Asking**: an output with a wanted value, or with a rule whose condition the sensor's latest
   stored reading meets while its hold has not run (a restart starts every hold over).
 * **Not following**: an output whose wanted value the device does not hold, with `trying_since`
@@ -76,7 +79,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    /alerts/settings` takes `not_followed` (a whole object, strict like the others, or left out).
    When it differs from what is held, the row and an `alerts.settings` audit row naming
    `not_followed` are written in one transaction, and the engine re-evaluates as for any settings
-   change; when it does not, nothing is written. `alerts.settings` keeps its shape.
+   change; when it does not, nothing is written. A `PATCH` changing both writes one audit row
+   naming every changed key. `not_followed: null` answers 422, as a null does for every other
+   key. `alerts.settings` keeps its shape.
 4. Before the switch to alerts managed in Sensable (alerts-switch.md), the defaults hold and
    cannot be changed: `PATCH` answers 409 as for every setting, and muting the rule is the only
    way out. The file has no key for this alert, and the switch writes no row for it.
@@ -130,15 +135,20 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 ### Where the built-in is named
 
-12. The places a built-in is named, each of which takes the new id or kind: `BUILTIN_RULE_IDS`
-    and `ThresholdRule.id`'s description in `config.py` (and so `config/sensable.schema.json`);
-    `Kind`, `reload`'s built-ins, `_site_on` (which today answers `battery_low.on` for any id it
-    does not name), `rescope`'s list of built-in kinds and `tick`'s reminder after an
-    acknowledgement in `alerts.py`; `render` in `push.py`; `_listed`, `device_view` and
-    `_check_override` in `alert_config.py`; `DeviceAlertRuleOut.kind` in `api/schemas.py`;
-    `DeviceAlertRule.kind` in `web/src/lib/types.ts`; `AlertsAdmin.svelte`. Whether a device is
-    an output reaches `_listed` through a hook set once the automation engine exists, false
-    until then, as `firmware_offered` does.
+12. The places a built-in is named, each of which the change touches: `BUILTIN_RULE_IDS` and
+    `ThresholdRule.id`'s description in `config.py` (and so `config/sensable.schema.json`), and
+    the comment naming the ids in `config/sensable.example.yaml`; `Kind`, `reload`'s built-ins,
+    `_site_on` (which today answers `battery_low.on` for any id it does not name),
+    `_builtin_on`'s docstring and `rescope`'s list of built-in kinds in `alerts.py`; `render` in
+    `push.py`; `_listed`, `device_view` and `_check_override` in `alert_config.py`;
+    `DeviceAlertRuleOut.kind` in `api/schemas.py`; `DeviceAlertRule.kind` in
+    `web/src/lib/types.ts`; `AlertsAdmin.svelte`. `tick`'s reminder after an acknowledgement runs
+    out skips only the kind `firmware`, so this alert reminds then, unchanged. The settings pass
+    through `AlertsOut`, `alerts_out`, `AlertSettingsIn` and its `_not_null`, and
+    `update_settings`, and on the web the `AlertsConfig` type and `saveSettings`'s body.
+    `listed_rules`, and so `GET /alert-rules` and the mute list, list the rule whenever it is on.
+    Whether a device is an output reaches `_listed` through a hook set once the automation
+    engine exists, false until then, as `firmware_offered` does.
 
 ## Storage
 
@@ -156,14 +166,16 @@ Acceptance criteria:
 
 1. **The rule**: a file rule with the id `automation-not-followed` is refused; a rule added in
    Sensable named "Automation not followed" is given another id; a firing alert sends a reminder
-   once the site's default `repeat` has passed since its last notification.
+   once the site's default `repeat` has passed since its last notification, and one when an
+   acknowledgement's time runs out; `GET /alert-rules` lists it.
 2. **Settings**: with no row, `GET /alerts/settings` answers `not_followed` as
    `{on: true, severity: "warning", after: "10m"}`; a `PATCH` of `{on: false, severity:
    "critical", after: "30m"}` answers it, writes the `alerts.not_followed` row and one
    `alerts.settings` audit row, and leaves `alerts.settings` without a `not_followed` key; the
    same `PATCH` again writes no audit row; before the switch it answers 409, and the switch
    writes no row; `after` under 1 minute, an unknown key in `not_followed` and a non-boolean `on`
-   answer 422; a viewer's `PATCH` answers 403.
+   answer 422, as does `not_followed: null`; a viewer's `PATCH` answers 403; a `PATCH` changing
+   `repeat` and `not_followed` writes one audit row.
 3. **Rollback**: the stored `alerts.settings` after that `PATCH` validates as the current
    `AlertSettings` model (the test reads the row back through `AlertSettings.model_validate`).
 4. **Fire**: an output whose device does not follow fires `automation-not-followed` at the first
@@ -178,21 +190,25 @@ Acceptance criteria:
    and its own try's wait adds no event; a change of wanted value the device does not hold keeps
    it firing.
 7. **Gates**: hiding the device ends a firing alert with `resolved`, leaving it unplaced ends it
-   with no event, and turning the rule off ends it with `resolved`.
+   with no event, and turning the rule off ends it with `resolved`; turning the rule back on for a
+   device still not following fires nothing until the next try's wait.
 8. **Restart**: a firing, acknowledged alert loaded at start is still firing and acknowledged
    after the start's evaluation, with no event added, both for a device that still does not
    follow and for an output whose rule's condition is met on the stored reading with a hold not
-   yet run; it resolves when the device then reports the wanted value.
+   yet run; the first resolves when the device then reports the wanted value, the second when the
+   sensor reports a value that no longer meets the condition.
 9. **Push**: `render` gives the fire, reminder and resolve bodies in Behaviors 6 and 7, with the
    device's location in parentheses.
 10. **Per device**: the rule is listed for an output's device after `firmware-update` and not
     for another device; `PUT` of `on: false` on an output's device stops it firing; `PUT` on
     another device answers 409; `percent` and `levels` answer 422.
 11. **UI**: the Alerts settings page saves the group's three fields in the `PATCH` body's
-    `not_followed`, each field reachable by its label; the device's Alerts section shows the rule
-    with an on/off and a severity, and no other field.
+    `not_followed`, each field reachable by its label, After required and followed by its hint;
+    the device's Alerts section shows the rule with an on/off and a severity, and no other
+    field.
 12. **Docs**: `docs/api/openapi.json` and `config/sensable.schema.json` regenerated;
-    `docs/architecture.md`'s list of built-in alerts and `CHANGELOG.md` name the alert.
+    `config/sensable.example.yaml`'s comment, `docs/architecture.md`'s list of built-in alerts and
+    `CHANGELOG.md` name the alert.
 
 ### Out of scope
 
@@ -220,12 +236,16 @@ device's property key, which the device page and threshold alerts already show.
 * Warning by default, the severity `offline` and `stale` have on the owner's site (read from its
   stored `alerts.settings`).
 * Ten minutes by default (issue #317): the back-off's tries at 0, 1, 3, 7 and 15 minutes mean the
-  first chance to fire is at 15 minutes, which the After hint says.
+  first chance to fire is at 15 minutes, which is why the After hint says it fires at the first
+  retry after that time.
 * A hand switch resolves the alert: the owner has taken the device over, and the automation asks
   nothing until its pause ends.
 * A rule that flaps resolves and re-fires the alert at most once per `after`.
 * "Not following" for another output of the same device reads `trying_since`, so an output whose
   first try is not yet due (just after a restart or a change of wanted value) does not hold the
-  alert open.
+  alert open: on a device with two outputs, one following then resolves it while the other has
+  yet to be tried again, and the other fires it again after `after`.
+* An output whose rule's condition is met with its hold not yet run is asking, so after a restart
+  a firing alert stays until that sensor next reports, however long that takes.
 * The reminder and resolve bodies name no output: the alert's stored state does not keep which
   one fired it, and keeping it would take a migration for the wording of a reminder.
