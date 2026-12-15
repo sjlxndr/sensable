@@ -217,45 +217,50 @@
 <section aria-labelledby="props">
   <h2 id="props">Properties</h2>
   <div class="card">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">Property</th>
-          <th scope="col">Type</th>
-          <th scope="col">Unit</th>
-          <th scope="col">Range or values</th>
-          <th scope="col">Settable</th>
-          <th scope="col">Layer</th>
-          {#if canEdit}<th scope="col"><span class="visually-hidden">Actions</span></th>{/if}
-        </tr>
-      </thead>
-      <tbody>
-        {#each device.properties as p (p.property)}
+    <!-- The table is wider than a phone: it scrolls inside its card. A scrolling region
+         takes focus so the keyboard can scroll it (WCAG 2.1.1). -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="scroll" role="region" aria-label="Property table" tabindex="0">
+      <table>
+        <thead>
           <tr>
-            <th scope="row">{name(p)}</th>
-            <td>{p.type}</td>
-            <td>{p.unit ?? '—'}</td>
-            <td>{range(p)}</td>
-            <td>{p.writable ? 'Yes' : 'No'}</td>
-            <td>{layer(p)}</td>
-            {#if canEdit}
-              <td>
-                {#if !p.derived}
-                  <button
-                    bind:this={editButtons[p.property]}
-                    onclick={() => edit(p)}
-                    aria-label={`Edit ${name(p)}`}
-                    aria-expanded={editing === p.property}
-                  >
-                    Edit
-                  </button>
-                {/if}
-              </td>
-            {/if}
+            <th scope="col">Property</th>
+            <th scope="col">Type</th>
+            <th scope="col">Unit</th>
+            <th scope="col">Range or values</th>
+            <th scope="col">Settable</th>
+            <th scope="col">Layer</th>
+            {#if canEdit}<th scope="col"><span class="visually-hidden">Actions</span></th>{/if}
           </tr>
-        {/each}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {#each device.properties as p (p.property)}
+            <tr>
+              <th scope="row">{name(p)}</th>
+              <td>{p.type}</td>
+              <td>{p.unit ?? '—'}</td>
+              <td>{range(p)}</td>
+              <td>{p.writable ? 'Yes' : 'No'}</td>
+              <td>{layer(p)}</td>
+              {#if canEdit}
+                <td>
+                  {#if !p.derived}
+                    <button
+                      bind:this={editButtons[p.property]}
+                      onclick={() => edit(p)}
+                      aria-label={`Edit ${name(p)}`}
+                      aria-expanded={editing === p.property}
+                    >
+                      Edit
+                    </button>
+                  {/if}
+                </td>
+              {/if}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
     <p class="small" role="status">{status}</p>
 
     {#if editedProp && canEdit}
@@ -372,6 +377,13 @@
 </section>
 
 <style>
+  .scroll {
+    overflow-x: auto;
+  }
+  /* Whole words: a narrow screen scrolls the table rather than breaking them mid-letter. */
+  .scroll table {
+    overflow-wrap: normal;
+  }
   .entries {
     list-style: none;
     padding: 0;

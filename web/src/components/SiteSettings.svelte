@@ -289,7 +289,12 @@
 <style>
   fieldset {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     justify-items: start;
+  }
+  /* A label holding a select fills the column, so long options shrink the select to fit it. */
+  fieldset > label:has(select) {
+    justify-self: stretch;
   }
 </style>

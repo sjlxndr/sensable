@@ -57,7 +57,7 @@ body {
   color: var(--text);
   font: 16px/1.45 var(--font);
   -webkit-text-size-adjust: 100%;
-  /* No box overflows (CONTRIBUTING, UI): an unbroken word, URL or JSON value wraps inside it. */
+  /* An unbroken URL or JSON value wraps inside its box rather than widening it (CONTRIBUTING). */
   overflow-wrap: anywhere;
 }
 
@@ -138,7 +138,7 @@ h3 {
 .grid {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
 }
 
 .row {
@@ -208,6 +208,11 @@ input {
   background: var(--surface);
   color: var(--text);
   max-width: 100%;
+}
+
+/* A fieldset's default minimum is its content's width, which would hold it wider than a phone. */
+fieldset {
+  min-inline-size: 0;
 }
 
 .banner {

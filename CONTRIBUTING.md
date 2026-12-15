@@ -70,6 +70,8 @@ device page).
 - UI: WCAG 2.2 AA. Check keyboard navigation, focus, contrast in both themes, and 44 px targets.
 - UI: no box overflows its container, at any width. Text wraps inside its card, row or cell,
   including a long unbroken value such as a URL or JSON, and the page never scrolls sideways.
-  `overflow-wrap: anywhere` on `body` in `web/src/app.css` covers text; a grid or flex column
-  that holds it needs `minmax(0, 1fr)` or `min-width: 0` to shrink.
+  `overflow-wrap: anywhere` on `html, body` in `web/src/app.css` lets text shrink, and the same
+  file lets every fieldset shrink; a grid track sized `auto` or `max-content`, or a grid or flex
+  item holding a chart, a select or other fixed-width content, still needs `minmax(0, 1fr)` or
+  `min-width: 0`. A table too wide for a phone scrolls inside its box.
   `test_no_box_overflows_on_a_phone` in `tests/e2e/test_e2e.py` checks the main pages at 360 px.
