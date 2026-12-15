@@ -38,6 +38,9 @@ class DesignationType:
     check_config: Callable[[Device, Any], list[str]]
     # Running periods in [start, end): (start, end, ongoing).
     periods: Callable[[PanelContext, Device, Any, datetime, datetime], Awaitable[list[Period]]]
+    # Offered once per device kind an admin makes; ``Model`` and ``ModelIn`` then declare
+    # ``device_kind``, the kind's id, which ``check`` copies (docs/specs/designation-kinds.md).
+    kinded: bool = False
 
 
 @functools.cache

@@ -1277,3 +1277,36 @@ def test_migration_0019_adds_property_overrides_and_its_downgrade_drops_them(
         await eng.dispose()
 
     asyncio.run(go())
+
+
+@pytest.mark.empty_schema
+def test_migration_0020_adds_device_kinds_and_its_downgrade_drops_them(
+    settings: Settings,
+) -> None:
+    """docs/specs/designation-kinds.md, Behavior 6: the migration only adds a table."""
+    dk = sa.table("device_kinds", sa.column("id", sa.String()), sa.column("name", sa.String()))
+    row = {"id": "light", "name": "Light"}
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0019")
+            before = await conn.run_sync(names)
+            assert "device_kinds" not in before
+            await conn.run_sync(migrate, command.upgrade, "0020")
+            assert await conn.run_sync(names) == before | {"device_kinds"}
+            assert await conn.run_sync(columns, "device_kinds") == {"id", "name"}
+            await conn.execute(sa.insert(dk), [row])
+            assert [dict(r) for r in (await conn.execute(sa.select(dk))).mappings()] == [row]
+            with pytest.raises(sa.exc.IntegrityError):
+                async with conn.begin_nested():
+                    await conn.execute(sa.insert(dk), [{**row, "name": "Lamp"}])
+            await conn.run_sync(migrate, command.downgrade, "0019")
+            assert await conn.run_sync(names) == before
+            await conn.run_sync(migrate, command.upgrade, "0020")
+        await eng.dispose()
+
+    asyncio.run(go())
