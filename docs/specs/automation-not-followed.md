@@ -69,9 +69,9 @@ Conflicts among the stated constraints, and how this spec settles each:
    cannot be changed: `PATCH` answers 409 as it does for every setting. The file has no key for
    this alert. The switch stores nothing for it, so the defaults carry over.
 4. The Alerts settings page shows a group "Device not following its automation": On, Severity
-   and "After" (a duration field like Stale's), saved with the other settings. Its read-only
-   summary line before the switch reads "Device not following its automation: on, warning, after
-   10m".
+   and "After" (a duration field like Stale's), saved with the other settings. The switch
+   dialog's preview of the settings it will copy lists "Device not following its automation: on,
+   warning, after 10m".
 
 ### Firing and resolving
 
@@ -84,8 +84,10 @@ Conflicts among the stated constraints, and how this spec settles each:
    Behavior 9), and only that try's wait running out can fire the alert.
 6. **What it names.** The alert's event and push name the output that fired it: the push body
    reads "{where}: {property} has not followed its automation", with `where` as `render` builds
-   it for every built-in (the device's label, then its location in parentheses). Another output
-   of the same device that does not follow while the alert fires adds nothing.
+   it for every built-in (the device's label, then its location in parentheses). A reminder
+   reads "{where} has still not followed its automation": the stored state does not keep which
+   output fired it. Another output of the same device that does not follow while the alert fires
+   adds no event.
 7. **Resolve.** Every evaluation of an output that finds the device holding the wanted value, or
    the output wanting nothing (idle, paused, control off), and every deletion of an output, tells
    the alert engine, which resolves a firing alert of that device when no other output of the
@@ -105,10 +107,10 @@ Conflicts among the stated constraints, and how this spec settles each:
 
 10. `GET /devices/{id}/alerts` lists `automation-not-followed` after `firmware-update`, for a
     device that is the output of an automation, and only then.
-    `PUT /devices/{id}/alerts/automation-not-followed` takes `on` and `severity`; `percent` and
-    `levels` are refused as for every built-in but `battery-low`, and the rule on a device that
-    is no automation's output answers 409 "This device is not the output of an automation". No
-    per-device `after`.
+    `PUT /devices/{id}/alerts/automation-not-followed` takes `on` and `severity`; `levels` is
+    refused as for every built-in, and `percent` as for every built-in but `battery-low`. The
+    rule on a device that is no automation's output answers 409 "This device is not the output
+    of an automation". No per-device `after`.
 11. The device's Alerts section shows it as a plain on/off with severity, as it shows `offline`.
 
 ## Storage
@@ -124,33 +126,38 @@ and an unknown id in a user's muted rules (each read only for the rules it knows
 
 Acceptance criteria:
 
-1. **Settings**: with no row, `GET /alerts/settings` answers `not_followed` as
+1. **The rule**: a threshold rule with the id `automation-not-followed` is refused, as the
+   other built-ins' ids are; a firing alert sends a reminder once the site's default `repeat`
+   has passed since its last notification.
+2. **Settings**: with no row, `GET /alerts/settings` answers `not_followed` as
    `{on: true, severity: "warning", after: "10m"}`; a `PATCH` storing `{on: false, severity:
    "critical", after: "30m"}` answers it, writes the `alerts.not_followed` row and one
    `alerts.settings` audit row, and leaves `alerts.settings` without a `not_followed` key; before
    the switch it answers 409; `after` under 1 minute answers 422.
-2. **Rollback**: the stored `alerts.settings` after that `PATCH` still validates as the current
+3. **Rollback**: the stored `alerts.settings` after that `PATCH` still validates as the current
    `AlertSettings` model with no added field (the test reads the row back through
    `AlertSettings.model_validate`).
-3. **Fire**: an output whose device does not follow fires `automation-not-followed` at the first
+4. **Fire**: an output whose device does not follow fires `automation-not-followed` at the first
    evaluation, after `after`, where the latest try has had its wait, and not at an evaluation
    before then; with the rule off, the device hidden, its alerts off or its override `on: false`,
    nothing fires.
-4. **Back from quiet**: a device quiet past `after` is sent a fresh try when it reports, and the
+5. **Back from quiet**: a device quiet past `after` is sent a fresh try when it reports, and the
    alert does not fire until that try has had its wait.
-5. **Resolve**: the device reporting the wanted value resolves it; the output going idle or
+6. **Resolve**: the device reporting the wanted value resolves it; the output going idle or
    paused resolves it; deleting the output resolves it; a second output of the device still not
-   following keeps it firing; a change of wanted value the device does not hold keeps it firing.
-6. **Restart**: a firing, acknowledged alert loaded at start is still firing and acknowledged
+   following keeps it firing, and its own try's wait running out adds no event; a change of
+   wanted value the device does not hold keeps it firing.
+7. **Restart**: a firing, acknowledged alert loaded at start is still firing and acknowledged
    after the start's evaluation of a device that still does not follow, with no event added, and
    resolves when the device then reports the wanted value.
-7. **Push**: `render` gives the fire and resolve bodies in Behaviors 6 and 7, with the device's
-   location in parentheses.
-8. **Per device**: the rule is listed for an output's device after `firmware-update` and not for
+8. **Push**: `render` gives the fire, reminder and resolve bodies in Behaviors 6 and 7, with the
+   device's location in parentheses.
+9. **Per device**: the rule is listed for an output's device after `firmware-update` and not for
    another device; `PUT` of `on: false` on an output's device stops it firing; `PUT` on another
-   device answers 409; `percent` answers 422.
-9. **UI**: the Alerts settings page saves the group's three fields in the `PATCH` body's
-   `not_followed`, and shows the summary line before the switch.
+   device answers 409; `percent` and `levels` answer 422.
+10. **UI**: the Alerts settings page saves the group's three fields in the `PATCH` body's
+    `not_followed`, and the switch dialog's preview lists the line in Behavior 4; the device's
+    Alerts section shows the rule with an on/off and a severity, and no other field.
 
 ### Out of scope
 
@@ -178,4 +185,5 @@ validated by the same strict models; the alert reads only the engine's own state
   first chance to fire is at 15 minutes.
 * "Not following" for another output of the same device reads `trying_since`, so in the
   seconds after a restart before that output's first try, it does not hold the alert open.
-* The resolve body names no output: the alert's stored state does not keep which one fired it.
+* The reminder and resolve bodies name no output: the alert's stored state does not keep which
+  one fired it, and storing it would add a column the previous color does not know.
