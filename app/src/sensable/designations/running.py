@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Running periods derived from readings against a threshold (docs/specs/chart-panel.md,
-"Running periods")."""
+"""The running rule: periods while a numeric or binary property reads above a threshold
+(docs/specs/chart-panel.md, "Running periods"). Shared by the designation types that run on it
+(docs/specs/designation-kinds.md)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from .queries import first_off_from, last_reading, on_before, on_changes
 
 if TYPE_CHECKING:
     from sensable.storage.repo import Storage
+
+PROPERTY_TYPES = ("numeric", "binary")  # the property types a threshold applies to
 
 
 @dataclass(frozen=True)

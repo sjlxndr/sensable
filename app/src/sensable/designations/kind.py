@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ValidationError, ValidationInfo
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
-from ..discovery import discover
+from ..discovery import DiscoveryError, discover
 
 if TYPE_CHECKING:
     from ..panels.kind import PanelContext
@@ -45,7 +45,18 @@ class DesignationType:
 
 @functools.cache
 def installed() -> list[DesignationType]:
-    return discover("sensable.designations.types", "TYPE", models=("Model", "ModelIn"))
+    """The installed types. Fails naming the folder of a kinded type whose models do not both
+    declare ``device_kind``."""
+    package = "sensable.designations.types"
+    found: list[DesignationType] = discover(package, "TYPE", models=("Model", "ModelIn"))
+    for t in found:
+        lacking = [m.__name__ for m in (t.Model, t.ModelIn) if "device_kind" not in m.model_fields]
+        if t.kinded and lacking:
+            raise DiscoveryError(
+                f"{package}.{t.kind}: its TYPE is kinded, so {' and '.join(lacking)} must "
+                "declare device_kind"
+            )
+    return found
 
 
 def from_context(info: ValidationInfo) -> dict[str, DesignationType]:
@@ -72,9 +83,14 @@ def _fail(loc: tuple[str, ...], err: Any, value: Any) -> ValidationError:
     )
 
 
-def validate(value: Any, types: dict[str, DesignationType], model: str) -> BaseModel | None:
+def validate(
+    value: Any, types: dict[str, DesignationType], model: str, *, config: bool = False
+) -> BaseModel | None:
     """A designation (or None) validated with its type's ``model`` (``Model`` or ``ModelIn``).
-    A missing, non-string or uninstalled ``kind`` fails alone at ``kind``."""
+    A missing, non-string or uninstalled ``kind`` fails alone at ``kind``, as does a kinded type
+    in the config file (``config``), where no device kind can be checked; ``device_kind`` on a
+    type that is not kinded fails alone at ``device_kind``, whatever the type's model does with
+    extra fields (docs/specs/designation-kinds.md, Behaviors 14 and 17)."""
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -88,5 +104,14 @@ def validate(value: Any, types: dict[str, DesignationType], model: str) -> BaseM
         raise _fail(
             ("kind",), unknown_kind(sorted(types), "designation types", "designation type"), kind
         )
-    m: BaseModel = getattr(types[kind], model).model_validate(value, from_attributes=True)
+    t = types[kind]
+    if config and t.kinded:
+        err = PydanticCustomError(
+            "kinded_in_config", "a kind made in Sensable cannot be set in the config file"
+        )
+        raise _fail(("kind",), err, kind)
+    if "device_kind" in value and not t.kinded:
+        err = PydanticCustomError("not_kinded", "only a kind made in Sensable takes one")
+        raise _fail(("device_kind",), err, value["device_kind"])
+    m: BaseModel = getattr(t, model).model_validate(value, from_attributes=True)
     return m

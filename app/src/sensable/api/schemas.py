@@ -177,6 +177,22 @@ class DeviceSettingsOut(BaseModel):
     label: str | None = Field(description="The device's label; null shows its friendly name.")
 
 
+class DeviceKindIn(_Forbid):
+    name: StrictStr = Field(
+        description="Trimmed; 1 to 40 characters with no control characters, unlike every other "
+        "kind's name ignoring case."
+    )
+
+
+class DeviceKindOut(BaseModel):
+    id: str = Field(description="Derived from the name when the kind is added; never changes.")
+    name: str
+    used_by: int = Field(
+        description="How many devices in their transports' device lists carry a designation of "
+        "the kind."
+    )
+
+
 class HiddenDeviceOut(BaseModel):
     id: str
     label: str

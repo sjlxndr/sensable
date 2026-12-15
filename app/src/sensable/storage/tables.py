@@ -276,6 +276,14 @@ remote_settings = Table(
     Column("ended_at", UTCDateTime(), nullable=True),
 )
 
+# Device kinds an admin makes in Sensable (docs/specs/designation-kinds.md).
+device_kinds = Table(
+    "device_kinds",
+    metadata,
+    Column("id", String(63), primary_key=True),
+    Column("name", String(40), nullable=False),
+)
+
 # An admin's override of one property's spec, the fields it names (docs/specs/transports.md).
 property_overrides = Table(
     "property_overrides",

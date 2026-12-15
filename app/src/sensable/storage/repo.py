@@ -37,6 +37,7 @@ from .tables import (
     automation_outputs,
     automation_rules,
     device_alerts,
+    device_kinds,
     device_locations,
     device_settings,
     devices,
@@ -626,6 +627,38 @@ class Storage:
                     detail=detail,
                 )
             )
+
+    # ---------------------------------------------------------------- device kinds
+    async def load_device_kinds(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            return [dict(r) for r in (await conn.execute(select(device_kinds))).mappings()]
+
+    async def add_device_kind(self, row: dict[str, Any], audit: Audit) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(insert(device_kinds).values(**row))
+            await self._audit_in(conn, *audit)
+
+    async def rename_device_kind(self, kind_id: str, name: str, audit: Audit) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(device_kinds).where(device_kinds.c.id == kind_id).values(name=name)
+            )
+            await self._audit_in(conn, *audit)
+
+    async def remove_device_kind(
+        self, kind_id: str, settings_rows: Sequence[dict[str, Any]], audit: Audit
+    ) -> None:
+        """Delete the kind and upsert ``settings_rows``, the device settings it leaves behind, in
+        one transaction."""
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(device_kinds).where(device_kinds.c.id == kind_id))
+            for row in settings_rows:
+                await conn.execute(
+                    delete(device_settings).where(device_settings.c.device_id == row["device_id"])
+                )
+            if settings_rows:
+                await conn.execute(insert(device_settings), list(settings_rows))
+            await self._audit_in(conn, *audit)
 
     # ---------------------------------------------------------------- panels
     async def load_panels(self) -> list[dict[str, Any]]:
