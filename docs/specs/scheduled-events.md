@@ -283,9 +283,9 @@ beside their component.
    stop; a scheduled value the device reports while a rule outranks it is dropped; an occurrence
    ends a hand switch's pause with `ended_pause` true; each drop in Behavior 7 clears it in memory
    and in storage, a failed write is retried at the next tick, and none of them comes back after a
-   restart; a save keeping events keeps it; a stored value the device has not reported is wanted
-   after a restart; a device stored at the value while offline that returns at the other value is
-   sent the value.
+   restart; a save keeping events keeps it; a stored value no drop has ended is wanted after a
+   restart; a device stored at the value while offline that returns at the other value is sent the
+   value.
 5. Tries (#193): a device that keeps reporting another value gets tries 1, 2, 4, 8, 16 and 30
    minutes apart and no sooner, one `automation.set` each; one that sends nothing after a try, while
    not yet stale, gets them on the same back-off; a wanted value going to none and back to the same
@@ -317,8 +317,8 @@ beside their component.
     new event without a location, with the note tied by `aria-describedby`; the Remove all question;
     each sentence of Behaviors 14 to 16 in 12-hour and 24-hour clocks; the location page showing an
     event-only output with its sentences, without the winner line; the site location fields, the
-    renamed group, switch, dialog, save button and status, and their `PATCH`, with the existing
-    tests in `web/src/components/SiteSettings.test.ts` moved to the new strings.
+    renamed group, switch, dialog, save button and both statuses, and their `PATCH`, with the
+    existing tests in `web/src/components/SiteSettings.test.ts` moved to the new strings.
 14. `tests/e2e/test_e2e.py`: after `test_rename_the_site_in_sensable` (the area is in Sensable
     then), an admin sets made-up coordinates in Site settings, adds a sunset event on the
     simulator's plug through the form, sees its sentence and the Next line, removes it, and clears
@@ -382,7 +382,7 @@ audit`) and secret scanning (gitleaks).
 * The alert ships separately (#317), split at the spec gate to keep this change reviewable; this
   change exposes `trying_since` and `tries` for it.
 * Occurrences are taken on the engine's 30 s tick, so an event acts up to 30 s after its time.
-* The scheduled value is stored, so a restart does not drop a value the device has not reported
+* The scheduled value is stored, so a restart does not lose a value no drop (Behavior 7) has ended
   yet; tries and the back-off are not, so they start over at startup.
 * Only the latest missed occurrence acts at startup, so a restart after 11:00 pm turns a light
   off even if its 7:00 pm "on" was missed too. An occurrence while device control is off does not
