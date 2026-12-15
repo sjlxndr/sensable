@@ -89,10 +89,12 @@ of a body whose `kind` is not an installed one and the field errors of a designa
 The folder name is the kind's `kind` value (`chart`) or the type's (`powered_appliance`). A
 folder holds the kind's code, its tests, and anything else only it uses. The chart's folders
 hold its settings models, its route, its colors and its editor fields; the powered-appliance
-type's hold its model, its editor fields, and the running periods with their queries
-(`cycles.py`, and `Storage.on_before`, `on_changes`, `first_off_from` and `last_reading`, which
-leave `storage/repo.py` and become functions over `Storage.engine` and `readings` in the type's
-folder), since a designation type answers its own periods and the chart only draws them.
+type's hold its model and its editor fields, and it answers its own periods, which the chart
+only draws. The running rule it shares with the `running` type, with its queries
+(`Storage.on_before`, `on_changes`, `first_off_from` and `last_reading`, which left
+`storage/repo.py` as functions over `Storage.engine` and `readings`), lives in core's
+`app/src/sensable/designations/running.py` and `queries.py`
+([designation-kinds.md](designation-kinds.md)).
 `rollup` and `prune`, under the same header in `repo.py`, are core and stay, and so does
 `latest_values`, which nothing calls (#102).
 
