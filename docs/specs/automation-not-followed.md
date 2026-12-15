@@ -80,8 +80,8 @@ Conflicts among the stated constraints, and how this spec settles each:
    When it differs from what is held, the row and an `alerts.settings` audit row naming
    `not_followed` are written in one transaction, and the engine re-evaluates as for any settings
    change; when it does not, nothing is written. A `PATCH` changing both writes one audit row
-   naming every changed key. `not_followed: null` answers 422, as a null does for every other
-   key. `alerts.settings` keeps its shape.
+   naming every changed key. `not_followed: null` answers 422, as a null does for the other
+   built-ins' keys. `alerts.settings` keeps its shape.
 4. Before the switch to alerts managed in Sensable (alerts-switch.md), the defaults hold and
    cannot be changed: `PATCH` answers 409 as for every setting, and muting the rule is the only
    way out. The file has no key for this alert, and the switch writes no row for it.
@@ -143,9 +143,10 @@ Conflicts among the stated constraints, and how this spec settles each:
     `push.py`; `_listed`, `device_view` and `_check_override` in `alert_config.py`;
     `DeviceAlertRuleOut.kind` in `api/schemas.py`; `DeviceAlertRule.kind` in
     `web/src/lib/types.ts`; `AlertsAdmin.svelte`. `tick`'s reminder after an acknowledgement runs
-    out skips only the kind `firmware`, so this alert reminds then, unchanged. The settings pass
-    through `AlertsOut`, `alerts_out`, `AlertSettingsIn` and its `_not_null`, and
-    `update_settings`, and on the web the `AlertsConfig` type and `saveSettings`'s body.
+    out skips by kind only `firmware`, so this alert reminds then as the others do, unchanged.
+    The settings pass through `AlertsOut`, `alerts_out`, `AlertSettingsIn` and its `_not_null`,
+    and `update_settings`, and on the web through the `AlertSettings` type in `types.ts`, which
+    `saveSettings`'s body is.
     `listed_rules`, and so `GET /alert-rules` and the mute list, list the rule whenever it is on.
     Whether a device is an output reaches `_listed` through a hook set once the automation
     engine exists, false until then, as `firmware_offered` does.
@@ -167,7 +168,7 @@ Acceptance criteria:
 1. **The rule**: a file rule with the id `automation-not-followed` is refused; a rule added in
    Sensable named "Automation not followed" is given another id; a firing alert sends a reminder
    once the site's default `repeat` has passed since its last notification, and one when an
-   acknowledgement's time runs out; `GET /alert-rules` lists it.
+   acknowledgement's time runs out with nothing pushed since; `GET /alert-rules` lists it.
 2. **Settings**: with no row, `GET /alerts/settings` answers `not_followed` as
    `{on: true, severity: "warning", after: "10m"}`; a `PATCH` of `{on: false, severity:
    "critical", after: "30m"}` answers it, writes the `alerts.not_followed` row and one
