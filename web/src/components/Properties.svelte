@@ -377,7 +377,10 @@
 </section>
 
 <style>
+  /* Positioned, so the Actions header's sr-only text is clipped with the table rather than
+     widening the page. */
   .scroll {
+    position: relative;
     overflow-x: auto;
   }
   /* Whole words: a narrow screen scrolls the table rather than breaking them mid-letter. */
