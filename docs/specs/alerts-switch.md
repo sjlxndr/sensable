@@ -4,7 +4,8 @@ Status: implemented (PR #159). Cites decisions D9 and D10 of the configurability
 land with PR #158.
 
 Amended by [automation-not-followed.md](automation-not-followed.md): a fifth built-in alert,
-`automation-not-followed`, with its settings under a `kv` key of its own.
+`automation-not-followed`, with its settings under a `kv` key of its own, which the switch does
+not write.
 
 Amended by [firmware-updates.md](firmware-updates.md): a fourth built-in alert, `firmware-update`,
 with its own settings (`firmware_update`) copied by the switch.
