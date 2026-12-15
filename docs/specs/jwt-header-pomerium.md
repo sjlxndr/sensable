@@ -67,21 +67,20 @@ route gets 404.
    config replaces whatever an earlier verifier left, so a switch from `pomerium` leaves no
    `authenticate_service_url`, `idp_provider` or user policy behind.
 2. **The config.** `pomerium.config_text` for `jwt-header` renders, in this order:
-   * `prefix: /metrics` on the app's domain, with a policy that denies every request, so Pomerium
-     answers 403 and passes nothing on;
+   * `prefix: /metrics` on the app's domain, with the policy `[{deny: {or: [{accept: true}]}}]`
+     (the form checked on the image), so Pomerium answers 403 and passes nothing on;
    * `/api/v1/events` to the ingress with no request or idle timeout, public, as lan-only has it;
    * every other path on the app's domain to the ingress, public;
-   * no transport route, whatever the base's routes;
+   * no transport route;
    * where Pomerium listens, for the TLS mode, as for the other verifiers (`_listen`).
 
    No route sets `pass_identity_headers`, and no IdP or authenticate setting is written.
 3. **Requests pass through.** Pomerium passes the operator's header to the app unchanged, so the
    `jwt-header` verifier checks it as today.
 4. **The header must be the operator's.** Setup refuses `jwt-header`, exit 2, when
-   `SENSABLE_AUTH_JWT_HEADER`, with surrounding spaces removed, is unset, empty, or
-   `X-Pomerium-Jwt-Assertion` in any letter case, with the message "SENSABLE_AUTH_JWT_HEADER must
-   name your proxy's header for SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes
-   X-Pomerium-Jwt-Assertion".
+   `SENSABLE_AUTH_JWT_HEADER` is unset, empty, or `X-Pomerium-Jwt-Assertion` in any letter case,
+   with the message "SENSABLE_AUTH_JWT_HEADER must name your proxy's header for
+   SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes X-Pomerium-Jwt-Assertion".
 5. **Secrets.** Under `jwt-header` the shared and cookie secrets are generated as under the other
    verifiers: kept when present and non-empty, generated when missing or empty. The IdP client
    secret file stays empty.
@@ -98,9 +97,14 @@ route gets 404.
 
 ## Upgrading
 
-An install already on `jwt-header`: set `SENSABLE_AUTH_JWT_HEADER` in `.env` to the header the
-proxy sends, run `./sensable setup`, then `./sensable up`, which recreates Pomerium with the new
-config. Pomerium keeps the ports it was already published on; only what it serves changes.
+An install already on `jwt-header`:
+
+1. Set `SENSABLE_AUTH_JWT_HEADER` in `.env` to the header the proxy sends.
+2. Run `./sensable setup`, then `./sensable up`. Pomerium is recreated when setup generated its
+   secrets, and otherwise reloads the new config in place.
+3. Point the proxy at Pomerium: its published port, or `sensable-pomerium` on the proxy network
+   under `SENSABLE_TLS=proxy`. Pomerium keeps the ports it was already published on; only what it
+   serves changes.
 
 ## Threat model
 
@@ -130,9 +134,8 @@ config. Pomerium keeps the ports it was already published on; only what it serve
    `authenticate_service_url`, `idp_provider`, user policy or `pass_identity_headers`
    (`app/tests/test_setup.py`).
 2. `config_text` for `jwt-header` renders the routes of Behavior 2 in that order, for each TLS
-   mode's listener, and no transport route when the base names one
-   (`app/tests/test_pomerium_render.py`). The property is the config's text, so the test reads it;
-   criterion 4 serves it.
+   mode's listener, and no transport route (`app/tests/test_pomerium_render.py`). The property is
+   the config's text, so the test reads it; criterion 4 serves it.
 3. `pomerium_base` under `jwt-header` returns the verifier, domain, TLS mode and ACME email, and no
    users or IdP settings; under `acme`, `config_text` renders from it.
 4. On the Pomerium image `compose.yaml` pins, serving the config setup renders under `jwt-header`
@@ -140,11 +143,11 @@ config. Pomerium keeps the ports it was already published on; only what it serve
    (`tests/ci/test_jwt_header_pomerium.py`, real Docker):
    * `/` reaches the stand-in ingress with `Cf-Access-Jwt-Assertion` unchanged;
    * a request carrying `X-Pomerium-Jwt-Assertion` reaches the stand-in without it;
-   * `/metrics`, `/metrics/`, `/metrics;x`, `//metrics` and `/%6Detrics` answer 403 and the
-     stand-in sees none of them;
+   * `/metrics`, `/metrics/`, `/metrics;x`, `//metrics`, `/%6Detrics`, `/./metrics` and
+     `/x/../metrics`, each sent as written, answer 403 and the stand-in sees none of them;
    * a host with no route answers 404.
 5. Setup under `jwt-header` exits 2 with Behavior 4's message when `SENSABLE_AUTH_JWT_HEADER` is
-   unset, empty, `X-Pomerium-Jwt-Assertion` or ` x-pomerium-jwt-assertion `, and accepts
+   unset, empty, `X-Pomerium-Jwt-Assertion` or `x-pomerium-jwt-assertion`, and accepts
    `Cf-Access-Jwt-Assertion`.
 6. The verifier `build_verifier` returns for `jwt-header` settings with `Cf-Access-Jwt-Assertion`
    accepts a valid token in that header and refuses, with 401, no token, a forged one, and a valid
@@ -153,6 +156,10 @@ config. Pomerium keeps the ports it was already published on; only what it serve
    `JwtHeaderVerifier`, unchanged.
 7. Setup under `jwt-header` generates the shared and cookie secrets on a fresh root and keeps
    values an earlier run generated; the IdP client secret file is empty.
+8. The docs of Behavior 6 say what it lists: `docs/exposure.md` has the `jwt-header` section and
+   the qualified Option A line, `.env.example` marks the header required with its example, and the
+   CHANGELOG has the Fixed entry and the Changed entry with the upgrade steps. A read, not a test:
+   the property is the text.
 
 ## Existing tests that change
 
