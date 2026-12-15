@@ -299,25 +299,39 @@ level ([spec](specs/alerts-switch.md)).
   for a device already offline once it is on for that device.
 - Alert state survives restarts (persisted), and a restart doesn't re-fire active alerts.
 
-### Rules on controls
+### Rules and scheduled events on controls
 
 `automations.Automations` sets a device's on/off property (an **output**) from sensor
-readings, while device control is on ([spec](specs/automations.md),
-[ADR-0027](adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md)). Each rule
-reads one numeric property, below or above a value, held for a time, and asks for on or off.
+readings and scheduled events, while device control is on ([spec](specs/automations.md),
+[events spec](specs/scheduled-events.md),
+[ADR-0027](adr/0027-rules-act-while-true-with-a-winner-a-fallback-and-a-pause.md),
+[ADR-0034](adr/0034-scheduled-events-and-sends-that-keep-trying.md)). Each rule reads one
+numeric property, below or above a value, held for a time, and asks for on or off. Each event
+sets on or off once, at a time or at sunrise or sunset plus an offset (`sun.py`, from the site's
+optional latitude and longitude), on chosen days in the site's time zone (`schedule.py`).
 
 - **Wanted value:** none while paused; the output's fallback while any of its rules reads a
   quiet sensor (removed, offline or stale, as for alerts, until its next report); else the
-  value the holding rules agree on, or the output's winner when they disagree; else none.
+  value the holding rules agree on, or the output's winner when they disagree; else the
+  scheduled value; else none.
+- **Scheduled value:** each tick takes the latest occurrence since `events_through`, looking
+  back at most 7 days, stores it with an `automation.event` audit row and ends any pause. It
+  stays until the device has it, a hand switch, an app command, the next occurrence, a save
+  without events, a delete or control off. A change to the time zone or location (the stored
+  `schedule.basis`) takes nothing already past.
 - **Sending:** through `Transports.write` and `CommandTracker`, audited as `automation.set`
-  first; one tracked command per wanted value until the device reports again.
+  first. A value the device does not follow is tried again 1, 2, 4, 8, 16 and then every 30
+  minutes after the last try started, whatever the device reports; a new value, following, a
+  save, the first report after quiet and startup start over. Each output answers
+  `trying_since` and `tries`.
 - **Hand switch:** `Ingest` asks the engine before the tracker and the merge whether a report
   changes the output to a value no Sensable command asked for; if so, the output pauses for its
   pause length, stored with an `automation.pause` audit row. A command through the command
   route, or Resume, ends the pause.
 - **When:** after reports and availability changes from the devices involved, every 30 s, on
-  a save, a resume and at startup. Rules, settings and pauses are stored
-  (`automation_outputs`, `automation_rules`); hold progress is in memory.
+  a save, a resume and at startup; occurrences are taken only on a tick, at startup and on a
+  save. Rules, events, settings, pauses and scheduled values are stored (`automation_outputs`,
+  `automation_rules`, `automation_events`); hold progress and tries are in memory.
 
 ## 7. Auth: proxy evaluation
 
@@ -480,5 +494,6 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D22 | Radios | Transport plug-ins found by discovery, one MQTT connection each; Zigbee2MQTT optional. Zigbee2MQTT is the only one built; generic JSON, ChirpStack and The Things Network are planned ([spec](specs/transports.md) phases 3 to 5) | [0029](adr/0029-radios-as-transport-plug-ins.md) |
 | D23 | Device IDs and property specs | Namespaced IDs (`zigbee:<ieee>`, and `lora:<DevEUI>` once a LoRaWAN transport is built); specs resolved from an admin override, then self-description, then inference | [0030](adr/0030-namespaced-device-ids-and-layered-property-specs.md) |
 | D24 | Firmware updates | An optional transport capability with one update status shape, Zigbee2MQTT first; admins only, behind a flag off by default, tracked in the background; a `firmware_update` alert, off by default | [0031](adr/0031-firmware-updates-as-a-transport-capability.md) |
+| D25 | Scheduled events and retries | Events set an output once at a time or at sunrise or sunset, beside its rules and below them; every automation send is tried again on one back-off until the device follows | [0034](adr/0034-scheduled-events-and-sends-that-keep-trying.md) |
 | — | General-purpose scope | Config- and metadata-driven, greenhouse is an example | [0001](adr/0001-general-purpose-zigbee2mqtt-app.md), superseded by [0029](adr/0029-radios-as-transport-plug-ins.md) |
 | — | Runtime baseline | Compose, Mosquitto ACLs, Z2M settings from handoff | [0012](adr/0012-compose-mosquitto-z2m-baseline.md) |

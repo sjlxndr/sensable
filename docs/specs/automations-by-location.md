@@ -32,16 +32,18 @@ Conflicts among the stated constraints, and how this spec settles each:
 ## Behavior
 
 1. A location's page shows an **Automation rules** section when at least one device placed directly
-   in that location has an output (a property with rules, [automations.md](automations.md), Terms),
-   and no section otherwise. It sits between the location's panels and its **Devices** section.
+   in that location has an output (a property with rules or events,
+   [automations.md](automations.md), Terms, and [scheduled-events.md](scheduled-events.md)), and no
+   section otherwise. It sits between the location's panels and its **Devices** section.
 2. For each such output, in the order of the devices' labels and then the property's label, the
-   section shows the device's label as a link to its page, followed by the property's label
-   when the device has more than one property that could be an output, and then the output's
-   **summary**: its status in a sentence, each of its rules in a sentence, and the line naming
-   its winner, its fallback and its pause length. The summary is the one the device page shows
-   (its status and rule sentences are [automations.md](automations.md), Behavior 16's), in the
-   viewer's temperature unit. A property with no rules is not listed (the device page's "No
-   rules." is not shown here).
+   section shows the device's label as a link to its page, followed by the property's label when the
+   device has more than one property that could be an output, and then the output's **summary**: its
+   status in a sentence, each of its rules and events in a sentence, and, while it has rules, the
+   line naming its winner, its fallback and its pause length
+   ([scheduled-events.md](scheduled-events.md), Behaviors 14 to 17). The summary is the one the
+   device page shows (its status and rule sentences are [automations.md](automations.md), Behavior
+   16's), in the viewer's temperature unit. A property with no rules and no events is not listed
+   (the device page's "No rules." is not shown here).
 3. The section is read-only, for every role: no Resume, no form. Those stay on the device page,
    which the link reaches.
 4. The page reads each device's outputs with `GET /api/v1/devices/{id}/automation`, only for
