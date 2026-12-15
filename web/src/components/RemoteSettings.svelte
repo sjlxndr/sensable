@@ -23,6 +23,9 @@
 
   const editable = $derived(!!app.site?.features.control && app.has('operator'));
   const uid = $derived(device.id.replace(/[^A-Za-z0-9_-]/g, '_'));
+  // The read follows the id: each read of the device list brings a new copy of the device, and
+  // reading the settings again would throw away a choice not yet saved.
+  const deviceId = $derived(device.id);
 
   /** The setting as last read, its value following the device's reports since. */
   const settings = $derived(
@@ -44,10 +47,10 @@
 
   $effect(() => {
     void app.resyncs;
-    const id = device.id;
+    const id = deviceId;
     get<RemoteSetting[]>(`/devices/${encodeURIComponent(id)}/remote-settings`)
       .then((list) => {
-        if (id !== device.id) return;
+        if (id !== deviceId) return;
         read = list;
         listed = list.map((s) => s.key);
         drafts = {};
