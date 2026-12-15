@@ -848,8 +848,8 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
 
 
 def test_rename_the_site_in_sensable(browser: Browser) -> None:
-    """site-area.md criterion 8: an admin moves the name and time zone into Sensable and renames the
-    site; another user's open page takes the new title, and the manifest the new name. Puts the
+    """site-area.md criterion 8: an admin moves the name, time zone and location into Sensable and
+    renames the site; another user's open page takes the new title, and the manifest the new name. Puts the
     name back; the area stays switched, and later tests read the name from `GET /site`."""
     viewer = login(browser, "family@example.com")
     expect(viewer.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
@@ -859,19 +859,19 @@ def test_rename_the_site_in_sensable(browser: Browser) -> None:
 
     admin.goto(f"{BASE}/admin")
     section = admin.get_by_role("region", name="Site")
-    naming = section.get_by_role("group", name="Name and time zone")
-    naming.get_by_role("button", name="Manage name and time zone in Sensable").click()
-    dialog = admin.get_by_role("dialog", name="Manage name and time zone in Sensable")
+    naming = section.get_by_role("group", name="Name, time zone and location")
+    naming.get_by_role("button", name="Manage name, time zone and location in Sensable").click()
+    dialog = admin.get_by_role("dialog", name="Manage name, time zone and location in Sensable")
     expect(dialog).to_contain_text(f"Name: {before}")
     dialog.get_by_role("button", name="Switch").click()
     expect(section.get_by_role("status")).to_have_text(
-        "The name and time zone are managed in Sensable now."
+        "The name, time zone and location are managed in Sensable now."
     )
 
     def rename(name: str) -> None:
         naming.get_by_label("Name", exact=True).fill(name)
-        naming.get_by_role("button", name="Save name and time zone").click()
-        expect(section.get_by_role("status")).to_have_text("Name and time zone saved.")
+        naming.get_by_role("button", name="Save name, time zone and location").click()
+        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
 
     rename("E2E Greenhouse")
     expect(viewer).to_have_title(re.compile(r"E2E Greenhouse$"), timeout=10000)
@@ -885,6 +885,50 @@ def test_rename_the_site_in_sensable(browser: Browser) -> None:
     rename(before)
     expect(viewer).to_have_title(re.compile(f"{re.escape(before)}$"), timeout=10000)
     viewer.context.close()
+    admin.context.close()
+
+
+def test_a_sunset_event_on_the_plug(browser: Browser) -> None:
+    """scheduled-events.md criterion 14: with the site area in Sensable (the test above), an
+    admin sets made-up coordinates, adds a sunset event on the plug through the form, sees its
+    sentence and the Next line, removes it and clears the coordinates."""
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    admin.goto(f"{BASE}/admin")
+    section = admin.get_by_role("region", name="Site")
+    naming = section.get_by_role("group", name="Name, time zone and location")
+
+    def locate(latitude: str, longitude: str) -> None:
+        naming.get_by_label("Latitude", exact=True).fill(latitude)
+        naming.get_by_label("Longitude", exact=True).fill(longitude)
+        naming.get_by_role("button", name="Save name, time zone and location").click()
+        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+
+    locate("40.5", "-90.5")
+    devices = admin.evaluate(
+        "fetch('/api/v1/devices',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+    )
+    plug = next(d["id"] for d in devices["items"] if d["friendly_name"] == "greenhouse_plug")
+    admin.goto(f"{BASE}/devices/{plug}")
+    rules = admin.get_by_role("region", name="Automation rules")
+    rules.get_by_role("button", name="Add rules").click()
+    rules.get_by_role("button", name="Remove rule").click()
+    rules.get_by_role("button", name="Add an event").click()
+    event = rules.get_by_role("group", name="Event 1")
+    event.get_by_label("Turn", exact=True).select_option("off")
+    event.get_by_label("At", exact=True).select_option("sunset")
+    rules.screenshot(path=SHOTS / "events-form.png")
+    rules.get_by_role("button", name="Save").click()
+    try:
+        expect(rules.get_by_text("Off at sunset", exact=True)).to_be_visible(timeout=20000)
+        expect(rules).to_contain_text(re.compile(r"Next: off (\w{3} )?at "))
+        rules.screenshot(path=SHOTS / "events.png")
+    finally:
+        admin.once("dialog", lambda d: d.accept())
+        rules.get_by_role("button", name="Remove all").click()
+        expect(rules.get_by_text("No rules.")).to_be_visible()
+        admin.goto(f"{BASE}/admin")
+        locate("", "")
     admin.context.close()
 
 
