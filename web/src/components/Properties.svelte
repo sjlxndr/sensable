@@ -230,7 +230,7 @@
             <th scope="col">Range or values</th>
             <th scope="col">Settable</th>
             <th scope="col">Layer</th>
-            {#if canEdit}<th scope="col"><span class="visually-hidden">Actions</span></th>{/if}
+            {#if canEdit}<th scope="col"><span class="sr-only">Actions</span></th>{/if}
           </tr>
         </thead>
         <tbody>

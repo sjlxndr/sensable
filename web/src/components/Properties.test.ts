@@ -93,6 +93,13 @@ test('offers an admin Edit on each property that is not derived', () => {
   expect(screen.queryByRole('button', { name: 'Edit dew_point' })).toBeNull();
 });
 
+test('names the Actions column for screen readers only', () => {
+  render(Properties, { device: device() });
+  // jsdom applies no stylesheet, so the class is what can be checked here; the e2e checks its size.
+  const header = screen.getByRole('columnheader', { name: 'Actions' });
+  expect(header.querySelector('.sr-only')?.textContent).toBe('Actions');
+});
+
 test('offers no Edit for a device its transport does not list', () => {
   render(Properties, { device: device({ in_catalog: false }) });
   expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull();
