@@ -296,7 +296,8 @@ def test_a_rule_switches_the_plug_and_a_hand_switch_pauses_it(browser: Browser) 
     rules.get_by_role("button", name="Add rules").click()
     rules.get_by_label("Turn", exact=True).select_option(wanted.lower())
     rules.get_by_label("When", exact=True).select_option(value=th)
-    rules.get_by_label("Reading", exact=True).select_option("temperature")
+    # The simulated thermometer lists Battery first; a rule starts on its main reading (#197).
+    expect(rules.get_by_label("Reading", exact=True)).to_have_value("temperature")
     rules.get_by_label("Is", exact=True).select_option("above")
     value = rules.get_by_role("spinbutton", name=re.compile(r"^Value"))
     fahrenheit = rules.get_by_label("Value (°F)", exact=True).count() > 0

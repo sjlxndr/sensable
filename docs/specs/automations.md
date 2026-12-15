@@ -200,7 +200,13 @@ Conflicts among the stated constraints, and how this spec settles each:
 18. Admins edit an output's rules in a form: winner, fallback, pause length, and a list of rules
     with add and remove, each with a sensor (devices with a numeric property, by label), a
     property, below or above, a value in the viewer's unit, a hold, and on or off. Save sends
-    the `PUT`; Remove all sends the `DELETE`.
+    the `PUT`; Remove all sends the `DELETE`. A new rule starts on the first sensor. Its
+    property, and the property set when a sensor is picked, is that sensor's **main reading**:
+    its first numeric measurement in the order an automatic card ranks them
+    (`rankedMeasurements`: published, not config, diagnostic or derived; temperature, then
+    humidity and the rest), whether or not it has reported yet, else its first numeric
+    property. A thermometer then starts on Temperature rather than Battery (issue #197). A
+    rule's sentence names the property only when it is not the sensor's main reading.
 19. Next to an output's control, the page says "Automation rules control this; a change here
     lasts only while no rule holds."
 

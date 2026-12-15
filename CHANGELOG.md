@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format follows
   shade the periods a device of a kind is on, as they do for a powered appliance
   ([spec](docs/specs/designation-kinds.md)).
 
+### Fixed
+
+- **Automation rules.** A new rule, or a newly picked sensor, starts on the sensor's main reading,
+  Temperature on a thermometer, rather than its first numeric property, which was often Battery.
+  A rule's sentence leaves out only that main reading, so a rule on Battery now says so.
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a self-hosted dashboard, alerting and phone app for your sensors.

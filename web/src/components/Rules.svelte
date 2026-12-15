@@ -6,6 +6,7 @@
   import {
     bodyOf,
     draftOf,
+    mainReading,
     numericProperties,
     outputCandidates,
     sensors,
@@ -67,7 +68,7 @@
     const first = sensorList[0];
     d.rules.push({
       sensor: first?.id ?? '',
-      property: numericProperties(first)[0]?.property ?? '',
+      property: mainReading(first),
       op: 'below',
       value: null,
       hold: 0,
@@ -77,7 +78,7 @@
 
   function pickSensor(r: RuleDraft, sensor: string): void {
     r.sensor = sensor;
-    r.property = numericProperties(app.devices[sensor])[0]?.property ?? '';
+    r.property = mainReading(app.devices[sensor]);
   }
 
   function path(prop: string): string {

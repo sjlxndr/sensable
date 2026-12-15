@@ -52,21 +52,22 @@ export function cardProperties(d: Device): Property[] {
     .filter((p): p is Property => p !== undefined && cardEligible(p));
 }
 
-/** Measurements worth showing on a card: published, not config/diagnostic. */
-export function primaryProperties(d: Device): Property[] {
+/** A device's measurements, most important first, whether or not it has reported them:
+ * published, not config, diagnostic or derived. */
+export function rankedMeasurements(d: Device): Property[] {
   const props = d.properties.filter(
-    (p) =>
-      cardEligible(p) &&
-      !p.diagnostic &&
-      !p.derived &&
-      p.category !== 'config' &&
-      d.state[p.property] !== undefined,
+    (p) => cardEligible(p) && !p.diagnostic && !p.derived && p.category !== 'config',
   );
   const rank = (p: Property) => {
     const i = PRIMARY_ORDER.indexOf(p.property);
     return i === -1 ? 100 : i;
   };
   return props.sort((a, b) => rank(a) - rank(b) || a.property.localeCompare(b.property));
+}
+
+/** Measurements worth showing on a card: the ranked ones the device has reported. */
+export function primaryProperties(d: Device): Property[] {
+  return rankedMeasurements(d).filter((p) => d.state[p.property] !== undefined);
 }
 
 const HUMIDITY_MEASURES = ['dew_point', 'absolute_humidity'];
