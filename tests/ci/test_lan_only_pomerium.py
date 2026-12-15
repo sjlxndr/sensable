@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Pomerium image compose.yaml pins, given the config setup renders for lan-only, serves the
-app with no sign-in (docs/specs/lan-only-stack.md, acceptance criterion 6).
+app with no sign-in (docs/specs/lan-only-stack.md, acceptance criterion 6), reading the secret
+files setup writes as Compose mounts them (docs/specs/secrets-as-files.md, criterion 8).
 
 An nginx-free stand-in answers as the ingress: http.server on the app image's Python base,
 aliased `ingress` on port 8000. Pomerium is published on a free loopback port only.
@@ -8,7 +9,6 @@ aliased `ingress` on port 8000. Pomerium is published on a free loopback port on
 
 from __future__ import annotations
 
-import base64
 import os
 import re
 import socket
@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 
 from images import python_base
+from setup_root import LAN_ONLY, setup_root
 
 from sensable import pomerium
 
@@ -81,9 +82,19 @@ def test_pinned_pomerium_serves_lan_only_without_sign_in(tmp_path: Path) -> None
     )  # fmt: skip
     for f in (conf / "config.yaml", certs / "server.key", certs / "server.crt"):
         f.chmod(0o644)  # the image runs as a non-root user
-    env = tmp_path / "pomerium.env"
-    secret = lambda: base64.b64encode(os.urandom(32)).decode()  # noqa: E731
-    env.write_text(f"SHARED_SECRET={secret()}\nCOOKIE_SECRET={secret()}\nIDP_CLIENT_SECRET=\n")
+    sec = setup_root(tmp_path / "root", LAN_ONLY) / "secrets"
+    secrets: list[str] = []
+    for name, var in (
+        ("pomerium_shared_secret", "SHARED_SECRET_FILE"),
+        ("pomerium_cookie_secret", "COOKIE_SECRET_FILE"),
+        ("pomerium_idp_client_secret", "IDP_CLIENT_SECRET_FILE"),
+    ):
+        secrets += [
+            "-v",
+            f"{sec / name}:/run/secrets/{name}:ro",
+            "-e",
+            f"{var}=/run/secrets/{name}",
+        ]
 
     tag = uuid.uuid4().hex[:8]
     net, ingress, proxy = f"lanonly-{tag}", f"lanonly-ingress-{tag}", f"lanonly-pom-{tag}"
@@ -99,7 +110,8 @@ def test_pinned_pomerium_serves_lan_only_without_sign_in(tmp_path: Path) -> None
         _docker(
             "run", "-d", "--rm", "--name", proxy, "--network", net,
             "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--tmpfs", TMPFS, "-e", "HOME=/tmp", "--env-file", str(env),
+            "--user", f"{os.getuid()}:{os.getgid()}",  # as compose.yaml runs it
+            "--tmpfs", TMPFS, "-e", "HOME=/tmp", *secrets,
             "-p", f"127.0.0.1:{https}:443", "-p", f"127.0.0.1:{http}:80",
             "-v", f"{conf}:/pomerium:ro", "-v", f"{certs}:/certs:ro",
             _pinned_image(),

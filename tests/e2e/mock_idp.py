@@ -16,7 +16,7 @@ import secrets
 import ssl
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote_plus, urlencode, urlparse
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -24,6 +24,9 @@ from jwt.algorithms import RSAAlgorithm
 
 ISSUER = os.environ["MOCK_IDP_ISSUER"].rstrip("/")
 EMAIL = os.environ.get("MOCK_IDP_EMAIL", "you@example.com")
+# The token endpoint refuses any other client secret, as a real IdP does, so a sign-in shows that
+# Pomerium read the one setup wrote (docs/specs/secrets-as-files.md, Behavior 7).
+CLIENT_SECRET = os.environ["MOCK_IDP_CLIENT_SECRET"]
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 JWK = json.loads(RSAAlgorithm.to_jwk(KEY.public_key())) | {
     "kid": "mock",
@@ -106,6 +109,8 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": "not_found"}, 404)
         n = int(self.headers.get("Content-Length") or 0)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode()).items()}
+        if _client_secret(self.headers.get("Authorization") or "", form) != CLIENT_SECRET:
+            return self._json({"error": "invalid_client"}, 401)
         if form.get("grant_type") == "refresh_token":
             email = TOKENS.get(form.get("refresh_token", ""))
             info = {"email": email, "nonce": None, "client_id": "sensable"} if email else None
@@ -142,6 +147,14 @@ class H(BaseHTTPRequestHandler):
                 "id_token": id_token,
             }
         )
+
+
+def _client_secret(authorization: str, form: dict[str, str]) -> str | None:
+    """The client secret a token request sends, by HTTP Basic or in the form (RFC 6749, 2.3.1)."""
+    if authorization.startswith("Basic "):
+        pair = base64.b64decode(authorization.removeprefix("Basic ")).decode()
+        return unquote_plus(pair.partition(":")[2])
+    return form.get("client_secret")
 
 
 def _sub(email: str) -> str:
