@@ -404,8 +404,8 @@ Notes:
 ([ADR-0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md)). Direct 443 if you have a routable
 IP (end-to-end TLS); Cloudflare Tunnel (`cloudflared` in its own compose profile) for CGNAT; the
 host's existing reverse proxy (`compose.proxy.yaml`) when another site already holds 80/443. Z2M
-frontend is never on the public route either way; default is a LAN-only bind, with an admin-only
-Pomerium route as an option.
+frontend is never on the public route either way; it binds to loopback by default, or to a LAN
+address the operator sets, with an admin-only Pomerium route as an option.
 
 ## 9. Security baseline (ASVS L2 as checklist)
 
