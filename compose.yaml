@@ -125,8 +125,8 @@ services:
       - ./data/z2m:/app/data
       - /run/udev:/run/udev:ro
     ports:
-      # Admin frontend: LAN only (ADR-0007). Set SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND to this host's
-      # LAN IP.
+      # Admin frontend: loopback only by default. Set SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND to this
+      # host's LAN IP to reach it from the LAN (ADR-0007).
       - "${SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND:-127.0.0.1}:${SENSABLE_ZIGBEE2MQTT_FRONTEND_PORT:-8080}:8080"
     networks: [mqtt, edge]
     mem_limit: 512m
