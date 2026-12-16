@@ -478,7 +478,7 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 | D3 | Storage | Pluggable: SQLite default, Postgres/TimescaleDB supported | [0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md) |
 | D4 | Auth | Pomerium, IdP from config, app-side `IdentityVerifier` | [0005](adr/0005-auth-pomerium-pluggable-idp.md) |
 | D5 | Exposure | Direct forward, Cloudflare Tunnel or an existing reverse proxy, chosen at setup | [0006](adr/0006-exposure-direct-or-cloudflare-tunnel.md) |
-| D6 | Z2M frontend | LAN-only; admin-only proxy route opt-in | [0007](adr/0007-z2m-frontend-lan-only.md) |
+| D6 | Z2M frontend | Loopback by default, LAN address opt-in; admin-only proxy route opt-in | [0007](adr/0007-z2m-frontend-lan-only.md) |
 | D7 | Zigbee channel | 25 default, configurable | [0008](adr/0008-zigbee-channel-default-25.md) |
 | D8 | License | Apache-2.0 | [0009](adr/0009-license-apache-2.md) |
 | D9 | Name | zbui, renamed Sensable | [0013](adr/0013-project-name-zbui.md), superseded by [0028](adr/0028-rename-to-sensable.md) |
