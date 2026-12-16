@@ -418,6 +418,11 @@ def _app_settings(env: Env, verifier: str) -> dict[str, str]:
         for key in ("SENSABLE_AUTH_JWKS_URL", "SENSABLE_AUTH_AUDIENCE"):
             if not env.get(key).strip():
                 env.errors.append(f"{key} is required for SENSABLE_AUTH_VERIFIER=jwt-header")
+        if env.get("SENSABLE_AUTH_JWT_HEADER").strip().lower() in ("", "x-pomerium-jwt-assertion"):
+            env.errors.append(
+                "SENSABLE_AUTH_JWT_HEADER must name your proxy's header for "
+                "SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes X-Pomerium-Jwt-Assertion"
+            )
         url = values.get("SENSABLE_AUTH_JWKS_URL")
         if isinstance(url, str):
             parts = urlparse(url)
@@ -549,8 +554,13 @@ def pomerium_base(p: Plan) -> dict[str, Any]:
     ]
     if p.verifier == "lan-only":
         return {"verifier": p.verifier, "domain": p.domain, "tls": p.tls, "routes": routes}
-    if p.verifier != "pomerium":
-        return {"verifier": p.verifier}
+    if p.verifier == "jwt-header":
+        return {
+            "verifier": p.verifier,
+            "domain": p.domain,
+            "tls": p.tls,
+            "acme_email": p.acme_email,
+        }
     return {
         "verifier": p.verifier,
         "domain": p.domain,
@@ -581,10 +591,7 @@ def render_pomerium_secrets(p: Plan, sec: Path) -> None:
     and their hash in Pomerium's env_file, so a new one recreates it: `up -d` sees an env_file's
     content but not a secret file's (docs/specs/secrets-as-files.md)."""
     for name in POMERIUM_SECRETS[:2]:
-        if p.verifier in ("pomerium", "lan-only"):
-            _b64secret(sec / name)
-        elif not (sec / name).exists():
-            write(sec / name, "", 0o600)
+        _b64secret(sec / name)
     idp = p.idp_client_secret if p.verifier == "pomerium" else ""
     write(sec / "pomerium_idp_client_secret", idp, 0o600)
     (sec / "pomerium.env").unlink(missing_ok=True)
@@ -601,9 +608,9 @@ def render_pomerium(p: Plan) -> None:
     base = pomerium_base(p)
     try:
         listed = (
-            None
-            if p.verifier == "lan-only"
-            else pomerium.read_list(p.root / "data" / "app" / "users" / pomerium.LIST_FILE)
+            pomerium.read_list(p.root / "data" / "app" / "users" / pomerium.LIST_FILE)
+            if p.verifier == "pomerium"
+            else None
         )
     except pomerium.ListError as exc:
         print(f"• Pomerium's config left as it is: {exc}", file=sys.stderr)
@@ -895,8 +902,7 @@ def run(root: Path, *, transports: list[Transport] | None = None, check: bool = 
     render_renderer_inputs(plan)
     render_ingress(plan)
     render_pomerium_secrets(plan, sec)
-    if plan.verifier in ("pomerium", "lan-only"):
-        render_pomerium(plan)
+    render_pomerium(plan)
     if plan.tls == "local":
         notes += render_local_ca(plan)
     render_cloudflared(plan, sec)

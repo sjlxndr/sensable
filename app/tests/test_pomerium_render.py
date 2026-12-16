@@ -193,7 +193,8 @@ def test_a_missing_or_unreadable_base_writes_nothing(dirs: tuple[Path, Path, Pat
 @pytest.mark.parametrize(
     "written",
     [
-        {"verifier": "jwt-header"},
+        # As setup writes them (docs/specs/jwt-header-pomerium.md; lan-only-stack.md, item 5).
+        {"verifier": "jwt-header", "domain": "sensable.test", "tls": "local", "acme_email": ""},
         # As setup writes it for lan-only (docs/specs/lan-only-stack.md, design item 5).
         {"verifier": "lan-only", "domain": "sensable.test", "tls": "local", "routes": []},
     ],
@@ -203,6 +204,45 @@ def test_another_verifier_exits(dirs: tuple[Path, Path, Path], written: dict[str
     (base / "base.json").write_text(json.dumps(written))
     assert pomerium.run(base, users, out, interval=0, polls=3) == 0
     assert list(out.iterdir()) == []
+
+
+APP = "https://sensable.test"
+INGRESS = "http://ingress:8000"
+LOCAL = {
+    "address": ":443",
+    "http_redirect_addr": ":80",
+    "certificates": [{"cert": "/certs/server.crt", "key": "/certs/server.key"}],
+}
+ACME = {
+    "address": ":443",
+    "http_redirect_addr": ":80",
+    "autocert": True,
+    "autocert_dir": "/data/autocert",
+    "autocert_email": "ops@sensable.test",
+}
+PLAIN = {"address": ":80", "insecure_server": True}
+
+
+@pytest.mark.parametrize(
+    "tls,listen", [("local", LOCAL), ("acme", ACME), ("tunnel", PLAIN), ("proxy", PLAIN)]
+)
+def test_jwt_header_passes_every_route_but_metrics(tls: str, listen: dict[str, Any]) -> None:
+    """docs/specs/jwt-header-pomerium.md, criteria 2 and 3: the text is the property here; the
+    image test in tests/ci serves it."""
+    base = {"verifier": "jwt-header", "domain": "sensable.test", "tls": tls}
+    conf = yaml.safe_load(pomerium.config_text({**base, "acme_email": "ops@sensable.test"}, None))
+    public = {"to": INGRESS, "allow_public_unauthenticated_access": True}
+    assert conf.pop("routes") == [
+        {
+            "from": APP,
+            "prefix": "/metrics",
+            "to": INGRESS,
+            "policy": [{"deny": {"or": [{"accept": True}]}}],
+        },
+        {"from": APP, "path": "/api/v1/events", "timeout": "0s", "idle_timeout": "0s", **public},
+        {"from": APP, **public},
+    ]
+    assert conf == {"log_level": "info", **listen}
 
 
 def test_the_loop_renders_each_change(dirs: tuple[Path, Path, Path]) -> None:

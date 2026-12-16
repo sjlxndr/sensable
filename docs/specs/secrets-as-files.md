@@ -6,6 +6,13 @@ Status: implemented (PR #322) (issue #296)
 Follows [hardening-items.md](hardening-items.md), which moved the Cloudflare tunnel token to a
 file for the same reason and filed this as its Deferred item.
 
+Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): under `jwt-header`, Pomerium now runs
+with a config of public routes, so the shared and cookie secrets are generated as under the other
+verifiers, and the IdP client secret file stays empty. That supersedes Behavior 3's `jwt-header`
+bullet, criterion 3's sentence on a fresh `jwt-header` root, the hazard in "An empty file must not
+stand in for a generated secret" (setup no longer writes those two files empty), and the Out of
+scope item on what Pomerium does under `jwt-header`.
+
 ## Requirement
 
 Issue [#296](https://github.com/sjlxndr/sensable/issues/296): secrets that reach a container

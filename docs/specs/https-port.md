@@ -6,6 +6,10 @@ Amended by [lan-only-stack.md](lan-only-stack.md): under lan-only, setup now ren
 config with public routes to the ingress, and refuses lan-only unless TLS is `local` and both bind
 addresses are loopback or private.
 
+Amended by [jwt-header-pomerium.md](jwt-header-pomerium.md): under `jwt-header`, setup now renders
+a Pomerium config with public routes to the ingress and refuses `/metrics`, so the operator's proxy
+sits in front of Pomerium rather than in front of the app.
+
 **Audience:** whoever implements or reviews the fix for #82, and later whoever changes how
 `./zbui setup` derives zbui's public URL (`build_plan` and `render_app` in
 `app/src/zbui/setup.py`).

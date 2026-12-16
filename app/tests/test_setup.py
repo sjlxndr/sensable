@@ -480,6 +480,7 @@ SENSABLE_TLS=local
 SENSABLE_AUTH_VERIFIER=jwt-header
 SENSABLE_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
 SENSABLE_AUTH_AUDIENCE=aud-tag
+SENSABLE_AUTH_JWT_HEADER=Cf-Access-Jwt-Assertion
 """
 LAN_ENV = """COMPOSE_PROFILES=dev
 SENSABLE_DOMAIN=sensable.localhost
@@ -860,12 +861,66 @@ def test_setup_renders_what_the_renderer_does(tmp_path: Path) -> None:
 
 
 @pytest.mark.example_config
-def test_another_verifiers_base_names_only_the_verifier(tmp_path: Path) -> None:
-    root = _repo(tmp_path, JWT_ENV)
+def test_jwt_header_pomerium_passes_every_route_but_metrics(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env
+) -> None:
+    """docs/specs/jwt-header-pomerium.md, criteria 1 and 3: no sign-in, no transport route."""
+    env = _set(JWT_ENV, ACME_EMAIL="ops@example.test")
+    root = _repo(tmp_path, env + "SENSABLE_TRANSPORTS=bench\nSENSABLE_BENCH_ROUTE=true\n")
     assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert not {"authenticate_service_url", "idp_provider", "idp_client_id"} & pom.keys()
+    app = "https://sensable.localhost"
+    assert [(r["from"], r.get("prefix") or r.get("path")) for r in pom["routes"]] == [
+        (app, "/metrics"),
+        (app, "/api/v1/events"),
+        (app, None),
+    ]
+    assert not any("pass_identity_headers" in r for r in pom["routes"])
     assert json.loads((root / "data/pomerium-base/base.json").read_text()) == {
-        "verifier": "jwt-header"
+        "verifier": "jwt-header",
+        "domain": "sensable.localhost",
+        "tls": "local",
+        "acme_email": "ops@example.test",
     }
+
+
+@pytest.mark.example_config
+def test_jwt_header_replaces_an_earlier_sign_in_config(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    """Criterion 1: a switch from pomerium leaves nothing of its sign-in config serving."""
+    root = _repo(tmp_path, ENV)
+    assert run(root) == 0
+    assert "idp_provider" in (root / "data/pomerium/config.yaml").read_text()
+    (root / "data/app/users/users.json").write_text("{not json")
+    (root / ".env").write_text(JWT_ENV)
+    assert run(root) == 0
+    pom = yaml.safe_load((root / "data/pomerium/config.yaml").read_text())
+    assert not {"authenticate_service_url", "idp_provider", "idp_client_id"} & pom.keys()
+    for r in pom["routes"]:
+        assert "pass_identity_headers" not in r
+        assert "email" not in json.dumps(r.get("policy", []))
+
+
+@pytest.mark.example_config
+@pytest.mark.parametrize(
+    "header", [None, "", "X-Pomerium-Jwt-Assertion", "x-pomerium-jwt-assertion"]
+)
+def test_jwt_header_needs_the_proxys_own_header(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env, capsys, header: str | None
+) -> None:
+    """Criterion 5: Pomerium removes X-Pomerium-Jwt-Assertion before the app sees it."""
+    env = "".join(
+        ln + "\n" for ln in JWT_ENV.splitlines() if not ln.startswith("SENSABLE_AUTH_JWT_HEADER=")
+    )
+    if header is not None:
+        env = _set(env, AUTH_JWT_HEADER=header)
+    _refused(
+        tmp_path,
+        env,
+        capsys,
+        "SENSABLE_AUTH_JWT_HEADER must name your proxy's header for "
+        "SENSABLE_AUTH_VERIFIER=jwt-header: Pomerium removes X-Pomerium-Jwt-Assertion",
+    )
 
 
 @pytest.mark.example_config
@@ -1272,24 +1327,12 @@ def test_other_verifiers_empty_the_idp_client_secret(
 
 
 @pytest.mark.example_config
-def test_jwt_header_writes_empty_files_that_pomerium_later_fills(
-    tmp_path: Path, no_sensable_env
-) -> None:  # type: ignore[no-untyped-def]
-    """Criterion 3."""
-    root = _repo(tmp_path, JWT_ENV)
-    assert run(root) == 0
-    sec = root / "secrets"
-    assert [(sec / name).read_text() for name in POMERIUM_FILES] == ["", "", ""]
-    (root / ".env").write_text(ENV)
-    assert run(root) == 0
-    for name in ("pomerium_shared_secret", "pomerium_cookie_secret"):
-        assert len(base64.b64decode((sec / name).read_text())) == 32
-
-
-@pytest.mark.example_config
-def test_lan_only_generates_the_shared_and_cookie_secrets(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
-    """Behavior 3."""
-    root = _repo(tmp_path, LAN_ENV)
+@pytest.mark.parametrize("env", [LAN_ENV, JWT_ENV], ids=["lan-only", "jwt-header"])
+def test_other_verifiers_generate_the_shared_and_cookie_secrets(  # type: ignore[no-untyped-def]
+    tmp_path: Path, no_sensable_env, env: str
+) -> None:
+    """Behavior 3; docs/specs/jwt-header-pomerium.md, criterion 7."""
+    root = _repo(tmp_path, env)
     assert run(root) == 0
     for name in ("pomerium_shared_secret", "pomerium_cookie_secret"):
         assert len(base64.b64decode((root / "secrets" / name).read_text())) == 32

@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
 
 from sensable.api.app import create_app
-from sensable.auth import JwtHeaderVerifier
-from sensable.config import Settings
+from sensable.auth import JwtHeaderVerifier, build_verifier
+from sensable.config import Settings, Verifier
 
 from .conftest import site_config
 from .transports import TRANSPORTS
@@ -118,6 +118,37 @@ def test_hs256_alg_confusion_rejected(client: TestClient) -> None:
         headers={"kid": "k1"},
     )
     assert me(client, forged).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "header,tok,status",
+    [
+        ("Cf-Access-Jwt-Assertion", token(), 200),
+        (None, None, 401),
+        ("Cf-Access-Jwt-Assertion", token(OTHER), 401),  # forged: another key signed it
+        ("X-Pomerium-Jwt-Assertion", token(), 401),  # valid, but not in the proxy's header
+    ],
+)
+def test_jwt_header_reads_only_the_proxys_header(
+    settings: Settings, jwks_url: str, header: str | None, tok: str | None, status: int
+) -> None:
+    """docs/specs/jwt-header-pomerium.md, criterion 6, through the verifier setup's settings build."""
+    s = settings.model_copy(
+        update={
+            "auth_verifier": Verifier.jwt_header,
+            "auth_jwks_url": jwks_url,
+            "auth_audience": HOST,
+            "auth_issuer": HOST,
+            "auth_jwt_header": "Cf-Access-Jwt-Assertion",
+            "auth_algorithms": ["ES256"],
+        }
+    )
+    app = create_app(
+        s, site_config(), verifier=build_verifier(s), background=False, transports=TRANSPORTS
+    )
+    with TestClient(app, base_url=f"https://{HOST}") as c:
+        r = c.get("/api/v1/me", headers={header: tok} if header and tok else {})
+    assert r.status_code == status
 
 
 def test_lan_only_rejects_public_clients() -> None:

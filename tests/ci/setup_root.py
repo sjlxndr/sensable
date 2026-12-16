@@ -23,6 +23,13 @@ SENSABLE_AUTH_VERIFIER=lan-only
 SENSABLE_HTTPS_BIND=127.0.0.1
 SENSABLE_HTTP_BIND=127.0.0.1
 """
+JWT_HEADER = """SENSABLE_DOMAIN=sensable.localhost
+SENSABLE_TLS=local
+SENSABLE_AUTH_VERIFIER=jwt-header
+SENSABLE_AUTH_JWKS_URL=https://team.example.com/cdn-cgi/access/certs
+SENSABLE_AUTH_AUDIENCE=aud-tag
+SENSABLE_AUTH_JWT_HEADER=Cf-Access-Jwt-Assertion
+"""
 
 
 def setup_root(d: Path, env: str) -> Path:
