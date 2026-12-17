@@ -1674,8 +1674,8 @@ def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
     # across every stream it opens. The stream sends named events (event: state, availability, ...;
     # see api/routes.py events and web/src/lib/state.svelte.ts), so onmessage never fires; listen for
     # the named types instead. A retry that reaches the parked old color gets a 503, which closes an
-    # EventSource for good, so the probe reopens a closed stream the way reconnect() in
-    # state.svelte.ts does: once /api/v1/me answers 2xx, otherwise again 10 s later.
+    # EventSource for good, so the probe reopens a closed stream on reconnect()'s cadence in
+    # state.svelte.ts: once /api/v1/me answers 2xx, otherwise again 10 s later.
     page.evaluate(
         """() => {
             window.__sse = {opened: 0, errors: 0, messages: 0, mark: 0};
@@ -1720,7 +1720,7 @@ def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
     )
 
     # Criterion 7: the held stream ended (old color demoted), then resumed with fresh live events from
-    # the new color. Mark the message count at the first error, then require more after it.
+    # the new color. Mark the message count once the cutover has settled, then require more after it.
     page.wait_for_function("() => window.__sse.errors >= 1", timeout=40000)
     page.evaluate("() => { window.__sse.mark = window.__sse.messages; }")
     page.wait_for_function("() => window.__sse.messages > window.__sse.mark", timeout=60000)
