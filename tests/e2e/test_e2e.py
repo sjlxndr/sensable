@@ -1657,7 +1657,8 @@ def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
     6: a logged-in session survives a cutover; a read issued after the cutover returns 2xx on the
     same `_sensable` cookie that was set before it (reads may 503 during the brief pause). 7: a held
     `/api/v1/events` stream ends when the old color demotes and then resumes with live events from the
-    new color on the client's own retry. The clean-end-not-503 nuance is a unit concern (the app ends
+    new color on the client's own retry, by either path the app's client takes: the native retry or
+    reopening a closed stream. The clean-end-not-503 nuance is a unit concern (the app ends
     the stream through the bus; security 503s non-events), and from the browser both surface as an
     EventSource error, so this asserts the observable end-then-resume. Runs last and cuts back to blue
     so the Pomerium reload checks in run.sh run on blue as before.
@@ -1669,19 +1670,34 @@ def test_cutover_preserves_session_and_resumes_sse(browser: Browser) -> None:
     )
     assert me["email"] == "you@example.com"  # authenticated on the cookie set before the cutover
 
-    # An independent SSE probe on the same authenticated origin, tracking opens, errors and messages.
-    # The stream sends named events (event: state, availability, ...; see api/routes.py events and
-    # web/src/lib/state.svelte.ts), so onmessage never fires; listen for the named types instead.
+    # An independent SSE probe on the same authenticated origin, tracking opens, errors and messages
+    # across every stream it opens. The stream sends named events (event: state, availability, ...;
+    # see api/routes.py events and web/src/lib/state.svelte.ts), so onmessage never fires; listen for
+    # the named types instead. A retry that reaches the parked old color gets a 503, which closes an
+    # EventSource for good, so the probe reopens a closed stream the way reconnect() in
+    # state.svelte.ts does: once /api/v1/me answers 2xx, otherwise again 10 s later.
     page.evaluate(
         """() => {
             window.__sse = {opened: 0, errors: 0, messages: 0, mark: 0};
-            const es = new EventSource('/api/v1/events');
-            window.__es = es;
-            es.onopen = () => { window.__sse.opened++; };
-            es.onerror = () => { window.__sse.errors++; };
-            for (const t of ['state', 'availability', 'command', 'remote-setting']) {
-                es.addEventListener(t, () => { window.__sse.messages++; });
-            }
+            const open = () => {
+                const es = new EventSource('/api/v1/events');
+                window.__es = es;
+                es.onopen = () => { window.__sse.opened++; };
+                es.onerror = () => {
+                    window.__sse.errors++;
+                    if (es.readyState === EventSource.CLOSED) void reopen();
+                };
+                for (const t of ['state', 'availability', 'command', 'remote-setting']) {
+                    es.addEventListener(t, () => { window.__sse.messages++; });
+                }
+            };
+            const reopen = async () => {
+                const r = await fetch('/api/v1/me', {headers: {Accept: 'application/json'}})
+                    .catch(() => null);
+                if (r && r.ok) open();
+                else setTimeout(() => void reopen(), 10000);
+            };
+            open();
         }"""
     )
     page.wait_for_function(
