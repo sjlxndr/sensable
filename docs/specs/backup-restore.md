@@ -197,7 +197,7 @@ Acceptance criteria. Each has a test; the *round-trip* ones run real Docker (bel
 The round-trip tests live in `tests/ci/`, which the local suite runs. They run `./sensable`
 against real Docker on a small Compose file whose services carry the real ones' names, profiles,
 mount points, `user`, `read_only` and `tmpfs`: the app colors and Zigbee2MQTT are stood in by
-`python:3.13-slim` (the app image's base), and `timescale` is the image `compose.yaml` ships. Each
+the app image's Python base, and `timescale` is the image `compose.yaml` ships. Each
 test uses its own Compose project name and publishes no host port, so it shares nothing with the
 suite's other parallel steps. A companion test reads the real `compose.yaml` and asserts what the
 stand-in copies (those mounts, `PGDATA`, `user`, `read_only`, `tmpfs`), so the two cannot drift

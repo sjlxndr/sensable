@@ -473,7 +473,7 @@ docs/           architecture.md, adr/, hardware-day.md, idp/<provider>.md
 
 | # | Decision | Outcome | ADR |
 |---|---|---|---|
-| D1 | Backend | Python 3.13 + FastAPI | [0002](adr/0002-backend-python-fastapi.md) |
+| D1 | Backend | Python 3.15 + FastAPI | [0002](adr/0002-backend-python-fastapi.md) |
 | D2 | Frontend | Svelte 5 + Vite SPA, Workbox, uPlot | [0003](adr/0003-frontend-svelte-vite.md) |
 | D3 | Storage | Pluggable: SQLite default, Postgres/TimescaleDB supported | [0004](adr/0004-pluggable-storage-sqlite-postgres-timescale.md) |
 | D4 | Auth | Pomerium, IdP from config, app-side `IdentityVerifier` | [0005](adr/0005-auth-pomerium-pluggable-idp.md) |
