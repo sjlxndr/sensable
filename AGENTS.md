@@ -241,5 +241,6 @@ uses a database of its own on that server, named after the URL's with the worker
   suite's `npm audit --audit-level=high` does not fail on these moderate advisories, so only
   that manual run shows them. When an advisory names the pinned `glob`, move the pin to a
   patched release and rebuild to check that `web/dist/sw.js` precaches the same files.
-- TypeScript is held at 6.x: `svelte-check` and `typescript-eslint` don't yet accept 7.x
-  (Dependabot PR #6 tracks it). Check their `peerDependencies` before trying again.
+- TypeScript is held at 6.x: `typescript-eslint` doesn't yet accept 7.x, and `svelte-check`
+  accepts TypeScript 7 only from 7.1, past the 7.0.2 of Dependabot PR #6. Check their
+  `peerDependencies` before trying again.
