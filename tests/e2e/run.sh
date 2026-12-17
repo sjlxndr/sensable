@@ -12,6 +12,9 @@ exec 9>"$XDG_RUNTIME_DIR/sensable-e2e.lock"
 flock -n 9 || { echo "e2e: waiting for another e2e run to finish" >&2; flock 9; }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
+# A failing test's screenshots, kept in the checkout since the working copy goes (tests/e2e/conftest.py).
+E2E_FAILURES="$ROOT/.tmp/e2e-failures/$(date +%Y%m%d-%H%M%S)"
+export E2E_FAILURES
 chmod 755 "$WORK"  # containers run as SENSABLE_UID and must be able to enter it
 export COMPOSE_PROJECT_NAME=sensable-e2e
 # A tag of its own unless one is given (the local suite gives `suite-<sha>`), so a run neither
