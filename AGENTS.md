@@ -178,7 +178,8 @@ uses a database of its own on that server, named after the URL's with the worker
   deleted when the run ends, so a failing test's evidence is in its report: an `e2e diagnostics`
   section with each page's URL, text, console, page errors and device list
   (`tests/e2e/conftest.py`), and a screenshot in the checkout's `.tmp/e2e-failures/<time>/`, or in
-  `$E2E_FAILURES` when that is set.
+  `$E2E_FAILURES` when that is set. A `merge-queue` run removes its clone, screenshot included, so
+  its log holds only the text.
 
 ## Repo rules
 

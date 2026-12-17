@@ -21,7 +21,7 @@ BASE = "https://sensable.localhost"
 FAILURES = os.environ.get("E2E_FAILURES")
 TEXT_LIMIT = 4000
 LAST = 40
-# Bounds what the hook waits for, so an unresponsive page cannot stall the run.
+# Bounds the text read, the screenshot and, while the page's script still runs, the device fetch.
 WAIT_MS = 10000
 
 _BEFORE = pytest.StashKey[set[int]]()
