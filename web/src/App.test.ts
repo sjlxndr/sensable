@@ -53,12 +53,14 @@ beforeEach(() => {
     ...['description', 'theme-color'].map((name) =>
       Object.assign(document.createElement('meta'), { name, content: '' }),
     ),
+    Object.assign(document.createElement('link'), { rel: 'apple-touch-icon', href: '' }),
   );
   app.site = {
     name: 'Test Site',
     locations: [],
     transports: [transportEntry()],
     branding: { description: 'x', theme_color: '#0f1416' },
+    apple_touch_icon: '/icons/apple-touch-icon.png',
   } as unknown as Site;
   app.me = null;
   app.panels = [];
@@ -86,6 +88,15 @@ test('every firing alert acknowledged: no banner, no badge, no count in the titl
   expect(banner()).toBeNull();
   expect(badge()).toBeNull();
   expect(document.title).toBe('Test Site');
+});
+
+test("the page's Apple touch icon follows the site's, and changes with it", () => {
+  const link = () => document.head.querySelector('link[rel="apple-touch-icon"]')!;
+  render(App);
+  expect(link().getAttribute('href')).toBe('/icons/apple-touch-icon.png');
+  app.site = { ...app.site!, apple_touch_icon: '/icons/site/apple_180-0123456789abcdef.png' };
+  flushSync();
+  expect(link().getAttribute('href')).toBe('/icons/site/apple_180-0123456789abcdef.png');
 });
 
 test('past its until on the page clock, the alert counts again without a new fetch', () => {

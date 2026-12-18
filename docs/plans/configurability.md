@@ -106,7 +106,7 @@ everyone out (C1); granting the admin role (D4); the API docs page and the stack
   `<title>`, are fixed when the image is built (`web/vite.config.ts`, `web/index.html`).
   Making them configurable means serving the manifest from the app at run time, which the app
   does since [site-settings.md](../specs/site-settings.md) for the name, description and theme
-  color; the icons are still built in (#166).
+  color, and since [app-icons.md](../specs/app-icons.md) for the icons.
 * **C9. Admin sessions granting admin.** Users and roles in the UI let an admin create
   another admin, and a stolen admin session persist itself. Today that also takes host access.
 * **C10. Per-device alert settings span two switches.** A device's own settings (`hidden`,
@@ -207,7 +207,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
 | T3 | Chart line colors by position (shade colors stay so) | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | [spec](../specs/chart-line-colors.md) |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
-| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md), icons deferred there |
+| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md); icons in [app-icons.md](../specs/app-icons.md) |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
 
 ### Limits and timings

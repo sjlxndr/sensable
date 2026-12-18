@@ -57,6 +57,8 @@ export interface Site {
   transports: Transport[];
   version: string;
   branding: Branding;
+  /** The Apple touch icon's URL in force (docs/specs/app-icons.md). */
+  apple_touch_icon: string;
 }
 
 /** What a transport can do (docs/specs/transports.md, "Capability flags"). */
@@ -113,6 +115,14 @@ export interface SiteSettings {
   units: { temperature: 'celsius' | 'fahrenheit' };
   retention: { raw_messages: string; readings: string };
   units_retention_source: 'config' | 'database';
+  icons: SiteIcons;
+}
+
+/** The app icons in force (docs/specs/app-icons.md); also what `PUT` and `DELETE
+ * /site/icons` answer. */
+export interface SiteIcons {
+  source: 'built-in' | 'uploaded';
+  urls: { icon_192: string; icon_512: string; maskable_512: string; apple_180: string };
 }
 
 export interface Property {

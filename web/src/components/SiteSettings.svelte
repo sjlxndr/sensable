@@ -9,6 +9,7 @@
   import { RANGES } from '../lib/ranges';
   import { app } from '../lib/state.svelte';
   import type { SiteSettings } from '../lib/types';
+  import AppIcons from './AppIcons.svelte';
   import Confirm from './Confirm.svelte';
   import UnitsRetention from './UnitsRetention.svelte';
 
@@ -335,6 +336,7 @@
       <button class="primary" disabled={busy} onclick={saveBranding}>Save app details</button>
     </fieldset>
   {/if}
+  {#if settings}<AppIcons icons={settings.icons} themeColor={settings.branding.theme_color} />{/if}
   <p role="status">{status}</p>
 
   <Confirm

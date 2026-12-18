@@ -92,6 +92,8 @@ from .schemas import (
     RenameOut,
     RetentionImpactOut,
     SeriesOut,
+    SiteIconsIn,
+    SiteIconsOut,
     SiteOut,
     SiteSettingsIn,
     SiteSettingsOut,
@@ -273,6 +275,7 @@ async def get_site(_: Viewer, s: Annotated[Any, Depends(svc)]) -> SiteOut:
         transports=[TransportOut(**t) for t in s.transports.entries()],
         version=__version__,
         branding=s.site_settings.branding,
+        apple_touch_icon=s.site_settings.icon_urls()["apple_180"],
     )
 
 
@@ -443,6 +446,36 @@ def features_error(exc: FeaturesError) -> ApiError:
 async def features_out(s: Any) -> FeaturesOut:
     f = s.features
     return FeaturesOut(source=f.source, changed=await f.changed(), **f.values)
+
+
+@router.put(
+    "/site/icons",
+    response_model=SiteIconsOut,
+    tags=["site"],
+    description="Replace the installed app's four icons as one set, each a PNG of its size, at "
+    "most 512 KiB, in standard base64. The icons are served without a session. Audited. "
+    "Requires the admin role (docs/specs/app-icons.md).",
+)
+async def put_site_icons(
+    body: SiteIconsIn, p: Admin, s: Annotated[Any, Depends(svc)]
+) -> SiteIconsOut:
+    try:
+        await s.site_settings.set_icons(p.email, body.decoded())
+    except SiteSettingsError as exc:
+        raise ApiError(exc.status, exc.detail) from None
+    return SiteIconsOut(**s.site_settings.icons_in_force())
+
+
+@router.delete(
+    "/site/icons",
+    response_model=SiteIconsOut,
+    tags=["site"],
+    description="Put the built-in icons back. Audited. Requires the admin role "
+    "(docs/specs/app-icons.md).",
+)
+async def delete_site_icons(p: Admin, s: Annotated[Any, Depends(svc)]) -> SiteIconsOut:
+    await s.site_settings.reset_icons(p.email)
+    return SiteIconsOut(**s.site_settings.icons_in_force())
 
 
 @router.get(

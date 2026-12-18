@@ -152,7 +152,8 @@ sets the site's name, time zone and location ([spec](docs/specs/site-area.md)) a
 temperature unit and how long raw messages and readings are kept ([spec](docs/specs/units-retention.md)), each once an
 admin moves it there from the file. It also sets the defaults for each user's notification and
 display preferences, which a user's own choice overrides, and the installed app's description and
-theme color ([spec](docs/specs/site-settings.md)). **Admin → Users** moves viewers and operators
+theme color ([spec](docs/specs/site-settings.md)) and its icon, drawn from one image an admin
+picks ([spec](docs/specs/app-icons.md)). **Admin → Users** moves viewers and operators
 into Sensable; from then on admins add and remove them there, and admins stay in
 `config/sensable.yaml` ([spec](docs/specs/users-in-zbui.md)). `app_name` in `config/sensable.yaml`
 renames the app where the UI says "Sensable"; Sensable keeps the last name set, so removing the line

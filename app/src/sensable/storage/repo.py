@@ -51,6 +51,7 @@ from .tables import (
     readings,
     readings_hourly,
     remote_settings,
+    site_icons,
     user_roles,
     users,
 )
@@ -949,6 +950,30 @@ class Storage:
                         ts=now, actor=actor, action=action, target=target, detail=detail
                     )
                 )
+
+    async def load_site_icons(self) -> dict[str, bytes]:
+        """The stored app icons by name (docs/specs/app-icons.md); empty when none are."""
+        async with self.engine.connect() as conn:
+            res = await conn.execute(select(site_icons))
+            return {r.name: bytes(r.png) for r in res}
+
+    async def save_site_icons(
+        self, icons: dict[str, bytes], audit: tuple[str, str, str | None, dict[str, Any]]
+    ) -> None:
+        """Replace the stored icons with ``icons`` (none to remove them all), with the audit row,
+        in one transaction."""
+        actor, action, target, detail = audit
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(site_icons))
+            if icons:
+                await conn.execute(
+                    insert(site_icons), [{"name": n, "png": d} for n, d in icons.items()]
+                )
+            await conn.execute(
+                insert(audit_log).values(
+                    ts=utcnow(), actor=actor, action=action, target=target, detail=detail
+                )
+            )
 
     async def features_audit(self) -> list[dict[str, Any]]:
         """The features area's audit rows, newest first."""

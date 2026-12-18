@@ -789,6 +789,146 @@
         }
       }
     },
+    "/api/v1/site/icons": {
+      "put": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Put Site Icons",
+        "description": "Replace the installed app's four icons as one set, each a PNG of its size, at most 512 KiB, in standard base64. The icons are served without a session. Audited. Requires the admin role (docs/specs/app-icons.md).",
+        "operationId": "put_site_icons_api_v1_site_icons_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteIconsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteIconsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "site"
+        ],
+        "summary": "Delete Site Icons",
+        "description": "Put the built-in icons back. Audited. Requires the admin role (docs/specs/app-icons.md).",
+        "operationId": "delete_site_icons_api_v1_site_icons_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteIconsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/site/settings": {
       "get": {
         "tags": [
@@ -9552,6 +9692,34 @@
         ],
         "title": "HiddenDeviceOut"
       },
+      "IconUrls": {
+        "properties": {
+          "icon_192": {
+            "type": "string",
+            "title": "Icon 192"
+          },
+          "icon_512": {
+            "type": "string",
+            "title": "Icon 512"
+          },
+          "maskable_512": {
+            "type": "string",
+            "title": "Maskable 512"
+          },
+          "apple_180": {
+            "type": "string",
+            "title": "Apple 180"
+          }
+        },
+        "type": "object",
+        "required": [
+          "icon_192",
+          "icon_512",
+          "maskable_512",
+          "apple_180"
+        ],
+        "title": "IconUrls"
+      },
       "IntervalOut": {
         "properties": {
           "start": {
@@ -11581,6 +11749,67 @@
         ],
         "title": "SeriesOut"
       },
+      "SiteIconsIn": {
+        "properties": {
+          "icon_192": {
+            "type": "string",
+            "maxLength": 699052,
+            "title": "Icon 192",
+            "description": "192 by 192 pixels."
+          },
+          "icon_512": {
+            "type": "string",
+            "maxLength": 699052,
+            "title": "Icon 512",
+            "description": "512 by 512 pixels."
+          },
+          "maskable_512": {
+            "type": "string",
+            "maxLength": 699052,
+            "title": "Maskable 512",
+            "description": "512 by 512 pixels, drawn to be cropped (purpose `maskable`)."
+          },
+          "apple_180": {
+            "type": "string",
+            "maxLength": 699052,
+            "title": "Apple 180",
+            "description": "180 by 180 pixels, the Apple touch icon."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "icon_192",
+          "icon_512",
+          "maskable_512",
+          "apple_180"
+        ],
+        "title": "SiteIconsIn",
+        "description": "The four app icons, each a PNG of its size in standard base64."
+      },
+      "SiteIconsOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "built-in",
+              "uploaded"
+            ],
+            "title": "Source",
+            "description": "`built-in` while the files the app ships are in force; `uploaded` once an admin has set icons (docs/specs/app-icons.md)."
+          },
+          "urls": {
+            "$ref": "#/components/schemas/IconUrls",
+            "description": "Each icon's URL in force; readable without a session."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "urls"
+        ],
+        "title": "SiteIconsOut"
+      },
       "SiteIn": {
         "properties": {
           "name": {
@@ -11747,6 +11976,11 @@
           "branding": {
             "$ref": "#/components/schemas/Branding",
             "description": "How the installed app presents itself (docs/specs/site-settings.md)."
+          },
+          "apple_touch_icon": {
+            "type": "string",
+            "title": "Apple Touch Icon",
+            "description": "The URL of the Apple touch icon in force: the built-in file, or the one an admin set (docs/specs/app-icons.md)."
           }
         },
         "type": "object",
@@ -11766,7 +12000,8 @@
           "stale_after_default",
           "transports",
           "version",
-          "branding"
+          "branding",
+          "apple_touch_icon"
         ],
         "title": "SiteOut"
       },
@@ -11839,6 +12074,10 @@
             ],
             "title": "Units Retention Source",
             "description": "`config` while config/sensable.yaml sets the unit and retention; `database` once an admin has moved them into Sensable (`POST /site/units-retention/import`)."
+          },
+          "icons": {
+            "$ref": "#/components/schemas/SiteIconsOut",
+            "description": "The app icons in force (docs/specs/app-icons.md)."
           }
         },
         "type": "object",
@@ -11849,7 +12088,8 @@
           "site_source",
           "units",
           "retention",
-          "units_retention_source"
+          "units_retention_source",
+          "icons"
         ],
         "title": "SiteSettingsOut"
       },

@@ -10,7 +10,9 @@ and the app's own name (docs/specs/app-name.md), which only the file sets and th
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import struct
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
@@ -31,6 +33,16 @@ DEFAULT_KEYS = {
 LOCATION_KEYS = ("latitude", "longitude")
 BRANDING = {"description": "Sensor monitoring and alerts", "theme_color": "#0f1416"}
 DEFAULT_APP_NAME = "Sensable"
+# The app icons by name and size in pixels (docs/specs/app-icons.md), and the built-in files.
+ICON_SIZES = {"icon_192": 192, "icon_512": 512, "maskable_512": 512, "apple_180": 180}
+BUILT_IN_ICONS = {
+    "icon_192": "/icons/icon-192.png",
+    "icon_512": "/icons/icon-512.png",
+    "maskable_512": "/icons/icon-maskable-512.png",
+    "apple_180": "/icons/apple-touch-icon.png",
+}
+ICON_BYTES = 512 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def built_in_defaults() -> dict[str, dict[str, Any]]:
@@ -52,6 +64,23 @@ class SiteSettingsError(Exception):
         self.detail = detail
 
 
+def check_icon(name: str, data: bytes) -> None:
+    """Refuse an icon that is too large, is not a PNG, or is not its name's size; the header
+    only, never a decode (docs/specs/app-icons.md, Threat model)."""
+    if len(data) > ICON_BYTES:
+        raise SiteSettingsError(422, f"{name} is over 512 KiB; pick a simpler image")
+    if not data.startswith(PNG_SIGNATURE) or len(data) < 24 or data[12:16] != b"IHDR":
+        raise SiteSettingsError(422, f"{name} is not a PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    size = ICON_SIZES[name]
+    if (width, height) != (size, size):
+        raise SiteSettingsError(422, f"{name} is {width}x{height} pixels; it must be {size}x{size}")
+
+
+def icon_path(name: str, data: bytes) -> str:
+    return f"/icons/site/{name}-{hashlib.sha256(data).hexdigest()[:16]}.png"
+
+
 class SiteSettings:
     """The values in force. Every change takes ``lock``."""
 
@@ -62,6 +91,7 @@ class SiteSettings:
         self.app_name = DEFAULT_APP_NAME
         self.user_defaults = built_in_defaults()
         self.branding = dict(BRANDING)
+        self.icons: dict[str, bytes] = {}
         self.site = {"name": cfg.site.name, "timezone": cfg.site.timezone}
         self.location = {"latitude": cfg.site.latitude, "longitude": cfg.site.longitude}
         self.site_database = False
@@ -97,6 +127,7 @@ class SiteSettings:
         return parse_duration(r["raw_messages"]), parse_duration(r["readings"])
 
     async def start(self) -> None:
+        self.icons = await self.storage.load_site_icons()
         stored = await self.storage.load_site_settings()
         self.app_name = stored.get("app_name", DEFAULT_APP_NAME)
         if self.cfg.app_name is not None and stored.get("app_name") != self.cfg.app_name:
@@ -140,7 +171,49 @@ class SiteSettings:
             "units": dict(self.units),
             "retention": dict(self.retention),
             "units_retention_source": self.units_retention_source,
+            "icons": self.icons_in_force(),
         }
+
+    def icon_urls(self) -> dict[str, str]:
+        if not self.icons:
+            return dict(BUILT_IN_ICONS)
+        return {name: icon_path(name, data) for name, data in self.icons.items()}
+
+    def icons_in_force(self) -> dict[str, Any]:
+        return {"source": "uploaded" if self.icons else "built-in", "urls": self.icon_urls()}
+
+    def icon_file(self, path: str) -> bytes | None:
+        """The stored icon served at ``path``, or None."""
+        for name, data in self.icons.items():
+            if icon_path(name, data) == path:
+                return data
+        return None
+
+    async def set_icons(self, actor: str, icons: dict[str, bytes]) -> None:
+        """Replace the icon set (docs/specs/app-icons.md, Behavior 3); every icon is checked
+        before anything is written."""
+        for name, data in icons.items():
+            check_icon(name, data)
+        async with self.lock:
+            if icons == self.icons:
+                return
+            sha = {name: hashlib.sha256(data).hexdigest() for name, data in icons.items()}
+            await self.storage.save_site_icons(
+                icons, (actor, "site_settings.icons", "icons", {"sha256": sha})
+            )
+            self.icons = dict(icons)
+            self.bus.publish("site", {})
+
+    async def reset_icons(self, actor: str) -> None:
+        """Put the built-in set back (docs/specs/app-icons.md, Behavior 4)."""
+        async with self.lock:
+            if not self.icons:
+                return
+            await self.storage.save_site_icons(
+                {}, (actor, "site_settings.icons", "icons", {"reset": True})
+            )
+            self.icons = {}
+            self.bus.publish("site", {})
 
     def plan_import(self) -> dict[str, Any]:
         if self.site_database:
