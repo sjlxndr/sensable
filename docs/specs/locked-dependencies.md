@@ -230,8 +230,8 @@ dependency scanning (`pip-audit`, `npm audit`, grype) and secret scanning (gitle
   build or the suite's install, and `make lock` repairs it.
 - **Dependabot skips `compose.e2e.yaml`'s locally built images** (`sensable-e2e-browser:${...}`),
   which it reads because `docker` watches `/tests/e2e`. Falsified by an error or a PR for one.
-- **Python 3.13 markers are close enough to the host's for the suite.** The lock is compiled for
-  the image's Python 3.13; the local suite installs it on the host's Python (3.14 on the owner's
+- **The image's Python markers are close enough to the host's for the suite.** The lock is compiled
+  for the image's Python; the local suite installs it on the host's Python (3.14 on the owner's
   host), which worked in research with every hash checked and the app suite passing. Every pin
   also has a cp312 or pure-Python wheel, for the 3.12 floor AGENTS.md states.
 - **The dev tools leave the locked runtime alone.** They install on top of it without a

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # SPDX-License-Identifier: Apache-2.0
 # Development-only Zigbee2MQTT traffic simulator (compose profile "dev").
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 LABEL org.opencontainers.image.title="sensable_sim" \
       org.opencontainers.image.description="Zigbee2MQTT traffic simulator for Sensable development" \
       org.opencontainers.image.licenses="Apache-2.0"
