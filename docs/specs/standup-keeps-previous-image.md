@@ -27,20 +27,23 @@ The owner chose, 2026-12-18, a single `previous` tag that `standup` moves, over 
 ## Behavior
 
 1. **`standup` tags the active color's image before it builds.** `cmd_standup` finds the active
-   color's container by its Compose labels (project and service `app-<active>`, running or
-   stopped), reads the image ID that container runs, and tags it `<image>-previous`, where
-   `<image>` is the app image as `./sensable` names it (`image()`: `SENSABLE_IMAGE` and
-   `SENSABLE_VERSION` from the environment, else `.env`, else `sensable` and `local`). By default
-   that is `sensable:local-previous`. It prints `tagged app-<active>'s image as <image>-previous`.
-   This happens before `docker compose build`, and a failed step stops the standup before the
-   build.
+   color's container by its Compose labels (project, service `app-<active>`, and not a one-off
+   `docker compose run` container), running or stopped, reads the image ID that container runs, and
+   tags it `<image>-previous`, where `<image>` is the app image as `./sensable` names it (`image()`:
+   `SENSABLE_IMAGE` and `SENSABLE_VERSION` from the environment, else `.env`, else `sensable` and
+   `local`). By default that is `sensable:local-previous`. It prints `tagged app-<active>'s image
+   as <image>-previous`. This happens before `docker compose build`, and a failed step (the lookup,
+   the `inspect` or the `tag`) stops the standup before the build.
 2. **With no container for the active color, it tags nothing.** It prints `app-<active> has no
    container; <image>-previous left as it was` and carries on with the standup. That is the case
    after `./sensable down`.
 3. **The way back is a retag.** After `restore` of a cutover's pre-migration archive,
    `docker tag sensable:local-previous sensable:local` and then `up` start the old color's code on
    the restored database. The tag holds the image the active color ran at the last `standup`, which
-   is the old color of the cutover that followed it.
+   is the old color of the cutover that followed it, so the way back lasts until the next
+   `standup`: that one moves the tag to the image of the color then active. The retag applies to the
+   shared tag; with `SENSABLE_VERSION_BLUE` or `SENSABLE_VERSION_GREEN` set, that color runs its own
+   tag, which the operator retags instead.
 4. **The local suite removes the tag its e2e run leaves.** The suite's e2e stack runs a `standup`
    with `SENSABLE_VERSION=suite-<sha>`, so it leaves `sensable:suite-<sha>-previous`; the suite's
    cleanup removes it beside `sensable:suite-<sha>`.
@@ -54,7 +57,9 @@ The owner chose, 2026-12-18, a single `previous` tag that `standup` moves, over 
 * Amendment lines here in cutover-backup.md (Behavior 5, and its Deferred bullet for #343) and
   blue-green-standup.md.
 * In the fake `docker` of `tests/ci/test_sensable.py`: answers for the label query, `inspect` and
-  `tag`, a switch for a color with no container, and one for a failing `tag`.
+  `tag`, a switch for a color with no container, and ones for a failing `inspect` and `tag`.
+* A test of the suite's `cleanup` in `tests/ci/test_docs_only.py`, whose fake `docker` already logs
+  every call.
 
 ### Acceptance criteria
 
@@ -65,18 +70,23 @@ The owner chose, 2026-12-18, a single `previous` tag that `standup` moves, over 
 3. With no container for app-blue, `standup green` runs no `docker tag`, prints `app-blue has no
    container; sensable:local-previous left as it was`, and completes.
 4. With `docker tag` failing, `standup green` exits non-zero and makes no `compose build` call.
-5. After a `merge-queue --attest-only` run of this branch, `docker image ls` on the host lists no
-   `sensable:suite-*-previous` tag.
+   With `docker inspect` failing, likewise.
+5. With a one-off container of app-blue present, the lookup still names only the stack's own
+   container: the fake answers the label query only when it excludes one-off containers.
+6. `.github/local-suite`, run against a fake `docker` on a docs-only head, calls
+   `docker image rm sensable:suite-<sha>-previous` in its cleanup, `<sha>` being the head's short
+   commit.
 
 ## Out of scope
 
 * A tag per color, or more than one previous image. One release back is the case a cutover's
-  backup restores to.
+  backup restores to, and only until the next `standup`.
 * Doing the retag in `./sensable` (a `restore` or `up` that picks `previous` by itself). `restore`
   cannot tell whether the archive predates a migration, and the retag is one command.
 * A `standup` that runs an existing image without building, for a `cutover` back after `retire`.
   That path stays "check out the old release and `standup`", a deploy of the old code.
-* Pruning images. The old image was kept before, untagged, until a prune; now it is tagged.
+* Pruning images. A `docker image prune -a` removes the tag's image once no container runs it, and
+  the way back is then a rebuild again.
 
 ## Deferred
 
@@ -92,4 +102,7 @@ None.
   lookup does not depend on which profiles `standup` enables.
 * `SENSABLE_VERSION_BLUE` and `SENSABLE_VERSION_GREEN` do not change the tag's name: it follows
   `image()`, as setup's image does.
-* Disk use does not grow: the old image stayed on disk before, untagged, until a prune.
+* Disk use grows by at most one image: the old image used to become dangling once its container
+  went, which a plain `docker image prune` reclaims, and the tag now keeps it past that.
+* The lookup's and `inspect`'s outputs are assigned outside `local`, and `cmd_standup` is called as a
+  bare statement, so errexit stops the standup at a failed one.

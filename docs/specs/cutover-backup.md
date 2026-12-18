@@ -49,8 +49,10 @@ run it.
    color (or `none` after an interrupted cutover, which `up` recovers from the archive's ingress
    config), so `restore` and then `up` starts the old color on that database. It starts the old
    color's code only while the old color's image is still tagged: by default both colors share one
-   tag (`SENSABLE_VERSION`, compose.yaml), which `standup` rebuilt for the new code. Otherwise the
-   way back is to check out the release the old color ran and `./sensable build` before `up`.
+   tag (`SENSABLE_VERSION`, compose.yaml), which `standup` rebuilt for the new code, so the way back
+   is to retag the `<image>-previous` that `standup` kept (standup-keeps-previous-image.md) before
+   `up`. Where there is none, it is to check out the release the old color ran and
+   `./sensable build` before `up`.
 
 ## In scope
 
