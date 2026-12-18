@@ -33,9 +33,9 @@ cannot ask for it today.
    `navigator.geolocation.getCurrentPosition` once with `{ enableHighAccuracy: false, timeout:
    15000, maximumAge: 600000 }`. On a position it sets Latitude and Longitude to the coordinates
    rounded with `Number(x.toFixed(2))` (an exact half away from zero, the same for negatives; a
-   value that rounds to zero shows and is sent as 0), marks the group edited as typing does, and sets the section's status to
-   `Filled in from this device's location. Save to keep it.` Nothing is saved until the admin
-   presses the group's save button.
+   value that rounds to zero shows and is sent as 0), marks the group edited as typing does, and
+   sets the section's status to `Filled in from this device's location. Save to keep it.` Nothing
+   is saved until the admin presses the group's save button.
 2. **A pending request says so and ignores further presses.** While it is pending, the status
    reads `Asking this browser for its location...`, and the button carries `aria-disabled="true"`
    and ignores presses, keeping its focus.

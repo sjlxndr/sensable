@@ -948,9 +948,10 @@ def test_a_sunset_event_on_the_plug(browser: Browser) -> None:
 
 
 def test_site_location_from_the_browser(browser: Browser) -> None:
-    """site-location-from-browser.md criterion 7: with the area in Sensable, Chromium given a
-    made-up position and leave to share it fills the fields rounded, and saving stores them; the
-    page's Permissions-Policy, after Pomerium, lets the app ask. Clears the coordinates."""
+    """site-location-from-browser.md criterion 7: with the area in Sensable (moved there by
+    test_rename_the_site_in_sensable above), Chromium given a made-up position and leave to share
+    it fills the fields rounded, and saving stores them; the page's Permissions-Policy, after
+    Pomerium, lets the app ask. Clears the coordinates."""
     admin = login(
         browser,
         "you@example.com",
@@ -968,16 +969,29 @@ def test_site_location_from_the_browser(browser: Browser) -> None:
     expect(naming.get_by_label("Latitude", exact=True)).to_have_value("40.51")
     expect(naming.get_by_label("Longitude", exact=True)).to_have_value("-90.5")
     save = naming.get_by_role("button", name="Save name, time zone and location")
+
+    def stored() -> tuple[object, object]:
+        site = admin.evaluate(
+            "fetch('/api/v1/site/settings',{headers:{Accept:'application/json'}}).then(r=>r.json())"
+        )["site"]
+        return site["latitude"], site["longitude"]
+
     save.click()
-    expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
-    site = admin.evaluate(
-        "fetch('/api/v1/site/settings',{headers:{Accept:'application/json'}}).then(r=>r.json())"
-    )["site"]
-    assert (site["latitude"], site["longitude"]) == (40.51, -90.5), site
-    naming.get_by_label("Latitude", exact=True).fill("")
-    naming.get_by_label("Longitude", exact=True).fill("")
-    save.click()
-    expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+    try:
+        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+        assert stored() == (40.51, -90.5)
+    finally:
+        naming.get_by_label("Latitude", exact=True).fill("")
+        naming.get_by_label("Longitude", exact=True).fill("")
+        save.click()
+        expect(naming.get_by_label("Latitude", exact=True)).to_have_value("")
+        wait_until(
+            admin,
+            """async () => {
+                const r = await fetch('/api/v1/site/settings', {headers: {Accept: 'application/json'}});
+                return (await r.json()).site.latitude === null;
+            }""",
+        )
     policy = admin.evaluate("fetch('/').then(r => r.headers.get('permissions-policy'))")
     assert "geolocation=(self)" in policy, policy
     admin.context.close()
