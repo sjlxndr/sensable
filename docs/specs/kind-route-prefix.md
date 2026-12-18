@@ -27,7 +27,8 @@ second kind with a route makes it reachable.
    distinct folder names, so no two kinds' routes share a path.
 2. A kind's route paths are relative to that prefix. A route at `""` answers at the prefix
    itself: the chart's route moves from `"/chart"` to `""`, so `GET /api/v1/panels/{id}/chart`
-   keeps its URL, query parameters, responses and OpenAPI entry.
+   keeps its URL, query parameters, responses, OpenAPI entry and the redirect a trailing slash
+   gets.
 3. Resolution is unchanged: 404 "panel not found" for an unknown id, a panel of another kind, or
    one of a kind not installed, before the kind's route runs.
 
@@ -40,8 +41,11 @@ second kind with a route makes it reachable.
    panel. A test in `app/tests/test_panels.py` gives the throwaway `probe` and `probe_other`
    kinds each a router defining `/same` (`dataclasses.replace`), leaving the shared throwaway
    kinds as they are.
-2. **The chart keeps its URL.** The chart's existing route tests pass unchanged, and
-   `make openapi` leaves `docs/api/openapi.json` unchanged.
+2. **The chart keeps its URL.** The chart's route in
+   `app/src/sensable/panels/kinds/chart/route.py` and the throwaway `probe` kind's route in
+   `app/tests/kinds/probe/__init__.py` move to `""`. The chart's existing route tests and the
+   core tests reaching `/api/v1/panels/{id}/probe`, the viewer and identity checks among them,
+   pass unchanged, and `make openapi` leaves `docs/api/openapi.json` unchanged.
 3. **Contract text.** The `router` entry in kind-add-ons.md "Contracts" and the comment on
    `PanelKind.router` in `app/src/sensable/panels/kind.py` state the new mount, and the
    shadowing entry leaves kind-add-ons.md's Deferred list.
@@ -63,3 +67,5 @@ None.
   chart's path.
 - The throwaway `probe` kind's route moves to `""` the same way, so its URL in the core tests
   stays `/panels/{id}/probe`.
+- No new trust boundary: the same viewer dependency and panel resolution guard every kind
+  route, and kind-add-ons.md's viewer criteria keep holding at the same URLs.
