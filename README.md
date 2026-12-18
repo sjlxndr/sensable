@@ -125,10 +125,10 @@ version beside the running one (the app runs as two colors, `app-blue` and `app-
 ([ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). No switch changes
 Pomerium's config: a release's change to it takes effect when `setup` runs, which `up` does, so on
 the `standup` path run `./sensable setup` after `standup`. When the new version will migrate the
-database, `cutover` first runs `./sensable backup` (`SENSABLE_CUTOVER_BACKUP=0` skips it). If the
-migration turns out wrong later, `restore` that archive and `up` to go back. Both colors share one
-image tag by default, and `standup` rebuilt it, so check out the release the old color ran and
-`./sensable build` before that `up`.
+database, or `cutover` cannot tell, it first runs `./sensable backup` (`SENSABLE_CUTOVER_BACKUP=0`
+skips it). If the migration turns out wrong later, `restore` that archive and `up` to go back. Both
+colors share one image tag by default, and `standup` rebuilt it, so check out the release the old
+color ran and `./sensable build` before that `up`.
 
 ## Configuration
 
