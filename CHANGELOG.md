@@ -46,6 +46,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **An open page after a cutover.** A page left open across a blue/green cutover to a new build
+  reloads itself onto that build once its live updates reconnect. Before, it could run the old
+  build against the new API for up to a day. A page loaded with a hard reload, or frozen in the
+  background, catches up later (#232, [spec](docs/specs/client-follows-cutover.md)).
 - **Pomerium's config after setup.** `./sensable setup` brings the `pomerium-render` service onto
   the image it ran. Before, the renderer kept the image it was created with and wrote its own
   config back within 2 s, so a release's change to Pomerium's config waited for the next `up`

@@ -785,3 +785,70 @@ describe('firmware', () => {
     expect(app.devices.d?.firmware).toBeNull();
   });
 });
+
+// docs/specs/client-follows-cutover.md: every open of the event stream asks the service worker
+// registration for an update, so a page left open across a cutover finds the new build.
+describe('service worker update check', () => {
+  // Mirrors ServiceWorkerContainer.getRegistration(), which resolves undefined when the page has no
+  // registration, and ServiceWorkerRegistration.update(), which resolves with the registration.
+  function withWorker(update: () => Promise<unknown>, registered = true) {
+    const registration = { update: vi.fn(update) };
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      serviceWorker: {
+        getRegistration: vi.fn(async () => (registered ? registration : undefined)),
+      },
+    });
+    return registration;
+  }
+
+  test('the first open and every reopen ask for an update once', async () => {
+    const reg = withWorker(async () => reg);
+    await started();
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    FakeEventSource.all[0]!.onopen!(); // the stream came back, as after a cutover
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  test('a rejected update is a warning, and the next open asks again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reg = withWorker(() => Promise.reject(new TypeError('Failed to update: 503')));
+    const app = await started();
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(app.live).toBe('live');
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  test('with no registration an open asks nothing and throws nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reg = withWorker(async () => reg, false);
+    const app = await started();
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(navigator.serviceWorker.getRegistration).toHaveBeenCalledTimes(1);
+    expect(reg.update).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled(); // nothing failed and was swallowed
+    expect(app.live).toBe('live');
+    warn.mockRestore();
+  });
+
+  test('with no navigator.serviceWorker an open asks nothing and throws nothing', async () => {
+    // beforeEach's navigator has no serviceWorker, as in a browser without service workers.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = await started();
+    expect('serviceWorker' in navigator).toBe(false);
+    FakeEventSource.all[0]!.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn).not.toHaveBeenCalled(); // nothing failed and was swallowed
+    expect(app.live).toBe('live');
+    warn.mockRestore();
+  });
+});

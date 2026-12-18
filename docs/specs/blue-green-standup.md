@@ -15,6 +15,10 @@ Amended by [cutover-backup.md](cutover-backup.md): `cutover` runs `./sensable ba
 quiesce when the target will migrate or cannot tell, so the pre-migration backup this spec deferred
 is taken.
 
+Amended by [client-follows-cutover.md](client-follows-cutover.md): an open page checks for a new
+service worker each time its event stream opens, so it moves to the new build after a cutover; the
+asset and API skew this spec deferred is settled there.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old
@@ -589,10 +593,7 @@ Each names a test shape.
 
 ## <a id="deferred"></a>Deferred
 
-* Asset and API skew during a switch: a browser holding the old PWA's hashed assets or an old service
-  worker precache list may request paths the new image no longer serves until it reloads. File an issue
-  if it bites; the service worker and hashed assets make it self-healing on reload in the common case.
-  Filed as [#232](https://github.com/sjlxndr/sensable/issues/232).
+None.
 
 ## Assumptions
 
