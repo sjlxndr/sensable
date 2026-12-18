@@ -4,6 +4,9 @@ Status: implemented (PR #100). Follows
 [ADR-0014](../adr/0014-property-layer-and-built-in-panels.md) ("A kind is an add-on; panel
 support is core") and moves what [chart-panel.md](chart-panel.md) built into that shape.
 
+Amended by [kind-route-prefix.md](kind-route-prefix.md): core mounts a kind's router at
+`/api/v1/panels/{panel_id}/<kind>`, so two kinds' routes never shadow each other (#105).
+
 ## Audience
 
 The owner, who settles the decisions below, and whoever builds the change, who takes the
@@ -137,11 +140,13 @@ registered kind's `kind` equals its folder name.
   None when the panel is not copied.
 - `refs(settings) -> list[tuple[str, str]]`: `(path below settings, device reference)` pairs,
   for the rename warning (`name_refs`).
-- `router`: a FastAPI `APIRouter` whose paths are relative to the panel. Core mounts it at
-  `/api/v1/panels/{panel_id}` with the viewer dependency, and resolves the panel first: 404
+- `router`: a FastAPI `APIRouter` whose paths are relative to the panel's kind path. Core
+  mounts it at `/api/v1/panels/{panel_id}/<kind>` with the viewer dependency, so a route at `""`
+  answers at that path itself and two kinds never share one
+  ([kind-route-prefix.md](kind-route-prefix.md)). Core resolves the panel first: 404
   "panel not found" for an unknown id, a panel of another kind, or one of a kind not
   installed, before the kind's route runs. A route reads the panel and the context through
-  `this_panel` and `context` from `zbui.panels.kind`.
+  `this_panel` and `context` from `sensable.panels.kind`.
 
 `PanelContext`, handed to every call, holds:
 
@@ -491,8 +496,8 @@ Acceptance criteria. Each is a test unless it says otherwise.
 
 ### Deferred
 
-- Two kinds whose routers define the same path shadow each other: the first mounted answers,
-  and the second kind's panels get 404 there. Not reachable with one kind; #105.
+None. Two kinds' routes shadowing each other (#105) is settled by
+[kind-route-prefix.md](kind-route-prefix.md).
 
 ### Assumptions
 
