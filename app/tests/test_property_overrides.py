@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Property overrides (docs/specs/transports.md, Property specs; criteria 14, 15, 38 and 40)."""
+"""Property overrides (docs/specs/transports.md, Property specs; criteria 14, 15, 38 and 40, and
+the rest of "How an override is held and checked")."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -402,3 +403,94 @@ def test_an_override_producing_an_invalid_spec_is_422(
     r = c.put(url(dev, name), json=body, headers=ADMIN)
     assert r.status_code == 422, r.text
     assert named(r) == {field}
+
+
+# ------------------------------------------------- the rest of "How an override is held" (#222)
+
+
+# A device with an enum and a text property, an enum without values, and diagnostic properties.
+P2 = "bench:p2"
+P2_SPECS = {
+    "mode": {"type": "enum", "access": 1, "values": ["eco", "boost"]},
+    "note": {"type": "text", "access": 1},
+    "preset": {"type": "enum", "access": 1},
+    "battery": {"type": "numeric", "access": 1, "unit": "%", "category": "diagnostic"},
+    "linkquality": {"type": "numeric", "access": 1, "category": "diagnostic"},
+    "voltage": {"type": "numeric", "access": 1, "unit": "mV"},
+}
+CMD2 = f"/api/v1/devices/{P2}/commands"
+T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
+
+
+@pytest.fixture
+def c2(c: TestClient) -> TestClient:
+    seen(c, P2, "p2", specs=P2_SPECS)
+    listed(c, [*ID.values(), P1, P2])
+    return c
+
+
+def test_an_alert_rule_reads_the_resolved_unit(c: TestClient) -> None:
+    fired: list[Any] = []
+
+    async def capture(ev: Any) -> None:
+        fired.append(ev)
+
+    svc(c).alerts.listeners = [capture]
+    r = c.put(url(TH, "temperature"), json={"unit": "K"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    report(c, TH, {"temperature": 3.5}, at=T0)  # the test site's "Greenhouse too cold", for 10m
+    c.portal.call(svc(c).alerts.tick, T0 + timedelta(minutes=11))
+    assert [(e.kind, e.unit) for e in fired] == [("fired", "K")]
+
+
+@pytest.mark.parametrize(
+    ("name", "body", "diagnostic"),
+    [
+        ("battery", {"category": None}, True),
+        ("linkquality", {"category": None}, True),
+        ("voltage", {"category": None}, True),
+        ("voltage", {"unit": "V"}, False),
+    ],
+)
+def test_diagnostic_follows_the_name_and_the_voltage_unit_past_an_override(
+    c2: TestClient, name: str, body: dict[str, Any], diagnostic: bool
+) -> None:
+    r = c2.put(url(P2, name), json=body, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    got = prop(c2, P2, name)
+    assert got is not None and got["diagnostic"] is diagnostic
+
+
+def test_a_text_property_made_settable_is_still_refused_for_commands(c2: TestClient) -> None:
+    r = c2.put(url(P2, "note"), json={"settable": True}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    r = c2.post(CMD2, json={"property": "note", "value": "hello"}, headers=OP)
+    assert r.status_code == 422, r.text
+    assert "text" in r.json()["detail"]
+
+
+def test_an_enum_property_made_settable_takes_commands(c2: TestClient) -> None:
+    body = {"property": "mode", "value": "boost"}
+    assert c2.post(CMD2, json=body, headers=OP).status_code == 422
+    r = c2.put(url(P2, "mode"), json={"settable": True}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    r = c2.post(CMD2, json=body, headers=OP)
+    assert r.status_code == 202, r.text
+    r = c2.post(CMD2, json={"property": "mode", "value": "turbo"}, headers=OP)
+    assert r.status_code == 422, r.text
+
+
+def test_a_stored_override_is_not_checked_again_when_a_lower_layer_changes(c: TestClient) -> None:
+    r = c.put(url(P1, "level"), json={"value_min": 50}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    seen(c, P1, "p1", specs={**P1_SPECS, "level": {**P1_SPECS["level"], "value_max": 10}})
+    got = prop(c, P1, "level")
+    assert got is not None
+    assert (got["value_min"], got["value_max"], got["override"]) == (50, 10, {"value_min": 50})
+    r = c.put(url(P1, "level"), json={"value_min": 50}, headers=ADMIN)
+    assert r.status_code == 422, r.text  # the same override, checked now, is refused
+
+
+def test_a_harmless_override_on_an_enum_without_values_is_not_refused(c2: TestClient) -> None:
+    r = c2.put(url(P2, "preset"), json={"label": "Preset"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
