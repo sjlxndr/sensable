@@ -7,16 +7,19 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 import sqlalchemy as sa
+from fastapi import APIRouter, Depends
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from sensable.api.app import create_app
 from sensable.config import Settings, SiteConfig
+from sensable.panels.kind import this_panel
 from sensable.storage.tables import audit_log
 
 from .conftest import HeaderVerifier, site_config
@@ -221,6 +224,33 @@ def test_another_kinds_panel_is_not_found_on_a_kinds_route(settings: Settings) -
         assert r.status_code == 404 and r.json()["detail"] == "panel not found"
         r = c.get("/api/v1/panels/nope/probe")
         assert r.status_code == 404 and r.json()["detail"] == "panel not found"
+
+
+def same_path_router() -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/same")
+    async def same(p: Annotated[Any, Depends(this_panel)]) -> dict[str, str]:
+        return {"panel": p.id, "kind": p.kind}
+
+    return router
+
+
+def test_two_kinds_with_the_same_route_path_each_answer_for_their_own_panels(
+    settings: Settings,
+) -> None:
+    kinds = [
+        replace(PROBE, router=same_path_router()),
+        replace(PROBE_OTHER, router=same_path_router()),
+    ]
+    with stack(settings, config(panels=[TEMPS, NOTE]), kinds=kinds) as c:
+        r = c.get("/api/v1/panels/temps/probe/same")
+        assert r.status_code == 200 and r.json() == {"panel": "temps", "kind": "probe"}, r.text
+        r = c.get("/api/v1/panels/note/probe_other/same")
+        assert r.status_code == 200 and r.json() == {"panel": "note", "kind": "probe_other"}, r.text
+        for path in ("/api/v1/panels/note/probe/same", "/api/v1/panels/temps/probe_other/same"):
+            r = c.get(path)
+            assert r.status_code == 404 and r.json()["detail"] == "panel not found", path
 
 
 def test_a_probe_type_designation_goes_through_patch_responses_and_the_switch(
