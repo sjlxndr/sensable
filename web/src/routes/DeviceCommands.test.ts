@@ -3,6 +3,7 @@
 // The device page's command status line (docs/specs/command-tracking.md, Behavior 16 to 19).
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import type { Intent } from '../lib/commands';
 import { app } from '../lib/state.svelte';
 import { testMe } from '../testing/me';
@@ -30,6 +31,8 @@ const server = vi.hoisted(() => ({
   // Each read is answered once this settles, with the list as it was when the read was sent.
   held: Promise.resolve(),
   answer: { status: 'pending', intent: null } as unknown,
+  // While set, the POST is refused with it.
+  refusal: null as Error | null,
 }));
 vi.mock('../lib/api', async (actual) => ({
   ...(await actual<typeof import('../lib/api')>()),
@@ -44,7 +47,7 @@ vi.mock('../lib/api', async (actual) => ({
   },
   send: () => {
     server.posted++;
-    return Promise.resolve(server.answer);
+    return server.refusal ? Promise.reject(server.refusal) : Promise.resolve(server.answer);
   },
 }));
 
@@ -112,7 +115,9 @@ function intent(over: Partial<Intent> = {}): Intent {
   };
 }
 
-const status = () => within(screen.getByRole('region', { name: 'Control' })).getByRole('status');
+/** The first control's status line; the section's own line for a refused command follows. */
+const status = () =>
+  within(screen.getByRole('region', { name: 'Control' })).getAllByRole('status')[0]!;
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
@@ -124,6 +129,7 @@ beforeEach(() => {
   server.posted = 0;
   server.held = Promise.resolve();
   server.answer = { status: 'pending', intent: null };
+  server.refusal = null;
   app.devices = { plug: plug() };
   app.commands = {};
   app.me = testMe(['operator'], { units: 'celsius' });
@@ -180,6 +186,19 @@ describe('the status line', () => {
     await settle();
     expect(server.posted).toBe(1);
     expect(screen.queryByText(/Command sent/)).toBeNull();
+  });
+
+  // WCAG 2.2, 4.1.3: a live region is announced when its text changes after it is in the page,
+  // so the line for a refused command is there, empty, before a refusal fills it.
+  test('a refusal fills a status line that was already in the page', async () => {
+    vi.stubGlobal('confirm', () => true);
+    server.refusal = new ApiError(409, 'Device control is off.');
+    render(DevicePage, { id: 'plug' });
+    const control = within(screen.getByRole('region', { name: 'Control' }));
+    const lines = control.queryAllByRole('status');
+    await fireEvent.click(screen.getByRole('button', { name: /State: On/ }));
+    await settle();
+    expect(lines).toContain(control.getByText('Device control is off.'));
   });
 });
 

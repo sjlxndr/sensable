@@ -294,6 +294,19 @@ describe('one key per save', () => {
     await settle();
     expect(sent.map((s) => s.body)).toEqual([{ units: 'fahrenheit' }]);
   });
+
+  // WCAG 2.2, 4.1.3: a live region is announced when its text changes after it is in the page,
+  // so the status line is there, empty, before a save fills it.
+  test('the status line is in the page before a save fills it', async () => {
+    render(SettingsPage);
+    await settle();
+    const lines = screen.queryAllByRole('status');
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Theme' }), {
+      target: { value: 'dark' },
+    });
+    await settle();
+    expect(lines).toContain(screen.getByText('Saved.'));
+  });
 });
 
 // docs/specs/user-prefs.md, rule 7
