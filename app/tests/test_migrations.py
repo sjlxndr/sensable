@@ -1351,3 +1351,28 @@ def test_migration_0021_adds_events_and_scheduled_columns_and_its_downgrade_drop
         await eng.dispose()
 
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- 0022: site icons
+@pytest.mark.empty_schema
+def test_migration_0022_adds_site_icons_and_its_downgrade_drops_it(settings: Settings) -> None:
+    """docs/specs/app-icons.md, Behavior 7: the migration only adds a table."""
+
+    def names(conn: sa.Connection) -> set[str]:
+        return set(sa.inspect(conn).get_table_names())
+
+    async def go() -> None:
+        eng = create_async_engine(settings.database_url)
+        async with eng.begin() as conn:
+            await conn.run_sync(migrate, command.upgrade, "0021")
+            before = await conn.run_sync(names)
+            assert "site_icons" not in before
+            await conn.run_sync(migrate, command.upgrade, "0022")
+            assert await conn.run_sync(names) == before | {"site_icons"}
+            assert await conn.run_sync(columns, "site_icons") == {"name", "png"}
+            await conn.run_sync(migrate, command.downgrade, "0021")
+            assert await conn.run_sync(names) == before
+            await conn.run_sync(migrate, command.upgrade, "0022")
+        await eng.dispose()
+
+    asyncio.run(go())
