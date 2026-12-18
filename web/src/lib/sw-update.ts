@@ -34,6 +34,7 @@ export function reloadOnServiceWorkerUpdate(
  * the next open asks again.
  */
 export async function checkForUpdate(container: ServiceWorkerContainer | undefined): Promise<void> {
+  // undefined in a browser without service workers, though the DOM types say otherwise.
   if (!container) return;
   try {
     const registration = await container.getRegistration();

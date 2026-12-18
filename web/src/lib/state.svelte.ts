@@ -354,7 +354,7 @@ class AppState {
     this.es = es;
     es.onopen = () => {
       // A cutover ends the stream, so an open is when a new build may be waiting.
-      void checkForUpdate('serviceWorker' in navigator ? navigator.serviceWorker : undefined);
+      void checkForUpdate(navigator.serviceWorker);
       // Resync on every (re)connect: anything published before the stream opened was missed.
       if (this.opened) {
         void this.load();

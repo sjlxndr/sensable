@@ -828,21 +828,27 @@ describe('service worker update check', () => {
   });
 
   test('with no registration an open asks nothing and throws nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const reg = withWorker(async () => reg, false);
     const app = await started();
     FakeEventSource.all[0]!.onopen!();
     await vi.advanceTimersByTimeAsync(0);
     expect(navigator.serviceWorker.getRegistration).toHaveBeenCalledTimes(1);
     expect(reg.update).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled(); // nothing failed and was swallowed
     expect(app.live).toBe('live');
+    warn.mockRestore();
   });
 
-  test('with no navigator.serviceWorker an open throws nothing', async () => {
+  test('with no navigator.serviceWorker an open asks nothing and throws nothing', async () => {
     // beforeEach's navigator has no serviceWorker, as in a browser without service workers.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const app = await started();
     expect('serviceWorker' in navigator).toBe(false);
     FakeEventSource.all[0]!.onopen!();
     await vi.advanceTimersByTimeAsync(0);
+    expect(warn).not.toHaveBeenCalled(); // nothing failed and was swallowed
     expect(app.live).toBe('live');
+    warn.mockRestore();
   });
 });

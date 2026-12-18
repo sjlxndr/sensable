@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: an open page moves to the new build after a cutover
 
-Status: draft
+Status: implemented (PR #344)
 
 Amends [blue-green-standup.md](blue-green-standup.md): its Deferred asset and API skew during a
 switch is settled here.
