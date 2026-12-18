@@ -175,7 +175,7 @@ Capability flags:
 
 A device without `rename` keeps its Sensable label (ADR-0024) as its only name to change.
 
-Neutral events, all naming the namespaced device ID:
+Neutral events; each one about a device names its namespaced device ID:
 
 | Event | Carries | The core then |
 |---|---|---|
