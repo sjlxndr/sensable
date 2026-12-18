@@ -25,3 +25,20 @@ export function reloadOnServiceWorkerUpdate(
     }
   });
 }
+
+/**
+ * Ask the page's service worker registration whether the server has a new build. A new `sw.js`
+ * installs and takes over, and `reloadOnServiceWorkerUpdate` reloads the page; the same one installs
+ * nothing. Called on every open of the event stream, which a cutover ends and the page reopens
+ * against the new color (docs/specs/client-follows-cutover.md). A failed check is only a warning:
+ * the next open asks again.
+ */
+export async function checkForUpdate(container: ServiceWorkerContainer | undefined): Promise<void> {
+  if (!container) return;
+  try {
+    const registration = await container.getRegistration();
+    await registration?.update();
+  } catch (e) {
+    console.warn('service worker update check failed', e);
+  }
+}

@@ -10,6 +10,7 @@ import type { TempUnit } from './format';
 import { DEFAULT_RANGE_HOURS } from './ranges';
 import { applyDeviceRead, applyRead, Changes, deviceKey } from './reads';
 import { mergeRemote, requestKey, type RemoteRequest } from './remote';
+import { checkForUpdate } from './sw-update';
 import type { TransportModule } from './transport';
 import type {
   Alert,
@@ -352,6 +353,8 @@ class AppState {
     const es = new EventSource('/api/v1/events');
     this.es = es;
     es.onopen = () => {
+      // A cutover ends the stream, so an open is when a new build may be waiting.
+      void checkForUpdate('serviceWorker' in navigator ? navigator.serviceWorker : undefined);
       // Resync on every (re)connect: anything published before the stream opened was missed.
       if (this.opened) {
         void this.load();
