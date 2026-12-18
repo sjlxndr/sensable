@@ -43,8 +43,8 @@
       return;
     }
     try {
-      const icons = drawIcons(image, themeColor);
-      if (pick === picked) drawn = icons;
+      const made = drawIcons(image, themeColor);
+      if (pick === picked) drawn = made;
     } finally {
       image.close();
     }
