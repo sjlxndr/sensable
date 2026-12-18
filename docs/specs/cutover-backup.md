@@ -3,8 +3,8 @@
 
 Status: implemented (PR #342)
 
-Amends [blue-green-standup.md](blue-green-standup.md): its Deferred pre-migration backup is taken
-here, by `cutover`, when the target will migrate.
+Amends [blue-green-standup.md](blue-green-standup.md): the pre-migration backup it deferred is
+taken here, by `cutover`, when the target will migrate or cannot tell.
 
 ## Audience
 
