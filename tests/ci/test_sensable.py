@@ -32,7 +32,13 @@ case "$*" in
   "compose config --quiet") ;;
   "compose ps -q app-blue") echo cid-blue ;;
   "compose ps -q app-green") echo cid-green ;;
+  # FAKE_RENDERER: the project has a pomerium-render container (running or stopped).
+  "compose ps -aq pomerium-render") [[ -n "${FAKE_RENDERER:-}" ]] && echo cid-render ;;
 esac
+# FAKE_RENDER_FAIL makes bringing the renderer up fail, as Compose does on a missing image.
+if [[ "$*" == "compose up -d --no-deps pomerium-render" && -n "${FAKE_RENDER_FAIL:-}" ]]; then
+  echo "Error response from daemon: no such image" >&2; exit 1
+fi
 
 # The first-rollout query for the pre-blue/green `app` container, by its Compose labels. Anchored at
 # the end so service=app does not also match service=app-blue / service=app-green, and the project
@@ -197,6 +203,53 @@ def test_setup_uses_the_env_image_and_version(tmp_path: Path) -> None:
     r, lines = run(work, "check")  # check runs the image, nothing destructive
     assert r.returncode == 0, r.stderr
     assert any("myimg:v9" in c for c in calls(lines))
+
+
+# ---- renderer-follows-setup.md: setup brings pomerium-render onto the image it ran ----
+RENDER_UP = "compose up -d --no-deps pomerium-render"
+
+
+def test_setup_brings_the_renderer_onto_its_image(tmp_path: Path) -> None:
+    # Criterion 1: after setup has run in the image, an existing renderer is brought up on it, so
+    # an old renderer does not write setup's new config back.
+    work = _repo(tmp_path)
+    r, lines = run(work, "setup", FAKE_RENDERER="1")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    setup_at = next(
+        i for i, c in enumerate(cs) if c.startswith("run ") and c.endswith(" setup --root /work")
+    )
+    assert RENDER_UP in cs
+    assert setup_at < cs.index(RENDER_UP)
+
+
+def test_setup_and_up_create_no_renderer_before_the_first_up(tmp_path: Path) -> None:
+    # Criterion 2: with no renderer container, setup creates none and exits 0, and so does up.
+    work = _repo(tmp_path)
+    r, lines = run(work, "setup")
+    assert r.returncode == 0, r.stderr
+    assert not any("up" in c and "pomerium-render" in c for c in calls(lines))
+    r, lines = run(work, "up")
+    assert r.returncode == 0, r.stderr
+    assert any("compose up -d --remove-orphans" in c for c in calls(lines))
+
+
+def test_setup_fails_when_the_renderer_cannot_come_up(tmp_path: Path) -> None:
+    # Criterion 3: a failed renderer up is reported, not swallowed.
+    work = _repo(tmp_path)
+    r, _ = run(work, "setup", FAKE_RENDERER="1", FAKE_RENDER_FAIL="1")
+    assert r.returncode != 0
+    assert "no such image" in r.stderr
+
+
+def test_switches_and_check_leave_the_renderer_alone(tmp_path: Path) -> None:
+    # Criterion 4: standup, cutover and check name no pomerium-render, so no switch rewrites
+    # Pomerium's config (blue-green-standup.md).
+    for i, args in enumerate([("standup", "green"), ("cutover", "green"), ("check",)]):
+        work = _repo(tmp_path / str(i))
+        r, lines = run(work, *args, FAKE_RENDERER="1")
+        assert r.returncode == 0, (args, r.stderr)
+        assert not any("pomerium-render" in c for c in calls(lines)), args
 
 
 # ---- criterion 9/11: up preserves profiles and removes orphans ----
