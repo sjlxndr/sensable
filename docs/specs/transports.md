@@ -7,6 +7,9 @@ implemented (PR #211); phase 2b implemented (PR #213), its override form follow-
 Amended by [reads-and-live-events.md](reads-and-live-events.md): a `/site` read keeps a transport
 entry an event brought while the read was in flight.
 
+Amended by [pairing-push.md](pairing-push.md): a `PairingOpened` event, on which the core pushes
+to admins.
+
 Records [ADR-0028](../adr/0028-rename-to-sensable.md) (the rename),
 [ADR-0029](../adr/0029-radios-as-transport-plug-ins.md) (transports as plug-ins) and
 [ADR-0030](../adr/0030-namespaced-device-ids-and-layered-property-specs.md) (device IDs and
@@ -182,6 +185,7 @@ Neutral events, all naming the namespaced device ID:
 | `Availability` | `online` or `offline`, and the device's name as for `Report` | does what `Ingest._availability` does now |
 | `Health` | a change in `health()` | publishes the `transport` live event |
 | `WriteFailed` | the ID of the request the network server failed | ends that request `failed` |
+| `PairingOpened` | the email of the Sensable user whose request opened the join window, or none | pushes to every admin but that user ([pairing-push.md](pairing-push.md)) |
 
 The core refuses an event whose ID, or whose replaced provisional ID, is outside the transport's
 namespaces or does not match its `id_pattern`, and a replacement of a device the transport does not
