@@ -12,6 +12,7 @@ a test can send the core any event, refused ones included:
   <base>/availability  {"id", "state", "name"?}
   <base>/failed        {"id", "request"}
   <base>/health        {"upstream"}
+  <base>/pairing       {"opener"?}: the join window opened
   <base>/ignored       anything: no event
 Anything else, or a payload that is not a JSON object, is a ``ParseError``.
 
@@ -50,6 +51,7 @@ from sensable.transports import (
     FirmwareAnswer,
     FirmwareStatus,
     Health,
+    PairingOpened,
     ParseError,
     Report,
     Route,
@@ -135,6 +137,8 @@ class Bench:
         if rest == "health":
             self.upstream = data["upstream"]
             return [Health()]
+        if rest == "pairing":
+            return [PairingOpened(data.get("opener"))]
         raise ParseError(f"no such topic {rest!r}")
 
     async def write(self, device: Device, key: str, value: Any) -> None:

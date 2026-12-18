@@ -48,7 +48,8 @@ class FakeZ2M:
         self.silent = False
         self.broken = False
         self.refuse: set[str] = set()  # requests answered with an error whatever their body
-        self.before: list[Any] = []  # delivered on the response topic ahead of the answer
+        # Delivered ahead of the answer: on the response topic, or on the topic a pair names.
+        self.before: list[Any] = []
 
     def _resolve(self, key: str) -> str | None:
         if key in self.names:
@@ -110,12 +111,14 @@ class FakeZ2M:
             resp = self._answer(req, body)
         if "transaction" in body:
             resp["transaction"] = body["transaction"]
-        raws = [m if isinstance(m, bytes) else json.dumps(m).encode() for m in self.before]
-        raws.append(json.dumps(resp).encode())
+        here = f"{T}/bridge/response/{req}"
+        msgs = [m if isinstance(m, tuple) else (here, m) for m in self.before]
+        msgs.append((here, resp))
+        raws = [(t, m if isinstance(m, bytes) else json.dumps(m).encode()) for t, m in msgs]
 
         async def deliver() -> None:
-            for raw in raws:
-                await self.transports.handle(f"{T}/bridge/response/{req}", raw)
+            for topic, raw in raws:
+                await self.transports.handle(topic, raw)
 
         asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(deliver()))
 
@@ -549,3 +552,139 @@ def test_pairing_back_on_before_the_close_sends_nothing(
     c.portal.call(closer.on_features, svc.features.values, {"pairing": False})
     assert fake.sent == []
     assert len(closes(c)) == before
+
+
+# ---------------------------------------------------------------- PairingOpened (pairing-push.md)
+
+
+def openings(c: TestClient) -> list[tuple[str, str | None]]:
+    """Every ``PairingOpened`` the core is handed from now on, as (title, opener)."""
+    got: list[tuple[str, str | None]] = []
+
+    async def hook(title: str, ev: Any) -> None:
+        got.append((title, ev.opener))
+
+    c.app.state.svc.ingest.pairing = hook  # type: ignore[attr-defined]
+    return got
+
+
+def info(c: TestClient, permit: Any) -> None:
+    feed(c, f"{T}/bridge/info", {"version": "2.14.3", "permit_join": permit})
+
+
+def test_an_opening_emits_one_pairing_opened(client: TestClient) -> None:
+    got = openings(client)
+    info(client, False)
+    info(client, True)
+    assert got == [("Zigbee2MQTT", None)]
+    info(client, True)  # extended, or replayed after a reconnect
+    assert len(got) == 1
+    info(client, False)
+    info(client, True)
+    assert len(got) == 2
+
+
+def test_the_first_bridge_info_open_is_an_opening(client: TestClient) -> None:
+    got = openings(client)
+    info(client, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+@pytest.mark.parametrize("before", [None, "yes", 1])
+def test_a_permit_join_that_was_not_a_boolean_then_true_is_an_opening(
+    client: TestClient, before: Any
+) -> None:
+    got = openings(client)
+    if before is None:
+        feed(client, f"{T}/bridge/info", {"version": "2.14.3"})
+    else:
+        info(client, before)
+    info(client, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+def test_an_opening_from_sensable_names_its_admin(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, _ = paired
+    got = openings(c)
+    info(c, False)
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    info(c, True)
+    assert got == [("Zigbee2MQTT", "admin@example.com")]
+    info(c, False)
+    info(c, True)  # the record was used up
+    assert got[1] == ("Zigbee2MQTT", None)
+
+
+def test_an_opening_seen_before_the_answer_still_names_its_admin(
+    paired: tuple[TestClient, FakeZ2M],
+) -> None:
+    c, fake = paired
+    got = openings(c)
+    info(c, False)
+    fake.before = [(f"{T}/bridge/info", {"version": "2.14.3", "permit_join": True})]
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    assert got == [("Zigbee2MQTT", "admin@example.com")]
+
+
+def test_a_failed_request_names_nobody(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, fake = paired
+    got = openings(c)
+    info(c, False)
+    fake.refuse = {"permit_join"}
+    assert c.post(PERMIT, json={"time": 60}).status_code == 502
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+def test_a_close_request_clears_the_record(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, _ = paired
+    got = openings(c)
+    info(c, False)
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    assert c.delete(PERMIT).status_code == 204
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+def test_an_expired_record_names_nobody(
+    paired: tuple[TestClient, FakeZ2M], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, _ = paired
+    got = openings(c)
+    info(c, False)
+    clock = [1000.0]
+    monkeypatch.setattr("sensable.transports.zigbee2mqtt.bridge.time.monotonic", lambda: clock[0])
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    bridge = c.app.state.svc.transports.connection(T).running  # type: ignore[attr-defined]
+    clock[0] += bridge.request_timeout + 5.1
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+@pytest.mark.parametrize(("failure", "status"), [("timeout", 504), ("broken", 503)])
+def test_an_unanswered_request_names_nobody(
+    paired: tuple[TestClient, FakeZ2M], failure: str, status: int
+) -> None:
+    c, fake = paired
+    got = openings(c)
+    info(c, False)
+    if failure == "timeout":
+        fake.silent = True
+        c.app.state.svc.transports.running(T).request_timeout = 0.05  # type: ignore[attr-defined]
+    else:
+        fake.broken = True
+    assert c.post(PERMIT, json={"time": 60}).status_code == status
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+def test_turning_pairing_off_clears_the_record(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, _ = paired
+    got = openings(c)
+    feed(c, f"{T}/bridge/state", {"state": "online"})
+    managed(c)
+    info(c, False)
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]

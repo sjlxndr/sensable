@@ -22,18 +22,21 @@ from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
 from .alerts import title
+from .config import Role
 
 if TYPE_CHECKING:
     from .alert_config import AlertConfig
     from .alerts import AlertEvent
     from .config import Settings, SiteConfig
     from .storage.repo import Storage
+    from .transports import PairingOpened
 
 log = logging.getLogger(__name__)
 
 PUSH_SENT = Counter("sensable_push_total", "Web Push deliveries", ["result"])
 
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
+PAIRING_EVERY = 60  # seconds between pairing pushes per transport and opener (pairing-push.md)
 
 # The browser push services a subscription may point at (docs/specs/push-endpoints.md): exact
 # hosts, and domains any subdomain of which is allowed.
@@ -174,6 +177,7 @@ class Notifier:
         defaults: Callable[[], dict[str, dict[str, Any]]],
         site_unit: Callable[[], str],
         allowed: Callable[[], set[str]],
+        roles: Callable[[str], frozenset[Role] | None],
     ) -> None:
         self.cfg = cfg
         self.conf = conf
@@ -181,6 +185,7 @@ class Notifier:
         self.defaults = defaults  # the site's default preferences in force
         self.site_unit = site_unit  # the site's temperature unit in force
         self.allowed = allowed  # the emails in force, lowercased (docs/specs/users-in-zbui.md)
+        self.roles = roles  # an email's roles in force, None when it is not in force
         self.private_pem: bytes | None = None
         self.public_key: str | None = None
         if settings.vapid_private_key_file and Path(settings.vapid_private_key_file).exists():
@@ -190,6 +195,8 @@ class Notifier:
         self.subject = settings.vapid_subject or settings.public_origin
         self._sent: dict[str, deque[float]] = defaultdict(deque)
         self._suppressed: dict[str, int] = defaultdict(int)
+        # (transport title, opener) -> monotonic time of the last pairing push that went out
+        self._pairing_sent: dict[tuple[str, str | None], float] = {}
 
     @property
     def enabled(self) -> bool:
@@ -240,6 +247,37 @@ class Notifier:
             urgency = "high" if ev.severity == "critical" else "normal"
             for sub in subs:
                 await self.send(sub, msg, urgency=urgency)
+
+    async def on_pairing(self, transport: str, ev: PairingOpened) -> None:
+        """Push to every admin but the opener that ``transport``'s join window opened
+        (docs/specs/pairing-push.md); outside the alert filters and the alert cap."""
+        if not self.enabled:
+            return
+        now = time.monotonic()
+        opener = ev.opener.lower() if ev.opener else None
+        last = self._pairing_sent.get((transport, opener))
+        if last is not None and now - last < PAIRING_EVERY:
+            log.info(
+                "pairing opened again within a minute; no push", extra={"transport": transport}
+            )
+            return
+        sent = False
+        msg = {
+            "title": "Pairing opened",
+            "body": f"{transport} is letting new devices join. If you did not open it, close it.",
+            "url": "/devices",
+        }
+        for user in await self.storage.list_users():
+            roles = self.roles(user["email"])  # None for a user no longer in force: never notify
+            if roles is None or Role.admin not in roles or user["email"] == opener:
+                continue
+            if not merged_prefs(user.get("prefs"), self.defaults())["push"]["enabled"]:
+                continue
+            for sub in await self.storage.list_push_subscriptions(user["id"]):
+                await self.send(sub, msg)
+                sent = True
+        if sent:
+            self._pairing_sent[(transport, opener)] = now
 
     async def send(
         self, sub: dict[str, Any], message: dict[str, Any], urgency: str = "normal"

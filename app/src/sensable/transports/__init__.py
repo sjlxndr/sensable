@@ -114,7 +114,16 @@ class WriteFailed:
     request: str
 
 
-Event = DeviceSeen | DeviceList | Report | Availability | Health | WriteFailed
+@dataclass(frozen=True)
+class PairingOpened:
+    """The transport's join window went from not open to open. ``opener`` is the email of the
+    Sensable user whose request opened it, None when something else did or the transport cannot
+    tell (docs/specs/pairing-push.md)."""
+
+    opener: str | None = None
+
+
+Event = DeviceSeen | DeviceList | Report | Availability | Health | WriteFailed | PairingOpened
 
 
 # ---------------------------------------------------------------- settings
