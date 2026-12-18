@@ -2,9 +2,9 @@
 
 Status: draft
 
-Amends [site-settings.md](site-settings.md), whose Deferred item T5's icons
-([#166](https://github.com/sjlxndr/sensable/issues/166)) this settles, and supersedes its Behavior 6
-on the icons the manifest lists.
+Amends [site-settings.md](site-settings.md): it settles that spec's Deferred item, T5's icons
+([#166](https://github.com/sjlxndr/sensable/issues/166)), and supersedes what its Behavior 6
+says about the icons the manifest lists.
 
 **Audience:** whoever implements or reviews #166, and later whoever adds another image to the
 Site settings section. It says what an admin can upload, how the sizes are made, where the
@@ -59,9 +59,9 @@ them.
    (`site_settings.icons`, target `icons`, detail `{"reset": true}`), publishes `site`, and
    answers the `icons` object of Behavior 6. With no set stored it writes and publishes nothing.
 5. **Served.** A stored icon is served at `/icons/site/<name>-<first 16 hex digits of its
-   SHA-256>.png` with no session, as `image/png`, with `Cache-Control: public,
-   max-age=31536000, immutable`. Any other path under `/icons/site/`, the bare prefix and
-   nested paths included, answers 404: the route takes the whole prefix and is registered
+   SHA-256>.png` with no session, as `image/png`, with `Cache-Control: public, max-age=31536000,
+   immutable`. Any other path under `/icons/site/`, the bare prefix (with or without its slash)
+   and nested paths included, answers 404: the route takes the whole prefix and is registered
    before the page's catch-all, which would otherwise answer `index.html`. The built-in files
    stay where they are and are served as before.
 6. **Where they appear.**
@@ -128,19 +128,20 @@ Acceptance criteria:
    `DELETE`, and each announces success or shows the refusal, a non-API failure included;
    `link[rel=apple-touch-icon]` follows `GET /site`. Component tests, with the drawing stubbed.
 7. The drawing, in Chromium in the e2e run: the admin picks a non-square image of one solid
-   color (twice as wide as tall). Decoded in the page, each served icon is a square of its
-   size; in `icon_512` the center pixel is the image's color and a pixel in the band above the
-   image is transparent; in `maskable_512` the center pixel is the image's color, a pixel just
-   outside the 57% box (left of it, on the center line) is the theme color, and a corner pixel
-   is the theme color; in `apple_180` a pixel in the band is the theme color.
+   color other than the theme color (twice as wide as tall). Decoded in the page, each served
+   icon is a square of its size; in `icon_512` the center pixel is the image's color and a pixel
+   in the band above the image is transparent; in `maskable_512`, on the center line, a pixel
+   just inside the 57% box's left edge is the image's color and one just outside it is the theme
+   color; in `apple_180` a pixel in the band is the theme color.
 8. e2e: after the admin saves, the manifest names `/icons/site/` URLs, each answering a PNG
    without a session; Use the built-in icon puts the built-in URLs back. With a screenshot of
    the section.
 9. Docs and checks: CHANGELOG; README's Site section line; site-settings.md's Deferred item
-   pointing here and its Behavior 6 icons bullet marked superseded; docs/plans/configurability.md
-   (C8 and the T5 row); `docs/architecture.md`'s manifest row; `docs/api/openapi.json`; the new
-   core storage test file in the TimescaleDB lists of `.github/local-suite` and AGENTS.md; and
-   this spec's Status line.
+   pointing here, the icons clause of its Behavior 6 manifest bullet and the icons line of its
+   conflicts list marked superseded; docs/plans/configurability.md (C8 and the T5 row);
+   `docs/architecture.md`'s manifest row; `docs/api/openapi.json`; the new core storage test
+   file in the TimescaleDB lists of `.github/local-suite` and AGENTS.md; and this spec's Status
+   line.
 
 ## Out of scope
 
