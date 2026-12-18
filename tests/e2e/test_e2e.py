@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import pytest
-from playwright.sync_api import Browser, Page, Request, expect, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, Request, expect, sync_playwright
 
 BASE = "https://sensable.localhost"
 IDP = "https://idp.sensable.localhost:9443"
@@ -81,6 +81,11 @@ def wait_until(page: Page, script: str, arg: object = None, timeout: float = 20)
         if time.monotonic() > deadline:
             raise AssertionError(f"not true within {timeout} s: {script}")
         page.wait_for_timeout(500)
+
+
+def site_status(section: Locator) -> Locator:
+    """The Site section's own status line; Units and retention, inside it, has its own."""
+    return section.locator(":scope > [role=status]")
 
 
 def test_login_dashboard_and_live_updates(browser: Browser) -> None:
@@ -249,7 +254,8 @@ def test_device_command_shows_applied(browser: Browser) -> None:
     control = page.get_by_role("region", name="Control")
     page.once("dialog", lambda d: d.accept())
     control.get_by_role("button", name=re.compile(r"^State: ")).click()
-    expect(control.get_by_role("status")).to_have_text("Applied.", timeout=20000)
+    # The State control's own line; the section's line for a refused command follows it.
+    expect(control.get_by_role("status").first).to_have_text("Applied.", timeout=20000)
 
 
 def test_device_setting_shows_applied(browser: Browser) -> None:
@@ -843,10 +849,10 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
     def save(theme: str, description: str) -> None:
         defaults.get_by_label("Theme").select_option(theme)
         defaults.get_by_role("button", name="Save defaults").click()
-        expect(section.get_by_role("status")).to_have_text("Defaults saved.")
+        expect(site_status(section)).to_have_text("Defaults saved.")
         app_group.get_by_label("Description").fill(description)
         app_group.get_by_role("button", name="Save app details").click()
-        expect(section.get_by_role("status")).to_have_text("App details saved.")
+        expect(site_status(section)).to_have_text("App details saved.")
 
     save("dark", "E2E watch")
     html = viewer.locator("html")
@@ -880,14 +886,14 @@ def test_rename_the_site_in_sensable(browser: Browser) -> None:
     dialog = admin.get_by_role("dialog", name="Manage name, time zone and location in Sensable")
     expect(dialog).to_contain_text(f"Name: {before}")
     dialog.get_by_role("button", name="Switch").click()
-    expect(section.get_by_role("status")).to_have_text(
+    expect(site_status(section)).to_have_text(
         "The name, time zone and location are managed in Sensable now."
     )
 
     def rename(name: str) -> None:
         naming.get_by_label("Name", exact=True).fill(name)
         naming.get_by_role("button", name="Save name, time zone and location").click()
-        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+        expect(site_status(section)).to_have_text("Name, time zone and location saved.")
 
     rename("E2E Greenhouse")
     expect(viewer).to_have_title(re.compile(r"E2E Greenhouse$"), timeout=10000)
@@ -918,7 +924,7 @@ def test_a_sunset_event_on_the_plug(browser: Browser) -> None:
         naming.get_by_label("Latitude", exact=True).fill(latitude)
         naming.get_by_label("Longitude", exact=True).fill(longitude)
         naming.get_by_role("button", name="Save name, time zone and location").click()
-        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+        expect(site_status(section)).to_have_text("Name, time zone and location saved.")
 
     locate("40.5", "-90.5")
     devices = admin.evaluate(
@@ -963,7 +969,7 @@ def test_site_location_from_the_browser(browser: Browser) -> None:
     section = admin.get_by_role("region", name="Site")
     naming = section.get_by_role("group", name="Name, time zone and location")
     naming.get_by_role("button", name="Use this device's location").click()
-    expect(section.get_by_role("status")).to_have_text(
+    expect(site_status(section)).to_have_text(
         "Filled in from this device's location. Save to keep it."
     )
     expect(naming.get_by_label("Latitude", exact=True)).to_have_value("40.51")
@@ -978,7 +984,7 @@ def test_site_location_from_the_browser(browser: Browser) -> None:
 
     save.click()
     try:
-        expect(section.get_by_role("status")).to_have_text("Name, time zone and location saved.")
+        expect(site_status(section)).to_have_text("Name, time zone and location saved.")
         assert stored() == (40.51, -90.5)
     finally:
         naming.get_by_label("Latitude", exact=True).fill("")

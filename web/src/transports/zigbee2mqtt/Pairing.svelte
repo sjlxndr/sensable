@@ -107,7 +107,7 @@
     Pair mains-powered devices first: they extend the network for battery devices further away.
     Choosing a router lets only devices in range of that router join.
   </p>
-  {#if message}<p class="small" role="status">{message}</p>{/if}
+  <p class="small" role="status">{message}</p>
 
   {#if zigbee2mqtt.joins.length}
     <h3>Joined since this page opened</h3>

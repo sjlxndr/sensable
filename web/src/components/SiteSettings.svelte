@@ -335,7 +335,7 @@
       <button class="primary" disabled={busy} onclick={saveBranding}>Save app details</button>
     </fieldset>
   {/if}
-  {#if status}<p role="status">{status}</p>{/if}
+  <p role="status">{status}</p>
 
   <Confirm
     bind:this={switchConfirm}

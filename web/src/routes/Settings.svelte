@@ -291,7 +291,7 @@
       </ul>
     {/if}
   </section>
-  {#if status}<p role="status">{status}</p>{/if}
+  <p role="status">{status}</p>
 
   <section class="card about">
     <h2>About</h2>

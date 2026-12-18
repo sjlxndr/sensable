@@ -194,7 +194,7 @@
       Manage units and retention in {app.appName}
     </button>
   {/if}
-  {#if status}<p role="status">{status}</p>{/if}
+  <p role="status">{status}</p>
 </fieldset>
 
 <Confirm

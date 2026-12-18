@@ -225,7 +225,7 @@
           <p class="small muted">{notes[p.property]}</p>
         {/if}
       {/each}
-      {#if message}<p class="small" role="status">{message}</p>{/if}
+      <p class="small" role="status">{message}</p>
     </section>
   {/if}
 
