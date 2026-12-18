@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: setup brings `pomerium-render` onto the image it ran
 
-Status: draft (issue #340)
+Status: implemented (PR #341)
 
 Amends [blue-green-standup.md](blue-green-standup.md): its statement that recreating the renderer on
 a new image does not change Pomerium's config holds only while that image's `config_text` renders

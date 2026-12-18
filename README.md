@@ -122,7 +122,9 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 `build`, then `up`, upgrades in place. For an upgrade with a way back, `standup` starts the new
 version beside the running one (the app runs as two colors, `app-blue` and `app-green`),
 `cutover` switches to it, and a `cutover` back returns to the old one until `retire` removes it
-([ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)).
+([ADR-0032](docs/adr/0032-blue-green-app-behind-a-controlled-ingress.md)). No switch changes
+Pomerium's config: a release's change to it takes effect when `setup` runs, which `up` does, so on
+the `standup` path run `./sensable setup` after `standup`.
 
 ## Configuration
 
