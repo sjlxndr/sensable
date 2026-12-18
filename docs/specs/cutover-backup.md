@@ -6,6 +6,10 @@ Status: implemented (PR #342)
 Amends [blue-green-standup.md](blue-green-standup.md): the pre-migration backup it deferred is
 taken here, by `cutover`, when the target will migrate or cannot tell.
 
+Amended by [standup-keeps-previous-image.md](standup-keeps-previous-image.md): `standup` tags the
+image the old color runs as `<image>-previous`, so Behavior 5's way back is a retag of it rather than
+a rebuild.
+
 ## Audience
 
 The operator running `./sensable cutover`, and whoever next changes `cmd_cutover` or `cmd_backup`
@@ -89,10 +93,7 @@ run it.
 
 ## Deferred
 
-* Keeping the old color's image under its own tag across a `standup`, so `restore` and `up` run the
-  old code with no rebuild. It is a gap in `standup`, not in the backup, and a `cutover` back has it
-  too once `retire` has removed the old container. Filed as
-  [#343](https://github.com/sjlxndr/sensable/issues/343).
+None.
 
 ## Assumptions
 
