@@ -37,7 +37,9 @@ second kind with a route makes it reachable.
 
 1. **No shadowing.** Two kinds whose routers define the same relative path each answer for
    their own panels on that path, and each answers 404 "panel not found" for the other's
-   panel. A test in `app/tests/` builds both from the throwaway kinds.
+   panel. A test in `app/tests/test_panels.py` gives the throwaway `probe` and `probe_other`
+   kinds each a router defining `/same` (`dataclasses.replace`), leaving the shared throwaway
+   kinds as they are.
 2. **The chart keeps its URL.** The chart's existing route tests pass unchanged, and
    `make openapi` leaves `docs/api/openapi.json` unchanged.
 3. **Contract text.** The `router` entry in kind-add-ons.md "Contracts" and the comment on

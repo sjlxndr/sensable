@@ -146,7 +146,7 @@ registered kind's `kind` equals its folder name.
   ([kind-route-prefix.md](kind-route-prefix.md)). Core resolves the panel first: 404
   "panel not found" for an unknown id, a panel of another kind, or one of a kind not
   installed, before the kind's route runs. A route reads the panel and the context through
-  `this_panel` and `context` from `sensable.panels.kind`.
+  `this_panel` and `context` from `zbui.panels.kind`.
 
 `PanelContext`, handed to every call, holds:
 
