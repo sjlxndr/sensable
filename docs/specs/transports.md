@@ -982,9 +982,6 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
 * An override that creates a property the device never reports, for LoRaWAN downlink-only
   settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
-* Tests of the phase 2b behaviors that
-  [#222](https://github.com/sjlxndr/sensable/issues/222) lists, which criteria 14 and 15 do not
-  cover.
 * Storing a device whose first event is an availability change: `Storage.set_availability` updates
   only an existing row, so on a transport without `complete_list` such a device is listed until a
   restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one

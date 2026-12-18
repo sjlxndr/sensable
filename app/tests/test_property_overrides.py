@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -17,6 +17,7 @@ from sensable.config import Settings
 from sensable.storage.repo import utcnow
 
 from .conftest import HeaderVerifier, site_config
+from .test_alerts import T0
 from .test_commands import audits
 from .transports import ID, TRANSPORTS, FakeClient, devices, listed, report, seen
 
@@ -416,10 +417,9 @@ P2_SPECS = {
     "preset": {"type": "enum", "access": 1},
     "battery": {"type": "numeric", "access": 1, "unit": "%", "category": "diagnostic"},
     "linkquality": {"type": "numeric", "access": 1, "category": "diagnostic"},
-    "voltage": {"type": "numeric", "access": 1, "unit": "mV"},
+    "voltage": {"type": "numeric", "access": 1, "unit": "mV", "category": "diagnostic"},
 }
 CMD2 = f"/api/v1/devices/{P2}/commands"
-T0 = datetime(2026, 1, 1, 6, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -449,7 +449,7 @@ def test_an_alert_rule_reads_the_resolved_unit(c: TestClient) -> None:
         ("battery", {"category": None}, True),
         ("linkquality", {"category": None}, True),
         ("voltage", {"category": None}, True),
-        ("voltage", {"unit": "V"}, False),
+        ("voltage", {"category": None, "unit": "V"}, False),
     ],
 )
 def test_diagnostic_follows_the_name_and_the_voltage_unit_past_an_override(
