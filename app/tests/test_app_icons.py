@@ -315,6 +315,8 @@ def test_exactly_512_kib_is_accepted(c: TestClient) -> None:
         # The right size in the right place, with a wrong signature or a wrong first chunk.
         b"\x89PNX\r\n\x1a\n" + png(192, 192)[8:],
         png(192, 192)[:12] + b"IDAT" + png(192, 192)[16:],
+        # A signature and a chunk named IHDR, cut off before the width and height.
+        png(192, 192)[:18],
     ],
     ids=[
         "gif",
@@ -326,6 +328,7 @@ def test_exactly_512_kib_is_accepted(c: TestClient) -> None:
         "signature-only",
         "wrong-signature",
         "wrong-first-chunk",
+        "truncated-ihdr",
     ],
 )
 def test_an_icon_that_is_not_a_png_of_its_size_is_422_naming_it(c: TestClient, data: bytes) -> None:
@@ -333,3 +336,16 @@ def test_an_icon_that_is_not_a_png_of_its_size_is_422_naming_it(c: TestClient, d
     assert r.status_code == 422
     assert "icon_192" in r.text
     _nothing_written(c)
+
+
+def test_a_failed_write_leaves_the_set_in_force(
+    c: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_: Any) -> None:
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(svc(c).storage, "save_site_icons", broken)
+    with pytest.raises(RuntimeError):
+        put(c, body(icons()))
+    assert in_force(c) == {"source": "built-in", "urls": BUILT_IN}
+    assert manifest_icons(c) == listed(BUILT_IN)

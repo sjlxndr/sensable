@@ -150,3 +150,35 @@ test('a file the browser cannot read as an image is refused here, and nothing is
   expect(screen.getByRole('button', { name: 'Save app icon' })).toHaveProperty('disabled', true);
   expect(calls.send).not.toHaveBeenCalled();
 });
+
+test("another admin's change, arriving as new icons, replaces what this admin saved", async () => {
+  const { rerender } = render(AppIcons, { icons: BUILT_IN, themeColor: '#224466' });
+  await pick();
+  await fireEvent.click(screen.getByRole('button', { name: 'Save app icon' }));
+  await settle();
+  expect(sources().map(([, src]) => src)).toEqual(Object.values(UPLOADED.urls));
+  await rerender({ icons: BUILT_IN, themeColor: '#224466' });
+  expect(sources().map(([, src]) => src)).toEqual(Object.values(BUILT_IN.urls));
+});
+
+test('a slower earlier pick does not replace a later one', async () => {
+  let first!: (b: unknown) => void;
+  const later = { width: 100, height: 100, close: vi.fn() };
+  vi.stubGlobal(
+    'createImageBitmap',
+    vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((done) => (first = done)))
+      .mockResolvedValueOnce(later),
+  );
+  calls.draw.mockImplementation((image: unknown) =>
+    image === later ? DRAWN : { ...DRAWN, icon_192: 'data:image/png;base64,T0xE' },
+  );
+  render(AppIcons, { icons: BUILT_IN, themeColor: '#224466' });
+  await pick();
+  await pick();
+  first(bitmap);
+  await settle();
+  expect(sources()[0]![1]).toBe(DRAWN.icon_192);
+  expect(bitmap.close).toHaveBeenCalled();
+});

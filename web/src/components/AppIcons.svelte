@@ -18,6 +18,8 @@
   let status = $state('');
   let busy = $state(false);
   let input = $state<HTMLInputElement>();
+  // Only the latest pick's drawing is shown, however long an earlier one takes.
+  let picked = 0;
 
   $effect(() => {
     void icons;
@@ -26,16 +28,25 @@
 
   async function pick(e: Event): Promise<void> {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    const pick = ++picked;
     error = null;
     status = '';
     drawn = null;
     if (!file) return;
+    let image: ImageBitmap;
     try {
-      const image = await createImageBitmap(file);
-      drawn = drawIcons(image, themeColor);
-      image.close();
+      image = await createImageBitmap(file);
     } catch {
-      error = 'This browser cannot read that file as an image. Pick a PNG, JPEG or WebP image.';
+      if (pick === picked) {
+        error = 'This browser cannot read that file as an image. Pick a PNG, JPEG or WebP image.';
+      }
+      return;
+    }
+    try {
+      const icons = drawIcons(image, themeColor);
+      if (pick === picked) drawn = icons;
+    } finally {
+      image.close();
     }
   }
 

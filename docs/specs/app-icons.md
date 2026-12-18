@@ -46,9 +46,9 @@ them.
    A non-square image keeps its proportions and leaves bands of background. The page shows the
    four results before they are saved, as `data:` URLs (the page's CSP, `img-src 'self' data:`,
    is unchanged and refuses `blob:`), each with alternative text naming its size, and says that
-   icons are public. The file input has a visible label; success and refusal are announced in
-   the section's status line. A save that fails for any reason, including a 413 from a proxy in
-   front of Sensable, shows as a failure to save.
+   icons are public. The file input has a visible label; success is announced in the group's
+   status line, and a refusal is shown as an alert. A save that fails for any reason, including
+   a 413 from a proxy in front of Sensable, shows as a failure to save.
 3. **`PUT /api/v1/site/icons`**, admin only, takes `{"icon_192", "icon_512", "maskable_512",
    "apple_180"}`, each the PNG's bytes in standard base64, all four required; the request schema
    caps each string at 699,052 characters (512 KiB as base64), so a longer one is refused before
