@@ -35,11 +35,12 @@ opens. A push makes an opening visible to every admin who did not start it.
    nothing. A restart or a cutover starts with no earlier message, so a window open at that
    moment is reported again.
 3. Before Zigbee2MQTT sends a `permit_join` request with a `time` above zero for a Sensable
-   user, it records that user's email and the moment it recorded it, replacing any earlier record. The next
-   opening it sees within `request_timeout` plus 5 seconds of that record carries the email as
-   `opener` and uses the record up. A `permit_join` request that fails or goes unanswered, and
-   any `permit_join` request with `time` 0, clears the record. The record is made before the
-   request, because Zigbee2MQTT may publish `bridge/info` before its answer.
+   user, it records that user's email and the moment it recorded it, replacing any earlier
+   record. The next opening it sees within `request_timeout` plus 5 seconds of that record
+   carries the email as `opener` and uses the record up. A `permit_join` request that fails or
+   goes unanswered, any `permit_join` request with `time` 0, and turning `features.pairing` off
+   clear the record. The record is made before the request, because Zigbee2MQTT may publish
+   `bridge/info` before its answer.
 
 ### The push
 
@@ -52,10 +53,10 @@ opens. A push makes an opening visible to every admin who did not start it.
    alert. It neither counts against nor is stopped by the hourly cap on alert pushes, and does not
    add to the "more alerts suppressed" count. Instead, at most one pairing push goes out per
    transport and opener (None counting as one opener) per 60 seconds, counted from the last one
-   that reached a subscription; an opening inside that time sends nothing and is logged. An
-   opening that reached nobody (the opener is the only subscribed admin) does not count, and an
-   opening by one opener never holds back one by another, so an admin's own opening cannot hide
-   one that follows it.
+   that was sent to a subscription; an opening inside that time sends nothing and is logged. An
+   opening sent to nobody (no admin but the opener has push on and a subscribed browser) does not
+   count, and an opening by one opener never holds back one by another, so an admin's own opening
+   cannot hide one that follows it.
 6. It is sent whether or not `features.pairing` is on: with pairing off, Sensable cannot open
    the window, so any opening came from another tool.
 7. The message: title `Pairing opened`; body `<transport title> is letting new devices join. If
@@ -77,7 +78,8 @@ opens. A push makes an opening visible to every admin who did not start it.
    `true`, emits one; an opening after a Sensable admin's `POST
    /api/v1/transports/zigbee2mqtt/permit-join` carries that admin's email, also when
    `bridge/info` arrives before the request's answer; an opening after the record has expired,
-   after a failed request, or after a request with `time` 0 carries None; a second opening does
+   after a failed, timed-out or unsent request, after a request with `time` 0, or after
+   pairing was turned off carries None; a second opening does
    not reuse the record.
 2. **The core.** `PairingOpened` passes `Ingest._refusal` and is not counted in
    `sensable_transport_dropped_total`, and `Ingest.apply` hands it to the hook with the

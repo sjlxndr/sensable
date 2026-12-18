@@ -661,9 +661,9 @@ def test_an_expired_record_names_nobody(
     assert got == [("Zigbee2MQTT", None)]
 
 
-@pytest.mark.parametrize("failure", ["timeout", "broken"])
+@pytest.mark.parametrize(("failure", "status"), [("timeout", 504), ("broken", 503)])
 def test_an_unanswered_request_names_nobody(
-    paired: tuple[TestClient, FakeZ2M], failure: str
+    paired: tuple[TestClient, FakeZ2M], failure: str, status: int
 ) -> None:
     c, fake = paired
     got = openings(c)
@@ -673,7 +673,7 @@ def test_an_unanswered_request_names_nobody(
         c.app.state.svc.transports.running(T).request_timeout = 0.05  # type: ignore[attr-defined]
     else:
         fake.broken = True
-    assert c.post(PERMIT, json={"time": 60}).status_code in (503, 504)
+    assert c.post(PERMIT, json={"time": 60}).status_code == status
     info(c, True)
     assert got == [("Zigbee2MQTT", None)]
 

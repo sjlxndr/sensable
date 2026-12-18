@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 PUSH_SENT = Counter("sensable_push_total", "Web Push deliveries", ["result"])
 
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
-PAIRING_EVERY = 60  # seconds: at most one pairing push per transport (docs/specs/pairing-push.md)
+PAIRING_EVERY = 60  # seconds between pairing pushes per transport and opener (pairing-push.md)
 
 # The browser push services a subscription may point at (docs/specs/push-endpoints.md): exact
 # hosts, and domains any subdomain of which is allowed.
