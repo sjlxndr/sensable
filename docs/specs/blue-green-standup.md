@@ -7,6 +7,9 @@ Amended by [lan-only-stack.md](lan-only-stack.md): under lan-only, setup now ren
 config with public routes to the ingress, and refuses lan-only unless TLS is `local` and both bind
 addresses are loopback or private.
 
+Amended by [renderer-follows-cutover.md](renderer-follows-cutover.md): a successful cutover brings
+`pomerium-render` onto the image setup runs.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old
