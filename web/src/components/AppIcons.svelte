@@ -45,6 +45,8 @@
     try {
       const made = drawIcons(image, themeColor);
       if (pick === picked) drawn = made;
+    } catch {
+      if (pick === picked) error = 'This browser could not draw the icons from that image.';
     } finally {
       image.close();
     }

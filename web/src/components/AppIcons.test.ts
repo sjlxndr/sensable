@@ -152,13 +152,36 @@ test('a file the browser cannot read as an image is refused here, and nothing is
 });
 
 test("another admin's change, arriving as new icons, replaces what this admin saved", async () => {
+  const theirs: SiteIcons = {
+    source: 'uploaded',
+    urls: {
+      icon_192: '/icons/site/icon_192-00000000000000a1.png',
+      icon_512: '/icons/site/icon_512-00000000000000a2.png',
+      maskable_512: '/icons/site/maskable_512-00000000000000a3.png',
+      apple_180: '/icons/site/apple_180-00000000000000a4.png',
+    },
+  };
   const { rerender } = render(AppIcons, { icons: BUILT_IN, themeColor: '#224466' });
   await pick();
   await fireEvent.click(screen.getByRole('button', { name: 'Save app icon' }));
   await settle();
   expect(sources().map(([, src]) => src)).toEqual(Object.values(UPLOADED.urls));
-  await rerender({ icons: BUILT_IN, themeColor: '#224466' });
-  expect(sources().map(([, src]) => src)).toEqual(Object.values(BUILT_IN.urls));
+  await rerender({ icons: theirs, themeColor: '#224466' });
+  expect(sources().map(([, src]) => src)).toEqual(Object.values(theirs.urls));
+});
+
+test('a drawing that fails is shown as an error, and the image is still released', async () => {
+  calls.draw.mockImplementation(() => {
+    throw new Error('no 2d context');
+  });
+  bitmap.close.mockClear();
+  render(AppIcons, { icons: BUILT_IN, themeColor: '#224466' });
+  await pick();
+  expect(screen.getByRole('alert').textContent).toBe(
+    'This browser could not draw the icons from that image.',
+  );
+  expect(bitmap.close).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Save app icon' })).toHaveProperty('disabled', true);
 });
 
 test('a slower earlier pick does not replace a later one', async () => {
