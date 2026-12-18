@@ -12,7 +12,8 @@ onto the image it ran, so a release that changes `config_text` changes Pomerium'
 or `up`, never at a switch.
 
 Amended by [client-follows-cutover.md](client-follows-cutover.md): an open page checks for a new
-service worker each time its event stream opens, so it moves to the new build after a cutover.
+service worker each time its event stream opens, so it moves to the new build after a cutover; the
+asset and API skew this spec deferred is settled there.
 
 ## Requirement
 
@@ -587,10 +588,6 @@ Each names a test shape.
 
 ## <a id="deferred"></a>Deferred
 
-* Asset and API skew during a switch: a browser holding the old PWA's hashed assets or an old service
-  worker precache list may request paths the new image no longer serves until it reloads. File an issue
-  if it bites; the service worker and hashed assets make it self-healing on reload in the common case.
-  Filed as [#232](https://github.com/sjlxndr/sensable/issues/232).
 * A pre-migration backup as a second safety net. The backend transactional-DDL hook
   ([Migrations and rollback](#migrations-and-rollback)) already rolls back a *killed* migration; a
   snapshot taken before each migrate would additionally guard a migration that applies cleanly but is

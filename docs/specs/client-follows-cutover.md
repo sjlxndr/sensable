@@ -87,9 +87,11 @@ stream comes back.
 * Warning before the reload. Input not yet saved is lost, as it already is when a new worker takes
   over on its own; after this change that happens at every cutover to a new build, not only at a
   navigation.
-* A page no worker controlled at load (a hard reload, or a first visit).
+* A page loaded with a hard reload, which bypasses the worker, so none controls it.
   `reloadOnServiceWorkerUpdate` takes the first worker to claim it for the initial claim and does
-  not reload, so such a page stays on its build until the next new build or the next reload.
+  not reload, so such a page stays on its build until the next new build or the next reload. A
+  first visit is not this case: its worker claims it on activating (`clients.claim` in
+  `web/src/sw.ts`), which arms the reload for the next build.
 * A page frozen or suspended through the cutover (a backgrounded mobile tab, or the back-forward
   cache), which may not see its stream end. It checks at its next open.
 * The time from the ingress switch to the reload: the stream's reopen (the native retry, or
