@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A backup before a migration.** `./sensable cutover` runs `./sensable backup` first when the
+  new version will migrate the database, so a migration found wrong later can be undone with
+  `restore`. `SENSABLE_CUTOVER_BACKUP=0` skips it ([spec](docs/specs/cutover-backup.md)).
 - **Device kinds.** Admins add kinds such as Light on the Administration page and give one to any
   device that reports a number or an on/off value, bulbs included, from its Designation. Charts
   shade the periods a device of a kind is on, as they do for a powered appliance
