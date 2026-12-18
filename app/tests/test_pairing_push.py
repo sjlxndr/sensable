@@ -4,6 +4,7 @@ the throwaway ``bench`` transport's ``PairingOpened``."""
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -138,14 +139,18 @@ def test_it_is_sent_with_pairing_on(settings: Settings) -> None:
         assert s.to() == ["admin@example.com/0"]
 
 
-def test_at_most_one_push_per_transport_a_minute(s: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_at_most_one_push_per_transport_a_minute(
+    s: Stack, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     s.user("admin@example.com")
     clock = [1000.0]
     monkeypatch.setattr("sensable.push.time.monotonic", lambda: clock[0])
     s.open()
     clock[0] += 59
-    s.open()
+    with caplog.at_level(logging.INFO, logger="sensable.push"):
+        s.open()
     assert len(s.sent) == 1
+    assert "pairing opened again within a minute" in caplog.text
     clock[0] += 2
     s.open()
     assert len(s.sent) == 2

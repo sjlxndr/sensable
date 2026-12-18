@@ -9,7 +9,7 @@ device past the transport's cap, is refused: dropped, counted and logged.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +24,7 @@ from .transports import (
     DeviceSeen,
     Event,
     Health,
+    PairingOpened,
     Report,
     WriteFailed,
 )
@@ -71,12 +72,15 @@ class Ingest:
         # Set once services are built: the firmware status follows every report
         # (docs/specs/firmware-updates.md, Behavior 13).
         self.firmware: Firmware | None = None
+        # Set once services are built: the push to admins when a join window opens
+        # (docs/specs/pairing-push.md).
+        self.pairing: Callable[[str, PairingOpened], Awaitable[None]] | None = None
 
     # ------------------------------------------------------------------ refusals
     def _refusal(self, conn: Connection, ev: Event, pending: set[str]) -> tuple[str, str] | None:
         """(device ID, reason) when the event is refused, else None. ``pending`` holds the new IDs
         that this message's earlier ``DeviceSeen`` events will create; they count toward the cap."""
-        if isinstance(ev, DeviceList | Health):
+        if isinstance(ev, DeviceList | Health | PairingOpened):
             return None
         device_id = ev.info.id if isinstance(ev, DeviceSeen) else ev.id
         reason = conn.plugin.refusal(device_id)
@@ -143,6 +147,8 @@ class Ingest:
                 self.bus.publish("transport", self.transports.entry(conn.kind))
             elif isinstance(ev, WriteFailed) and self.remote is not None:
                 await self.remote.fail(ev.request)
+            elif isinstance(ev, PairingOpened) and self.pairing is not None:
+                await self.pairing(conn.plugin.title, ev)
         if seen:
             await self._seen(conn, seen)
             described += len(seen)

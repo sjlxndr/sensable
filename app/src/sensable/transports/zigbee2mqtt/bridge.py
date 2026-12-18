@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -31,6 +32,7 @@ from ...transports import (
     FirmwareAnswer,
     FirmwareStatus,
     Health,
+    PairingOpened,
     ParseError,
     Report,
     Subscription,
@@ -114,6 +116,9 @@ class Zigbee2MQTT:
         self.rename_timeout = RENAME_TIMEOUT
         self.state: str | None = None
         self.info: dict[str, Any] = {}
+        # The Sensable user whose permit_join request may be opening the window, and when it was
+        # sent (docs/specs/pairing-push.md, Behavior 3).
+        self._opener: tuple[str, float] | None = None
         self._pending: dict[tuple[str, str], asyncio.Future[dict[str, Any]]] = {}
         self.maintenance = MaintenanceTracker(core.bus)
         core.features.listeners.append(self.on_features)
@@ -190,6 +195,7 @@ class Zigbee2MQTT:
         elif sub == "info" and isinstance(payload, dict):
             channel = _field(payload, "network", "channel")
             permit = payload.get("permit_join")
+            was_open = self.info.get("permit_join") is True
             self.info = {
                 "version": _str(payload.get("version")),
                 "coordinator": _str(_field(payload, "coordinator", "type")),
@@ -199,8 +205,17 @@ class Zigbee2MQTT:
                 "permit_join": permit if isinstance(permit, bool) else None,
                 "permit_join_end": _epoch_ms(payload.get("permit_join_end")),
             }
+            if permit is True and not was_open:
+                return [Health(), PairingOpened(self._take_opener())]
             return [Health()]
         return []
+
+    def _take_opener(self) -> str | None:
+        """The recorded opener while it is recent enough to explain an opening; used once."""
+        opener, self._opener = self._opener, None
+        if opener is None or time.monotonic() - opener[1] > self.request_timeout + 5:
+            return None
+        return opener[0]
 
     def _devices(self, payload: list[Any]) -> list[Event]:
         events: list[Event] = []
@@ -351,17 +366,27 @@ class Zigbee2MQTT:
     ) -> None:
         """Send a bridge request and audit its outcome; ``TransportError`` unless it succeeded.
 
-        Waits ``request_timeout`` seconds for the answer.
+        Waits ``request_timeout`` seconds for the answer. A ``permit_join`` request records its
+        actor as the window's opener, or clears the record when it closes the window or fails.
         """
+        joining = request == "permit_join"
+        if joining:
+            self._opener = (actor, time.monotonic()) if payload.get("time", 0) > 0 else None
         try:
             async with asyncio.timeout(self.request_timeout):
                 resp = await self.bridge_request(request, payload)
         except RuntimeError as exc:
+            if joining:
+                self._opener = None
             raise TransportError(503, str(exc)) from exc
         except TimeoutError as exc:
+            if joining:
+                self._opener = None
             await self.core.audit(actor, action, target, {**detail, "result": "timeout"})
             raise TransportError(504, "Zigbee2MQTT did not answer in time") from exc
         ok = resp.get("status") == "ok"
+        if joining and not ok:
+            self._opener = None
         await self.core.audit(actor, action, target, {**detail, "result": "ok" if ok else "error"})
         if not ok:
             raise TransportError(502, f"Zigbee2MQTT: {resp.get('error') or 'request failed'}")
@@ -425,6 +450,7 @@ class Zigbee2MQTT:
             return
         if self.state == "offline":
             return
+        self._opener = None
         try:
             async with asyncio.timeout(self.request_timeout):
                 resp = await self.bridge_request("permit_join", {"time": 0})

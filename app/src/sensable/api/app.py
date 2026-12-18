@@ -172,12 +172,14 @@ async def build_services(
         lambda: site_settings.user_defaults,
         lambda: site_settings.units["temperature"],
         lambda: users.emails,
+        users.roles_of,
     )
     features = Features(cfg, settings, storage, bus)
     await features.start()
     alerts.listeners.append(notifier.on_alert)
     await alerts.rescope()  # a config edit can hide a device or unmatch a rule across a restart
     ingest = Ingest(settings, registry, storage, alerts, bus, transports)
+    ingest.pairing = notifier.on_pairing
     transports.build(registry, bus, storage, features, ingest.apply)
     remote = RemoteSettings(
         storage,

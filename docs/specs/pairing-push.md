@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: a push to admins when pairing opens
 
-Status: draft
+Status: implemented (PR #351)
 
 Settles the item [ADR-0015](../adr/0015-pairing-from-the-zbui-ui.md) deferred: a push
 notification to admins when permit join opens (#58). Amends
@@ -30,11 +30,12 @@ opens. A push makes an opening visible to every admin who did not start it.
    `Ingest._refusal` passes it as it passes `Health`, and it is never counted as a dropped event.
 2. Zigbee2MQTT emits it when a `bridge/info` message has `permit_join: true` and the last
    `bridge/info` the transport parsed since the process started did not (false, missing, not a
-   boolean, or no earlier message). A `permit_join: true` after a `true` (an extended window, or
-   the retained message again after an MQTT reconnect) emits nothing. A restart or a cutover
-   starts with no earlier message, so a window open at that moment is reported again.
+   boolean, or no earlier message), after that message's `Health`. A `permit_join: true` after a
+   `true` (an extended window, or the retained message again after an MQTT reconnect) emits
+   nothing. A restart or a cutover starts with no earlier message, so a window open at that
+   moment is reported again.
 3. Before Zigbee2MQTT sends a `permit_join` request with a `time` above zero for a Sensable
-   user, it records that user's email and the time, replacing any earlier record. The next
+   user, it records that user's email and the moment it recorded it, replacing any earlier record. The next
    opening it sees within `request_timeout` plus 5 seconds of that record carries the email as
    `opener` and uses the record up. A `permit_join` request that fails or goes unanswered, and
    any `permit_join` request with `time` 0, clears the record. The record is made before the
@@ -50,7 +51,8 @@ opens. A push makes an opening visible to every admin who did not start it.
    the alert filters (`min_severity`, `resolved`, `muted_rules`, `muted_locations`): it is not an
    alert. It neither counts against nor is stopped by the hourly cap on alert pushes, and does not
    add to the "more alerts suppressed" count. Instead, at most one pairing push goes out per
-   transport per 60 seconds; an opening inside that time sends nothing and is logged.
+   transport per 60 seconds, counted from the last one that went out; an opening inside that time
+   sends nothing and is logged.
 6. It is sent whether or not `features.pairing` is on: with pairing off, Sensable cannot open
    the window, so any opening came from another tool.
 7. The message: title `Pairing opened`; body `<transport title> is letting new devices join. If
@@ -82,8 +84,8 @@ opens. A push makes an opening visible to every admin who did not start it.
    opener (in any case); an operator, a viewer, an admin with push off, an admin removed from
    the allowlist and an admin with no subscription get none; the alert filters, an exhausted
    alert cap and `features.pairing` off do not stop it; it leaves the alert cap and the
-   suppressed count unchanged; a second opening within 60 seconds sends nothing; with no VAPID
-   key nothing is sent.
+   suppressed count unchanged; a second opening within 60 seconds sends nothing and is logged,
+   and one after 60 seconds sends again; with no VAPID key nothing is sent.
 4. **Contract text.** transports.md's event table lists `PairingOpened`, its lead-in no longer
    says every event names a device, and its "Amended by" line points here; the `Event` union in
    `app/src/sensable/transports/__init__.py` holds it with a docstring; ADR-0015's Deferred item
@@ -131,5 +133,5 @@ apart from the transport's `title`, a constant in the transport's code.
 - A `bridge/info` that flips `permit_join` again and again sends at most one push a minute per
   transport (Behavior 5), and cannot consume the alert cap.
 - A stolen admin session that opens pairing through Sensable notifies every admin but the one
-  whose session it is. That admin learns of it only from the audit log; the owner accepted this
-  with the recipients decision.
+  whose session it is. That admin learns of it only from the audit log. This follows from the
+  recipients decision (Assumptions).
