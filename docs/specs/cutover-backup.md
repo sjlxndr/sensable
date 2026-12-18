@@ -25,43 +25,56 @@ run it.
 
 1. **A cutover whose target will migrate backs up first.** Before the quiesce, `cmd_cutover` asks
    the target `sensable migration-pending`, the question `standup` already asks. When it answers
-   `pending`, or the question fails, the cutover prints `migration pending for <target>: backing
-   up first` and runs `./sensable backup` while the old color is still active. The quiesce starts
+   `pending` (a database behind the image, or a fresh one), the cutover prints `migration pending
+   for <target>: backing up first`. When the question fails, it prints `could not check migrations
+   for <target>: backing up first`. Either way it then runs the backup, `cmd_backup`, the function
+   `./sensable backup` runs, in a subshell while the old color is still active. The quiesce starts
    only after the archive is written.
 2. **A target that will not migrate takes no backup.** On `current` or `ahead` the cutover goes
    straight to the quiesce, as it does today.
 3. **A failed backup stops the cutover before the quiesce.** Any step of the backup that fails
-   stops it, not only the ones that call `die`: the backup runs under the script's errexit, never
-   on the left of `||` or inside a condition. `cutover` exits non-zero with the backup's error. The
-   old color is still active and the ingress still serves it.
+   stops it, not only the ones that call `die`: the subshell is a bare statement under the script's
+   errexit, never on the left of `||` or inside a condition, and `cmd_cutover` is not called from
+   one either. `cutover` exits non-zero with the backup's error. The old color is still active and
+   the ingress still serves it.
 4. **`SENSABLE_CUTOVER_BACKUP=0` skips it.** With `0` the cutover asks nothing and backs up
-   nothing. The default is `1`. Any other value is refused first, before the cutover runs any
-   `docker` command, with a message naming the variable.
-5. **The archive is an ordinary backup.** It lands in `backups/` like any other, and `restore` takes
-   it. Its `data/deploy/active_color` names the old color, so `restore` and then `up` runs the old
-   color on the database as it was before the migration.
+   nothing. The default is `1`. Any other value is refused by the first check in `cmd_cutover`,
+   before it starts or asks any container, with a message naming the variable.
+5. **The archive is an ordinary backup of the database before the migration.** It lands in
+   `backups/` like any other, and `restore` takes it. Its `data/deploy/active_color` names the old
+   color (or `none` after an interrupted cutover, which `up` recovers from the archive's ingress
+   config), so `restore` and then `up` starts the old color on that database. It starts the old
+   color's code only while the old color's image is still tagged: by default both colors share one
+   tag (`SENSABLE_VERSION`, compose.yaml), which `standup` rebuilt for the new code. Otherwise the
+   way back is to check out the release the old color ran and `./sensable build` before `up`.
 
 ## In scope
 
 * Behaviors 1 to 5, in `cmd_cutover` in `./sensable`.
-* The README's upgrade paragraph, and an amendment line in blue-green-standup.md.
+* A sentence in the README's upgrade paragraph ("`build`, then `up`, upgrades in place") naming the
+  backup, `SENSABLE_CUTOVER_BACKUP=0`, and the way back of Behavior 5.
+* An amendment line in blue-green-standup.md.
+* Two switches in the fake `docker` of `tests/ci/test_sensable.py`: `migration-pending` failing,
+  and `compose ps --services --status running` failing. `FAKE_MIGRATION` already answers `ahead`.
 
 ### Acceptance criteria
 
-1. With the target answering `pending`, `cutover` writes one archive under `backups/` whose
-   `data/deploy/active_color` names the old color, prints `migration pending for green: backing
-   up first`, and completes to the target.
-2. With the target's `migration-pending` failing, `cutover` writes the archive too.
+1. With the target answering `pending`, `cutover` prints `migration pending for green: backing up
+   first`, writes one archive under `backups/` whose `data/deploy/active_color` names the old color,
+   and completes to the target. Every `docker` call the backup makes comes before the first call
+   made while `active_color` reads `none`.
+2. With the target's `migration-pending` failing, `cutover` prints `could not check migrations for
+   green: backing up first` and writes the archive too.
 3. With the target answering `current`, and again `ahead`, `cutover` writes no archive and
    completes to the target.
-4. With the target answering `pending` and the backup's `docker compose ps` failing (a step that
-   calls no `die`, so only errexit stops it), `cutover` exits non-zero,
-   `data/deploy/active_color` still names the old color, the ingress config still names it, and no
-   color was asked its role under the neutral value.
+4. With the target answering `pending` and the backup's `docker compose ps --services --status
+   running` failing (a step that calls no `die`, so only errexit stops it), `cutover` exits
+   non-zero, `data/deploy/active_color` still names the old color, the ingress config still names
+   it, and no color was asked its role while `active_color` read `none`.
 5. With `SENSABLE_CUTOVER_BACKUP=0` and the target answering `pending`, `cutover` asks no
    `migration-pending`, writes no archive and completes to the target. With
-   `SENSABLE_CUTOVER_BACKUP=no`, `cutover` exits non-zero with a message naming the variable and
-   runs no `docker compose` command.
+   `SENSABLE_CUTOVER_BACKUP=no`, `cutover` exits non-zero with a message naming the variable, and
+   its only `docker` call is the script's own `compose version --short`.
 
 ## Out of scope
 
@@ -76,19 +89,24 @@ run it.
 
 ## Deferred
 
-None.
+* Keeping the old color's image under its own tag across a `standup`, so `restore` and `up` run the
+  old code with no rebuild. It is a gap in `standup`, not in the backup, and a `cutover` back has it
+  too once `retire` has removed the old container.
 
 ## Assumptions
 
 * The backup runs before the quiesce, not after it. The old color is still active then, so `backup`
   takes its usual online snapshot through it, and the write outage the quiesce opens is not
-  lengthened by the backup. Readings written between the archive and the migration, seconds apart,
-  are not in it.
+  lengthened by the backup. The restore point is that snapshot: readings written after it, while
+  the backup compresses and the cutover promotes, are not in the archive.
 * `backup` stops Zigbee2MQTT while it copies `data/z2m`, as it does when run by hand, so a cutover
   that backs up pauses Zigbee for that copy.
 * A failed `migration-pending` backs up, since a backup that was not needed costs disk and time and
   a missing one costs the way back.
-* `backup` runs in a subshell, so its EXIT trap and `umask` do not carry into the rest of the
-  cutover.
+* `cmd_backup` runs in a subshell rather than as a child `./sensable backup`, so it skips the
+  script's preamble and shares the cutover's settings; the subshell keeps its EXIT trap and `umask`
+  out of the rest of the cutover.
+* Each archive needs room for a staging copy and the compressed file in `backups/`. A full disk
+  fails the backup and so blocks the cutover; `SENSABLE_CUTOVER_BACKUP=0` lets it through.
 * The opt-out is an environment variable, like `SENSABLE_CUTOVER_TIMEOUT` and
   `SENSABLE_QUIESCE_TIMEOUT`.
