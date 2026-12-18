@@ -9,6 +9,9 @@ and [site-area.md](site-area.md) (the site gains an optional location). Implemen
 [ADR-0034](../adr/0034-scheduled-events-and-sends-that-keep-trying.md). The alert for a device
 that does not follow is #317, built on what this exposes (Behavior 10).
 
+Amended by [site-location-from-browser.md](site-location-from-browser.md): Site settings offers the
+browser's location to fill in the latitude and longitude (#318).
+
 ## Requirements as stated by the owner
 
 * "I want to set different types of state rules. For example there's no way to simply schedule
@@ -358,8 +361,7 @@ beside their component.
 
 ### Deferred
 
-* Sunrise and sunset from the browser's location as a suggestion in Site settings
-  ([#318](https://github.com/sjlxndr/sensable/issues/318)).
+None.
 
 ## Threat model
 
