@@ -532,7 +532,7 @@ def create_app(
         if k.router is not None:
             app.include_router(
                 k.router,
-                prefix="/api/v1/panels/{panel_id}",
+                prefix=f"/api/v1/panels/{{panel_id}}/{k.kind}",
                 dependencies=[Depends(require(Role.viewer)), Depends(_panel_of(k.kind))],
                 responses=PROBLEM_RESPONSES,
             )

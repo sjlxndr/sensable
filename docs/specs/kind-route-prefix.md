@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: each panel kind's routes under its own path
 
-Status: draft
+Status: implemented (PR #349)
 
 Amends [kind-add-ons.md](kind-add-ons.md): the `router` contract, and the shadowing it deferred
 (#105).

@@ -160,7 +160,7 @@ def refs(s: ProbeSettings) -> list[tuple[str, str]]:
 router = APIRouter()
 
 
-@router.get("/probe", tags=["panels"])
+@router.get("", tags=["panels"])
 async def probe_route(
     p: Annotated[Any, Depends(this_panel)],
     ctx: Annotated[PanelContext, Depends(context)],

@@ -61,7 +61,7 @@ router = APIRouter()
 
 
 @router.get(
-    "/chart",
+    "",
     response_model=ChartOut,
     tags=["panels"],
     description="A chart panel's lines and shading in a window of up to 366 days: each line raw "

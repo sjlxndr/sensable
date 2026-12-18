@@ -57,7 +57,8 @@ class PanelKind:
     copy: Callable[[PanelContext, Any, str], Copied]
     # (path below settings, device reference) pairs, for the rename warning.
     refs: Callable[[Any], list[tuple[str, str]]]
-    # Mounted at /api/v1/panels/{panel_id} behind the viewer check and panel resolution.
+    # Mounted at /api/v1/panels/{panel_id}/<kind> behind the viewer check and panel resolution;
+    # a route at "" answers at that path itself.
     router: APIRouter | None = None
 
 
