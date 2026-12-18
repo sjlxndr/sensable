@@ -11,6 +11,10 @@ Amended by [renderer-follows-setup.md](renderer-follows-setup.md): `setup` bring
 onto the image it ran, so a release that changes `config_text` changes Pomerium's config at `setup`
 or `up`, never at a switch.
 
+Amended by [cutover-backup.md](cutover-backup.md): `cutover` runs `./sensable backup` before the
+quiesce when the target will migrate or cannot tell, so the pre-migration backup this spec deferred
+is taken.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old
@@ -341,7 +345,8 @@ app version, recreating it on a new image does not change Pomerium's config.
   `migrate.upgrade` call rather than sitting inside Alembic's env. This covers an exception raised
   during the migration; a process `SIGKILL` mid-migration relies instead on the database's own journal
   recovery on the next open (SQLite's WAL/rollback journal), which is the engine's job, not this spec's,
-  and is not separately tested. A pre-migration backup as a second safety net is [Deferred](#deferred).
+  and is not separately tested. A pre-migration backup as a second safety net is taken by `cutover`
+  when the target will migrate or cannot tell ([cutover-backup.md](cutover-backup.md)).
 * **Promotion upgrades only when the database is behind the image (skip-upgrade-when-ahead).** One
   classifier resolves the database's current Alembic revision against the image's own migration scripts
   into four cases, and both the migration step and `standup`'s read-only probe use it: **fresh** (no
@@ -588,11 +593,6 @@ Each names a test shape.
   worker precache list may request paths the new image no longer serves until it reloads. File an issue
   if it bites; the service worker and hashed assets make it self-healing on reload in the common case.
   Filed as [#232](https://github.com/sjlxndr/sensable/issues/232).
-* A pre-migration backup as a second safety net. The backend transactional-DDL hook
-  ([Migrations and rollback](#migrations-and-rollback)) already rolls back a *killed* migration; a
-  snapshot taken before each migrate would additionally guard a migration that applies cleanly but is
-  itself wrong, at the cost of a backup on every cutover. Filed as
-  [#233](https://github.com/sjlxndr/sensable/issues/233).
 
 ## Assumptions
 
@@ -620,7 +620,8 @@ Each names a test shape.
   backend-provided hook, not by a pre-migration backup (decision, PR #223): SQLite supports
   transactional DDL once the pysqlite autocommit is suppressed, so the hook is cheap and localized, and
   the indirection keeps it adaptable to another backend rather than hard-wiring SQLite. A backup as a
-  second net is [Deferred](#deferred).
+  second net is taken by `cutover` when the target will migrate or cannot tell
+  ([cutover-backup.md](cutover-backup.md)).
 
 ## Threat model
 

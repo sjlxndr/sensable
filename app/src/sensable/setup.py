@@ -98,7 +98,9 @@ CORE_KEYS = frozenset(
         "PROXY_NETWORK",
         "SIM_DEVICES",
         "SIM_SPEED",
-        # The blue/green cutover's timing knobs, read only by ./sensable (blue-green-standup.md).
+        # The blue/green cutover's knobs, read only by ./sensable: its timing (blue-green-standup.md)
+        # and its backup before a migration (cutover-backup.md).
+        "CUTOVER_BACKUP",
         "CUTOVER_TIMEOUT",
         "POLL_INTERVAL",
         "QUIESCE_TIMEOUT",

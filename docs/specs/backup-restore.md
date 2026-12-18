@@ -209,7 +209,8 @@ path (it inherits it from the same base), and how the real Zigbee2MQTT behaves w
 - Encrypting the archive, or moving it off the host: the operator's tool does that
   (hardware-day.md).
 - A backup taken during a `cutover` (`active_color` neutral): nothing here changes the cutover.
-- Backing up as part of `cutover` (#233).
+- Backing up as part of `cutover`: [cutover-backup.md](cutover-backup.md) runs this backup there
+  (#233).
 - Keeping `backups/` out of the Docker build context (#253). Until it lands, a `./sensable build`
   sends `backups/`, staging directories included, to the Docker daemon, as it does today.
 - Restoring across a TimescaleDB major-version change: a physical copy restores on the image that

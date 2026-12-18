@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,9 @@ case "$*" in
   "compose config --quiet") ;;
   "compose ps -q app-blue") echo cid-blue ;;
   "compose ps -q app-green") echo cid-green ;;
+  # backup's look at what is running; FAKE_RUNNING_FAIL fails it, a step backup never wraps in die.
+  "compose ps --services --status running")
+    [[ -n "${FAKE_RUNNING_FAIL:-}" ]] && { echo "cannot connect to the Docker daemon" >&2; exit 1; } ;;
   # FAKE_RENDERER: the project has a pomerium-render container (running or stopped).
   "compose ps -aq pomerium-render")
     [[ -n "${FAKE_PS_FAIL:-}" ]] && { echo "invalid compose project" >&2; exit 1; }
@@ -70,6 +74,8 @@ if [[ "$1 $2 $3" == "compose exec -T" ]]; then
     if [[ "$color" == "$cur" ]]; then echo "role=active ready=1 echo=$fecho"
     else echo "role=parked ready=0 echo=$fecho"; fi
   elif [[ "$sub" == migration-pending ]]; then
+    # FAKE_MIGRATION=fail: the question itself fails, as an exec into a broken container does.
+    [[ "${FAKE_MIGRATION:-}" == fail ]] && { echo "exec failed" >&2; exit 1; }
     echo "${FAKE_MIGRATION:-current}"
   fi
 fi
@@ -421,3 +427,85 @@ def test_cutover_hard_stops_an_old_color_that_will_not_park(tmp_path: Path) -> N
     assert any("compose stop app-blue" in c for c in cs)  # hard confirm
     assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
     assert "app-green" in (work / "data" / "ingress" / "nginx.conf").read_text()
+
+
+# ---- cutover backs up before a migration (docs/specs/cutover-backup.md) ----
+def _archives(work: Path) -> list[Path]:
+    return sorted((work / "backups").glob("sensable-*.tar.gz"))
+
+
+def _archived_color(archive: Path) -> str:
+    with tarfile.open(archive) as t:
+        f = t.extractfile("data/deploy/active_color")
+        assert f is not None
+        return f.read().decode()
+
+
+def _backup_ps(c: str) -> bool:
+    return c == "compose ps --services --status running"
+
+
+def test_cutover_backs_up_before_the_quiesce_when_the_target_will_migrate(tmp_path: Path) -> None:
+    # Criterion 1.
+    work = _repo(tmp_path)  # active blue -> green
+    r, lines = run(work, "cutover", "green", FAKE_MIGRATION="pending")
+    assert r.returncode == 0, r.stderr
+    assert "migration pending for green: backing up first" in r.stdout
+    archives = _archives(work)
+    assert len(archives) == 1
+    assert _archived_color(archives[0]) == "blue\n"  # taken while the old color was active
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+    pairs = calls_with_ac(lines)
+    backup_at = next(i for i, (_, c) in enumerate(pairs) if _backup_ps(c))
+    neutral_at = next(i for i, (ac, _) in enumerate(pairs) if ac == "none")
+    assert backup_at < neutral_at
+    assert all(ac == "blue" for ac, _ in pairs[:neutral_at])
+
+
+def test_cutover_backs_up_when_it_cannot_ask_about_migrations(tmp_path: Path) -> None:
+    # Criterion 2.
+    work = _repo(tmp_path)
+    r, _ = run(work, "cutover", "green", FAKE_MIGRATION="fail")
+    assert r.returncode == 0, r.stderr
+    assert "could not check migrations for green: backing up first" in r.stdout
+    assert len(_archives(work)) == 1
+
+
+def test_cutover_takes_no_backup_when_the_target_will_not_migrate(tmp_path: Path) -> None:
+    # Criterion 3.
+    for i, answer in enumerate(["current", "ahead"]):
+        work = _repo(tmp_path / str(i))
+        r, lines = run(work, "cutover", "green", FAKE_MIGRATION=answer)
+        assert r.returncode == 0, (answer, r.stderr)
+        assert _archives(work) == [], answer
+        assert not any(_backup_ps(c) for c in calls(lines)), answer
+        assert "migration-pending" in " ".join(calls(lines)), answer  # it did ask
+        assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+
+
+def test_cutover_stops_before_the_quiesce_when_the_backup_fails(tmp_path: Path) -> None:
+    # Criterion 4: the failing step calls no die, so only errexit can stop the cutover.
+    work = _repo(tmp_path)
+    r, lines = run(work, "cutover", "green", FAKE_MIGRATION="pending", FAKE_RUNNING_FAIL="1")
+    assert r.returncode != 0
+    assert "cannot connect to the Docker daemon" in r.stderr
+    assert (work / "data" / "deploy" / "active_color").read_text() == "blue\n"
+    assert "app-blue" in (work / "data" / "ingress" / "nginx.conf").read_text()
+    assert not any(ac == "none" for ac, _ in calls_with_ac(lines))
+    assert _archives(work) == []
+
+
+def test_cutover_backup_opt_out(tmp_path: Path) -> None:
+    # Criterion 5.
+    work = _repo(tmp_path / "off")
+    r, lines = run(work, "cutover", "green", FAKE_MIGRATION="pending", SENSABLE_CUTOVER_BACKUP="0")
+    assert r.returncode == 0, r.stderr
+    assert not any("migration-pending" in c for c in calls(lines))
+    assert _archives(work) == []
+    assert (work / "data" / "deploy" / "active_color").read_text() == "green\n"
+
+    work = _repo(tmp_path / "bad")
+    r, lines = run(work, "cutover", "green", FAKE_MIGRATION="pending", SENSABLE_CUTOVER_BACKUP="no")
+    assert r.returncode != 0
+    assert "SENSABLE_CUTOVER_BACKUP" in r.stderr
+    assert calls(lines) == ["compose version --short"]
