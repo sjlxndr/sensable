@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **A push when pairing opens.** When Zigbee2MQTT starts letting new devices join, from Sensable,
-  its own frontend or `./sensable pair`, every admin with push on gets a notification, except the
-  admin who opened it from Sensable ([spec](docs/specs/pairing-push.md), #58).
+  its own frontend or `./sensable pair`, every admin with push on and a subscribed browser gets a
+  notification, except the admin who opened it from Sensable ([spec](docs/specs/pairing-push.md), #58).
 - **The site's location from this device.** In Site settings, "Use this device's location" fills
   in the latitude and longitude that sunrise and sunset events need, rounded to about 1 km, for an
   admin to check and save. The app's pages may now ask the browser for location; the browser

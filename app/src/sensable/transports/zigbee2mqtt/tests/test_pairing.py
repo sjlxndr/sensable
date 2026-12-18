@@ -659,3 +659,32 @@ def test_an_expired_record_names_nobody(
     clock[0] += bridge.request_timeout + 5.1
     info(c, True)
     assert got == [("Zigbee2MQTT", None)]
+
+
+@pytest.mark.parametrize("failure", ["timeout", "broken"])
+def test_an_unanswered_request_names_nobody(
+    paired: tuple[TestClient, FakeZ2M], failure: str
+) -> None:
+    c, fake = paired
+    got = openings(c)
+    info(c, False)
+    if failure == "timeout":
+        fake.silent = True
+        c.app.state.svc.transports.running(T).request_timeout = 0.05  # type: ignore[attr-defined]
+    else:
+        fake.broken = True
+    assert c.post(PERMIT, json={"time": 60}).status_code in (503, 504)
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]
+
+
+def test_turning_pairing_off_clears_the_record(paired: tuple[TestClient, FakeZ2M]) -> None:
+    c, _ = paired
+    got = openings(c)
+    feed(c, f"{T}/bridge/state", {"state": "online"})
+    managed(c)
+    info(c, False)
+    assert c.post(PERMIT, json={"time": 60}).status_code == 200
+    assert c.patch(FEATURES, json={"pairing": False}).status_code == 200
+    info(c, True)
+    assert got == [("Zigbee2MQTT", None)]

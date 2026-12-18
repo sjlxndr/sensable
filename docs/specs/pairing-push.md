@@ -51,8 +51,11 @@ opens. A push makes an opening visible to every admin who did not start it.
    the alert filters (`min_severity`, `resolved`, `muted_rules`, `muted_locations`): it is not an
    alert. It neither counts against nor is stopped by the hourly cap on alert pushes, and does not
    add to the "more alerts suppressed" count. Instead, at most one pairing push goes out per
-   transport per 60 seconds, counted from the last one that went out; an opening inside that time
-   sends nothing and is logged.
+   transport and opener (None counting as one opener) per 60 seconds, counted from the last one
+   that reached a subscription; an opening inside that time sends nothing and is logged. An
+   opening that reached nobody (the opener is the only subscribed admin) does not count, and an
+   opening by one opener never holds back one by another, so an admin's own opening cannot hide
+   one that follows it.
 6. It is sent whether or not `features.pairing` is on: with pairing off, Sensable cannot open
    the window, so any opening came from another tool.
 7. The message: title `Pairing opened`; body `<transport title> is letting new devices join. If
@@ -84,8 +87,9 @@ opens. A push makes an opening visible to every admin who did not start it.
    opener (in any case); an operator, a viewer, an admin with push off, an admin removed from
    the allowlist and an admin with no subscription get none; the alert filters, an exhausted
    alert cap and `features.pairing` off do not stop it; it leaves the alert cap and the
-   suppressed count unchanged; a second opening within 60 seconds sends nothing and is logged,
-   and one after 60 seconds sends again; with no VAPID key nothing is sent.
+   suppressed count unchanged; a second opening within 60 seconds by the same opener sends
+   nothing and is logged, and one after 60 seconds sends again; an opening that reached nobody,
+   or one by another opener, does not hold back the next; with no VAPID key nothing is sent.
 4. **Contract text.** transports.md's event table lists `PairingOpened`, its lead-in no longer
    says every event names a device, and its "Amended by" line points here; the `Event` union in
    `app/src/sensable/transports/__init__.py` holds it with a docstring; ADR-0015's Deferred item
@@ -116,6 +120,9 @@ None.
 - One record, the latest request's: two admins opening pairing within seconds of each other is
   not likely on a site this size, and the worst case is one admin missing a push about an
   opening another admin made.
+- A request that only extends a window already open leaves the record unused; if the window
+  closes and something else opens it within the record's 35 seconds, that opening is taken for
+  the admin's. Rare, and it costs that one admin one push.
 - Whether a router-scoped request (`device` in the payload) makes Zigbee2MQTT publish
   `permit_join: true` is not checked here; if it does not, the record expires unused.
 - Awaited in the message loop, as alert pushes already are: an opening is a rare message.
@@ -131,7 +138,9 @@ services that alert pushes already use, through `Notifier.send` and its checks. 
 apart from the transport's `title`, a constant in the transport's code.
 
 - A `bridge/info` that flips `permit_join` again and again sends at most one push a minute per
-  transport (Behavior 5), and cannot consume the alert cap.
+  transport and opener (Behavior 5), and cannot consume the alert cap. An admin's own opening,
+  which reaches nobody or other admins only, does not hold back the push for an opening that
+  follows it.
 - A stolen admin session that opens pairing through Sensable notifies every admin but the one
   whose session it is. That admin learns of it only from the audit log. This follows from the
   recipients decision (Assumptions).

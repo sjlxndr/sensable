@@ -195,7 +195,8 @@ class Notifier:
         self.subject = settings.vapid_subject or settings.public_origin
         self._sent: dict[str, deque[float]] = defaultdict(deque)
         self._suppressed: dict[str, int] = defaultdict(int)
-        self._pairing_sent: dict[str, float] = {}  # transport title -> monotonic time
+        # (transport title, opener) -> monotonic time of the last pairing push that went out
+        self._pairing_sent: dict[tuple[str, str | None], float] = {}
 
     @property
     def enabled(self) -> bool:
@@ -253,14 +254,14 @@ class Notifier:
         if not self.enabled:
             return
         now = time.monotonic()
-        last = self._pairing_sent.get(transport)
+        opener = ev.opener.lower() if ev.opener else None
+        last = self._pairing_sent.get((transport, opener))
         if last is not None and now - last < PAIRING_EVERY:
             log.info(
                 "pairing opened again within a minute; no push", extra={"transport": transport}
             )
             return
-        self._pairing_sent[transport] = now
-        opener = ev.opener.lower() if ev.opener else None
+        sent = False
         msg = {
             "title": "Pairing opened",
             "body": f"{transport} is letting new devices join. If you did not open it, close it.",
@@ -274,6 +275,9 @@ class Notifier:
                 continue
             for sub in await self.storage.list_push_subscriptions(user["id"]):
                 await self.send(sub, msg)
+                sent = True
+        if sent:
+            self._pairing_sent[(transport, opener)] = now
 
     async def send(
         self, sub: dict[str, Any], message: dict[str, Any], urgency: str = "normal"

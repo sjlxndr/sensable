@@ -183,3 +183,21 @@ def test_the_event_is_never_refused_or_counted_as_dropped(s: Stack) -> None:
         for m in metric.samples
     }
     assert after == before
+
+
+def test_an_opening_that_reached_nobody_does_not_hold_back_the_next(s: Stack) -> None:
+    s.user("admin@example.com", subs=0)
+    s.open()  # no admin has a subscribed browser yet
+    assert s.sent == []
+    s.user("admin@example.com")
+    s.open()  # within the minute, by the same (unknown) opener
+    assert s.to() == ["admin@example.com/0"]
+
+
+def test_an_admins_own_opening_does_not_hold_back_another_openers(s: Stack) -> None:
+    s.user("admin@example.com")
+    s.user("second@example.com")
+    s.open("admin@example.com")
+    assert s.to() == ["second@example.com/0"]
+    s.open()  # within the minute, but someone else opened it
+    assert sorted(s.to()[1:]) == ["admin@example.com/0", "second@example.com/0"]
