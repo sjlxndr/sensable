@@ -25,6 +25,14 @@ def test_security_headers(client: TestClient) -> None:
     assert r.headers["cache-control"] == "no-store"
 
 
+def test_permissions_policy_lets_the_app_alone_ask_for_location(client: TestClient) -> None:
+    # The header is the property (docs/specs/site-location-from-browser.md, criterion 6).
+    r = client.get("/api/v1/site")
+    assert r.headers["permissions-policy"] == (
+        "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+    )
+
+
 def test_unauthenticated_and_unlisted(client: TestClient) -> None:
     assert client.get("/api/v1/site", headers={"X-Test-User": ""}).status_code == 401
     r = client.get("/api/v1/site", headers={"X-Test-User": "nobody@example.com"})

@@ -244,6 +244,138 @@ test('saving sends the latitude and longitude as numbers, and clearing them send
   });
 });
 
+// docs/specs/site-location-from-browser.md. A fake of the browser's location API: each call is held
+// until the test answers it, with a position or an error carrying the real codes.
+type Answer = { ok: (p: GeolocationPosition) => void; fail: (e: GeolocationPositionError) => void };
+let located: Answer[];
+const locate = vi.fn();
+
+function withLocation(): void {
+  located = [];
+  locate.mockReset().mockImplementation((ok, fail) => located.push({ ok, fail }));
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: { getCurrentPosition: locate },
+  });
+}
+
+const position = (latitude: number, longitude: number) =>
+  ({ coords: { latitude, longitude, accuracy: 50 }, timestamp: 0 }) as GeolocationPosition;
+const failure = (code: number) =>
+  ({
+    code,
+    message: '',
+    PERMISSION_DENIED: 1,
+    POSITION_UNAVAILABLE: 2,
+    TIMEOUT: 3,
+  }) as GeolocationPositionError;
+
+const useLocation = () => naming().getByRole('button', { name: "Use this device's location" });
+const field = (label: string) => naming().getByLabelText(label) as HTMLInputElement;
+
+async function answerCall(i: number, answer: (a: Answer) => void): Promise<void> {
+  answer(located[i]);
+  await settle();
+}
+
+test("the device's location fills the fields rounded, and only the save sends them", async () => {
+  answer.site_source = 'database';
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  expect(locate).toHaveBeenCalledTimes(1);
+  expect(locate.mock.calls[0][2]).toEqual({
+    enableHighAccuracy: false,
+    timeout: 15000,
+    maximumAge: 600000,
+  });
+  await answerCall(0, (a) => a.ok(position(12.34567, -45.67891)));
+  expect(field('Latitude').value).toBe('12.35');
+  expect(field('Longitude').value).toBe('-45.68');
+  expect(screen.getByRole('status').textContent).toBe(
+    "Filled in from this device's location. Save to keep it.",
+  );
+  expect(calls.send).not.toHaveBeenCalled();
+  answer.site = { ...answer.site, latitude: 12.35, longitude: -45.68 };
+  await fireEvent.click(naming().getByRole('button', { name: 'Save name, time zone and location' }));
+  await settle();
+  expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
+    site: { name: 'Test Site', timezone: 'America/Chicago', latitude: 12.35, longitude: -45.68 },
+  });
+});
+
+test('rounding is the same for negatives, and a value near zero fills 0', async () => {
+  answer.site_source = 'database';
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  await answerCall(0, (a) => a.ok(position(-45.6751, 45.6751)));
+  expect(field('Latitude').value).toBe('-45.68');
+  expect(field('Longitude').value).toBe('45.68');
+  await fireEvent.click(useLocation());
+  await answerCall(1, (a) => a.ok(position(-0.001, 0.004)));
+  expect(field('Latitude').value).toBe('0');
+  expect(field('Longitude').value).toBe('0');
+  await fireEvent.click(naming().getByRole('button', { name: 'Save name, time zone and location' }));
+  await settle();
+  const body = JSON.stringify(calls.send.mock.calls.at(-1)?.[2]);
+  expect(body).toContain('"latitude":0,');
+  expect(body).toContain('"longitude":0}');
+});
+
+test('a pending request says so and ignores a second press', async () => {
+  answer.site_source = 'database';
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  expect(screen.getByRole('status').textContent).toBe('Asking this browser for its location...');
+  expect(useLocation().getAttribute('aria-disabled')).toBe('true');
+  expect((useLocation() as HTMLButtonElement).disabled).toBe(false);
+  await fireEvent.click(useLocation());
+  expect(locate).toHaveBeenCalledTimes(1);
+  await answerCall(0, (a) => a.ok(position(1.5, 2.5)));
+  expect(useLocation().getAttribute('aria-disabled')).not.toBe('true');
+});
+
+test.each([
+  [1, 'Location not shared: the browser was not allowed to give it.'],
+  [2, 'Location unavailable on this device.'],
+  [3, 'Location took too long; try again or type it.'],
+])('error code %i shows its message and keeps the fields', async (code, message) => {
+  answer.site_source = 'database';
+  answer.site = { ...answer.site, latitude: 1.25, longitude: 2.5 };
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  await answerCall(0, (a) => a.fail(failure(code)));
+  expect(naming().getByRole('alert').textContent).toBe(message);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(field('Latitude').value).toBe('1.25');
+  expect(field('Longitude').value).toBe('2.5');
+  expect(useLocation().getAttribute('aria-disabled')).not.toBe('true');
+});
+
+test('a press clears the last alert, and the last filled-in status', async () => {
+  answer.site_source = 'database';
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  await answerCall(0, (a) => a.fail(failure(1)));
+  await fireEvent.click(useLocation());
+  expect(naming().queryByRole('alert')).toBeNull();
+  await answerCall(1, (a) => a.ok(position(1.5, 2.5)));
+  await fireEvent.click(useLocation());
+  expect(screen.getByRole('status').textContent).toBe('Asking this browser for its location...');
+  await answerCall(2, (a) => a.fail(failure(2)));
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+test('while the area is in the file there is no location button', async () => {
+  withLocation();
+  await shown();
+  expect(naming().queryByRole('button', { name: "Use this device's location" })).toBeNull();
+});
+
 test('a refused name shows the reason in its group and keeps what was typed', async () => {
   answer.site_source = 'database';
   await shown();
