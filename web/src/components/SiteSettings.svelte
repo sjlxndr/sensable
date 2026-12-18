@@ -369,4 +369,8 @@
   fieldset > label:has(select) {
     justify-self: stretch;
   }
+  /* The status line stays in the page for screen readers; empty, it takes no room. */
+  section > p[role='status']:empty {
+    margin: 0;
+  }
 </style>
