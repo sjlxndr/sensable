@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: standup keeps the previous image
 
-Status: draft
+Status: implemented (PR #345)
 
 Amends [cutover-backup.md](cutover-backup.md) and [blue-green-standup.md](blue-green-standup.md):
 `standup` tags the image the active color runs before it builds, so the way back from a wrong

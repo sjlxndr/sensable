@@ -77,6 +77,8 @@ steps="$(mktemp -d "$root/.tmp/sensable-suite-steps.XXXXXX")"
 cleanup() {
   rm -rf "$steps"
   docker rm -f "$db" >/dev/null 2>&1 || true
+  # The e2e run's standup tags the image it replaces as -previous (standup-keeps-previous-image.md).
+  docker image rm "$SENSABLE_IMAGE:$SENSABLE_VERSION-previous" >/dev/null 2>&1 || true
   docker image rm "$SENSABLE_IMAGE:$SENSABLE_VERSION" >/dev/null 2>&1 || true
   rm -f "$archive"
 }

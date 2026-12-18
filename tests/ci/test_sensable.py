@@ -57,7 +57,7 @@ fi
 # query alone also finds a one-off `compose run` container; excluding those leaves the stack's own.
 # FAKE_NO_CONTAINER names a color with no container at all.
 if [[ "$1 $2" == "ps -aq" && "$*" == *"label=com.docker.compose.service=app-"* ]]; then
-  svc="${*##*label=com.docker.compose.service=}"; svc="${svc%% *}"; color="${svc#app-}"
+  all="$*"; svc="${all##*label=com.docker.compose.service=}"; svc="${svc%% *}"; color="${svc#app-}"
   [[ "$color" == "${FAKE_NO_CONTAINER:-}" ]] && exit 0
   echo "cid-$color"
   [[ "$*" == *"label=com.docker.compose.oneoff=False"* ]] || echo "cid-$color-oneoff"
