@@ -35,8 +35,9 @@ the new config takes effect only at the next `up` (issue #340).
    same `config_text`, so nothing writes setup's config back.
 2. **No container, nothing created.** A first `setup`, before any `up`, finds no renderer container
    and creates none; the `up` that follows creates it.
-3. **A failure is reported.** When that `up` fails, `cmd_setup` exits nonzero with Compose's error.
-   The files setup wrote stay as written.
+3. **A failure is reported.** When that `up` fails, or the `docker compose ps` that looks for the
+   renderer does, `cmd_setup` exits nonzero with Compose's error. The files setup wrote stay as
+   written.
 4. **A switch changes nothing in Pomerium.** `standup` and `cutover` leave the renderer alone, so
    [blue-green-standup.md](blue-green-standup.md)'s "no switch restarts Pomerium or rewrites its
    config" stays true. A release whose `config_text` renders a different file takes effect in

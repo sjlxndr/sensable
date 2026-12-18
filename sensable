@@ -195,7 +195,10 @@ cmd_setup() {
   fix_owner
   # The renderer rewrites Pomerium's config with its own code every 2 s, so it must run the image
   # setup just ran or it writes the old config back. Before the first `up` there is none to update.
-  if [[ -n "$(dc ps -aq pomerium-render)" ]]; then
+  # Assigned outside the `if`, so a failed `ps` aborts rather than reading as no renderer.
+  local renderer
+  renderer="$(dc ps -aq pomerium-render)"
+  if [[ -n "$renderer" ]]; then
     dc up -d --no-deps pomerium-render
   fi
 }

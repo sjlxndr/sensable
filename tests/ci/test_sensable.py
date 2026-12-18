@@ -33,7 +33,9 @@ case "$*" in
   "compose ps -q app-blue") echo cid-blue ;;
   "compose ps -q app-green") echo cid-green ;;
   # FAKE_RENDERER: the project has a pomerium-render container (running or stopped).
-  "compose ps -aq pomerium-render") [[ -n "${FAKE_RENDERER:-}" ]] && echo cid-render ;;
+  "compose ps -aq pomerium-render")
+    [[ -n "${FAKE_PS_FAIL:-}" ]] && { echo "invalid compose project" >&2; exit 1; }
+    [[ -n "${FAKE_RENDERER:-}" ]] && echo cid-render ;;
 esac
 # FAKE_RENDER_FAIL makes bringing the renderer up fail, as Compose does on a missing image.
 if [[ "$*" == "compose up -d --no-deps pomerium-render" && -n "${FAKE_RENDER_FAIL:-}" ]]; then
@@ -240,6 +242,15 @@ def test_setup_fails_when_the_renderer_cannot_come_up(tmp_path: Path) -> None:
     r, _ = run(work, "setup", FAKE_RENDERER="1", FAKE_RENDER_FAIL="1")
     assert r.returncode != 0
     assert "no such image" in r.stderr
+
+
+def test_setup_fails_when_it_cannot_ask_for_the_renderer(tmp_path: Path) -> None:
+    # A failed `compose ps` is an error, not "no renderer": setup must not exit 0 with the renderer
+    # left on its old image.
+    work = _repo(tmp_path)
+    r, lines = run(work, "setup", FAKE_PS_FAIL="1")
+    assert r.returncode != 0
+    assert RENDER_UP not in calls(lines)
 
 
 def test_switches_and_check_leave_the_renderer_alone(tmp_path: Path) -> None:
