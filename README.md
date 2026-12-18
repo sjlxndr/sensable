@@ -128,9 +128,10 @@ the `standup` path run `./sensable setup` after `standup`. When the new version 
 database, or `cutover` cannot tell, it first runs `./sensable backup` (`SENSABLE_CUTOVER_BACKUP=0`
 skips it). If the migration turns out wrong later, `restore` that archive and `up` to go back. Both
 colors share one image tag by default, and `standup` rebuilt it, but first tagged the image the old
-color ran as `sensable:local-previous`: run `docker tag sensable:local-previous sensable:local`
-before that `up`. The next `standup` moves that tag; once it has, or where none exists, check out
-the release the old color ran and `./sensable build` instead.
+color ran as `sensable:local-previous` (`<image>-previous` under another `SENSABLE_IMAGE` or
+`SENSABLE_VERSION`): run `docker tag sensable:local-previous sensable:local` before that `up`. The
+next `standup` moves that tag; once it has, or where none exists, check out the release the old
+color ran and `./sensable build` instead.
 
 ## Configuration
 

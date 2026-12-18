@@ -55,8 +55,11 @@ if [[ "$*" == *"--filter label=com.docker.compose.service=app" ]]; then
 fi
 # standup's lookup of the active color's container by its Compose labels. Like Docker, the label
 # query alone also finds a one-off `compose run` container; excluding those leaves the stack's own.
-# FAKE_NO_CONTAINER names a color with no container at all.
+# Only project sensable (compose.yaml's `name:`) has containers. FAKE_NO_CONTAINER names a color
+# with no container at all; FAKE_LOOKUP_FAIL fails the query.
 if [[ "$1 $2" == "ps -aq" && "$*" == *"label=com.docker.compose.service=app-"* ]]; then
+  [[ -n "${FAKE_LOOKUP_FAIL:-}" ]] && { echo "cannot connect to the Docker daemon" >&2; exit 1; }
+  [[ "$*" == *"label=com.docker.compose.project=sensable "* ]] || exit 0
   all="$*"; svc="${all##*label=com.docker.compose.service=}"; svc="${svc%% *}"; color="${svc#app-}"
   [[ "$color" == "${FAKE_NO_CONTAINER:-}" ]] && exit 0
   echo "cid-$color"
@@ -345,8 +348,8 @@ def test_standup_without_an_active_container_tags_nothing(tmp_path: Path) -> Non
 
 
 def test_standup_stops_before_the_build_when_tagging_fails(tmp_path: Path) -> None:
-    # Criterion 4.
-    for switch in ("FAKE_TAG_FAIL", "FAKE_INSPECT_FAIL"):
+    # Criterion 4, and Behavior 1's failed lookup.
+    for switch in ("FAKE_TAG_FAIL", "FAKE_INSPECT_FAIL", "FAKE_LOOKUP_FAIL"):
         work = _repo(tmp_path / switch)
         r, lines = run(work, "standup", "green", **{switch: "1"})
         assert r.returncode != 0, switch
