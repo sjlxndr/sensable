@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: cutover backs up before a migration
 
-Status: draft
+Status: implemented (PR #342)
 
 Amends [blue-green-standup.md](blue-green-standup.md): its Deferred pre-migration backup is taken
 here, by `cutover`, when the target will migrate.
@@ -91,7 +91,8 @@ run it.
 
 * Keeping the old color's image under its own tag across a `standup`, so `restore` and `up` run the
   old code with no rebuild. It is a gap in `standup`, not in the backup, and a `cutover` back has it
-  too once `retire` has removed the old container.
+  too once `retire` has removed the old container. Filed as
+  [#343](https://github.com/sjlxndr/sensable/issues/343).
 
 ## Assumptions
 
