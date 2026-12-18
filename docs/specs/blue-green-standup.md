@@ -11,6 +11,9 @@ Amended by [renderer-follows-setup.md](renderer-follows-setup.md): `setup` bring
 onto the image it ran, so a release that changes `config_text` changes Pomerium's config at `setup`
 or `up`, never at a switch.
 
+Amended by [client-follows-cutover.md](client-follows-cutover.md): an open page checks for a new
+service worker each time its event stream reopens, so it moves to the new build after a cutover.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old
