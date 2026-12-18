@@ -24,11 +24,12 @@ and the service worker:
   (`injectManifest.globPatterns` in `web/vite.config.ts`), which serves them while that worker
   controls the page, whether or not the new image still has them.
 * **The API does skew.** Once a page has a registration, the browser looks for a new `sw.js` on a
-  navigation, such as the page load itself, and otherwise only on a request or a push that arrives
-  more than 24 hours after its last check (the Service Workers spec's soft update). The `register()` that
-  `web/src/main.ts` calls at load fetches nothing for a registration that already exists. The app
-  navigates on the client, so a page left open, such as a wall display, keeps running the old
-  build against the new color's API until it is reloaded or that 24-hour check comes around.
+  navigation, such as the page load itself, and otherwise only on a request or a push that
+  arrives more than 24 hours after its last check (the W3C Service Workers spec, Handle Fetch and
+  Soft Update). The `register()` that `web/src/main.ts` calls at load fetches nothing for a
+  registration that already exists (the same spec, Register). The app navigates on the client, so
+  a page left open, such as a wall display, keeps running the old build against the new color's
+  API until it is reloaded or that 24-hour check comes around.
 * **The reload itself already exists.** Once a new worker is found it takes over at once
   (`skipWaiting` and `clients.claim` in `web/src/sw.ts`), and `reloadOnServiceWorkerUpdate` reloads
   a page that was already controlled when its controller changes.
@@ -42,20 +43,23 @@ stream comes back.
 
 ## Behavior
 
-1. **A reopened event stream checks for a new build.** Each time the page's event stream opens
-   after its first open, the page asks its service worker registration for an update
-   (`ServiceWorkerRegistration.update()`). The first open asks nothing, since the page load has
-   just checked.
-2. **A new build reloads the page once; the same build changes nothing.** When the server's `sw.js`
-   differs from the one installed, the new worker installs and takes over, and the page reloads
-   through `reloadOnServiceWorkerUpdate`, once. When it is the same, the browser installs nothing
-   and the page does not reload. A cutover back to an older build is the same case: its `sw.js`
-   differs too.
-3. **A failed check is a warning.** When `update()` rejects, for example because the session expired
-   and the proxy redirected `sw.js`, the page logs a console warning, as it does for a failed
-   `register()`, and keeps running. The next reopen checks again.
-4. **No service worker, no check.** Where the page registered none (the Vite dev server, or a
-   browser without `navigator.serviceWorker`), a reopen does nothing more than it does today.
+1. **Every open of the event stream checks for a new build.** Each time the page's event stream
+   opens, the first time included, the page gets its registration with
+   `navigator.serviceWorker.getRegistration()` and asks it for an update
+   (`ServiceWorkerRegistration.update()`). The first open asks too: the load's own check may not
+   have run, as when the page loaded offline from the precached shell, and one more `sw.js`
+   request costs nothing that matters.
+2. **A new build reloads a controlled page once; the same build changes nothing.** When the
+   server's `sw.js` differs from the one installed, the new worker installs and takes over. A page
+   that a worker controlled when it loaded then reloads through `reloadOnServiceWorkerUpdate`,
+   once. When `sw.js` is the same, the browser installs nothing and the page does not reload. A
+   cutover back to an older build is the same case: its `sw.js` differs too.
+3. **A failed check is a warning.** When `update()` rejects, for example on a 503 during the
+   cutover's pause or a network drop, the page logs a console warning, as it does for a failed
+   `register()`, and keeps running. The next open checks again.
+4. **No service worker, no check.** Where the page has no registration (the Vite dev server, where
+   `web/src/main.ts` registers none) or no `navigator.serviceWorker`, an open does nothing more than
+   it does today.
 
 ## In scope
 
@@ -64,13 +68,16 @@ stream comes back.
 
 ### Acceptance criteria
 
-1. A reopen of the event stream asks the registration for an update once; the first open does not.
-2. An update that rejects logs a warning and throws nothing, and the next reopen asks again.
-3. With no registration, and again with no `navigator.serviceWorker`, a reopen asks nothing and
+1. Every open of the event stream, the first and each reopen, asks the registration for an update
+   once.
+2. An update that rejects logs a warning and throws nothing, and the next open asks again.
+3. With no registration, and again with no `navigator.serviceWorker`, an open asks nothing and
    throws nothing.
-4. On a running stack, a page open on one build, through `standup` of a second build and `cutover`
-   to it, reloads with no user action and shows the second build's version stamp. A cutover
-   between two colors running the same image leaves the page as it was, without a reload.
+4. On a running stack, a page open on one build (a marker set on `window`), through `standup` of a
+   second build with a different `SENSABLE_BUILD_REF` and `cutover` to it, reloads with no user
+   action within 60 s of `cutover` returning: the marker is gone and the version stamp shows the
+   second build's ref. A cutover between two colors running the same image leaves the marker in
+   place 60 s after `cutover` returns.
 
 ## Out of scope
 
@@ -78,9 +85,16 @@ stream comes back.
 * A version check through the API, such as a build ref on `/api/v1/me`. The service worker already
   tells one build from another.
 * Warning before the reload. Input not yet saved is lost, as it already is when a new worker takes
-  over on its own.
-* The seconds between the ingress switch and the reload, during which the old page's resync talks to
-  the new API. Its requests fail or succeed as they do today, and the reload follows.
+  over on its own; after this change that happens at every cutover to a new build, not only at a
+  navigation.
+* A page no worker controlled at load (a hard reload, or a first visit).
+  `reloadOnServiceWorkerUpdate` takes the first worker to claim it for the initial claim and does
+  not reload, so such a page stays on its build until the next new build or the next reload.
+* A page frozen or suspended through the cutover (a backgrounded mobile tab, or the back-forward
+  cache), which may not see its stream end. It checks at its next open.
+* The time from the ingress switch to the reload: the stream's reopen (the native retry, or
+  `reconnect()`'s 10 s loop), its resync, the new worker's install, then the reload. The old page's
+  requests in that time fail or succeed as they do today.
 
 ## Deferred
 
@@ -91,5 +105,7 @@ None.
 * Criterion 4 is checked once against a running stack and recorded in the PR, not added to
   `make e2e`: an e2e test of it would build a second app image on every run, and the existing
   cutover test's probe page would lose its state to the reload.
-* The check runs on every reopen, not only after a cutover. The page cannot tell a cutover from a
+* The check runs on every open, not only after a cutover. The page cannot tell a cutover from a
   network drop, and `update()` costs one `sw.js` request.
+* The browser's own checks are as the W3C Service Workers spec words them (Register, Handle Fetch
+  and Soft Update); this design does not depend on them.

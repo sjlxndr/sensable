@@ -12,7 +12,7 @@ onto the image it ran, so a release that changes `config_text` changes Pomerium'
 or `up`, never at a switch.
 
 Amended by [client-follows-cutover.md](client-follows-cutover.md): an open page checks for a new
-service worker each time its event stream reopens, so it moves to the new build after a cutover.
+service worker each time its event stream opens, so it moves to the new build after a cutover.
 
 ## Requirement
 
