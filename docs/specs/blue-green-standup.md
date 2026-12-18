@@ -11,6 +11,9 @@ Amended by [renderer-follows-setup.md](renderer-follows-setup.md): `setup` bring
 onto the image it ran, so a release that changes `config_text` changes Pomerium's config at `setup`
 or `up`, never at a switch.
 
+Amended by [cutover-backup.md](cutover-backup.md): `cutover` runs `./sensable backup` before the
+quiesce when the target will migrate, so the Deferred pre-migration backup is taken.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old
