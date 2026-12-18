@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The app's icon, set by an admin.** Under **Admin → Site → App icon**, an admin picks one image;
+  the page draws the four sizes the installed app needs, and the manifest and the Apple touch icon
+  use them. **Use the built-in icon** puts the shipped one back ([spec](docs/specs/app-icons.md),
+  #166).
 - **A push when pairing opens.** When Zigbee2MQTT starts letting new devices join, from Sensable,
   its own frontend or `./sensable pair`, every admin with push on and a subscribed browser gets a
   notification, except the admin who opened it from Sensable ([spec](docs/specs/pairing-push.md), #58).

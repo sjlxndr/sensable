@@ -977,7 +977,10 @@ def test_an_admin_sets_the_app_icon_from_one_image(browser: Browser) -> None:
         "/icons/icon-512.png",
         "/icons/icon-maskable-512.png",
     ]
-    gone = admin.evaluate("u => fetch(u, {credentials: 'omit'}).then(r => r.status)", srcs[0])
+    # Past the browser's cache, which keeps the icon: it was served as immutable.
+    gone = admin.evaluate(
+        "u => fetch(u, {credentials: 'omit', cache: 'no-store'}).then(r => r.status)", srcs[0]
+    )
     assert gone == 404
 
 

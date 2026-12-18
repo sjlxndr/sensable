@@ -120,9 +120,10 @@ working.
 `tests/test_app_name.py`, `tests/test_remote_settings.py`, `tests/test_automations.py`,
 `tests/test_transports.py`, `tests/test_property_overrides.py`, `tests/test_firmware.py`,
 `tests/test_push_endpoints.py`, `tests/test_device_kinds.py`,
-`tests/test_automation_not_followed.py` and `tests/test_pairing_push.py`, and every kind's, type's and
-transport's tests (the `src/sensable/panels/kinds`, `src/sensable/designations/types` and
-`src/sensable/transports` directories), against the TimescaleDB image `compose.yaml` ships.
+`tests/test_automation_not_followed.py`, `tests/test_pairing_push.py` and
+`tests/test_app_icons.py`, and every kind's, type's and transport's tests (the
+`src/sensable/panels/kinds`, `src/sensable/designations/types` and `src/sensable/transports`
+directories), against the TimescaleDB image `compose.yaml` ships.
 Plain PostgreSQL is no longer tested ([storage-test-reset.md](docs/specs/storage-test-reset.md)).
 A new core storage test file joins that list there and here; a kind's or transport's tests need
 no entry. To
@@ -143,6 +144,7 @@ SENSABLE_TEST_DATABASE_URL=postgresql+asyncpg://sensable:sensable@localhost:5543
   tests/test_remote_settings.py tests/test_automations.py tests/test_transports.py \
   tests/test_property_overrides.py tests/test_firmware.py tests/test_push_endpoints.py \
   tests/test_device_kinds.py tests/test_automation_not_followed.py tests/test_pairing_push.py \
+  tests/test_app_icons.py \
   src/sensable/panels/kinds src/sensable/designations/types src/sensable/transports
 docker rm -f sensable-ts
 ```

@@ -281,6 +281,8 @@ def test_a_string_over_the_schemas_cap_is_422(c: TestClient) -> None:
     long = "A" * 699_056  # 524,292 bytes once decoded: past the cap before decoding
     r = put(c, {**body(icons()), "icon_512": long})
     assert r.status_code == 422
+    # Refused by the request schema, before any decoding.
+    assert [e["loc"] for e in r.json()["errors"]] == [["body", "icon_512"]]
     _nothing_written(c)
 
 
@@ -310,8 +312,21 @@ def test_exactly_512_kib_is_accepted(c: TestClient) -> None:
         png(191, 192),
         png(512, 512),
         b"\x89PNG\r\n\x1a\n",
+        # The right size in the right place, with a wrong signature or a wrong first chunk.
+        b"\x89PNX\r\n\x1a\n" + png(192, 192)[8:],
+        png(192, 192)[:12] + b"IDAT" + png(192, 192)[16:],
     ],
-    ids=["gif", "no-signature", "no-ihdr", "short", "narrow", "another-size", "signature-only"],
+    ids=[
+        "gif",
+        "no-signature",
+        "no-ihdr",
+        "short",
+        "narrow",
+        "another-size",
+        "signature-only",
+        "wrong-signature",
+        "wrong-first-chunk",
+    ],
 )
 def test_an_icon_that_is_not_a_png_of_its_size_is_422_naming_it(c: TestClient, data: bytes) -> None:
     r = put(c, {**body(icons()), "icon_192": base64.b64encode(data).decode()})

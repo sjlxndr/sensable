@@ -98,7 +98,7 @@
         ? 'An icon an admin set is in force.'
         : 'The built-in icon is in force.'}
   </p>
-  <label class="row">
+  <label class="row file">
     Image
     <input
       bind:this={input}
@@ -124,6 +124,15 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     justify-items: start;
+    /* A fieldset is as wide as its widest content by default; a file input is wide. */
+    min-width: 0;
+  }
+  .file {
+    max-width: 100%;
+  }
+  input[type='file'] {
+    max-width: 100%;
+    min-width: 0;
   }
   .icons {
     display: flex;

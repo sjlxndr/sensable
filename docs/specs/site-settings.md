@@ -19,7 +19,8 @@ for other users, what the API refuses, and what is left for later.
   chose. This spec stores only the keys a user sends from now on (Behavior 3), and strips the
   built-in defaults from rows saved before it, once (Behavior 4).
 * T5 includes icons, and C6 asks that every setting earn its cost. Icons need an upload, size
-  checks and resizing; they are deferred to their own decision (Deferred).
+  checks and resizing; they are deferred to their own decision (Deferred). Superseded:
+  [app-icons.md](app-icons.md) settles them.
 
 ## Problem
 
@@ -81,7 +82,8 @@ for other users, what the API refuses, and what is left for later.
      no-cache` and type `application/manifest+json`. It is today's manifest: `id` `/` (fixed,
      so a change is never read as a new app), `start_url` and `scope` `/`, `display`
      `standalone`, `orientation` `any`, `background_color` `#0f1416`, and the three icons
-     `web/public/icons` holds (192 and 512 pixels, and the 512 pixel maskable one), with
+     `web/public/icons` holds (192 and 512 pixels, and the 512 pixel maskable one; superseded
+     by [app-icons.md](app-icons.md), which lists an admin's set when one is stored), with
      `name` and `short_name` the site name `GET /site` answers, and the description and theme
      color in force. Like today's file it needs no session: browsers fetch it without
      credentials, and Pomerium's public route for it stays.
@@ -187,9 +189,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 
 ## Deferred
 
-* T5's icons: an upload needs a decision on resizing (a server-side image library in the app
-  image, or one upload per size) before it is specified
-  ([#166](https://github.com/sjlxndr/zbui/issues/166)).
+* T5's icons: settled by [app-icons.md](app-icons.md), drawn in the browser from one image
+  ([#166](https://github.com/sjlxndr/sensable/issues/166)).
 
 ## Assumptions
 

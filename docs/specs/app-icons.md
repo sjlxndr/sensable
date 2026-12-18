@@ -1,6 +1,6 @@
 # Spec: admin-set app icons
 
-Status: draft
+Status: implemented (PR #352)
 
 Amends [site-settings.md](site-settings.md): it settles that spec's Deferred item, T5's icons
 ([#166](https://github.com/sjlxndr/sensable/issues/166)), and supersedes what its Behavior 6
