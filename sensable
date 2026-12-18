@@ -432,11 +432,30 @@ cmd_up() {
   dc ps
 }
 
+# The image the active color runs is about to lose its tag to the build, so name it <image>-previous:
+# restoring a cutover's backup then runs it again (docs/specs/standup-keeps-previous-image.md).
+# Called as a bare statement, so errexit stops the standup at a failed lookup, inspect or tag.
+tag_previous() {
+  local a="$1" prev id img
+  prev="$(image)-previous"
+  id="$(docker ps -aq --filter "label=com.docker.compose.project=$(compose_project)" \
+    --filter "label=com.docker.compose.service=app-$a" \
+    --filter "label=com.docker.compose.oneoff=False")"
+  if [[ -z "$id" ]]; then
+    echo "app-$a has no container; $prev left as it was"
+    return 0
+  fi
+  img="$(docker inspect --format '{{.Image}}' "$id")"
+  docker tag "$img" "$prev"
+  echo "tagged app-$a's image as $prev"
+}
+
 cmd_standup() {
   local c="${1:-$(other_color "$(active_color)")}"
   [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable standup [blue|green]"
   [[ "$c" != "$(active_color)" ]] || die "$c is already the active color; nothing to stand up"
   ensure_files
+  tag_previous "$(active_color)"
   use_profiles "$c"
   dc build "app-$c"
   dc up -d --no-deps "app-$c"   # only this color; Pomerium, the renderer and the ingress are untouched

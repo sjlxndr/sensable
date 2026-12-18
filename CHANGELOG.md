@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
   new version will migrate the database, or it cannot tell, so a migration found wrong later can
   be undone with `restore`. `SENSABLE_CUTOVER_BACKUP=0` skips it
   ([spec](docs/specs/cutover-backup.md)).
+- **The old version's image is kept.** `./sensable standup` tags the image the running color uses
+  as `sensable:local-previous` (by default) before it builds, so going back after a wrong
+  migration is `restore`, a `docker tag` and `up`, with no rebuild
+  ([spec](docs/specs/standup-keeps-previous-image.md), #343).
 - **Device kinds.** Admins add kinds such as Light on the Administration page and give one to any
   device that reports a number or an on/off value, bulbs included, from its Designation. Charts
   shade the periods a device of a kind is on, as they do for a powered appliance

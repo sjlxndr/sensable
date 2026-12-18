@@ -6,6 +6,10 @@ Status: implemented (PR #342)
 Amends [blue-green-standup.md](blue-green-standup.md): the pre-migration backup it deferred is
 taken here, by `cutover`, when the target will migrate or cannot tell.
 
+Amended by [standup-keeps-previous-image.md](standup-keeps-previous-image.md): `standup` tags the
+image the old color runs as `<image>-previous`, so Behavior 5's way back is a retag of it rather than
+a rebuild.
+
 ## Audience
 
 The operator running `./sensable cutover`, and whoever next changes `cmd_cutover` or `cmd_backup`
@@ -45,8 +49,10 @@ run it.
    color (or `none` after an interrupted cutover, which `up` recovers from the archive's ingress
    config), so `restore` and then `up` starts the old color on that database. It starts the old
    color's code only while the old color's image is still tagged: by default both colors share one
-   tag (`SENSABLE_VERSION`, compose.yaml), which `standup` rebuilt for the new code. Otherwise the
-   way back is to check out the release the old color ran and `./sensable build` before `up`.
+   tag (`SENSABLE_VERSION`, compose.yaml), which `standup` rebuilt for the new code, so the way back
+   is to retag the `<image>-previous` that `standup` kept (standup-keeps-previous-image.md) before
+   `up`. Where there is none, it is to check out the release the old color ran and
+   `./sensable build` before `up`.
 
 ## In scope
 
@@ -89,10 +95,7 @@ run it.
 
 ## Deferred
 
-* Keeping the old color's image under its own tag across a `standup`, so `restore` and `up` run the
-  old code with no rebuild. It is a gap in `standup`, not in the backup, and a `cutover` back has it
-  too once `retire` has removed the old container. Filed as
-  [#343](https://github.com/sjlxndr/sensable/issues/343).
+None.
 
 ## Assumptions
 

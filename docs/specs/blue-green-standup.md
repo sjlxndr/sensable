@@ -19,6 +19,10 @@ Amended by [client-follows-cutover.md](client-follows-cutover.md): an open page 
 service worker each time its event stream opens, so it moves to the new build after a cutover; the
 asset and API skew this spec deferred is settled there.
 
+Amended by [standup-keeps-previous-image.md](standup-keeps-previous-image.md): `standup` tags the
+image the active color runs as `<image>-previous` before it builds, so the old code outlives its
+container.
+
 ## Requirement
 
 The owner, 2026-12-09: "build a blue/green standup process so that I switch cleanly between old

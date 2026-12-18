@@ -301,6 +301,17 @@ def test_suite_skips_everything_after_gitleaks_on_a_docs_only_head(suite):
     assert started and all("gitleaks" in line for line in started), log
 
 
+def test_suite_cleanup_removes_the_previous_tag_its_standup_leaves(suite):
+    # docs/specs/standup-keeps-previous-image.md, criterion 6: the e2e run's standup tags
+    # sensable:suite-<sha>-previous, which would otherwise hold the suite's image on disk.
+    clone, env, run = suite
+    edit_readme(clone)
+    sha = commit_all(clone, env, "docs")[:12]
+    r, log = run()
+    assert r.returncode == 0, r.stderr
+    assert f"docker image rm sensable:suite-{sha}-previous" in log.splitlines(), log
+
+
 @pytest.mark.parametrize("change", [True, False], ids=["non-markdown", "mains-tree"])
 def test_suite_goes_past_gitleaks_on_any_other_head(suite, change):
     clone, env, run = suite
