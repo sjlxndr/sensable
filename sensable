@@ -193,6 +193,14 @@ cmd_setup() {
   docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" -w /work \
     --entrypoint sensable "$(image)" setup --root /work
   fix_owner
+  # The renderer rewrites Pomerium's config with its own code every 2 s, so it must run the image
+  # setup just ran or it writes the old config back. Before the first `up` there is none to update.
+  # Assigned outside the `if`, so a failed `ps` aborts rather than reading as no renderer.
+  local renderer
+  renderer="$(dc ps -aq pomerium-render)"
+  if [[ -n "$renderer" ]]; then
+    dc up -d --no-deps pomerium-render
+  fi
 }
 
 cmd_check() {

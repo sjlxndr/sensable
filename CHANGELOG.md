@@ -42,6 +42,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Pomerium's config after setup.** `./sensable setup` brings the `pomerium-render` service onto
+  the image it ran. Before, the renderer kept the image it was created with and wrote its own
+  config back within 2 s, so a release's change to Pomerium's config waited for the next `up`
+  (#340, [spec](docs/specs/renderer-follows-setup.md)).
 - **jwt-header and Pomerium.** Under `SENSABLE_AUTH_VERIFIER=jwt-header`, setup now gives Pomerium
   a config with every route public but `/metrics`, rather than none, which stopped Pomerium on a
   fresh install and left an earlier sign-in config serving after a switch (#270).
