@@ -36,6 +36,15 @@ vi.mock('../lib/api', async (actual) => ({
             units: { temperature: 'celsius' },
             retention: { raw_messages: '14d', readings: '90d' },
             units_retention_source: 'config',
+            icons: {
+              source: 'built-in',
+              urls: {
+                icon_192: '/icons/icon-192.png',
+                icon_512: '/icons/icon-512.png',
+                maskable_512: '/icons/icon-maskable-512.png',
+                apple_180: '/icons/apple-touch-icon.png',
+              },
+            },
           }
         : [],
     ),

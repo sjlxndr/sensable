@@ -34,7 +34,7 @@
   });
 
   $effect(() => {
-    if (app.site) applyBranding(document, app.site.branding);
+    if (app.site) applyBranding(document, app.site.branding, app.site.apple_touch_icon);
   });
 
   // The system's theme until /me arrives, then the user's (docs/specs/user-prefs.md, rule 8).

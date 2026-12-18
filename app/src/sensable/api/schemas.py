@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import unicodedata
 from datetime import datetime, timedelta
 from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
@@ -281,6 +283,10 @@ class SiteOut(BaseModel):
     version: str
     branding: Branding = Field(
         description="How the installed app presents itself (docs/specs/site-settings.md)."
+    )
+    apple_touch_icon: str = Field(
+        description="The URL of the Apple touch icon in force: the built-in file, or the one an "
+        "admin set (docs/specs/app-icons.md)."
     )
 
 
@@ -1009,6 +1015,49 @@ class Branding(BaseModel):
     theme_color: str
 
 
+class IconUrls(BaseModel):
+    icon_192: str
+    icon_512: str
+    maskable_512: str
+    apple_180: str
+
+
+class SiteIconsOut(BaseModel):
+    source: Literal["built-in", "uploaded"] = Field(
+        description="`built-in` while the files the app ships are in force; `uploaded` once an "
+        "admin has set icons (docs/specs/app-icons.md)."
+    )
+    urls: IconUrls = Field(description="Each icon's URL in force; readable without a session.")
+
+
+# 512 KiB as standard base64 (docs/specs/app-icons.md, Behavior 3).
+ICON_BASE64 = Annotated[StrictStr, Field(max_length=699_052)]
+
+
+class SiteIconsIn(BaseModel):
+    """The four app icons, each a PNG of its size in standard base64."""
+
+    model_config = {"extra": "forbid"}
+    icon_192: ICON_BASE64 = Field(description="192 by 192 pixels.")
+    icon_512: ICON_BASE64 = Field(description="512 by 512 pixels.")
+    maskable_512: ICON_BASE64 = Field(
+        description="512 by 512 pixels, drawn to be cropped (purpose `maskable`)."
+    )
+    apple_180: ICON_BASE64 = Field(description="180 by 180 pixels, the Apple touch icon.")
+
+    @field_validator("*")
+    @classmethod
+    def _base64(cls, v: str) -> str:
+        try:
+            base64.b64decode(v, validate=True)
+        except binascii.Error:
+            raise ValueError("must be standard base64") from None
+        return v
+
+    def decoded(self) -> dict[str, bytes]:
+        return {name: base64.b64decode(v) for name, v in self.model_dump().items()}
+
+
 class SiteValues(BaseModel):
     name: str
     timezone: str
@@ -1074,6 +1123,7 @@ class SiteSettingsOut(BaseModel):
         description="`config` while config/sensable.yaml sets the unit and retention; `database` "
         "once an admin has moved them into Sensable (`POST /site/units-retention/import`)."
     )
+    icons: SiteIconsOut = Field(description="The app icons in force (docs/specs/app-icons.md).")
 
 
 def _one_line(v: str | None) -> str | None:

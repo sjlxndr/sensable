@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import struct
 import subprocess
 import time
+import zlib
 from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -867,6 +869,116 @@ def test_site_defaults_reach_a_user_and_the_manifest(browser: Browser) -> None:
 
     save("system", "Sensor monitoring and alerts")
     expect(html).not_to_have_attribute("style", re.compile("color-scheme"), timeout=10000)
+
+
+def _solid_png(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
+    """A real PNG of one color."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    row = b"\x00" + bytes(rgb) * width
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
+    )
+
+
+# Decodes a served icon in the page, without a session, and reads the given pixels as RGBA.
+PIXELS = """async ([url, points]) => {
+  const r = await fetch(url, {credentials: 'omit'});
+  const image = await createImageBitmap(await r.blob());
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  return {
+    status: r.status,
+    type: r.headers.get('content-type'),
+    size: [image.width, image.height],
+    px: points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data)),
+  };
+}"""
+
+
+def _near(got: list[int], want: tuple[int, int, int, int]) -> bool:
+    return all(abs(g - w) <= 3 for g, w in zip(got, want, strict=True))
+
+
+def test_an_admin_sets_the_app_icon_from_one_image(browser: Browser) -> None:
+    """app-icons.md criteria 7 and 8: an admin picks a 2:1 image of one color; the four icons are
+    drawn in the page, saved, named by the manifest and served without a session, each a square
+    of its size with the image placed as Behavior 2 says. Puts the built-in icon back."""
+    red, theme = (200, 30, 30, 255), (15, 20, 22, 255)  # theme: the built-in #0f1416
+    admin = login(browser, "you@example.com")
+    expect(admin.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+    assert (
+        admin.evaluate("fetch('/api/v1/site').then(r=>r.json())")["branding"]["theme_color"]
+        == "#0f1416"
+    )
+    admin.goto(f"{BASE}/admin")
+    group = admin.get_by_role("region", name="Site").get_by_role("group", name="App icon")
+    group.get_by_label("Image").set_input_files(
+        {"name": "wide.png", "mimeType": "image/png", "buffer": _solid_png(200, 100, red[:3])}
+    )
+    previews = group.get_by_role("img", name=re.compile("^New "))
+    expect(previews).to_have_count(4)
+    # The previews are data: URLs, which the page's CSP allows: each one decoded.
+    for i in range(4):
+        expect(previews.nth(i)).to_have_js_property("complete", True)
+        assert previews.nth(i).evaluate("img => img.naturalWidth") > 0
+    group.get_by_role("button", name="Save app icon").click()
+    expect(group.get_by_role("status")).to_have_text("App icon saved.")
+    group.screenshot(path=SHOTS / "app-icon.png")
+
+    manifest = admin.evaluate(
+        "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
+    )
+    srcs = [i["src"] for i in manifest["icons"]]
+    assert all(src.startswith("/icons/site/") for src in srcs), srcs
+    urls = admin.evaluate("fetch('/api/v1/site/settings').then(r=>r.json())")["icons"]["urls"]
+    assert srcs == [urls["icon_192"], urls["icon_512"], urls["maskable_512"]]
+
+    def icon(name: str, points: list[tuple[int, int]]) -> dict[str, object]:
+        got: dict[str, object] = admin.evaluate(PIXELS, [urls[name], points])
+        assert got["status"] == 200 and got["type"] == "image/png", (name, got)
+        return got
+
+    assert icon("icon_192", [])["size"] == [192, 192]
+    # 512 square, the image 512 x 256 from y 128: the center is the image, above it transparent.
+    got = icon("icon_512", [(256, 256), (256, 64)])
+    assert got["size"] == [512, 512]
+    center, band = got["px"]  # type: ignore[misc]
+    assert _near(center, red) and band[3] == 0, got
+    # The 57% box spans x 111 to 401; on the center line, just inside it is the image, just
+    # outside it the theme color.
+    got = icon("maskable_512", [(256, 256), (116, 256), (105, 256)])
+    assert got["size"] == [512, 512]
+    center, inside, outside = got["px"]  # type: ignore[misc]
+    assert _near(center, red) and _near(inside, red) and _near(outside, theme), got
+    # 180 square, the image 180 x 90 from y 45: the band above it is the theme color.
+    got = icon("apple_180", [(90, 90), (90, 20)])
+    assert got["size"] == [180, 180]
+    center, band = got["px"]  # type: ignore[misc]
+    assert _near(center, red) and _near(band, theme), got
+    expect(admin.locator('link[rel="apple-touch-icon"]')).to_have_attribute(
+        "href", urls["apple_180"]
+    )
+
+    group.get_by_role("button", name="Use the built-in icon").click()
+    expect(group.get_by_role("status")).to_have_text("The built-in icon is back.")
+    manifest = admin.evaluate(
+        "fetch('/manifest.webmanifest',{credentials:'omit'}).then(r=>r.json())"
+    )
+    assert [i["src"] for i in manifest["icons"]] == [
+        "/icons/icon-192.png",
+        "/icons/icon-512.png",
+        "/icons/icon-maskable-512.png",
+    ]
+    gone = admin.evaluate("u => fetch(u, {credentials: 'omit'}).then(r => r.status)", srcs[0])
+    assert gone == 404
 
 
 def test_rename_the_site_in_sensable(browser: Browser) -> None:

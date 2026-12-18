@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     Table,
@@ -352,4 +353,12 @@ automation_events = Table(
         ondelete="CASCADE",
     ),
     sqlite_autoincrement=True,
+)
+
+# The admin-set app icons by name (docs/specs/app-icons.md); none stored means the built-in set.
+site_icons = Table(
+    "site_icons",
+    metadata,
+    Column("name", String(16), primary_key=True),
+    Column("png", LargeBinary, nullable=False),
 )

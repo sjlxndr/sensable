@@ -58,9 +58,8 @@ from .security import DOCS_CSP, SWAGGER_CSS, SWAGGER_JS, Inflight, SecurityMiddl
 log = logging.getLogger(__name__)
 
 OPENAPI_URL = "/api/v1/openapi.json"
-# The web app manifest's fixed fields; the name, description and theme color are the site's
-# (docs/specs/site-settings.md). `id` never changes, or browsers read a new app. The icons are
-# the files in web/public/icons.
+# The web app manifest's fixed fields; the name, description, theme color (docs/specs/site-settings.md)
+# and icons (docs/specs/app-icons.md) are the site's. `id` never changes, or browsers read a new app.
 MANIFEST: dict[str, Any] = {
     "id": "/",
     "start_url": "/",
@@ -68,17 +67,8 @@ MANIFEST: dict[str, Any] = {
     "display": "standalone",
     "orientation": "any",
     "background_color": "#0f1416",
-    "icons": [
-        {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-        {
-            "src": "/icons/icon-maskable-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable",
-        },
-    ],
 }
+ICON_CACHE = "public, max-age=31536000, immutable"
 
 
 @dataclass
@@ -607,13 +597,37 @@ def create_app(
             "short_name": s.site_name,
             "description": s.site_settings.branding["description"],
             "theme_color": s.site_settings.branding["theme_color"],
+            "icons": _manifest_icons(s.site_settings.icon_urls()),
         }
         return JSONResponse(
             body, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"}
         )
 
+    # Public, as the built-in icons are: browsers fetch icons without credentials. The whole
+    # prefix is taken here, ahead of the page's catch-all (docs/specs/app-icons.md, Behavior 5).
+    @app.get("/icons/site", include_in_schema=False)
+    @app.get("/icons/site/{path:path}", include_in_schema=False)
+    async def site_icon(request: Request, path: str = "") -> Response:
+        data = request.app.state.svc.site_settings.icon_file(f"/icons/site/{path}")
+        if data is None:
+            return problems.problem(404, "not found")
+        return Response(data, media_type="image/png", headers={"Cache-Control": ICON_CACHE})
+
     _mount_spa(app, settings.static_dir)
     return app
+
+
+def _manifest_icons(urls: dict[str, str]) -> list[dict[str, str]]:
+    return [
+        {"src": urls["icon_192"], "sizes": "192x192", "type": "image/png"},
+        {"src": urls["icon_512"], "sizes": "512x512", "type": "image/png"},
+        {
+            "src": urls["maskable_512"],
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable",
+        },
+    ]
 
 
 def _mount_spa(app: FastAPI, static: Path | None) -> None:
