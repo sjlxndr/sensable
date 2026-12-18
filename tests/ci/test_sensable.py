@@ -53,6 +53,26 @@ if [[ "$*" == *"--filter label=com.docker.compose.service=app" ]]; then
   [[ "$*" == *"project=sensable "* && -n "${FAKE_LEGACY_APP:-}" ]] && echo "$FAKE_LEGACY_APP"
   exit 0
 fi
+# standup's lookup of the active color's container by its Compose labels. Like Docker, the label
+# query alone also finds a one-off `compose run` container; excluding those leaves the stack's own.
+# FAKE_NO_CONTAINER names a color with no container at all.
+if [[ "$1 $2" == "ps -aq" && "$*" == *"label=com.docker.compose.service=app-"* ]]; then
+  svc="${*##*label=com.docker.compose.service=}"; svc="${svc%% *}"; color="${svc#app-}"
+  [[ "$color" == "${FAKE_NO_CONTAINER:-}" ]] && exit 0
+  echo "cid-$color"
+  [[ "$*" == *"label=com.docker.compose.oneoff=False"* ]] || echo "cid-$color-oneoff"
+  exit 0
+fi
+# The image a container runs; FAKE_INSPECT_FAIL fails it.
+if [[ "$1 $2 $3" == "inspect --format {{.Image}}" ]]; then
+  [[ -n "${FAKE_INSPECT_FAIL:-}" ]] && { echo "Error: No such object: $4" >&2; exit 1; }
+  [[ $# -eq 4 && "$4" == cid-* ]] || { echo "Error: unexpected inspect: $*" >&2; exit 1; }
+  echo "sha256:img-${4#cid-}"; exit 0
+fi
+# FAKE_TAG_FAIL fails `docker tag`.
+if [[ "$1" == tag && -n "${FAKE_TAG_FAIL:-}" ]]; then
+  echo "Error response from daemon: no such image" >&2; exit 1
+fi
 # The ingress reload; FAKE_RELOAD_FAIL makes it fail so the restore path can be tested.
 if [[ "$*" == *"ingress nginx "*"-s reload"* ]]; then
   [[ -n "${FAKE_RELOAD_FAIL:-}" ]] && exit 1
@@ -287,6 +307,50 @@ def test_standup_brings_up_only_the_idle_color_and_reports_migration(tmp_path: P
     assert any("compose up -d --no-deps app-green" in c for c in calls(lines))
     assert not any("app-blue" in c and "up -d" in c for c in calls(lines))
     assert "migration" in r.stdout.lower()
+
+
+# ---- standup-keeps-previous-image.md ----
+def _index(cs: list[str], needle: str) -> int:
+    return next(i for i, c in enumerate(cs) if needle in c)
+
+
+def test_standup_tags_the_active_colors_image_before_it_builds(tmp_path: Path) -> None:
+    # Criteria 1 and 5: the stack's own container only, tagged before the build.
+    work = _repo(tmp_path)  # active blue
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert "tag sha256:img-blue sensable:local-previous" in cs, cs
+    assert _index(cs, "tag sha256:img-blue") < _index(cs, "compose build app-green")
+    assert "tagged app-blue's image as sensable:local-previous" in r.stdout
+
+
+def test_standup_names_the_tag_after_the_app_image(tmp_path: Path) -> None:
+    # Criterion 2.
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\nSENSABLE_VERSION=v9\n")
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    assert "tag sha256:img-blue myimg:v9-previous" in calls(lines)
+
+
+def test_standup_without_an_active_container_tags_nothing(tmp_path: Path) -> None:
+    # Criterion 3.
+    work = _repo(tmp_path)  # active blue
+    r, lines = run(work, "standup", "green", FAKE_NO_CONTAINER="blue")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert not [c for c in cs if c.startswith("tag ")], cs
+    assert "app-blue has no container; sensable:local-previous left as it was" in r.stdout
+    assert any("compose up -d --no-deps app-green" in c for c in cs)
+
+
+def test_standup_stops_before_the_build_when_tagging_fails(tmp_path: Path) -> None:
+    # Criterion 4.
+    for switch in ("FAKE_TAG_FAIL", "FAKE_INSPECT_FAIL"):
+        work = _repo(tmp_path / switch)
+        r, lines = run(work, "standup", "green", **{switch: "1"})
+        assert r.returncode != 0, switch
+        assert not [c for c in calls(lines) if "build" in c], (switch, calls(lines))
 
 
 def test_retire_removes_the_idle_color_only(tmp_path: Path) -> None:
