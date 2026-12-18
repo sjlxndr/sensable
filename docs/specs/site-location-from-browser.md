@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: the site's location from the browser
 
-Status: draft
+Status: implemented (PR #346)
 
 Amends [scheduled-events.md](scheduled-events.md): the suggestion it deferred (#318) is offered
 here. Changes the `Permissions-Policy` header that `app/src/sensable/api/security.py` sends
@@ -32,8 +32,8 @@ cannot ask for it today.
    clears the group's alert and the section's status, then calls
    `navigator.geolocation.getCurrentPosition` once with `{ enableHighAccuracy: false, timeout:
    15000, maximumAge: 600000 }`. On a position it sets Latitude and Longitude to the coordinates
-   rounded with `Number(x.toFixed(2))` (half away from zero, the same for negatives; a value that
-   rounds to zero is 0, not -0), marks the group edited as typing does, and sets the section's status to
+   rounded with `Number(x.toFixed(2))` (an exact half away from zero, the same for negatives; a
+   value that rounds to zero shows and is sent as 0), marks the group edited as typing does, and sets the section's status to
    `Filled in from this device's location. Save to keep it.` Nothing is saved until the admin
    presses the group's save button.
 2. **A pending request says so and ignores further presses.** While it is pending, the status
@@ -53,8 +53,8 @@ cannot ask for it today.
 * Behaviors 1 to 3 in `web/src/components/SiteSettings.svelte`, tested in
   `web/src/components/SiteSettings.test.ts`.
 * Behavior 4 in `BASE_HEADERS`, with a test of the header the app sends in `app/tests/test_api.py`.
-* Criterion 7 as a one-off Playwright run against a running stack, reported in the PR, not a
-  suite test.
+* Criterion 7 as a test in `tests/e2e/test_e2e.py`, after the one that sets a sunset event, with
+  a made-up position.
 * The Deferred bullet for #318 in scheduled-events.md, replaced by an amendment line pointing here.
 * A CHANGELOG entry.
 
@@ -63,8 +63,8 @@ cannot ask for it today.
 1. With the area in Sensable and a browser position of 12.34567, -45.67891, pressing the button
    calls `getCurrentPosition` with the options of Behavior 1, sets Latitude to 12.35 and Longitude
    to -45.68, shows the filled-in status, and sends no request; saving then sends those numbers.
-2. A position of -45.6751, 45.6751 fills -45.68 and 45.68; a position of -0.001, 0.004 fills 0 and
-   0, and saving sends `0` for both.
+2. A position of -45.6751, 45.6751 fills -45.68 and 45.68; -0.125, 0.125 (exact halves) fills
+   -0.13 and 0.13; -0.001, 0.004 fills 0 and 0, and saving sends `0` for both.
 3. While the request is pending, the status shows the asking line, the button has
    `aria-disabled="true"`, and a second press makes no second call.
 4. With the browser answering each error code, the group's alert shows that code's message, the

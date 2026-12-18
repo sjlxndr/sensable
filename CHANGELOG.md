@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The site's location from this device.** In Site settings, "Use this device's location" fills
+  in the latitude and longitude that sunrise and sunset events need, rounded to about 1 km, for an
+  admin to check and save. The app's pages may now ask the browser for location; the browser
+  still asks first ([spec](docs/specs/site-location-from-browser.md), #318).
 - **A backup before a migration.** `./sensable cutover` runs `./sensable backup` first when the
   new version will migrate the database, or it cannot tell, so a migration found wrong later can
   be undone with `restore`. `SENSABLE_CUTOVER_BACKUP=0` skips it

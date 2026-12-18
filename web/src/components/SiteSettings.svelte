@@ -146,6 +146,41 @@
   }
 
   const editSite = () => (siteDirty = true);
+
+  // The site's location from this browser, for the admin to save
+  // (docs/specs/site-location-from-browser.md). Two places is about 1 km.
+  let locating = $state(false);
+  const twoPlaces = (x: number) => Number(x.toFixed(2));
+
+  function locationError(e: GeolocationPositionError): string {
+    if (e.code === e.PERMISSION_DENIED)
+      return 'Location not shared: the browser was not allowed to give it.';
+    if (e.code === e.POSITION_UNAVAILABLE) return 'Location unavailable on this device.';
+    return 'Location took too long; try again or type it.';
+  }
+
+  function useLocation(): void {
+    if (locating) return;
+    siteError = null;
+    locating = true;
+    status = 'Asking this browser for its location...';
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        locating = false;
+        site!.latitude = twoPlaces(p.coords.latitude);
+        site!.longitude = twoPlaces(p.coords.longitude);
+        editSite();
+        status = "Filled in from this device's location. Save to keep it.";
+      },
+      (e) => {
+        locating = false;
+        status = '';
+        siteError = locationError(e);
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 },
+    );
+  }
+
   const editDefaults = () => (defaultsDirty = true);
   const editBranding = () => (brandingDirty = true);
 </script>
@@ -189,6 +224,9 @@
             oninput={editSite}
           />
         </label>
+        <button aria-disabled={locating || undefined} onclick={useLocation}>
+          Use this device's location
+        </button>
         <p class="small muted">
           Sunrise and sunset events need the latitude and longitude. Set both or neither.
         </p>

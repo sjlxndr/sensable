@@ -274,7 +274,7 @@ const useLocation = () => naming().getByRole('button', { name: "Use this device'
 const field = (label: string) => naming().getByLabelText(label) as HTMLInputElement;
 
 async function answerCall(i: number, answer: (a: Answer) => void): Promise<void> {
-  answer(located[i]);
+  answer(located[i]!);
   await settle();
 }
 
@@ -284,7 +284,7 @@ test("the device's location fills the fields rounded, and only the save sends th
   await shown();
   await fireEvent.click(useLocation());
   expect(locate).toHaveBeenCalledTimes(1);
-  expect(locate.mock.calls[0][2]).toEqual({
+  expect(locate).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), {
     enableHighAccuracy: false,
     timeout: 15000,
     maximumAge: 600000,
@@ -297,7 +297,9 @@ test("the device's location fills the fields rounded, and only the save sends th
   );
   expect(calls.send).not.toHaveBeenCalled();
   answer.site = { ...answer.site, latitude: 12.35, longitude: -45.68 };
-  await fireEvent.click(naming().getByRole('button', { name: 'Save name, time zone and location' }));
+  await fireEvent.click(
+    naming().getByRole('button', { name: 'Save name, time zone and location' }),
+  );
   await settle();
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
     site: { name: 'Test Site', timezone: 'America/Chicago', latitude: 12.35, longitude: -45.68 },
@@ -313,14 +315,33 @@ test('rounding is the same for negatives, and a value near zero fills 0', async 
   expect(field('Latitude').value).toBe('-45.68');
   expect(field('Longitude').value).toBe('45.68');
   await fireEvent.click(useLocation());
-  await answerCall(1, (a) => a.ok(position(-0.001, 0.004)));
+  await answerCall(1, (a) => a.ok(position(-0.125, 0.125)));
+  expect(field('Latitude').value).toBe('-0.13');
+  expect(field('Longitude').value).toBe('0.13');
+  await fireEvent.click(useLocation());
+  await answerCall(2, (a) => a.ok(position(-0.001, 0.004)));
   expect(field('Latitude').value).toBe('0');
   expect(field('Longitude').value).toBe('0');
-  await fireEvent.click(naming().getByRole('button', { name: 'Save name, time zone and location' }));
+  await fireEvent.click(
+    naming().getByRole('button', { name: 'Save name, time zone and location' }),
+  );
   await settle();
   const body = JSON.stringify(calls.send.mock.calls.at(-1)?.[2]);
   expect(body).toContain('"latitude":0,');
   expect(body).toContain('"longitude":0}');
+});
+
+test('filled-in values are edits, so a reload on the site event keeps them', async () => {
+  answer.site_source = 'database';
+  withLocation();
+  await shown();
+  await fireEvent.click(useLocation());
+  await answerCall(0, (a) => a.ok(position(12.34567, -45.67891)));
+  answer.site = { name: 'Theirs', timezone: 'UTC', latitude: null, longitude: null };
+  app.site = { name: 'Theirs' } as unknown as Site;
+  await settle();
+  expect(field('Latitude').value).toBe('12.35');
+  expect(field('Longitude').value).toBe('-45.68');
 });
 
 test('a pending request says so and ignores a second press', async () => {
