@@ -54,6 +54,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Screen readers announce more save messages.** Site settings, Units and retention, Settings,
+  Pair devices and a device's Control section now keep their status line in the page, empty, so
+  a message such as "Defaults saved." is read out when it appears (WCAG 2.2, 4.1.3; #347).
 - **An open page after a cutover.** A page left open across a blue/green cutover to a new build
   reloads itself onto that build once its live updates reconnect. Before, it could run the old
   build against the new API for up to a day. A page loaded with a hard reload, or frozen in the

@@ -194,7 +194,7 @@
       Manage units and retention in {app.appName}
     </button>
   {/if}
-  {#if status}<p role="status">{status}</p>{/if}
+  <p role="status">{status}</p>
 </fieldset>
 
 <Confirm
@@ -248,5 +248,9 @@
   /* A label holding a select fills the column, so long options shrink the select to fit it. */
   fieldset > label:has(select) {
     justify-self: stretch;
+  }
+  /* The status line stays in the page for screen readers; empty, it adds only the grid's gap. */
+  fieldset > p[role='status']:empty {
+    margin: 0;
   }
 </style>

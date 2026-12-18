@@ -54,6 +54,8 @@ beforeEach(() => {
 const group = (name: string) => within(screen.getByRole('group', { name }));
 const defaults = () => group("Defaults for each user's preferences");
 const installed = () => group('Installed app');
+/** The section's own status line, outside every group; Units and retention has its own. */
+const siteStatus = () => screen.getAllByRole('status').find((s) => !s.closest('fieldset'))!;
 
 async function shown(): Promise<void> {
   render(SiteSettingsSection);
@@ -95,7 +97,17 @@ test('saving the defaults sends that group and announces it', async () => {
       display: { theme: 'dark', clock: '24h', range_hours: 168 },
     },
   });
-  expect(screen.getByRole('status').textContent).toBe('Defaults saved.');
+  expect(siteStatus().textContent).toBe('Defaults saved.');
+});
+
+// WCAG 2.2, 4.1.3: a live region is announced when its text changes after it is in the page, so
+// the status line is there, empty, before a save fills it.
+test('the status line is in the page before a save fills it', async () => {
+  await shown();
+  const lines = screen.queryAllByRole('status');
+  await fireEvent.click(defaults().getByRole('button', { name: 'Save defaults' }));
+  await settle();
+  expect(lines).toContain(screen.getByText('Defaults saved.'));
 });
 
 test("saving the installed app's details sends that group and announces it", async () => {
@@ -110,7 +122,7 @@ test("saving the installed app's details sends that group and announces it", asy
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
     branding: { description: 'Greenhouse watch', theme_color: '#224466' },
   });
-  expect(screen.getByRole('status').textContent).toBe('App details saved.');
+  expect(siteStatus().textContent).toBe('App details saved.');
 });
 
 test('a refusal shows the reason in its group and keeps what was typed', async () => {
@@ -173,7 +185,7 @@ test('before the switch it shows the values in force and offers the switch', asy
   await settle();
   expect(calls.send).toHaveBeenCalledWith('POST', '/site/import');
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toBe(
+  expect(siteStatus().textContent).toBe(
     'The name, time zone and location are managed in Sensable now.',
   );
 });
@@ -217,7 +229,7 @@ test('saving sends the name and zone, and UTC can be chosen after another zone',
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
     site: { name: 'Greenhouse', timezone: 'UTC', latitude: null, longitude: null },
   });
-  expect(screen.getByRole('status').textContent).toBe('Name, time zone and location saved.');
+  expect(siteStatus().textContent).toBe('Name, time zone and location saved.');
   expect((n.getByLabelText('Time zone') as HTMLSelectElement).value).toBe('UTC');
 });
 
@@ -292,9 +304,7 @@ test("the device's location fills the fields rounded, and only the save sends th
   await answerCall(0, (a) => a.ok(position(12.34567, -45.67891)));
   expect(field('Latitude').value).toBe('12.35');
   expect(field('Longitude').value).toBe('-45.68');
-  expect(screen.getByRole('status').textContent).toBe(
-    "Filled in from this device's location. Save to keep it.",
-  );
+  expect(siteStatus().textContent).toBe("Filled in from this device's location. Save to keep it.");
   expect(calls.send).not.toHaveBeenCalled();
   answer.site = { ...answer.site, latitude: 12.35, longitude: -45.68 };
   await fireEvent.click(
@@ -349,7 +359,7 @@ test('a pending request says so and ignores a second press', async () => {
   withLocation();
   await shown();
   await fireEvent.click(useLocation());
-  expect(screen.getByRole('status').textContent).toBe('Asking this browser for its location...');
+  expect(siteStatus().textContent).toBe('Asking this browser for its location...');
   expect(useLocation().getAttribute('aria-disabled')).toBe('true');
   expect((useLocation() as HTMLButtonElement).disabled).toBe(false);
   await fireEvent.click(useLocation());
@@ -370,7 +380,7 @@ test.each([
   await fireEvent.click(useLocation());
   await answerCall(0, (a) => a.fail(failure(code)));
   expect(naming().getByRole('alert').textContent).toBe(message);
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(siteStatus().textContent).toBe('');
   expect(field('Latitude').value).toBe('1.25');
   expect(field('Longitude').value).toBe('2.5');
   expect(useLocation().getAttribute('aria-disabled')).not.toBe('true');
@@ -386,9 +396,9 @@ test('a press clears the last alert, and the last filled-in status', async () =>
   expect(naming().queryByRole('alert')).toBeNull();
   await answerCall(1, (a) => a.ok(position(1.5, 2.5)));
   await fireEvent.click(useLocation());
-  expect(screen.getByRole('status').textContent).toBe('Asking this browser for its location...');
+  expect(siteStatus().textContent).toBe('Asking this browser for its location...');
   await answerCall(2, (a) => a.fail(failure(2)));
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(siteStatus().textContent).toBe('');
 });
 
 test('while the area is in the file there is no location button', async () => {
@@ -464,7 +474,7 @@ test('before the switch the unit and periods in force, and the switch', async ()
   await settle();
   expect(calls.send).toHaveBeenCalledWith('POST', '/site/units-retention/import');
   expect(app.reloadSite).toHaveBeenCalled();
-  expect(screen.getByRole('status').textContent).toContain(
+  expect(unitsGroup().getByRole('status').textContent).toContain(
     'The temperature unit and retention are managed in Sensable now.',
   );
 });
@@ -489,7 +499,17 @@ test('changing only the unit sends only the unit and asks nothing', async () => 
     units: { temperature: 'celsius' },
   });
   expect(calls.get).not.toHaveBeenCalledWith(expect.stringContaining('impact'));
-  expect(screen.getByRole('status').textContent).toBe('Units and retention saved.');
+  expect(unitsGroup().getByRole('status').textContent).toBe('Units and retention saved.');
+});
+
+// WCAG 2.2, 4.1.3, as for the section's own status line.
+test("the group's status line is in the page before a save fills it", async () => {
+  const u = await switched();
+  const lines = u.queryAllByRole('status');
+  await fireEvent.change(u.getByLabelText('Temperature'), { target: { value: 'celsius' } });
+  await fireEvent.click(u.getByRole('button', { name: 'Save units and retention' }));
+  await settle();
+  expect(lines).toContain(u.getByText('Units and retention saved.'));
 });
 
 test('a longer period saves without asking', async () => {
@@ -524,7 +544,7 @@ test('shortening readings names what is deleted before saving', async () => {
   expect(calls.send).toHaveBeenCalledWith('PATCH', '/site/settings', {
     retention: { readings: '30d' },
   });
-  expect(screen.getByRole('status').textContent).toBe('Units and retention saved.');
+  expect(unitsGroup().getByRole('status').textContent).toBe('Units and retention saved.');
 });
 
 test('shortening only raw messages names only them', async () => {

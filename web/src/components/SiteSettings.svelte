@@ -335,7 +335,7 @@
       <button class="primary" disabled={busy} onclick={saveBranding}>Save app details</button>
     </fieldset>
   {/if}
-  {#if status}<p role="status">{status}</p>{/if}
+  <p role="status">{status}</p>
 
   <Confirm
     bind:this={switchConfirm}
@@ -368,5 +368,9 @@
   /* A label holding a select fills the column, so long options shrink the select to fit it. */
   fieldset > label:has(select) {
     justify-self: stretch;
+  }
+  /* The status line stays in the page for screen readers; empty, it takes no room. */
+  section > p[role='status']:empty {
+    margin: 0;
   }
 </style>
