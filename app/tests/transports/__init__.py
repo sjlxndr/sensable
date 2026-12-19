@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -57,10 +58,17 @@ class FakeClient:
         self.sent.append((topic, json.loads(payload)))
 
 
-def send(c: TestClient, topic: str, payload: Any, at: datetime | None = None) -> None:
-    """Hand one message to the connection subscribed to its topic, as if the broker sent it."""
+def send(
+    c: TestClient, topic: str, payload: Any, at: datetime | None = None, *, retained: bool = False
+) -> None:
+    """Hand one message to the connection subscribed to its topic, as if the broker sent it;
+    ``retained`` is its retain flag."""
     raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    c.portal.call(c.app.state.svc.transports.handle, topic, raw, at)  # type: ignore[attr-defined]
+    handle = c.app.state.svc.transports.handle  # type: ignore[attr-defined]
+    if retained:
+        c.portal.call(partial(handle, topic, raw, at, retained=True))
+    else:
+        c.portal.call(handle, topic, raw, at)
 
 
 def devices(c: TestClient, only: list[str] | None = None) -> None:

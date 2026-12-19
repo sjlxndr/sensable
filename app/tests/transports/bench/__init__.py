@@ -90,6 +90,8 @@ class Bench:
         self.big = f"{self.base}/big"
         # Each check or update asked for: (device ID, action, its pending answer).
         self.asked: list[tuple[str, str, asyncio.Future[FirmwareAnswer]]] = []
+        # Each message parsed: (topic, its retain flag).
+        self.parsed: list[tuple[str, bool]] = []
 
     def subscriptions(self) -> list[Subscription]:
         return [Subscription(f"{self.base}/#")]
@@ -97,7 +99,10 @@ class Bench:
     def size_limits(self) -> list[tuple[str, int]]:
         return [(self.big, 1 << 20)]
 
-    def parse(self, topic: str, payload: bytes, now: datetime) -> list[Event]:
+    def parse(
+        self, topic: str, payload: bytes, now: datetime, retained: bool = False
+    ) -> list[Event]:
+        self.parsed.append((topic, retained))
         rest = topic.removeprefix(self.base + "/")
         if rest in ("ignored", "big"):
             return []

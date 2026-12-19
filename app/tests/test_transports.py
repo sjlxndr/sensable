@@ -109,6 +109,28 @@ def test_an_availability_change_reaches_the_device(c: TestClient) -> None:
     assert device(c, "bench:a1")["availability"] == "offline"
 
 
+def test_the_retain_flag_reaches_parse_and_defaults_to_false(c: TestClient) -> None:
+    # docs/specs/transports.md, the contract's `parse` (phase 3a).
+    bench = svc(c).transports.running("bench")
+    send(c, "bench/ignored", {}, retained=True)
+    send(c, "bench/ignored", {})
+    assert bench.parsed[-2:] == [("bench/ignored", True), ("bench/ignored", False)]
+
+
+def test_a_device_whose_first_event_is_availability_is_stored(settings: Settings) -> None:
+    # docs/specs/transports.md, Phase 3: Storage.set_availability creates the missing row
+    # (criterion 46, through the throwaway transport).
+    with started(settings) as c:
+        available(c, "spare:b9", "offline")
+        rows = {r["id"]: r for r in c.portal.call(svc(c).storage.list_devices)}
+        assert rows["spare:b9"]["availability"] == "offline"
+        assert rows["spare:b9"]["friendly_name"] == "b9"
+        assert rows["spare:b9"]["transport"] == "bench_other"
+    with started(settings) as c:
+        d = device(c, "spare:b9")
+        assert d["in_catalog"] is True and d["availability"] == "offline"
+
+
 def test_a_report_for_an_unknown_device_creates_it_first(c: TestClient) -> None:
     report(c, "spare:b1", {"temperature": 3.0}, name="shed")
     d = device(c, "spare:b1")
