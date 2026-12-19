@@ -145,8 +145,8 @@ Acceptance criteria:
    `app/pyproject.toml`'s; a compare that says `ahead` or `diverged`, or fails; and a commit
    `check-attested` refuses. Each refusal test is shown failing with its check removed.
 3. `release.yml`, loaded with PyYAML (which reads the `on:` key as `True`): triggered by `push`
-   with `tags` only; top-level `permissions: {}`; each job's permissions exactly those refusal 2
-   lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`; no
+   with `tags` only; top-level `permissions: {}`; each job's permissions exactly those the Threat
+   model's refusal 2 lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`; no
    `${{` inside a `run:`; the build jobs `needs` the check job and the join job the build jobs;
    the amd64 leg on `ubuntu-24.04` and the arm64 leg on `ubuntu-24.04-arm`; the build step's
    `build-args` set `VERSION`, `SENSABLE_BUILD_REF`, `REVISION` and `SOURCE` as Behavior 2
@@ -162,13 +162,15 @@ Acceptance criteria:
 5. The registry rule, through both verbs: `ghcr.io/x`, `docker.io/x`, `registry:5000/x`,
    `localhost/x` and `localhost:5000/x` pull; the default, `sensable`, `myorg/sensable` and
    `my.app` (no `/`) build (the same tests).
+   `./sensable build` runs `compose build` with a registry image too.
 6. A failed pull stops `standup` before `compose up`, and `setup` before `docker run`; a
    registry image without `SENSABLE_VERSION` stops both before any pull, naming
    `SENSABLE_VERSION` (the same tests).
 7. The docs: `README.md`'s Requirements and Quick start no longer say every install builds the
    image and say how to opt in, from which release, and what an opted-in install runs to
    upgrade (a new `SENSABLE_VERSION`, the new tag checked out, `standup` and `cutover`) in place
-   of `build`; `.env.example` carries the two settings, commented out; `docs/releasing.md`
+   of `build`; the README says `./sensable build` on an opted-in install replaces the pulled image;
+   `.env.example` carries the two settings, commented out; `docs/releasing.md`
    carries Behavior 6's steps; `NOTICE` carries Behavior 7's paragraphs; `CHANGELOG.md` has an
    `Added` entry; AGENTS.md's `.github/` row names `release-check` and `release.yml`, and its
    `.github/workflows/` row says how `release.yml` is tested; ADR-0019 points at ADR-0035.

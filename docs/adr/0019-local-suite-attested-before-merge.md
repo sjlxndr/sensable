@@ -13,7 +13,8 @@ this record names the repository's owner as the login whose status counts, or na
 
 Amended by [ADR-0035](0035-release-images-built-by-a-tag-workflow.md): a second workflow,
 `release.yml`, builds and publishes the image on a release tag. It runs no check, and publishes
-only a commit this record's attestation covers.
+only a commit this record's attestation covers. The repository has since been made public;
+what this record says of a private repository on the free plan describes it as of 2026-11-29.
 
 ## Audience
 
