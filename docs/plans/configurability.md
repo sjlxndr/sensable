@@ -124,7 +124,7 @@ These are bugs today, not just missing settings; they come first in the order of
 | X1 | `SENSABLE_AUTH_VERIFIER=jwt-header` has no way to set `SENSABLE_AUTH_JWKS_URL`, so the mode cannot start through the supported setup (found by reading, not reproduced) | [#147](https://github.com/sjlxndr/sensable/issues/147), [spec](../specs/env-passthrough.md) |
 | X2 | App settings with no route from `.env` (table E2): they read as environment variables but only a `compose.yaml` edit reaches them | here, item E2; [spec](../specs/env-passthrough.md) |
 | X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1; [spec](../specs/user-prefs.md) |
-| X4 | Variables the code reads but `.env.example` does not document: `SENSABLE_Z2M_DOMAIN`, `SENSABLE_LOCAL_CERT_EXTRA_NAMES`, `SENSABLE_MQTT_BASE_TOPIC`, `SENSABLE_IMAGE`, `SENSABLE_VERSION`, `SENSABLE_UID`, `SENSABLE_GID`. The [spec](../specs/env-passthrough.md) documents the first two; `./sensable` reads the next three from the shell rather than `.env` ([#150](https://github.com/sjlxndr/sensable/issues/150)); the last two are shell-only by design | here, item E1 |
+| X4 | Variables the code reads but `.env.example` does not document: `SENSABLE_Z2M_DOMAIN`, `SENSABLE_LOCAL_CERT_EXTRA_NAMES`, `SENSABLE_MQTT_BASE_TOPIC`, `SENSABLE_UID`, `SENSABLE_GID`. The [spec](../specs/env-passthrough.md) documents the first two; `./sensable` reads the next one from the shell rather than `.env` ([#150](https://github.com/sjlxndr/sensable/issues/150)); the last two are shell-only by design. `SENSABLE_IMAGE` and `SENSABLE_VERSION` are in `.env.example` since [release-images.md](../specs/release-images.md) | here, item E1 |
 
 ## Inventory and proposed disposition
 
@@ -148,7 +148,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 
 | ID | Settings | Today | Proposed | Notes |
 |---|---|---|---|---|
-| E1 | All of `.env.example`, plus the variables in X4 | env | env; document X4 (two of its seven now; #150 holds three, two are shell-only) | C1. Read-only display in the UI where useful (the channel and coordinator already show in Settings > About) |
+| E1 | All of `.env.example`, plus the variables in X4 | env | env; document X4 (two of its five now; #150 holds one, two are shell-only) | C1. Read-only display in the UI where useful (the channel and coordinator already show in Settings > About) |
 | E2 | `Settings` fields in `app/src/sensable/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | code default; reachable only by editing `compose.yaml` | env, passed through by `render_app` into `data/app.env` and validated by setup; the three `mqtt_*` stay fixed ([spec](../specs/env-passthrough.md), Out of scope) | Fixes X2. `log_level` could later also be UI (site). `metrics_enabled` seeds the `features` area until its switch, then is UI (site) (D8) |
 | E3 | `SENSABLE_SESSION_LIFETIME`, `SENSABLE_Z2M_PROXY_ROUTE` | env | env | Rendered into Pomerium's config by setup (C1) |
 | E4 | `SENSABLE_ZIGBEE_CHANNEL` | env | env | C4, ADR-0008 |

@@ -170,6 +170,22 @@ image() {
   printf '%s:%s' "${name:-sensable}" "${version:-local}"
 }
 
+# True when SENSABLE_IMAGE names a registry, by Docker's rule: a `/`, and before the first one a
+# host (a `.` or a `:`, or `localhost`). Such an image is pulled where another would be built
+# (docs/specs/release-images.md).
+registry_image() {
+  local name="${SENSABLE_IMAGE:-$(file_value .env SENSABLE_IMAGE)}"
+  [[ "$name" == */* ]] || return 1
+  local host="${name%%/*}"
+  [[ "$host" == *.* || "$host" == *:* || "$host" == localhost ]]
+}
+
+# A published image has no `local` tag, so pulling one needs the version named.
+require_version() {
+  [[ -n "${SENSABLE_VERSION:-$(file_value .env SENSABLE_VERSION)}" ]] \
+    || die "SENSABLE_IMAGE names a registry; set SENSABLE_VERSION in .env to the release to pull"
+}
+
 ensure_files() {
   [[ -f .env ]] || die ".env not found: cp .env.example .env and edit it"
   [[ -f config/sensable.yaml ]] || die "config/sensable.yaml not found: cp config/sensable.example.yaml config/sensable.yaml and edit it"
@@ -187,8 +203,14 @@ cmd_setup() {
   ensure_files
   mkdir -p data secrets && chmod 700 secrets
   fix_owner
-  # Build the app image only if it's missing (`./sensable build` forces a rebuild).
-  docker image inspect "$(image)" >/dev/null 2>&1 || dc build "app-$(active_color)"
+  # Pull a published image, or build the app image, only if it's missing (`./sensable build`
+  # forces a rebuild).
+  if registry_image; then
+    require_version
+    docker image inspect "$(image)" >/dev/null 2>&1 || docker pull "$(image)"
+  else
+    docker image inspect "$(image)" >/dev/null 2>&1 || dc build "app-$(active_color)"
+  fi
   # Setup runs inside the app image, so the host needs nothing but Docker.
   docker run --rm --user "$SENSABLE_UID:$SENSABLE_GID" -v "$PWD:/work" -w /work \
     --entrypoint sensable "$(image)" setup --root /work
@@ -455,9 +477,10 @@ cmd_standup() {
   [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable standup [blue|green]"
   [[ "$c" != "$(active_color)" ]] || die "$c is already the active color; nothing to stand up"
   ensure_files
+  if registry_image; then require_version; fi
   tag_previous "$(active_color)"
   use_profiles "$c"
-  dc build "app-$c"
+  if registry_image; then dc pull "app-$c"; else dc build "app-$c"; fi
   dc up -d --no-deps "app-$c"   # only this color; Pomerium, the renderer and the ingress are untouched
   # It comes up parked having observed the current active color (not neutral), so that is its echo.
   wait_line "$c" 60 "$(parked_line "$(active_color)")" \

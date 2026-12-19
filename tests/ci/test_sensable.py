@@ -17,6 +17,8 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
@@ -71,6 +73,14 @@ if [[ "$1 $2 $3" == "inspect --format {{.Image}}" ]]; then
   [[ -n "${FAKE_INSPECT_FAIL:-}" ]] && { echo "Error: No such object: $4" >&2; exit 1; }
   [[ $# -eq 4 && "$4" == cid-* ]] || { echo "Error: unexpected inspect: $*" >&2; exit 1; }
   echo "sha256:img-${4#cid-}"; exit 0
+fi
+# FAKE_IMAGE_MISSING: `docker image inspect` finds no image. FAKE_PULL_FAIL fails a pull, by
+# `docker pull` or `docker compose pull`, as Docker does for a tag the registry lacks.
+if [[ "$1 $2" == "image inspect" && -n "${FAKE_IMAGE_MISSING:-}" ]]; then
+  echo "Error response from daemon: No such image: $3" >&2; exit 1
+fi
+if [[ ( "$1" == pull || "$1 $2" == "compose pull" ) && -n "${FAKE_PULL_FAIL:-}" ]]; then
+  echo "Error response from daemon: manifest unknown" >&2; exit 1
 fi
 # FAKE_TAG_FAIL fails `docker tag`.
 if [[ "$1" == tag && -n "${FAKE_TAG_FAIL:-}" ]]; then
@@ -576,3 +586,117 @@ def test_cutover_backup_opt_out(tmp_path: Path) -> None:
     assert r.returncode != 0
     assert "SENSABLE_CUTOVER_BACKUP" in r.stderr
     assert calls(lines) == ["compose version --short"]
+
+
+# ---- release-images.md: an install that opts in to the published image pulls it ----
+PUBLISHED = (
+    "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\nSENSABLE_VERSION=0.2.0\n"
+)
+
+
+def _builds(cs: list[str]) -> list[str]:
+    return [c for c in cs if c.startswith("compose build")]
+
+
+def _pulls(cs: list[str]) -> list[str]:
+    return [c for c in cs if c.startswith(("pull ", "compose pull"))]
+
+
+def test_standup_pulls_a_published_image_rather_than_building(tmp_path: Path) -> None:
+    # Criterion 4.
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert _pulls(cs) == ["compose pull app-green"], cs
+    assert not _builds(cs), cs
+    assert _index(cs, "compose pull app-green") < _index(cs, "compose up -d --no-deps app-green")
+
+
+def test_setup_pulls_a_missing_published_image_rather_than_building(tmp_path: Path) -> None:
+    # Criterion 4.
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert _pulls(cs) == ["pull ghcr.io/sjlxndr/sensable:0.2.0"], cs
+    assert not _builds(cs), cs
+
+
+def test_setup_leaves_a_published_image_it_has_alone(tmp_path: Path) -> None:
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "setup")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert not _pulls(cs) and not _builds(cs), cs
+
+
+@pytest.mark.parametrize(
+    "image",
+    ["ghcr.io/x", "docker.io/x", "registry:5000/x", "localhost/x", "localhost:5000/x"],
+)
+def test_an_image_naming_a_registry_is_pulled(tmp_path: Path, image: str) -> None:
+    # Criterion 5.
+    env = f"COMPOSE_PROFILES=dev\nSENSABLE_IMAGE={image}\nSENSABLE_VERSION=1.0.0\n"
+    work = _repo(tmp_path / "standup", env)
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    assert _pulls(calls(lines)) == ["compose pull app-green"] and not _builds(calls(lines))
+    work = _repo(tmp_path / "setup", env)
+    r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
+    assert r.returncode == 0, r.stderr
+    assert _pulls(calls(lines)) == [f"pull {image}:1.0.0"] and not _builds(calls(lines))
+
+
+@pytest.mark.parametrize("image", [None, "sensable", "myorg/sensable", "my.app"])
+def test_any_other_image_is_built_as_before(tmp_path: Path, image: str | None) -> None:
+    # Criterion 5.
+    env = "COMPOSE_PROFILES=dev\n" + (f"SENSABLE_IMAGE={image}\n" if image else "")
+    work = _repo(tmp_path / "standup", env)
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    assert _builds(calls(lines)) == ["compose build app-green"] and not _pulls(calls(lines))
+    work = _repo(tmp_path / "setup", env)
+    r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
+    assert r.returncode == 0, r.stderr
+    assert _builds(calls(lines)) and not _pulls(calls(lines))
+
+
+def test_a_failed_pull_stops_standup_before_it_starts_the_color(tmp_path: Path) -> None:
+    # Criterion 6.
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "standup", "green", FAKE_PULL_FAIL="1")
+    assert r.returncode != 0
+    assert "manifest unknown" in r.stderr
+    assert not [c for c in calls(lines) if c.startswith("compose up")], calls(lines)
+
+
+def test_a_failed_pull_stops_setup_before_it_runs_the_image(tmp_path: Path) -> None:
+    # Criterion 6.
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1", FAKE_PULL_FAIL="1")
+    assert r.returncode != 0
+    assert "manifest unknown" in r.stderr
+    assert not [c for c in calls(lines) if c.startswith("run ")], calls(lines)
+
+
+@pytest.mark.parametrize("verb", [("standup", "green"), ("setup",)])
+def test_a_published_image_without_a_version_is_refused(
+    tmp_path: Path, verb: tuple[str, ...]
+) -> None:
+    # Criterion 6: rather than pulling the tag `local`, which no release has.
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\n")
+    r, lines = run(work, *verb, FAKE_IMAGE_MISSING="1")
+    assert r.returncode != 0
+    assert "SENSABLE_VERSION" in r.stderr, r.stderr
+    cs = calls(lines)
+    assert not _pulls(cs) and not _builds(cs), cs
+    assert not [c for c in cs if c.startswith(("run ", "compose up"))], cs
+
+
+def test_build_builds_a_published_image_too(tmp_path: Path) -> None:
+    # Criterion 5: `./sensable build` is the way to build, whatever the image is named.
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, "build", "app-blue")
+    assert r.returncode == 0, r.stderr
+    assert _builds(calls(lines)) == ["compose build app-blue"] and not _pulls(calls(lines))

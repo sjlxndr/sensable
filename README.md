@@ -45,8 +45,8 @@ starts empty and fills as readings arrive.*
 
 - A Linux host (x86-64) with **Docker Engine 23** or later and **Compose v2.24** or later. The
   app image is built on your machine with BuildKit, which Docker Engine uses by default from
-  version 23. A 64-bit Raspberry Pi 4 or 5 should work but is untested
-  ([#294](https://github.com/sjlxndr/sensable/issues/294)).
+  version 23, unless you use a release's [prebuilt image](#prebuilt-images). A 64-bit Raspberry
+  Pi 4 or 5 should work but is untested ([#294](https://github.com/sjlxndr/sensable/issues/294)).
 - A Zigbee coordinator supported by Zigbee2MQTT (see [Hardware](#hardware)).
 - To reach it from outside your home: a domain name, plus one of: the ability to forward ports
   80/443, a free Cloudflare account, or a reverse proxy container already serving 80/443 on the
@@ -69,8 +69,9 @@ IdP client ID, an invalid channel, …).
 
 The first `./sensable up` also builds the app image from this checkout: it downloads the base
 images, builds the web app, updates the OS packages and installs the Python ones, so the first
-start takes longer than later ones, most of all on a slower host. No prebuilt image is published
-yet.
+start takes longer than later ones, most of all on a slower host. Releases after v0.1.0 also
+publish a prebuilt image, for amd64 and arm64, which an install can pull instead: see
+[Prebuilt images](#prebuilt-images).
 
 **Try it first, on this machine, with no sign-in provider:** in a fresh clone, run
 
@@ -115,7 +116,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `./sensable backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
 | `./sensable check` | run every check setup runs, without changing anything |
 | `./sensable build` | rebuild the images; run it after `git pull`, then `./sensable up` (setup runs inside the app image, so an old image rejects settings it doesn't know) |
-| `./sensable standup [color]` | build the new version and bring the idle color up beside the active one (parked), ready to cut over |
+| `./sensable standup [color]` | build the new version (or pull it, with a [prebuilt image](#prebuilt-images)) and bring the idle color up beside the active one (parked), ready to cut over |
 | `./sensable cutover [color]` | switch the active color: demote the old one, promote the target, move the ingress |
 | `./sensable retire [color]` | stop and remove the now-idle color after a cutover |
 
@@ -132,6 +133,31 @@ color ran as `sensable:local-previous` (`<image>-previous` under another `SENSAB
 `SENSABLE_VERSION`): run `docker tag sensable:local-previous sensable:local` before that `up`. The
 next `standup` moves that tag; once it has, or where none exists, check out the release the old
 color ran and `./sensable build` instead.
+
+### Prebuilt images
+
+Each release after v0.1.0 publishes the app image as `ghcr.io/sjlxndr/sensable:<version>`, for
+amd64 and arm64, built from the release's tag by
+[`.github/workflows/release.yml`](.github/workflows/release.yml). To run it rather than build,
+check out the release's tag (`git checkout v0.2.0`), add these two lines to `.env`, and
+`./sensable up`:
+
+```bash
+SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable
+SENSABLE_VERSION=0.2.0
+```
+
+With `SENSABLE_IMAGE` naming a registry, `setup` (which `up` runs) pulls the image when it is
+missing, and `standup` pulls the color's image, where both would otherwise build. To upgrade,
+check out the new release's tag, change `SENSABLE_VERSION` to it, and `standup`, `setup`,
+`cutover` and `retire` as above, or `up` in place. Keep the checkout at the image's tag:
+`compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from the
+checkout, and replaces the pulled image under the same tag. Until `retire`, a `cutover` back
+returns to the old release. After it, check out the old release's tag, set `SENSABLE_VERSION`
+back to it, and `up`: its image is still on the host under its own version. If `cutover` took a
+backup (see above), `restore` it first; the archive's `.env` holds the new `SENSABLE_VERSION`, so
+set it back after the restore. To check that this repository's workflow built an image:
+`gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
 ## Configuration
 

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Usage: release-check TAG COMMIT OWNER/REPO LOGIN
+#
+# Passes, printing `version=<TAG without its v>`, when TAG is a release tag (v and a SemVer
+# 2.0.0 version without build metadata), its MAJOR.MINOR.PATCH is app/pyproject.toml's version,
+# COMMIT is on main, and check-attested passes COMMIT for LOGIN. release.yml runs it before any
+# build, in a checkout of COMMIT, with gh able to read the repository's contents and statuses.
+# Spec: docs/specs/release-images.md.
+set -euo pipefail
+
+tag="$1" commit="$2" repo="$3" login="$4"
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+num='(0|[1-9][0-9]*)'
+ident='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+if ! [[ "$tag" =~ ^v($num\.$num\.$num)(-$ident(\.$ident)*)?$ ]]; then
+  echo "$tag is not a release tag: v then MAJOR.MINOR.PATCH, optionally -PRE-RELEASE" >&2
+  exit 1
+fi
+version="${tag#v}"
+release="${BASH_REMATCH[1]}"
+
+declared="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$dir/../app/pyproject.toml")"
+if [[ "$declared" != "$release" ]]; then
+  echo "app/pyproject.toml's version is $declared, not $release: this commit was not cut as $tag" >&2
+  exit 1
+fi
+
+status="$(gh api "repos/$repo/compare/main...$commit" --jq .status)"
+if [[ "$status" != identical && "$status" != behind ]]; then
+  echo "$commit is not on main (compare: $status)" >&2
+  exit 1
+fi
+
+# Its own report goes to stderr: stdout is the workflow's output file.
+"$dir/check-attested" "$repo" "$commit" "$login" >&2
+
+echo "version=$version"

@@ -10,6 +10,16 @@ The web app bundles third-party packages. Its build writes their licenses to
 third-party-licenses.md (the app) and third-party-licenses-sw.md (the service worker), which
 the app serves from its root, for example https://<your site>/third-party-licenses.md.
 
+The app image also carries Python packages and Debian packages under their own licenses, kept in
+the image: each third-party Python package's in its dist-info directory under
+/usr/local/lib/python3.*/site-packages, each Debian package's in
+/usr/share/doc/<package>/copyright. Three of the Python packages are under the Mozilla Public
+License 2.0: certifi, py-vapid and pywebpush. They are installed as their published wheels, which
+contain their source; the same versions, which app/requirements.txt pins, are on PyPI
+(https://pypi.org). paho-mqtt, offered under EPL-2.0 OR BSD-3-Clause, is used under
+BSD-3-Clause. The Debian packages are Debian's own binaries, unmodified; their source is in
+Debian's archive (https://snapshot.debian.org for past versions).
+
 zigbee-herdsman-converters is distributed under this license:
 
 MIT License
