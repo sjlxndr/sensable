@@ -155,9 +155,8 @@ check out the new release's tag, change `SENSABLE_VERSION` to it, and `standup`,
 checkout, and replaces the pulled image under the same tag. Until `retire`, a `cutover` back
 returns to the old release. After it, check out the old release's tag, set `SENSABLE_VERSION`
 back to it, and `up`: its image is still on the host under its own version. If `cutover` took a
-backup (it does when the new version migrates the database), `restore` it first as above; the
-archive's `.env` holds the new `SENSABLE_VERSION`, so set it back after the restore. To check
-that this repository's workflow built an image:
+backup (see above), `restore` it first; the archive's `.env` holds the new `SENSABLE_VERSION`, so
+set it back after the restore. To check that this repository's workflow built an image:
 `gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
 ## Configuration
