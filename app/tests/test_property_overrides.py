@@ -506,10 +506,8 @@ def test_the_field_checks_and_the_produced_spec_check_live_in_properties() -> No
     from pydantic import ValidationError
 
     from sensable import properties
-    from sensable.api import schemas
     from sensable.properties import PropertySpec
 
-    assert schemas.PropertyOverrideIn is properties.PropertyOverrideIn
     with pytest.raises(ValidationError):
         properties.PropertyOverrideIn.model_validate({"label": "x" * 61})
 

@@ -9,6 +9,7 @@ from typing import Any
 
 import aiomqtt
 import pytest
+from test_sim import _decoded
 
 import sensable_sim.__main__ as cli
 from sensable_sim.__main__ import Simulator
@@ -35,7 +36,7 @@ class FakeClient:
     async def publish(
         self, topic: str, payload: str | bytes, qos: int = 0, retain: bool = False
     ) -> None:
-        self.out.append((topic, json.loads(payload) if len(payload) else None, retain))
+        self.out.append((topic, _decoded(payload) if len(payload) else None, retain))
 
     @property
     def messages(self) -> AsyncIterator[Any]:

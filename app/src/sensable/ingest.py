@@ -200,7 +200,12 @@ class Ingest:
             was = dev.availability
             dev.availability, dev.availability_at = ev.state, now
         await self.storage.set_availability(
-            dev.id, ev.state, now, transport=conn.kind, listed=self._lists(conn, dev)
+            dev.id,
+            dev.friendly_name,
+            ev.state,
+            now,
+            transport=conn.kind,
+            listed=self._lists(conn, dev),
         )
         self.bus.publish(
             "availability", {"device": dev.id, "state": ev.state, "ts": now.isoformat()}

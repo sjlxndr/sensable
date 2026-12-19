@@ -84,7 +84,9 @@ class Connection:
         t = aiomqtt.Topic(topic)
         return next((n for f, n in self.running.size_limits() if t.matches(f)), DEFAULT_LIMIT)
 
-    async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
+    async def handle(
+        self, topic: str, raw: bytes, now: datetime | None = None, retained: bool = False
+    ) -> None:
         now = now or utcnow()
         if len(raw) > self.limit(topic):
             drop(self.kind, "size")
@@ -96,7 +98,7 @@ class Connection:
             )
             return
         try:
-            events = self.running.parse(topic, raw, now)
+            events = self.running.parse(topic, raw, now, retained)
         except ParseError as exc:
             drop(self.kind, "parse")
             log.warning(
@@ -155,7 +157,11 @@ class Connection:
                     log.info("mqtt connected", extra={"transport": self.kind, "host": host})
                     async for msg in client.messages:
                         try:
-                            await self.handle(str(msg.topic), bytes(msg.payload or b""))
+                            await self.handle(
+                                str(msg.topic),
+                                bytes(msg.payload or b""),
+                                retained=msg.retain,
+                            )
                         except Exception:
                             log.exception(
                                 "failed to handle message",
@@ -274,11 +280,13 @@ class Transports:
         return [self.entry(k) for k in self.connections]
 
     # ---------------------------------------------------------------- work
-    async def handle(self, topic: str, raw: bytes, now: datetime | None = None) -> None:
-        """Hand a message to the connection subscribed to its topic."""
+    async def handle(
+        self, topic: str, raw: bytes, now: datetime | None = None, retained: bool = False
+    ) -> None:
+        """Hand a message, with its retain flag, to the connection subscribed to its topic."""
         for conn in self.connections.values():
             if conn.subscribed(topic):
-                await conn.handle(topic, raw, now)
+                await conn.handle(topic, raw, now, retained)
                 return
 
     async def write(self, dev: Device, key: str, value: Any) -> None:

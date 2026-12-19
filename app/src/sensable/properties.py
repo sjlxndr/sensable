@@ -9,7 +9,19 @@ from __future__ import annotations
 
 import builtins
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 
 # The access bitmask: reported in state, settable, and gettable on request.
 REPORTED = 1
@@ -115,4 +127,76 @@ def infer_spec(prop: str, value: Any) -> PropertySpec | None:
         return PropertySpec(property=prop, type="binary", name=prop, value_on=True, value_off=False)
     if isinstance(value, int | float):
         return PropertySpec(property=prop, type="numeric", name=prop)
+    return None
+
+
+# ---------------------------------------------------------------- the checks of an override's fields
+# Shared by an admin's override (the API) and a transport's self-description (the generic
+# transport's meta), so both are typed and bounded alike (docs/specs/transports.md).
+
+# Integers within the range a JavaScript number holds exactly; a larger one is read as a float.
+_SAFE = 2**53
+_Number = (
+    Annotated[StrictInt, Field(ge=-_SAFE, le=_SAFE)]
+    | Annotated[StrictFloat, Field(allow_inf_nan=False)]
+)
+_Positive = (
+    Annotated[StrictInt, Field(gt=0, le=_SAFE)]
+    | Annotated[StrictFloat, Field(gt=0, allow_inf_nan=False)]
+)
+_Text = Annotated[StrictStr, Field(min_length=1, max_length=64)]
+
+
+class PropertyOverrideIn(BaseModel):
+    """An admin's override of one property's spec: each field named replaces that field of the
+    spec below it, and ``null`` overrides it to none (docs/specs/transports.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: Annotated[StrictStr, Field(min_length=1, max_length=60)] | None = None
+    unit: Annotated[StrictStr, Field(min_length=1, max_length=16)] | None = None
+    type: Literal["numeric", "binary", "enum", "text"] | None = None
+    category: Literal["config", "diagnostic"] | None = None
+    value_min: _Number | None = None
+    value_max: _Number | None = None
+    value_step: _Positive | None = None
+    value_on: _Text | StrictBool | _Number | None = None
+    value_off: _Text | StrictBool | _Number | None = None
+    values: Annotated[list[_Text | _Number], Field(min_length=1, max_length=64)] | None = None
+    settable: StrictBool | None = None
+
+    @field_validator("type", "settable")
+    @classmethod
+    def _not_null(cls, v: Any) -> Any:
+        if v is None:
+            raise ValueError("may not be null")
+        return v
+
+    @model_validator(mode="after")
+    def _names_a_field(self) -> PropertyOverrideIn:
+        if not self.model_fields_set:
+            raise ValueError("an override names at least one field")
+        return self
+
+    def fields(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in self.model_fields_set}
+
+
+def check_produced(fields: dict[str, Any], spec: PropertySpec) -> tuple[str, str] | None:
+    """(field, reason) when ``fields``, merged into ``spec``, leave a spec they make invalid;
+    None when it stands."""
+    if (
+        spec.value_min is not None
+        and spec.value_max is not None
+        and spec.value_min > spec.value_max
+    ):
+        return "value_max", "is below value_min"
+    if spec.type == "binary" and (spec.value_on is None or spec.value_off is None):
+        named = [f for f in ("value_on", "value_off", "type") if f in fields]
+        if named:
+            return named[0], "a binary property needs value_on and value_off"
+    if spec.type == "enum" and not spec.values:
+        enum_named = [f for f in ("values", "type") if f in fields]
+        if enum_named:
+            return enum_named[0], "an enum property needs values"
     return None

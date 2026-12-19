@@ -4,17 +4,19 @@
 #
 # Profiles (set COMPOSE_PROFILES in .env):
 #   zigbee     Zigbee2MQTT + coordinator (enable once the hardware is plugged in)
-#   dev        simulator publishing fake Zigbee2MQTT traffic
+#   dev        simulator publishing fake Zigbee2MQTT and generic traffic
 #   tunnel     Cloudflare Tunnel instead of port forwarding (SENSABLE_TLS=tunnel)
 #   timescale  PostgreSQL + TimescaleDB instead of SQLite
 #
 # Overlays (list in COMPOSE_FILE in .env):
-#   compose.proxy.yaml   behind your existing reverse proxy instead (SENSABLE_TLS=proxy)
+#   compose.proxy.yaml         behind your existing reverse proxy instead (SENSABLE_TLS=proxy)
+#   compose.generic-lan.yaml   MQTT on your network for generic devices (SENSABLE_TRANSPORTS has
+#                              generic; ADR-0036)
 #
 # Only the proxy publishes ports to the Internet; the Z2M frontend (zigbee profile) also has a
 # port, but only on loopback or on the LAN address in SENSABLE_ZIGBEE2MQTT_FRONTEND_BIND
-# (ADR-0007). With compose.proxy.yaml, your own proxy takes the proxy's place. MQTT is never
-# published.
+# (ADR-0007). With compose.proxy.yaml, your own proxy takes the proxy's place. MQTT is published
+# only with compose.generic-lan.yaml, on the address in SENSABLE_GENERIC_MQTT_BIND.
 #
 # Every service has a memory limit (mem_limit), so a runaway container is restarted rather than
 # starving the host (docs/specs/resource-limits.md); `docker info` warns when the host's kernel
@@ -275,6 +277,8 @@ services:
       SENSABLE_SIM_DEVICES: ${SENSABLE_SIM_DEVICES:-greenhouse_th:SNZB-02WD:indoor,outdoor_th:SNZB-02WD:outdoor,greenhouse_plug:3RSP02028BZ}
       SENSABLE_SIM_SPEED: ${SENSABLE_SIM_SPEED:-1}
       SENSABLE_SIM_CHANNEL: ${SENSABLE_ZIGBEE2MQTT_CHANNEL:-25}
+      # Its generic devices; the broker refuses them unless the generic transport is enabled.
+      SENSABLE_SIM_GENERIC_BASE_TOPIC: ${SENSABLE_GENERIC_BASE_TOPIC:-sensable}
     secrets: [mqtt_simulator]
     networks: [mqtt]
     mem_limit: 256m
@@ -335,6 +339,8 @@ secrets:
   pomerium_idp_client_secret: { file: ./secrets/pomerium_idp_client_secret }
 
 networks:
+  # No Internet egress for the broker or the simulator. compose.generic-lan.yaml gives the broker
+  # alone a route out, through a network of its own, mqtt-lan.
   mqtt:
-    internal: true  # no Internet egress for the broker or the simulator
+    internal: true
   edge: {}

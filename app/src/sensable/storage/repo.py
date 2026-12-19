@@ -301,16 +301,37 @@ class Storage:
                 await conn.execute(insert(readings), rows)
 
     async def set_availability(
-        self, device_id: str, state: str, ts: datetime, *, transport: str, listed: bool = False
+        self,
+        device_id: str,
+        friendly_name: str,
+        state: str,
+        ts: datetime,
+        *,
+        transport: str,
+        listed: bool = False,
     ) -> None:
-        """A stored device's availability; ``listed`` lists it."""
+        """A device's availability, its row made when it has none; ``listed`` lists it, and False
+        leaves a stored device as it is."""
         async with self.engine.begin() as conn:
             listing = {"in_catalog": True} if listed else {}
-            await conn.execute(
+            res = await conn.execute(
                 update(devices)
                 .where(devices.c.id == device_id)
                 .values(availability=state, availability_at=ts, transport=transport, **listing)
             )
+            if res.rowcount == 0:
+                await conn.execute(
+                    insert(devices).values(
+                        id=device_id,
+                        transport=transport,
+                        friendly_name=friendly_name,
+                        properties={},
+                        availability=state,
+                        availability_at=ts,
+                        in_catalog=listed,
+                        created_at=utcnow(),
+                    )
+                )
 
     async def last_message(self, device_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:

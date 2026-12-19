@@ -396,7 +396,7 @@ def test_a_command_publishes_on_set_and_a_later_state_confirms_it(client: TestCl
     assert sent.sent == [(f"{BASE}/pump/set", {"relay": "ON"})]
     state(client, "pump", {"relay": "ON"})
     out = client.get("/api/v1/commands", headers=OP).json()
-    assert next(i for i in out if i["id"] == r.json()["id"])["status"] == "applied"
+    assert next(i for i in out if i["id"] == r.json()["intent"]["id"])["status"] == "applied"
 
 
 def test_a_settings_change_publishes_on_set_and_a_later_state_confirms_it(

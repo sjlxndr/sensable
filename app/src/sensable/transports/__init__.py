@@ -162,8 +162,9 @@ class Running(Protocol):
         """Topic filters whose messages may pass 64 KiB, each with its limit."""
         ...
 
-    def parse(self, topic: str, payload: bytes, now: datetime) -> Sequence[Event]:
-        """The events a message means, in order; raises ``ParseError``. Performs no I/O."""
+    def parse(self, topic: str, payload: bytes, now: datetime, retained: bool) -> Sequence[Event]:
+        """The events a message means, in order; raises ``ParseError``. Performs no I/O.
+        ``retained`` is the message's retain flag."""
         ...
 
     async def write(self, device: Device, key: str, value: Any) -> None:
@@ -262,6 +263,14 @@ class Core:
 
 
 # ---------------------------------------------------------------- setup
+# A base topic goes into the broker's ACL lines, so nothing that would widen them: no MQTT
+# wildcard, no $-topic, no empty level, no whitespace (docs/specs/hardening-items.md).
+BASE_TOPIC = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
+# Where the app container sees the password setup generates for the bundled broker's user
+# ``sensable``, which the transports on that broker connect as.
+BROKER_PASSWORD_FILE = "/run/secrets/transports/mosquitto.txt"  # noqa: S105 - a path
+
+
 class SetupEnv(Protocol):
     """What a transport's setup hook reads: setup's ``.env``, limited to the hook's ``keys``."""
 
@@ -317,6 +326,8 @@ class Setup:
     plan: Callable[[SetupEnv], SetupPart]
     profile: str | None = None
     """The Compose profile that runs the transport's container."""
+    overlay: str | None = None
+    """The Compose file, loaded through ``COMPOSE_FILE``, that only this transport needs."""
 
 
 @dataclass(frozen=True)
