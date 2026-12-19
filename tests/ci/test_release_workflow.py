@@ -188,8 +188,47 @@ def test_the_join_attests_provenance_in_the_registry(wf: dict[str, Any]) -> None
     assert step["with"]["subject-digest"].startswith("${{ steps.")
 
 
+def test_the_join_stops_on_a_failed_step(wf: dict[str, Any]) -> None:
+    # A failed inspect inside the digest's `$( | jq)` must stop the step, not hand the attest
+    # step an empty digest.
+    join = wf["jobs"][join_job(wf)]
+    tag = next(s for s in steps(join) if "imagetools create" in s.get("run", ""))
+    assert tag["shell"] == "bash"
+    assert tag["run"].splitlines()[0] == "set -euo pipefail"
+
+
+def test_the_digests_pass_from_the_legs_to_the_join(wf: dict[str, Any]) -> None:
+    # The legs' artifacts carry the digests the join tags: the upload's name matches the
+    # download's pattern, and both ends use the same directory.
+    build, join = wf["jobs"][build_job(wf)], wf["jobs"][join_job(wf)]
+    up = the_step(build, "actions/upload-artifact")["with"]
+    down = the_step(join, "actions/download-artifact")["with"]
+    # One artifact per leg, or the second upload collides with the first.
+    assert "${{ strategy.job-index }}" in up["name"]
+    assert fnmatch.fnmatch(up["name"], down["pattern"])
+    assert down["merge-multiple"] is True
+    assert up["path"] == "${{ runner.temp }}/digests/*"
+    assert down["path"] == "${{ runner.temp }}/digests"
+    record = next(s for s in steps(build) if "digests" in s.get("run", ""))
+    assert '"$RUNNER_TEMP/digests/' in record["run"]
+    tag = next(s for s in steps(join) if "imagetools create" in s.get("run", ""))
+    assert '"$RUNNER_TEMP"/digests/*' in tag["run"]
+
+
 # ---- the tests above can fail ----
 MUTATIONS = [
+    (
+        "name: digest-${{ strategy.job-index }}",
+        "name: digest-fixed",
+        test_the_digests_pass_from_the_legs_to_the_join,
+    ),
+    ("pattern: digest-*", "pattern: digests-*", test_the_digests_pass_from_the_legs_to_the_join),
+    (
+        "merge-multiple: true",
+        "merge-multiple: false",
+        test_the_digests_pass_from_the_legs_to_the_join,
+    ),
+    ("set -euo pipefail\n", "set -eu\n", test_the_join_stops_on_a_failed_step),
     ('tags: ["v*"]', 'tags: ["v*"]\n  pull_request:', test_only_a_pushed_tag_triggers_it),
     (
         "permissions: {}",
@@ -259,19 +298,3 @@ def test_the_splice_test_fails_on_an_expression_in_a_script() -> None:
     step["run"] += "\necho ${{ github.ref_name }}"
     with pytest.raises(AssertionError):
         test_no_expression_is_spliced_into_a_script(wf)
-
-
-def test_the_digests_pass_from_the_legs_to_the_join(wf: dict[str, Any]) -> None:
-    # The legs' artifacts carry the digests the join tags: the upload's name matches the
-    # download's pattern, and both ends use the same directory.
-    build, join = wf["jobs"][build_job(wf)], wf["jobs"][join_job(wf)]
-    up = the_step(build, "actions/upload-artifact")["with"]
-    down = the_step(join, "actions/download-artifact")["with"]
-    assert fnmatch.fnmatch(up["name"].replace("${{ strategy.job-index }}", "0"), down["pattern"])
-    assert down["merge-multiple"] is True
-    assert up["path"] == "${{ runner.temp }}/digests/*"
-    assert down["path"] == "${{ runner.temp }}/digests"
-    record = next(s for s in steps(build) if "digests" in s.get("run", ""))
-    assert '"$RUNNER_TEMP/digests/' in record["run"]
-    tag = next(s for s in steps(join) if "imagetools create" in s.get("run", ""))
-    assert '"$RUNNER_TEMP"/digests/*' in tag["run"]

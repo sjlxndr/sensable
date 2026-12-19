@@ -50,5 +50,7 @@ step stops there.
 
 A run that fails before `publish` leaves nothing tagged under the version. A failure the commit
 did not cause, such as a runner or registry error, is re-run from the run's page (Re-run failed
-jobs). One the commit caused, or a refusal by `check`, is fixed in a pull request, and the next
-pre-release (`-rc.2`) is cut from its merge.
+jobs), within a day of the run: the builds keep their digests for a day, and a later `publish`
+re-run has none to join, so it needs the next pre-release tag instead. One the commit caused, or
+a refusal by `check`, is fixed in a pull request, and the next pre-release (`-rc.2`) is cut from
+its merge.
