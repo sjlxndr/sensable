@@ -715,6 +715,11 @@ The schema above, the `generic` Mosquitto user, and the simulator publishing a h
 generic devices (one with meta, one without, one with a settable property) alongside its
 Zigbee2MQTT ones under the `dev` profile.
 
+The owner split the phase into two pull requests (2026-12-19). 3a is the generic transport, its
+setup, the simulator's generic devices and `docs/transports/generic.md`. 3b is
+[Writes to delayed-write devices](#writes-to-delayed-write-devices), proven on a generic device
+whose meta sets `delayed_writes: true`, and is what phase 4 builds on.
+
 ### Phase 4: ChirpStack
 
 Experimental. Against ChirpStack v4's MQTT integration with JSON encoding (`json=true` under
@@ -1094,6 +1099,8 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.
 * Phase 2 ships as three pull requests, 2a, 2b and 2c (the owner, 2026-12-08), and the core's
   tests move off Zigbee2MQTT feeds onto the throwaway transport (the owner, 2026-12-08).
+* Phase 3 ships as two pull requests, 3a (the generic transport) and 3b (writes to
+  delayed-write devices) (the owner, 2026-12-19).
 * `build(plugin, settings, core)` hands a transport the registry and the storage rather than a
   read-only device view, and `health()` and `provisional(id)` are as the contract table says. Each
   connection applies its messages one at a time, so `parse` reads device state from the registry
