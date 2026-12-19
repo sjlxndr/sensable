@@ -2,7 +2,7 @@
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
 implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
-(PR #224); phase 2c implemented (PR #225).
+(PR #224); phase 2c implemented (PR #225); phase 3a implemented (PR #360).
 
 Amended by [reads-and-live-events.md](reads-and-live-events.md): a `/site` read keeps a transport
 entry an event brought while the read was in flight.
@@ -479,12 +479,15 @@ How Sensable reads each message (phase 3a, which settles
 * **At most 64 properties a device.** What is counted is the keys of the device's held state
   (`Device.state`, derived values included), which is stored and survives a restart. In a `state`
   object, a key the held state does not have is dropped, like a key outside the name bound, once
-  the held state has 64 keys.
+  the held state has 64 keys. New keys are taken in the order the object lists them until the held
+  state reaches 64, and the rest are dropped.
 * **Property names.** A key of a `state` object, and a meta entry's `property`, is 1 to 64
   characters with no control character: the bound alert rules already put on a property name
   (`MAX_PROPERTY` in `app/src/sensable/alert_config.py`), within the 128 characters the
   `readings.property` column holds. In a `state` object, a key outside that bound is dropped and
-  the other keys are read, as a value that is not a JSON scalar is.
+  the other keys are read, as a value that is not a JSON scalar is. A number that is not finite
+  (`NaN`, `Infinity`, or an exponent too large for a float, which the JSON reader accepts) counts
+  as not a scalar and is dropped; `null` is a scalar and is kept.
 * **The meta's fields.** `name` (the device's name, trimmed and checked by `clean_text` in
   `app/src/sensable/text.py`: 1 to 60 characters with no control character), `model` and `vendor` (1
   to 64 characters each), `power_source` (`battery` or `mains`), `delayed_writes` (a boolean) and
@@ -498,7 +501,8 @@ How Sensable reads each message (phase 3a, which settles
   checks of the spec it produces apply to each entry too: `value_min` above `value_max`, a `binary`
   without both `value_on` and `value_off`, and an `enum` without `values` are invalid
   (`_check_produced` in `app/src/sensable/api/routes.py`). Both checks, the fields' and the produced
-  spec's, move to `app/src/sensable/properties.py`, so the transport imports nothing from the API;
+  spec's, move to `app/src/sensable/properties.py` (`PropertyOverrideIn` and `check_produced`),
+  so the transport imports nothing from the API;
   the produced-spec check answers the field and the reason rather than raising, and the route
   answers 422 where `parse` raises `ParseError`.
 * **An invalid meta** (not a JSON object, or any field outside the rules above) raises
@@ -507,7 +511,8 @@ How Sensable reads each message (phase 3a, which settles
   retained message, clears the device's self-description: its specs come from inference and
   overrides again, and its name is its ID segment. The broker passes the empty message only to
   clients connected at the time, so a clear sent while Sensable is disconnected is missed, and
-  the stored self-description stays until the next meta.
+  the stored self-description stays until the next meta. An empty `meta` for a device Sensable does
+  not know creates nothing.
 * **Meta first.** A meta for a device Sensable does not know yet creates it, listed, with its
   described specs and no readings (`DeviceSeen`), as the device cap allows.
 * **`delayed_writes`.** Until phase 3b, a meta with `delayed_writes: true` is invalid, and
@@ -550,7 +555,10 @@ Zigbee2MQTT's base topic is) and `SENSABLE_GENERIC_MAX_DEVICES` go to `data/app.
 `SENSABLE_GENERIC_MQTT_BIND` and `_MQTT_PORT` are read by Compose only. Its settings model also
 reads `SENSABLE_GENERIC_MQTT_URL` (default `mqtt://mosquitto:1883`) and
 `SENSABLE_GENERIC_USERNAME` (default `sensable`), which setup does not pass, as for Zigbee2MQTT.
-Its setup has no profile and no route, and its `render` notes the `generic` user's password file.
+Its setup has no profile and no route, and its `render` notes the `generic` user's password file,
+on every setup run. Zigbee2MQTT's base-topic pattern and the broker password path both
+transports pass become `BASE_TOPIC` and `BROKER_PASSWORD_FILE` in `sensable.transports`, shared
+by the two setups.
 It has no web folder: every slot a transport's web code fills is optional.
 
 ### Phase 0: the rename
@@ -798,7 +806,11 @@ How setup works with transports (phase 2c):
 
 The schema above, the `generic` Mosquitto user, and the simulator publishing a handful of
 generic devices (one with meta, one without, one with a settable property) alongside its
-Zigbee2MQTT ones under the `dev` profile.
+Zigbee2MQTT ones under the `dev` profile: `shed`, whose meta names it "Shed sensor" and describes
+its temperature and humidity; `cellar`, with no meta, reporting a temperature; and `tank`, whose
+meta names it "Water tank" and describes a `level` and a settable `config` property `interval` (10
+to 3600 seconds, 60 at start). Each announces `online`, retained. They live in
+`simulator/src/sensable_sim/generic.py`.
 
 The owner split the phase into two pull requests (2026-12-19). 3a is the generic transport, its
 setup and network overlay, the simulator's generic devices, `docs/transports/generic.md`, and
@@ -1050,8 +1062,9 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
     object, a value that is not a JSON scalar, and a key that is not 1 to 64 characters free of
     control characters, are dropped and the other values are read.
 22. Mosquitto's ACL refuses the `generic` user a publish to `<base>/x/set`, and Sensable's user a
-    publish to `<base>/x/state` or `<base>/x/meta` (e2e). MQTT 3.1.1 gives the publisher no error,
-    so the test asserts that a reader allowed the topic receives nothing.
+    publish to `<base>/x/state` or `<base>/x/meta` (on real Docker, against the ACL setup writes
+    and the broker `compose.yaml` pins). MQTT 3.1.1 gives the publisher no error, so the test
+    asserts that a reader allowed the topic receives nothing.
 23. The simulator's generic devices show on the dashboard in the dev stack.
 45. Refusals of the meta, each its own test and each leaving the last good self-description: a field
     an override bounds, outside that bound; `type` missing or `null`; `settable` `null`; `value_min`
@@ -1277,6 +1290,26 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   broker refuses them when it is not.
 * A generic base topic overlapping Zigbee2MQTT's is not refused: both come from the owner's
   `.env`, and a transport's setup hook sees only its own keys.
+* An empty `meta` for a device Sensable does not know creates nothing: there is no
+  self-description to clear, and creating a device from a message that says nothing would list
+  any ID a publisher names (phase 3a).
+* A non-finite number in a `state` object is dropped as a non-scalar is, since no reading or
+  rule can use it; `null` is kept, as a JSON scalar (phase 3a).
+* The 64-property bound takes new keys in the object's order until the held state is full
+  (phase 3a).
+* Criterion 22's ACL test runs in `tests/ci/test_compose_generic_lan.py` on real Docker, against
+  the ACL setup writes and the pinned broker, rather than in the e2e run, whose stack loads no
+  overlay, so no client on the host reaches its broker; it is the same broker and the same ACL
+  (phase 3a).
+* `BASE_TOPIC` and `BROKER_PASSWORD_FILE` move from Zigbee2MQTT's setup into
+  `sensable.transports`, since the generic setup checks the same pattern and passes the same path
+  (phase 3a).
+* The simulator's generic devices are `shed`, `cellar` and `tank`, as Phase 3 lists, and `tank`
+  ignores a `set` outside 10 to 3600 or not a number (phase 3a).
+* The generic setup's note of the password file prints on every setup run, so the path is
+  in front of the owner whenever setup runs (phase 3a).
+* `PropertyOverrideIn` moves to `properties.py` with no copy left in `api/schemas.py`; the API
+  imports it from there, so its name in `docs/api/openapi.json` is unchanged (phase 3a).
 * A retained `state` is a republish only when it carries nothing Sensable does not already hold.
   The retain flag, which `parse` gains, is what tells a replay from an unchanged reading sent
   again, which is news; the comparison is what keeps a value published while Sensable was down.

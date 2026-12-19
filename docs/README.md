@@ -23,6 +23,8 @@ Read them in this order:
 
 - [Architecture](architecture.md): the components, data flow, configuration, storage, alerting,
   auth and security baseline.
+- [Generic devices](transports/generic.md): the JSON schema ESPHome, Tasmota and homemade
+  gateways publish for the generic transport, and how they reach the broker on your network.
 - [API description](api/openapi.json): OpenAPI 3.1, the same document the app serves at
   `/api/v1/openapi.json`.
 - [Security policy](../SECURITY.md): how to report a vulnerability.

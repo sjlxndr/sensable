@@ -18,9 +18,11 @@ A self-hosted dashboard, alerting and phone app for your sensors. No Home Assist
   loopback or private address, where whoever can reach it is the admin.
 - **One command** to set up, start, back up and restore.
 
-Radios are plug-ins, called transports. Zigbee, through [Zigbee2MQTT](https://www.zigbee2mqtt.io/),
-is the one available today; generic JSON over MQTT, ChirpStack and The Things Network are
-planned. [docs/specs/transports.md](docs/specs/transports.md) says how a transport is added.
+Radios are plug-ins, called transports. Two are available today: Zigbee, through
+[Zigbee2MQTT](https://www.zigbee2mqtt.io/), and generic JSON over MQTT, for ESPHome, Tasmota and
+homemade gateways ([docs/transports/generic.md](docs/transports/generic.md)). ChirpStack and The
+Things Network are planned. [docs/specs/transports.md](docs/specs/transports.md) says how a
+transport is added.
 
 <p>
   <img src="docs/images/home-desktop.png" width="640" alt="The home page in a desktop browser: a chart of the greenhouse and outdoor temperatures over the last 24 hours, the greenhouse warming well above outdoors in the afternoon, and a card with the porch sensor's temperature and humidity.">
@@ -94,7 +96,8 @@ later, which keeps a loopback port off the rest of your network ([docs/exposure.
 To go live, remove the three appended lines and set up sign-in as above.
 
 **Before the hardware arrives:** keep `COMPOSE_PROFILES=dev` in `.env`. A simulator then
-publishes realistic Zigbee2MQTT traffic for three devices, and you can inject problems:
+publishes realistic Zigbee2MQTT traffic for three devices, and three generic devices too once
+`SENSABLE_TRANSPORTS` lists `generic`; you can inject problems into the Zigbee ones:
 
 ```bash
 ./sensable sim set greenhouse_th temperature 2    # force a reading
@@ -229,7 +232,11 @@ as reported values.
   as the web app's own files, the API's description and `/metrics`, relies on Pomerium's check
   alone. lan-only sends no token: the app treats a request from the private networks it is set
   up for as the admin's, and refuses any other.
-- MQTT is internal only, with a separate account and topic permissions for each service.
+- MQTT stays on the stack's internal network, with a separate account and topic permissions for
+  each service, unless you load `compose.generic-lan.yaml` for generic devices on your network.
+  That overlay publishes the broker's plain MQTT port on the address you choose; anonymous login
+  stays refused and every account stays held to its topics, but passwords cross your network
+  unencrypted ([docs/transports/generic.md](docs/transports/generic.md)).
 - Containers run as your user, read-only, with all Linux capabilities dropped, except the
   optional TimescaleDB database, which runs with a writable filesystem and Docker's default
   capabilities.

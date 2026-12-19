@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Generic devices over MQTT.** A second transport, `generic`, takes devices that ESPHome,
+  Tasmota or a homemade gateway publish in Sensable's own JSON schema: a device appears on its
+  first message, and an optional retained `meta` message names it and describes its properties,
+  checked as an admin's override is. Commands and settings reach it on `<base>/<id>/set`. Enable
+  it by adding `generic` to `SENSABLE_TRANSPORTS`; `./sensable setup` then creates the Mosquitto
+  user `generic`, whose password is in `secrets/mqtt_generic.txt`. Devices on your network reach
+  the broker through a new overlay, `compose.generic-lan.yaml`, which publishes plain MQTT on
+  `SENSABLE_GENERIC_MQTT_BIND`; passwords then cross the network unencrypted. The simulator
+  publishes three generic devices in the dev stack ([docs/transports/generic.md](docs/transports/generic.md),
+  [spec](docs/specs/transports.md) phase 3a, [ADR-0036](docs/adr/0036-mqtt-on-the-network-for-generic-gateways.md)).
 - **Release images are scanned.** Each release run scans the amd64 and arm64 images for known
   vulnerabilities before tagging them, and stops on a High or Critical that has a fix; the run's
   summary counts the rest, and its report artifact lists every match
