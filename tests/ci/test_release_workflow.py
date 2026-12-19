@@ -134,7 +134,7 @@ def test_the_check_runs_release_check_with_the_attesting_login(wf: dict[str, Any
         '"$GITHUB_OUTPUT"',
     ]
     assert step["env"]["ATTESTED_BY"] == "${{ vars.ATTESTED_BY }}"
-    assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert step["env"]["GH_TOKEN"] == "${{ github.token }}"  # noqa: S105 (the expression, not a secret)
     assert job["outputs"]["version"] == f"${{{{ steps.{step['id']}.outputs.version }}}}"
 
 
@@ -168,7 +168,9 @@ def test_the_build_passes_the_version_ref_revision_and_source(wf: dict[str, Any]
 def test_the_legs_push_by_digest_and_only_the_join_tags(wf: dict[str, Any]) -> None:
     w = the_step(wf["jobs"][build_job(wf)], "docker/build-push-action")["with"]
     assert "tags" not in w
-    assert w["outputs"] == f"type=image,name={IMAGE},push-by-digest=true,name-canonical=true,push=true"
+    assert (
+        w["outputs"] == f"type=image,name={IMAGE},push-by-digest=true,name-canonical=true,push=true"
+    )
     join = wf["jobs"][join_job(wf)]
     tagged = [s for s in steps(join) if "imagetools create" in s.get("run", "")]
     (step,) = tagged
@@ -187,15 +189,43 @@ def test_the_join_attests_provenance_in_the_registry(wf: dict[str, Any]) -> None
 
 # ---- the tests above can fail ----
 MUTATIONS = [
-    ("tags: [\"v*\"]", "tags: [\"v*\"]\n  pull_request:", test_only_a_pushed_tag_triggers_it),
-    ("permissions: {}", "permissions: { contents: read }", test_the_workflow_grants_nothing_by_default),
+    ('tags: ["v*"]', 'tags: ["v*"]\n  pull_request:', test_only_a_pushed_tag_triggers_it),
+    (
+        "permissions: {}",
+        "permissions: { contents: read }",
+        test_the_workflow_grants_nothing_by_default,
+    ),
     ("statuses: read", "statuses: write", test_each_job_holds_only_what_it_needs),
-    ("persist-credentials: false", "persist-credentials: true", test_every_checkout_drops_its_credentials_and_takes_the_pushed_commit),
-    ("ref: ${{ github.sha }}", "ref: ${{ github.ref }}", test_every_checkout_drops_its_credentials_and_takes_the_pushed_commit),
-    ("runner: ubuntu-24.04-arm", "runner: ubuntu-24.04", test_amd64_and_arm64_build_on_native_runners),
-    ("SOURCE=https://github.com/sjlxndr/sensable", "SOURCE=https://github.com/", test_the_build_passes_the_version_ref_revision_and_source),
-    ("push-to-registry: true", "push-to-registry: false", test_the_join_attests_provenance_in_the_registry),
-    ("needs: check\n", "needs: []\n", test_the_builds_wait_for_the_check_and_the_join_for_the_builds),
+    (
+        "persist-credentials: false",
+        "persist-credentials: true",
+        test_every_checkout_drops_its_credentials_and_takes_the_pushed_commit,
+    ),
+    (
+        "ref: ${{ github.sha }}",
+        "ref: ${{ github.ref }}",
+        test_every_checkout_drops_its_credentials_and_takes_the_pushed_commit,
+    ),
+    (
+        "runner: ubuntu-24.04-arm",
+        "runner: ubuntu-24.04",
+        test_amd64_and_arm64_build_on_native_runners,
+    ),
+    (
+        "SOURCE=https://github.com/sjlxndr/sensable",
+        "SOURCE=https://github.com/",
+        test_the_build_passes_the_version_ref_revision_and_source,
+    ),
+    (
+        "push-to-registry: true",
+        "push-to-registry: false",
+        test_the_join_attests_provenance_in_the_registry,
+    ),
+    (
+        "needs: check\n",
+        "needs: []\n",
+        test_the_builds_wait_for_the_check_and_the_join_for_the_builds,
+    ),
 ]
 
 
@@ -208,7 +238,9 @@ def test_each_property_test_fails_on_a_mutated_copy(old: str, new: str, test: An
         test(mutated)
 
 
-def test_the_pin_test_fails_on_a_tag_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_pin_test_fails_on_a_tag_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     text = WORKFLOW.read_text()
     mutated = re.sub(r"(uses: actions/checkout)@[0-9a-f]{40}", r"\1@v7", text, count=1)
     assert mutated != text

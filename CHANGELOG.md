@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Prebuilt images.** Each release tag now publishes the app image for amd64 and arm64 as
+  `ghcr.io/sjlxndr/sensable:<version>`, with a provenance attestation. An install opts in by
+  setting `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` and `SENSABLE_VERSION` in `.env`, in a
+  checkout of that release's tag; `setup` and `standup` then pull rather than build
+  ([spec](docs/specs/release-images.md), #279).
 - **The app's icon, set by an admin.** Under **Admin → Site → App icon**, an admin picks one image;
   the page draws the four sizes the installed app needs, and the manifest and the Apple touch icon
   use them. **Use the built-in icon** puts the shipped one back ([spec](docs/specs/app-icons.md),

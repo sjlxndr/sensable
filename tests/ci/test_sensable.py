@@ -589,7 +589,9 @@ def test_cutover_backup_opt_out(tmp_path: Path) -> None:
 
 
 # ---- release-images.md: an install that opts in to the published image pulls it ----
-PUBLISHED = "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\nSENSABLE_VERSION=0.2.0\n"
+PUBLISHED = (
+    "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\nSENSABLE_VERSION=0.2.0\n"
+)
 
 
 def _builds(cs: list[str]) -> list[str]:
@@ -679,7 +681,9 @@ def test_a_failed_pull_stops_setup_before_it_runs_the_image(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("verb", [("standup", "green"), ("setup",)])
-def test_a_published_image_without_a_version_is_refused(tmp_path: Path, verb: tuple[str, ...]) -> None:
+def test_a_published_image_without_a_version_is_refused(
+    tmp_path: Path, verb: tuple[str, ...]
+) -> None:
     # Criterion 6: rather than pulling the tag `local`, which no release has.
     work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\n")
     r, lines = run(work, *verb, FAKE_IMAGE_MISSING="1")
