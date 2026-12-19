@@ -105,7 +105,9 @@ jobs:
           password: ${{ github.token }}
       - id: join
         name: Tag the version
+        shell: bash
         run: |
+          set -euo pipefail
           refs=()
           for f in "$RUNNER_TEMP"/digests/*; do refs+=("$IMAGE@sha256:$(basename "$f")"); done
           (( ${#refs[@]} == 2 )) || { echo "expected 2 digests, got ${#refs[@]}" >&2; exit 1; }

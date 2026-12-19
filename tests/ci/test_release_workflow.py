@@ -10,6 +10,7 @@ version beside each.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 import sys
 from pathlib import Path
@@ -258,3 +259,19 @@ def test_the_splice_test_fails_on_an_expression_in_a_script() -> None:
     step["run"] += "\necho ${{ github.ref_name }}"
     with pytest.raises(AssertionError):
         test_no_expression_is_spliced_into_a_script(wf)
+
+
+def test_the_digests_pass_from_the_legs_to_the_join(wf: dict[str, Any]) -> None:
+    # The legs' artifacts carry the digests the join tags: the upload's name matches the
+    # download's pattern, and both ends use the same directory.
+    build, join = wf["jobs"][build_job(wf)], wf["jobs"][join_job(wf)]
+    up = the_step(build, "actions/upload-artifact")["with"]
+    down = the_step(join, "actions/download-artifact")["with"]
+    assert fnmatch.fnmatch(up["name"].replace("${{ strategy.job-index }}", "0"), down["pattern"])
+    assert down["merge-multiple"] is True
+    assert up["path"] == "${{ runner.temp }}/digests/*"
+    assert down["path"] == "${{ runner.temp }}/digests"
+    record = next(s for s in steps(build) if "digests" in s.get("run", ""))
+    assert '"$RUNNER_TEMP/digests/' in record["run"]
+    tag = next(s for s in steps(join) if "imagetools create" in s.get("run", ""))
+    assert '"$RUNNER_TEMP"/digests/*' in tag["run"]

@@ -48,5 +48,7 @@ step stops there.
    gh release create v<version> --title v<version> --notes-file <the section, saved to a file>
    ```
 
-A run that fails before `publish` leaves nothing tagged under the version: fix the cause in a
-pull request, and cut the next pre-release (`-rc.2`) from its merge.
+A run that fails before `publish` leaves nothing tagged under the version. A failure the commit
+did not cause, such as a runner or registry error, is re-run from the run's page (Re-run failed
+jobs). One the commit caused, or a refusal by `check`, is fixed in a pull request, and the next
+pre-release (`-rc.2`) is cut from its merge.

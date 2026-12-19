@@ -145,6 +145,9 @@ def test_other_valid_pre_releases_pass(check, tag: str) -> None:
         "v0.2.0+build",  # build metadata
         "v0.2.0-rc.1+build",
         "v0.2.0 ",
+        "xv0.2.0",
+        "v0.2.0x",
+        "refs/tags/v0.2.0",
         "v0.2.0\n",
         "",
     ],

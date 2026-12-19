@@ -1,6 +1,6 @@
 # Spec: prebuilt images on release tags
 
-Status: draft
+Status: implemented (PR #353)
 
 Settles [#279](https://github.com/sjlxndr/sensable/issues/279), the follow-up to #255, whose
 v0.1.0 answer was a README note that the first `./sensable up` builds the image. The decision
@@ -38,7 +38,7 @@ release's.
    `linux/amd64` on a GitHub-hosted amd64 runner and for `linux/arm64` on a GitHub-hosted arm64
    runner, joins the two into one multi-arch image, and pushes it to
    `ghcr.io/sjlxndr/sensable:<version>`, where `<version>` is the tag without its `v`. No other
-   tag (`latest`, `0.2`) is pushed. Every job checks out the workflow's commit (`github.sha`,
+   tag (`latest`, `0.2`) is pushed. Every checkout takes the workflow's commit (`github.sha`,
    the one the tag named when it was pushed), never the tag by name, so the commit
    `release-check` passed is the commit that is built.
 2. **What the image says.** The build args are `VERSION=<version>`,

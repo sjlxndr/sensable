@@ -116,7 +116,7 @@ publishes realistic Zigbee2MQTT traffic for three devices, and you can inject pr
 | `./sensable backup` / `restore <file>` | everything needed to rebuild, including the Zigbee network key |
 | `./sensable check` | run every check setup runs, without changing anything |
 | `./sensable build` | rebuild the images; run it after `git pull`, then `./sensable up` (setup runs inside the app image, so an old image rejects settings it doesn't know) |
-| `./sensable standup [color]` | build the new version and bring the idle color up beside the active one (parked), ready to cut over |
+| `./sensable standup [color]` | build the new version (or pull it, with a [prebuilt image](#prebuilt-images)) and bring the idle color up beside the active one (parked), ready to cut over |
 | `./sensable cutover [color]` | switch the active color: demote the old one, promote the target, move the ingress |
 | `./sensable retire [color]` | stop and remove the now-idle color after a cutover |
 
@@ -152,7 +152,9 @@ missing, and `standup` pulls the color's image, where both would otherwise build
 check out the new release's tag, change `SENSABLE_VERSION` to it, and `standup`, `setup`,
 `cutover` and `retire` as above, or `up` in place. Keep the checkout at the image's tag:
 `compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from the
-checkout, and replaces the pulled image under the same tag. To check that this repository's
+checkout, and replaces the pulled image under the same tag. To go back after a cutover,
+`restore` the backup as above, check out the old release's tag, set `SENSABLE_VERSION` back to
+it, and `up`: its image is still on the host under its own version. To check that this repository's
 workflow built an image:
 `gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
