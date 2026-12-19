@@ -120,7 +120,7 @@ def test_a_match_missing_a_field_fails(tmp_path: Path, field: tuple[str, ...]) -
     assert field[-1] in result.stderr
 
 
-@pytest.mark.parametrize("versions", [None, "1.0-2", {}])
+@pytest.mark.parametrize("versions", [None, "1.0-2", {}, [1]])
 def test_fixed_versions_that_are_not_a_list_fail(tmp_path: Path, versions: object) -> None:
     m = match(severity="High", state="fixed")
     m["vulnerability"]["fix"]["versions"] = versions

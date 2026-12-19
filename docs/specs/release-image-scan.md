@@ -73,8 +73,8 @@ base image brings, would ship unnoticed.
    fails; a refused report puts the problem there as well as in the log.
 4. **Where the findings go.** Each leg uploads its full JSON report as an artifact,
    `scan-report-<leg>`, kept for the repository's default retention, whether the verdict passes
-   or fails, whenever the scan produced one (the action names the file `output`). The step
-   summary is the overview; the artifact holds every match.
+   or fails, whenever the scan step set its report's path (the action names the file
+   `output`). The step summary is the overview; the artifact holds every match.
 5. **What a failure stops.** `publish` needs `scan` as well as `check` and `build`. A failing
    scan of either leg means no `publish`: nothing is tagged under the version and nothing is
    attested. The legs' images stay in the registry by digest only, as after any failed run.
@@ -144,7 +144,7 @@ Acceptance criteria:
    * a verdict step that runs `.github/scan-verdict` on the action's `json` output, through
      `env:`, and appends to `$GITHUB_STEP_SUMMARY`;
    * an `actions/upload-artifact` step for `scan-report-${{ matrix.leg }}` that runs whether
-     the verdict passed or not, when the scan produced a report
+     the verdict passed or not, when the scan step set its report's path
      (`if: ${{ !cancelled() && steps.scan.outputs.json != '' }}`);
    * `publish` `needs` `check`, `build` and `scan`, and nothing lets it run past a failed scan:
      no `continue-on-error` on the `scan` job or its steps or on `publish`, no `if` on
@@ -205,6 +205,7 @@ None.
   from the report, and `severity-cutoff` decides failure on every match, fixed or not, so no
   combination fails on fixed matches only while reporting all of them.
 * The verdict reads Grype's JSON as Grype 0.124.0 writes it: `matches` is a list, `[]` for a
-  clean image (checked on `hello-world`), with the fields Behavior 3 names.
+  clean image (checked on `hello-world`), with the fields Behavior 3 names, and `fix.versions` a
+  list on every match, fixed or not (checked on the 195 matches of the 0.2.0 report).
 * The first real run is the next release's pre-release tag. A tag cut only to test the scan
   would publish an image under a pre-release of a version already released.
