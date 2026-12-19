@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Usage: scan-verdict REPORT
+#
+# Reads a Grype JSON report of a release image, prints a Markdown summary, and exits non-zero
+# when any match is High or Critical with a fix, or when the report is not one Grype writes.
+# Spec: docs/specs/release-image-scan.md.
+import json
+import sys
+from collections import Counter
+
+SEVERITIES = ["Critical", "High", "Medium", "Low", "Negligible", "Unknown"]
+STATES = {"fixed", "not-fixed", "wont-fix", "unknown"}
+FAILING = {"Critical", "High"}
+FIELDS = [
+    ("vulnerability", "id"),
+    ("vulnerability", "severity"),
+    ("vulnerability", "fix", "state"),
+    ("vulnerability", "fix", "versions"),
+    ("artifact", "name"),
+    ("artifact", "version"),
+]
+
+
+def die(message):
+    print(f"scan-verdict: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def field(match, index, path):
+    value = match
+    for depth, key in enumerate(path):
+        if not isinstance(value, dict) or key not in value:
+            die(f"match {index} has no {'.'.join(path[: depth + 1])}")
+        value = value[key]
+    return value
+
+
+def main(path):
+    try:
+        with open(path) as f:
+            report = json.load(f)
+    except FileNotFoundError:
+        die(f"no report at {path}")
+    except json.JSONDecodeError as e:
+        die(f"{path} is not JSON: {e}")
+    if not isinstance(report, dict) or not isinstance(report.get("matches"), list):
+        die(f"{path} has no matches list")
+
+    fixed, unfixed, failing = Counter(), Counter(), []
+    for index, match in enumerate(report["matches"]):
+        vid, severity, state, versions, name, version = (field(match, index, p) for p in FIELDS)
+        if severity not in SEVERITIES:
+            die(f"match {index} ({vid}) has severity {severity!r}, not one of Grype's")
+        if state not in STATES:
+            die(f"match {index} ({vid}) has fix state {state!r}, not one of Grype's")
+        (fixed if state == "fixed" else unfixed)[severity] += 1
+        if state == "fixed" and severity in FAILING:
+            failing.append((vid, severity, name, version, ", ".join(versions)))
+
+    print("## Image scan\n")
+    print("| Severity | With a fix | Without |")
+    print("|---|---|---|")
+    for severity in SEVERITIES:
+        print(f"| {severity} | {fixed[severity]} | {unfixed[severity]} |")
+    if failing:
+        print("\nA High or Critical with a fix stops the release:\n")
+        print("| ID | Severity | Package | Installed | Fixed in |")
+        print("|---|---|---|---|---|")
+        for row in failing:
+            print("| " + " | ".join(row) + " |")
+        sys.exit(1)
+    print("\nNo High or Critical has a fix. Every match is in the run's scan-report artifact.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        die("usage: scan-verdict REPORT")
+    main(sys.argv[1])
