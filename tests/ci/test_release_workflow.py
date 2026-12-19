@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """`.github/workflows/release.yml` (docs/specs/release-images.md, criterion 3, and the Threat
 model's refusals 1 to 4; docs/specs/release-image-scan.md, criterion 4, and the Threat model's
-refusals 1, 2 and 5).
+refusals 1 to 5).
 
 The workflow runs only on GitHub, on a pushed tag, so these read the file rather than run it:
 what is checked is what it grants and wires, which is the property the refusals name. PyYAML
@@ -300,14 +300,15 @@ def test_the_scan_logs_in_to_ghcr_with_its_own_token(wf: dict[str, Any]) -> None
         "password": "${{ github.token }}",
     }
     assert index_of(job, login) < index_of(job, the_step(job, "anchore/scan-action"))
-    assert "secrets." not in str(job)
+    assert "secrets" not in str(job)
 
 
 def test_the_scanner_reports_every_match_and_never_decides(wf: dict[str, Any]) -> None:
+    # Every input it takes is named, so none filters the report (only-fixed, vex, config).
     w = the_step(wf["jobs"][scan_job(wf)], "anchore/scan-action")["with"]
+    assert set(w) == {"image", "fail-build", "output-format"}
     assert w["fail-build"] is False
     assert w["output-format"] == "json"
-    assert w.get("only-fixed", False) is False
 
 
 def test_the_verdict_judges_the_scanners_report(wf: dict[str, Any]) -> None:
@@ -323,6 +324,7 @@ def test_the_verdict_judges_the_scanners_report(wf: dict[str, Any]) -> None:
     assert verdict["env"]["REPORT"] == f"${{{{ steps.{scan['id']}.outputs.json }}}}"
     assert index_of(job, scan) < index_of(job, verdict)
     assert "continue-on-error" not in verdict
+    assert "if" not in verdict
 
 
 def test_the_full_report_is_kept_whatever_the_verdict(wf: dict[str, Any]) -> None:
@@ -331,14 +333,42 @@ def test_the_full_report_is_kept_whatever_the_verdict(wf: dict[str, Any]) -> Non
     up = the_step(job, "actions/upload-artifact")
     assert up["with"]["name"] == "scan-report-${{ matrix.leg }}"
     assert up["with"]["path"] == f"${{{{ steps.{scan['id']}.outputs.json }}}}"
-    assert up["if"].replace(" ", "") in {
-        "${{!cancelled()}}",
-        "${{always()}}",
-        "!cancelled()",
-        "always()",
-    }
+    assert up["if"] == "${{ !cancelled() && steps.scan.outputs.json != '' }}"
     (verdict,) = [s for s in steps(job) if "scan-verdict" in s.get("run", "")]
     assert index_of(job, verdict) < index_of(job, up)
+
+
+def test_a_failed_scan_stops_publish(wf: dict[str, Any]) -> None:
+    # `needs` alone does not: a job that may fail, or a publish that runs past a failed need,
+    # would tag a scan's failure anyway.
+    jobs = wf["jobs"]
+    scan, join = jobs[scan_job(wf)], jobs[join_job(wf)]
+    assert "continue-on-error" not in scan
+    assert all("continue-on-error" not in s for s in steps(scan))
+    assert "continue-on-error" not in join
+    assert "if" not in join
+
+
+NAMING_MUTATIONS = [
+    ('"image=registry:$IMAGE@sha256:', '"image=$IMAGE@sha256:'),
+    ("(( ${#files[@]} == 1 )) || ", "true || "),
+    ("          shopt -s nullglob\n", ""),
+]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), NAMING_MUTATIONS, ids=[m[0][:30] for m in NAMING_MUTATIONS]
+)
+def test_the_naming_tests_fail_on_a_mutated_copy(tmp_path: Path, old: str, new: str) -> None:
+    text = WORKFLOW.read_text()
+    assert text.count(old) == 1, old
+    mutated = load(text.replace(old, new))
+    with pytest.raises(AssertionError):
+        (tmp_path / "one").mkdir()
+        test_the_scan_names_the_image_by_its_digest(mutated, tmp_path / "one")
+        for i, files in enumerate([[], ["a" * 64, "b" * 64]]):
+            (tmp_path / str(i)).mkdir()
+            test_the_scan_refuses_anything_but_one_digest(mutated, tmp_path / str(i), files)
 
 
 # ---- the tests above can fail ----
@@ -444,9 +474,39 @@ MUTATIONS = [
         test_the_verdict_judges_the_scanners_report,
     ),
     (
-        "if: ${{ !cancelled() }}",
+        "if: ${{ !cancelled() && steps.scan.outputs.json != '' }}",
         "if: ${{ success() }}",
         test_the_full_report_is_kept_whatever_the_verdict,
+    ),
+    (
+        "  scan:\n    needs: build\n",
+        "  scan:\n    needs: build\n    continue-on-error: true\n",
+        test_a_failed_scan_stops_publish,
+    ),
+    (
+        "    needs: [check, build, scan]\n",
+        "    needs: [check, build, scan]\n    if: ${{ !cancelled() }}\n",
+        test_a_failed_scan_stops_publish,
+    ),
+    (
+        "      - name: Judge the report\n",
+        "      - name: Judge the report\n        continue-on-error: true\n",
+        test_a_failed_scan_stops_publish,
+    ),
+    (
+        "      - name: Judge the report\n",
+        "      - name: Judge the report\n        if: false\n",
+        test_the_verdict_judges_the_scanners_report,
+    ),
+    (
+        "          output-format: json\n",
+        "          output-format: json\n          vex: accepted.json\n",
+        test_the_scanner_reports_every_match_and_never_decides,
+    ),
+    (
+        "          IMAGE: ghcr.io/sjlxndr/sensable\n",
+        "          IMAGE: ghcr.io/sjlxndr/sensable\n          T: ${{ secrets['X'] }}\n",
+        test_the_scan_logs_in_to_ghcr_with_its_own_token,
     ),
 ]
 

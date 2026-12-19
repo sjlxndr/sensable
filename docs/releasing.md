@@ -20,7 +20,8 @@ step stops there.
    tag: `check`, then `build` for amd64 and arm64, then `scan` for each, then `publish`. Each
    `scan` job's summary, on the run's page, counts the image's known vulnerabilities and lists
    any High or Critical that has a fix, which stops the release; its `scan-report-<leg>`
-   artifact holds every match (`gh run download <run id> -n scan-report-0`).
+   artifact holds every match as Grype's JSON, in a file named `output`
+   (`gh run download <run id> -n scan-report-0`).
 
    ```bash
    gh run list --workflow release.yml --limit 1

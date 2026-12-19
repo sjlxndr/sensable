@@ -151,13 +151,13 @@ Acceptance criteria:
    with `tags` only; top-level `permissions: {}`; each job's permissions exactly those the Threat
    model's refusal 2 lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`; no
    `${{` inside a `run:`; the build jobs `needs` the check job, the scan jobs the build jobs, and
-   the join job the check, build and scan jobs; the amd64 leg on `ubuntu-24.04` and the arm64 leg on `ubuntu-24.04-arm`; the build step's
-   `build-args` set `VERSION`, `SENSABLE_BUILD_REF`, `REVISION` and `SOURCE` as Behavior 2
-   says, from the check job's `version` output; the only tag created is
-   `ghcr.io/sjlxndr/sensable:<version>`; an `actions/attest-build-provenance` step with
-   `push-to-registry: true`. Every `uses:` is pinned by a 40-character SHA, checked on the
-   file's text, since the property is the text (`tests/ci/test_release_workflow.py`; each test is
-   shown failing on a mutated copy).
+   the join job the check, build and scan jobs; the amd64 leg on `ubuntu-24.04` and the arm64
+   leg on `ubuntu-24.04-arm`; the build step's `build-args` set `VERSION`,
+   `SENSABLE_BUILD_REF`, `REVISION` and `SOURCE` as Behavior 2 says, from the check job's
+   `version` output; the only tag created is `ghcr.io/sjlxndr/sensable:<version>`; an
+   `actions/attest-build-provenance` step with `push-to-registry: true`. Every `uses:` is pinned
+   by a 40-character SHA, checked on the file's text, since the property is the text
+   (`tests/ci/test_release_workflow.py`; each test is shown failing on a mutated copy).
 4. With `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` and `SENSABLE_VERSION=0.2.0` in `.env`,
    `standup green` runs `compose pull app-green` and no `build`, and `setup` with the image
    missing runs `docker pull ghcr.io/sjlxndr/sensable:0.2.0` and no `build`

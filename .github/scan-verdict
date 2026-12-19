@@ -23,7 +23,9 @@ FIELDS = [
 
 
 def die(message):
+    # To the log, and to the step summary the workflow sends stdout to.
     print(f"scan-verdict: {message}", file=sys.stderr)
+    print(f"## Image scan\n\nThe report was refused: {message}")
     sys.exit(2)
 
 
@@ -54,6 +56,8 @@ def main(path):
             die(f"match {index} ({vid}) has severity {severity!r}, not one of Grype's")
         if state not in STATES:
             die(f"match {index} ({vid}) has fix state {state!r}, not one of Grype's")
+        if not isinstance(versions, list) or not all(isinstance(v, str) for v in versions):
+            die(f"match {index} ({vid}) has fix.versions {versions!r}, not a list of versions")
         (fixed if state == "fixed" else unfixed)[severity] += 1
         if state == "fixed" and severity in FAILING:
             failing.append((vid, severity, name, version, ", ".join(versions)))

@@ -63,17 +63,18 @@ base image brings, would ship unnoticed.
    * exits non-zero, naming the problem, when the report is missing, is not JSON, has no
      `matches` list, or holds a match without `vulnerability.id`, `vulnerability.severity`,
      `vulnerability.fix.state`, `vulnerability.fix.versions`, `artifact.name` or
-     `artifact.version`, or with a severity outside Grype's set (`Negligible`, `Low`,
-     `Medium`, `High`, `Critical`, `Unknown`) or a fix state outside its set (`fixed`,
-     `not-fixed`, `wont-fix`, `unknown`), so a scan that did not run, or a Grype whose output
-     changed, never reads as clean;
+     `artifact.version`, or whose `fix.versions` is not a list of strings, or with a severity
+     outside Grype's set (`Negligible`, `Low`, `Medium`, `High`, `Critical`, `Unknown`) or a
+     fix state outside its set (`fixed`, `not-fixed`, `wont-fix`, `unknown`), so a scan that
+     did not run, or a Grype whose output changed, never reads as clean;
    * exits zero otherwise.
 
    The workflow appends the summary to the job's step summary, whether the verdict passes or
-   fails.
+   fails; a refused report puts the problem there as well as in the log.
 4. **Where the findings go.** Each leg uploads its full JSON report as an artifact,
    `scan-report-<leg>`, kept for the repository's default retention, whether the verdict passes
-   or fails. The step summary is the overview; the artifact holds every match.
+   or fails, whenever the scan produced one (the action names the file `output`). The step
+   summary is the overview; the artifact holds every match.
 5. **What a failure stops.** `publish` needs `scan` as well as `check` and `build`. A failing
    scan of either leg means no `publish`: nothing is tagged under the version and nothing is
    attested. The legs' images stay in the registry by digest only, as after any failed run.
@@ -122,9 +123,10 @@ Acceptance criteria:
    matches are all `not-fixed`, `wont-fix` or `unknown`, on one whose fixed matches are all
    `Medium` or lower or `Unknown`, and on one with `"matches": []`
    (`tests/ci/test_scan_verdict.py`, with Grype-shaped reports).
-2. It exits non-zero, naming the problem, on a missing file, a file that is not JSON, a report
-   with no `matches` key, a match missing each field Behavior 3 names, a severity outside the
-   set (`high`, `Severe`) and a fix state outside it (`patched`) (the same tests).
+2. It exits non-zero, naming the problem in the log and the summary, on a missing file, a file
+   that is not JSON, a report with no `matches` key, a match missing each field Behavior 3
+   names, a `fix.versions` that is not a list, a severity outside the set (`high`, `Severe`)
+   and a fix state outside it (`patched`) (the same tests).
 3. Its summary counts the matches by severity, with and without a fix, and lists each failing
    match's ID, severity, package, installed version and fixed versions, and no passing match
    (the same tests).
@@ -142,8 +144,13 @@ Acceptance criteria:
    * a verdict step that runs `.github/scan-verdict` on the action's `json` output, through
      `env:`, and appends to `$GITHUB_STEP_SUMMARY`;
    * an `actions/upload-artifact` step for `scan-report-${{ matrix.leg }}` that runs whether
-     the verdict passed or not (`if: always()`, or `!cancelled()`);
-   * `publish` `needs` `check`, `build` and `scan`.
+     the verdict passed or not, when the scan produced a report
+     (`if: ${{ !cancelled() && steps.scan.outputs.json != '' }}`);
+   * `publish` `needs` `check`, `build` and `scan`, and nothing lets it run past a failed scan:
+     no `continue-on-error` on the `scan` job or its steps or on `publish`, no `if` on
+     `publish`, and no `if` on the verdict step;
+   * the scan step's inputs are exactly `image`, `fail-build` and `output-format`, so nothing
+     filters the report, and the job names no `secrets`.
 
    The existing tests change where the new job meets them, and only there:
    `test_each_job_holds_only_what_it_needs` gains the `scan` job, and the test that `publish`

@@ -120,6 +120,22 @@ def test_a_match_missing_a_field_fails(tmp_path: Path, field: tuple[str, ...]) -
     assert field[-1] in result.stderr
 
 
+@pytest.mark.parametrize("versions", [None, "1.0-2", {}])
+def test_fixed_versions_that_are_not_a_list_fail(tmp_path: Path, versions: object) -> None:
+    m = match(severity="High", state="fixed")
+    m["vulnerability"]["fix"]["versions"] = versions
+    result = run(tmp_path, {"matches": [m]})
+    assert result.returncode != 0
+    assert "versions" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_a_refused_report_is_named_in_the_summary_too(tmp_path: Path) -> None:
+    result = run(tmp_path, {"results": []})
+    assert result.returncode != 0
+    assert "matches" in result.stdout
+
+
 @pytest.mark.parametrize("severity", ["high", "Severe", ""])
 def test_a_severity_outside_grypes_set_fails(tmp_path: Path, severity: str) -> None:
     result = run(tmp_path, {"matches": [match(severity=severity)]})
