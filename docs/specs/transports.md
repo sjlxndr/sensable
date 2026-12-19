@@ -468,11 +468,18 @@ How Sensable reads each message (phase 3a, which settles
 * **Subscriptions.** Sensable subscribes to `<base>/+/state`, `<base>/+/availability` and
   `<base>/+/meta`. A message on any other topic raises `ParseError`.
 * **Retained state.** ESPHome retains its state messages by default, and the broker replays a
-  retained message on every connect. A retained `state` for a device Sensable already holds a
-  state for is a republish (`Report.republish`): it confirms pending writes and stores no reading.
-  For a device with no state yet, it is read as a report.
-* **At most 64 properties a device.** In a `state` object, a key that is not yet one of the
-  device's properties is dropped, like a key outside the name bound, once the device has 64.
+  retained message on every connect. A retained `state` is a republish (`Report.republish`) when
+  every key left after the name bound and the property bound below is already held with the same
+  JSON text (compared as Zigbee2MQTT's `is_republish` compares, so `1` and `1.0` differ): it
+  confirms pending writes and stores no reading. Any other retained `state`, such as one a device
+  published while Sensable was down, is read as a report. `Connection.run` in
+  `app/src/sensable/connections.py` reads the flag from aiomqtt's message and passes it through
+  `Connection.handle` and `Transports.handle`, which default it to false, so callers that pass none
+  are unchanged.
+* **At most 64 properties a device.** What is counted is the keys of the device's held state
+  (`Device.state`, derived values included), which is stored and survives a restart. In a `state`
+  object, a key the held state does not have is dropped, like a key outside the name bound, once
+  the held state has 64 keys.
 * **Property names.** A key of a `state` object, and a meta entry's `property`, is 1 to 64
   characters with no control character: the bound alert rules already put on a property name
   (`MAX_PROPERTY` in `app/src/sensable/alert_config.py`), within the 128 characters the
@@ -490,7 +497,10 @@ How Sensable reads each message (phase 3a, which settles
   with `settable: true` is reported and settable; every other entry is reported only. The override's
   checks of the spec it produces apply to each entry too: `value_min` above `value_max`, a `binary`
   without both `value_on` and `value_off`, and an `enum` without `values` are invalid
-  (`_check_produced` in `app/src/sensable/api/routes.py`, which moves where both callers share it).
+  (`_check_produced` in `app/src/sensable/api/routes.py`). Both checks, the fields' and the produced
+  spec's, move to `app/src/sensable/properties.py`, so the transport imports nothing from the API;
+  the produced-spec check answers the field and the reason rather than raising, and the route
+  answers 422 where `parse` raises `ParseError`.
 * **An invalid meta** (not a JSON object, or any field outside the rules above) raises
   `ParseError`, which the core counts with the reason `parse` and logs naming the topic; the
   device's last good self-description stays. An empty `meta` payload, which is how MQTT clears a
@@ -1015,12 +1025,12 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
     pinned by tests holding the expected text: the `data/z2m/` files, the ACL lines, the Pomerium
     route (reachable by the base's admins and not by a listed non-admin) and the certificate
     names. The e2e and proxy e2e runs pass with the renamed keys.
-43. A `SENSABLE_*` key in `.env` that nothing reads fails setup and `check` naming it, and
-    nothing is written. In Zigbee2MQTT's tests: a test fails when `compose.yaml` or
-    `compose.proxy.yaml` interpolates (`${SENSABLE_...}`), `./sensable` reads, or `.env.example`
-    sets, commented lines included, a `SENSABLE_*` key setup does not know; its `plan` reading a
-    key outside its `keys` is an error; and each of its `keys` is read by its `plan` or
-    interpolated by Compose.
+43. A `SENSABLE_*` key in `.env` that nothing reads fails setup and `check` naming it, and nothing
+    is written. In Zigbee2MQTT's tests: a test fails when `compose.yaml`, `compose.proxy.yaml` or,
+    from phase 3a, `compose.generic-lan.yaml` interpolates (`${SENSABLE_...}`), `./sensable` reads,
+    or `.env.example` sets, commented lines included, a `SENSABLE_*` key setup does not know; its
+    `plan` reading a key outside its `keys` is an error; and each of its `keys` is read by its
+    `plan` or interpolated by Compose.
 44. `docker compose config` with the `dev` and `zigbee` profiles shows no `mqtt_sensable` secret
     and no `SENSABLE_MQTT_PASSWORD_FILE` in the app, the app's `/run/secrets/transports` mount, and
     the renamed keys reaching the `zigbee2mqtt` and `simulator` services. No file outside
@@ -1064,15 +1074,17 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
     and an anonymous connection is refused. Setup and `check` refuse the overlay while `generic`
     is not enabled, naming both.
 50. The README lists the generic transport as available and no longer calls MQTT internal only;
-    `.env.example` documents its keys and the overlay; `docs/architecture.md` (its network
-    section and its transports decision), `compose.yaml`'s header and `mosquitto.conf` say MQTT
-    is published only with the overlay; AGENTS.md's layout table lists the overlay;
-    `docs/transports/generic.md` holds the schema, the ESPHome and Tasmota examples and the
-    overlay's setup; and `docs/README.md` links it.
-51. A retained `state` for a device with a state is read as a republish: it confirms a pending
-    write and stores no reading; for a device with none, it is read as a report.
-52. A generic device holding 64 properties gains no 65th: the new key is dropped and the other
-    values are read.
+    `.env.example` documents its keys and the overlay; `docs/architecture.md` (its network section
+    and its transports decision), `compose.yaml`'s header (with the overlay in its list of overlays)
+    and `mosquitto.conf` say MQTT is published only with the overlay; the comment on the `mqtt`
+    network says the overlay gives the broker a route out through `mqtt-lan`; AGENTS.md's layout
+    table lists the overlay; `docs/transports/generic.md` holds the schema, the ESPHome and Tasmota
+    examples and the overlay's setup; and `docs/README.md` links it.
+51. A retained `state` whose every value Sensable already holds is read as a republish: it
+    confirms a pending write and stores no reading; a retained `state` carrying any other value is
+    read as a report.
+52. A generic device whose held state has 64 keys gains no 65th, before and after a restart: the
+    new key is dropped and the other values are read.
 53. The e2e runners enable `generic`, and the e2e suite passes with the simulator's generic
     devices present.
 54. The simulator's tests: the device with meta publishes it retained, and the settable device
@@ -1265,9 +1277,9 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
   broker refuses them when it is not.
 * A generic base topic overlapping Zigbee2MQTT's is not refused: both come from the owner's
   `.env`, and a transport's setup hook sees only its own keys.
-* A retained `state` is told apart by the retain flag, which `parse` gains, rather than by
-  comparing it with the stored state: an unchanged reading sent again is news, and a replay is
-  not.
+* A retained `state` is a republish only when it carries nothing Sensable does not already hold.
+  The retain flag, which `parse` gains, is what tells a replay from an unchanged reading sent
+  again, which is news; the comparison is what keeps a value published while Sensable was down.
 * `build(plugin, settings, core)` hands a transport the registry and the storage rather than a
   read-only device view, and `health()` and `provisional(id)` are as the contract table says. Each
   connection applies its messages one at a time, so `parse` reads device state from the registry
