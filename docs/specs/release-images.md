@@ -15,7 +15,8 @@ tag from publishing, and how an install opts in.
 * ADR-0019 runs every check on the owner's computer and no check in GitHub Actions, yet an
   arm64 image built natively needs an arm64 machine, which the owner's is not. The workflow
   builds and publishes only; it runs no test, and refuses a commit the local suite did not
-  attest, so the checks still happen in one place.
+  attest, so the checks still happen in one place. (Amended: it also scans the image it built
+  before tagging it, [release-image-scan.md](release-image-scan.md).)
 * The workflow runs only when a tag is pushed, so the only full test of it is a tag. A
   pre-release tag (`v0.2.0-rc.1`) is the first run, and the tests here cover what can run
   without GitHub: the script it calls, and properties of the workflow file.
@@ -122,7 +123,9 @@ What must be refused:
 2. **More token than a job needs.** The workflow's top-level `permissions` is empty; the check
    job holds `contents: read` and `statuses: read`, the build jobs `contents: read` and
    `packages: write`, the job that joins and attests `packages: write`, `id-token: write` and
-   `attestations: write`. Every `actions/checkout` sets `persist-credentials: false`.
+   `attestations: write`, and the scan job `contents: read` and `packages: read`
+   ([release-image-scan.md](release-image-scan.md)). Every `actions/checkout` sets
+   `persist-credentials: false`.
 3. **An action that changes under its tag.** Every `uses:` names a full 40-character commit
    SHA, with the version in a comment, as `attested.yml` does; Dependabot's `github-actions`
    entry moves them.
@@ -144,17 +147,17 @@ Acceptance criteria:
    leading zero (`rc.01`); with build metadata (`+build`); a version other than
    `app/pyproject.toml`'s; a compare that says `ahead` or `diverged`, or fails; and a commit
    `check-attested` refuses. Each refusal test is shown failing with its check removed.
-3. `release.yml`, loaded with PyYAML (which reads the `on:` key as `True`): triggered by `push`
-   with `tags` only; top-level `permissions: {}`; each job's permissions exactly those the Threat
-   model's refusal 2 lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`; no
-   `${{` inside a `run:`; the build jobs `needs` the check job and the join job the build jobs;
-   the amd64 leg on `ubuntu-24.04` and the arm64 leg on `ubuntu-24.04-arm`; the build step's
-   `build-args` set `VERSION`, `SENSABLE_BUILD_REF`, `REVISION` and `SOURCE` as Behavior 2
-   says, from the check job's `version` output; the only tag created is
+3. `release.yml`, loaded with PyYAML (which reads the `on:` key as `True`): triggered by `push` with
+   `tags` only; top-level `permissions: {}`; each job's permissions exactly those the Threat model's
+   refusal 2 lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`;
+   no `${{` inside a `run:`; the build jobs `needs` the check job, the scan jobs the build jobs, and
+   the join job the check, build and scan jobs; the amd64 leg on `ubuntu-24.04` and the arm64 leg on
+   `ubuntu-24.04-arm`; the build step's `build-args` set `VERSION`, `SENSABLE_BUILD_REF`, `REVISION`
+   and `SOURCE` as Behavior 2 says, from the check job's `version` output; the only tag created is
    `ghcr.io/sjlxndr/sensable:<version>`; an `actions/attest-build-provenance` step with
-   `push-to-registry: true`. Every `uses:` is pinned by a 40-character SHA, checked on the
-   file's text, since the property is the text (`tests/ci/test_release_workflow.py`; each test is
-   shown failing on a mutated copy).
+   `push-to-registry: true`. Every `uses:` is pinned by a 40-character SHA, checked on the file's
+   text, since the property is the text (`tests/ci/test_release_workflow.py`; each test is shown
+   failing on a mutated copy).
 4. With `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` and `SENSABLE_VERSION=0.2.0` in `.env`,
    `standup green` runs `compose pull app-green` and no `build`, and `setup` with the image
    missing runs `docker pull ghcr.io/sjlxndr/sensable:0.2.0` and no `build`
@@ -193,7 +196,8 @@ Acceptance criteria:
 
 * Scanning the published image's OS packages for known vulnerabilities in the workflow (the
   locks are audited before the merge; Debian's are upgraded at build time but not audited):
-  [#354](https://github.com/sjlxndr/sensable/issues/354).
+  [#354](https://github.com/sjlxndr/sensable/issues/354), specified in
+  [release-image-scan.md](release-image-scan.md).
 
 ## Assumptions
 

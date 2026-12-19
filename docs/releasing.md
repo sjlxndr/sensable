@@ -17,7 +17,11 @@ step stops there.
    The tag's `MAJOR.MINOR.PATCH` must equal `app/pyproject.toml`'s, or `.github/release-check`
    refuses it.
 3. **Read the run.** The `Release images` workflow (`.github/workflows/release.yml`) runs on the
-   tag: `check`, then `build` for amd64 and arm64, then `publish`.
+   tag: `check`, then `build` for amd64 and arm64, then `scan` for each, then `publish`. Each
+   `scan` job's summary, on the run's page, counts the image's known vulnerabilities and lists
+   any High or Critical that has a fix, which stops the release; its `scan-report-<leg>`
+   artifact holds every match as Grype's JSON, in a file named `output`
+   (`gh run download <run id> -n scan-report-0`).
 
    ```bash
    gh run list --workflow release.yml --limit 1
@@ -54,3 +58,8 @@ jobs), within a day of the builds: they keep their digests for a day, and a late
 re-run has none to join, so it needs the next pre-release tag instead. One the commit caused, or
 a refusal by `check`, is fixed in a pull request, and the next pre-release (`-rc.2`) is cut from
 its merge.
+
+A `scan` failure means the build missed a fix. In a Debian package, a rebuild picks it up; in a
+base image, a pull request moving the base image's pin brings it. Then cut the next tag from
+`main`: after a pre-release, the next pre-release; after the release tag itself, which then
+published nothing, the next patch version, through a new release pull request (step 1).
