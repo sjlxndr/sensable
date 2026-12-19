@@ -192,7 +192,8 @@ Acceptance criteria:
 ## Deferred
 
 * Scanning the published image's OS packages for known vulnerabilities in the workflow (the
-  locks are audited before the merge; Debian's are upgraded at build time but not audited).
+  locks are audited before the merge; Debian's are upgraded at build time but not audited):
+  [#354](https://github.com/sjlxndr/sensable/issues/354).
 
 ## Assumptions
 
