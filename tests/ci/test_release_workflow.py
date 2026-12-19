@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """`.github/workflows/release.yml` (docs/specs/release-images.md, criterion 3, and the Threat
-model's refusals 1 to 4).
+model's refusals 1 to 4; docs/specs/release-image-scan.md, criterion 4, and the Threat model's
+refusals 1, 2 and 5).
 
 The workflow runs only on GitHub, on a pushed tag, so these read the file rather than run it:
 what is checked is what it grants and wires, which is the property the refusals name. PyYAML
@@ -11,7 +12,9 @@ version beside each.
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -65,6 +68,15 @@ def join_job(wf: dict[str, Any]) -> str:
     return name
 
 
+def scan_job(wf: dict[str, Any]) -> str:
+    (name,) = jobs_using(wf, "anchore/scan-action")
+    return name
+
+
+def index_of(job: dict[str, Any], step: dict[str, Any]) -> int:
+    return next(i for i, s in enumerate(steps(job)) if s is step)
+
+
 # ---- refusal 1 ----
 def test_only_a_pushed_tag_triggers_it(wf: dict[str, Any]) -> None:
     assert list(wf[True]) == ["push"]
@@ -83,6 +95,7 @@ def test_each_job_holds_only_what_it_needs(wf: dict[str, Any]) -> None:
         check_job(wf): {"contents": "read", "statuses": "read"},
         build_job(wf): {"contents": "read", "packages": "write"},
         join_job(wf): {"packages": "write", "id-token": "write", "attestations": "write"},
+        scan_job(wf): {"contents": "read", "packages": "read"},
     }
     assert set(wf["jobs"]) == set(expected)
     for name, perms in expected.items():
@@ -119,7 +132,10 @@ def test_no_expression_is_spliced_into_a_script(wf: dict[str, Any]) -> None:
 def test_the_builds_wait_for_the_check_and_the_join_for_the_builds(wf: dict[str, Any]) -> None:
     jobs = wf["jobs"]
     assert jobs[build_job(wf)]["needs"] == check_job(wf)
-    assert sorted(jobs[join_job(wf)]["needs"]) == sorted([check_job(wf), build_job(wf)])
+    assert jobs[scan_job(wf)]["needs"] == build_job(wf)
+    assert sorted(jobs[join_job(wf)]["needs"]) == sorted(
+        [check_job(wf), build_job(wf), scan_job(wf)]
+    )
 
 
 def test_the_check_runs_release_check_with_the_attesting_login(wf: dict[str, Any]) -> None:
@@ -215,6 +231,116 @@ def test_the_digests_pass_from_the_legs_to_the_join(wf: dict[str, Any]) -> None:
     assert '"$RUNNER_TEMP"/digests/*' in tag["run"]
 
 
+# ---- release-image-scan.md, Behaviors 1 to 4 ----
+def test_the_scan_runs_once_per_build_leg(wf: dict[str, Any]) -> None:
+    scan, build = wf["jobs"][scan_job(wf)], wf["jobs"][build_job(wf)]
+    legs = build["strategy"]["matrix"]["include"]
+    assert scan["strategy"]["matrix"] == {"leg": list(range(len(legs)))}
+    assert [leg["platform"] for leg in legs] == ["linux/amd64", "linux/arm64"]
+    assert isinstance(scan["timeout-minutes"], int)
+
+
+def test_the_scan_checks_out_only_the_scripts(wf: dict[str, Any]) -> None:
+    w = the_step(wf["jobs"][scan_job(wf)], "actions/checkout")["with"]
+    assert w["sparse-checkout"].split() == [".github"]
+
+
+def test_the_scan_reads_its_own_legs_digest(wf: dict[str, Any]) -> None:
+    job = wf["jobs"][scan_job(wf)]
+    w = the_step(job, "actions/download-artifact")["with"]
+    assert w["name"] == "digest-${{ matrix.leg }}"
+    assert "pattern" not in w
+    assert "merge-multiple" not in w
+    name = next(s for s in steps(job) if s.get("id") == "image")
+    assert name["env"]["DIGEST_DIR"] == w["path"]
+    scan = the_step(job, "anchore/scan-action")
+    assert scan["with"]["image"] == "${{ steps.image.outputs.image }}"
+    assert index_of(job, name) < index_of(job, scan)
+
+
+def name_the_image(wf: dict[str, Any], tmp_path: Path, files: list[str]) -> Any:
+    job = wf["jobs"][scan_job(wf)]
+    step = next(s for s in steps(job) if s.get("id") == "image")
+    digest_dir = tmp_path / "digest"
+    digest_dir.mkdir()
+    for f in files:
+        (digest_dir / f).touch()
+    output = tmp_path / "output"
+    output.touch()
+    env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output)}
+    env |= {k: v for k, v in step["env"].items() if "${{" not in v}
+    env["DIGEST_DIR"] = str(digest_dir)
+    result = subprocess.run(
+        [step["shell"], "-c", step["run"]], env=env, capture_output=True, text=True, check=False
+    )
+    return result, output.read_text()
+
+
+def test_the_scan_names_the_image_by_its_digest(wf: dict[str, Any], tmp_path: Path) -> None:
+    result, output = name_the_image(wf, tmp_path, ["a" * 64])
+    assert result.returncode == 0, result.stderr
+    assert output == f"image=registry:{IMAGE}@sha256:{'a' * 64}\n"
+
+
+@pytest.mark.parametrize("files", [[], ["a" * 64, "b" * 64]])
+def test_the_scan_refuses_anything_but_one_digest(
+    wf: dict[str, Any], tmp_path: Path, files: list[str]
+) -> None:
+    result, output = name_the_image(wf, tmp_path, files)
+    assert result.returncode != 0
+    assert output == ""
+
+
+def test_the_scan_logs_in_to_ghcr_with_its_own_token(wf: dict[str, Any]) -> None:
+    job = wf["jobs"][scan_job(wf)]
+    login = the_step(job, "docker/login-action")
+    assert login["with"] == {
+        "registry": "ghcr.io",
+        "username": "${{ github.actor }}",
+        "password": "${{ github.token }}",
+    }
+    assert index_of(job, login) < index_of(job, the_step(job, "anchore/scan-action"))
+    assert "secrets." not in str(job)
+
+
+def test_the_scanner_reports_every_match_and_never_decides(wf: dict[str, Any]) -> None:
+    w = the_step(wf["jobs"][scan_job(wf)], "anchore/scan-action")["with"]
+    assert w["fail-build"] is False
+    assert w["output-format"] == "json"
+    assert w.get("only-fixed", False) is False
+
+
+def test_the_verdict_judges_the_scanners_report(wf: dict[str, Any]) -> None:
+    job = wf["jobs"][scan_job(wf)]
+    scan = the_step(job, "anchore/scan-action")
+    (verdict,) = [s for s in steps(job) if "scan-verdict" in s.get("run", "")]
+    assert verdict["run"].split() == [
+        ".github/scan-verdict",
+        '"$REPORT"',
+        ">>",
+        '"$GITHUB_STEP_SUMMARY"',
+    ]
+    assert verdict["env"]["REPORT"] == f"${{{{ steps.{scan['id']}.outputs.json }}}}"
+    assert index_of(job, scan) < index_of(job, verdict)
+    assert "continue-on-error" not in verdict
+
+
+def test_the_full_report_is_kept_whatever_the_verdict(wf: dict[str, Any]) -> None:
+    job = wf["jobs"][scan_job(wf)]
+    scan = the_step(job, "anchore/scan-action")
+    up = the_step(job, "actions/upload-artifact")
+    assert up["with"]["name"] == "scan-report-${{ matrix.leg }}"
+    assert up["with"]["path"] == f"${{{{ steps.{scan['id']}.outputs.json }}}}"
+    assert up["if"].replace(" ", "") in {
+        "${{!cancelled()}}",
+        "${{always()}}",
+        "!cancelled()",
+        "always()",
+    }
+    (verdict,) = [s for s in steps(job) if "scan-verdict" in s.get("run", "")]
+    assert index_of(job, verdict) < index_of(job, up)
+
+
 # ---- the tests above can fail ----
 MUTATIONS = [
     (
@@ -228,7 +354,11 @@ MUTATIONS = [
         "merge-multiple: false",
         test_the_digests_pass_from_the_legs_to_the_join,
     ),
-    ("set -euo pipefail\n", "set -eu\n", test_the_join_stops_on_a_failed_step),
+    (
+        "set -euo pipefail\n          refs=()",
+        "set -eu\n          refs=()",
+        test_the_join_stops_on_a_failed_step,
+    ),
     ('tags: ["v*"]', 'tags: ["v*"]\n  pull_request:', test_only_a_pushed_tag_triggers_it),
     (
         "permissions: {}",
@@ -265,6 +395,58 @@ MUTATIONS = [
         "needs: check\n",
         "needs: []\n",
         test_the_builds_wait_for_the_check_and_the_join_for_the_builds,
+    ),
+    (
+        "needs: build\n",
+        "needs: check\n",
+        test_the_builds_wait_for_the_check_and_the_join_for_the_builds,
+    ),
+    (
+        "needs: [check, build, scan]",
+        "needs: [check, build]",
+        test_the_builds_wait_for_the_check_and_the_join_for_the_builds,
+    ),
+    ("packages: read", "packages: write", test_each_job_holds_only_what_it_needs),
+    ("leg: [0, 1]", "leg: [0]", test_the_scan_runs_once_per_build_leg),
+    (
+        "sparse-checkout: .github\n",
+        "sparse-checkout: .\n",
+        test_the_scan_checks_out_only_the_scripts,
+    ),
+    (
+        "name: digest-${{ matrix.leg }}",
+        "name: digest-0",
+        test_the_scan_reads_its_own_legs_digest,
+    ),
+    (
+        "image: ${{ steps.image.outputs.image }}",
+        "image: ghcr.io/sjlxndr/sensable:latest",
+        test_the_scan_reads_its_own_legs_digest,
+    ),
+    (
+        "password: ${{ github.token }}\n      - id: scan",
+        "password: ${{ secrets.GHCR }}\n      - id: scan",
+        test_the_scan_logs_in_to_ghcr_with_its_own_token,
+    ),
+    (
+        "fail-build: false",
+        "fail-build: true",
+        test_the_scanner_reports_every_match_and_never_decides,
+    ),
+    (
+        "output-format: json",
+        "output-format: json\n          only-fixed: true",
+        test_the_scanner_reports_every_match_and_never_decides,
+    ),
+    (
+        "REPORT: ${{ steps.scan.outputs.json }}",
+        "REPORT: report.json",
+        test_the_verdict_judges_the_scanners_report,
+    ),
+    (
+        "if: ${{ !cancelled() }}",
+        "if: ${{ success() }}",
+        test_the_full_report_is_kept_whatever_the_verdict,
     ),
 ]
 

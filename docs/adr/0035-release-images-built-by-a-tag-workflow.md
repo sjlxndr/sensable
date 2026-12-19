@@ -40,8 +40,10 @@ Chosen: the workflow on tags, and opt-in (owner, 2026-12-18, in two answers). Th
 needs no token on the owner's computer, builds arm64 natively, and ties each image to the
 commit and workflow that built it. It runs no test: it publishes only a commit the local suite
 attested on `main` (`.github/check-attested`, ADR-0021), so the checks stay in one place, as
-ADR-0019 decided. Opting in leaves every existing install, the owner's among them, building as
-before.
+ADR-0019 decided. It does scan the image it built for known vulnerabilities before tagging it,
+since that image exists only in the run
+([release-image-scan.md](../specs/release-image-scan.md)). Opting in leaves every existing
+install, the owner's among them, building as before.
 
 ### Consequences
 

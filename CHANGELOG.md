@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Release images are scanned.** Each release run scans the amd64 and arm64 images for known
+  vulnerabilities before tagging them, and stops on a High or Critical that has a fix; the run's
+  summary counts the rest, and its report artifact lists every match
+  ([spec](docs/specs/release-image-scan.md), #354).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

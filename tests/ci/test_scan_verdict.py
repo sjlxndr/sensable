@@ -150,9 +150,9 @@ def test_the_summary_counts_by_severity_with_and_without_a_fix(tmp_path: Path) -
     rows = {
         line.split("|")[1].strip(): [cell.strip() for cell in line.split("|")[2:-1]]
         for line in result.stdout.splitlines()
-        if line.startswith("| ") and line.split("|")[1].strip() in {
-            "Critical", "High", "Medium", "Low", "Negligible", "Unknown"
-        }
+        if line.startswith("| ")
+        and line.split("|")[1].strip()
+        in {"Critical", "High", "Medium", "Low", "Negligible", "Unknown"}
     }
     assert rows["Critical"] == ["0", "1"]
     assert rows["High"] == ["0", "2"]

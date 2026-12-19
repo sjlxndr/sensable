@@ -1,6 +1,6 @@
 # Spec: scan the release image before it is tagged
 
-Status: draft
+Status: implemented (PR #357)
 
 Settles [#354](https://github.com/sjlxndr/sensable/issues/354), deferred from
 [release-images.md](release-images.md) (PR #353). Extends the release workflow that spec
@@ -149,8 +149,9 @@ Acceptance criteria:
    `test_each_job_holds_only_what_it_needs` gains the `scan` job, and the test that `publish`
    waits for the builds expects `scan` too. The rest still hold unchanged: SHA pins, no `${{`
    inside a `run:`, every checkout with `persist-credentials: false` and
-   `ref: ${{ github.sha }}`, and each `MUTATIONS` entry still mutates the build or `publish`
-   job it was written for.
+   `ref: ${{ github.sha }}`. A `MUTATIONS` entry replaces the first occurrence of its text, so
+   an entry whose text the `scan` job repeats ahead of the job it was written for
+   (`set -euo pipefail`) is made specific to that job.
 5. Each refusal test above is shown failing with its check removed.
 6. Docs:
    * `docs/releasing.md` as Behavior 6 says;
