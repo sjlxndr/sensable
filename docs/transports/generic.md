@@ -107,7 +107,8 @@ Every field is optional:
   `value_off`, an `enum` needs `values`, and `value_min` may not be above `value_max`. Only an
   entry with `"settable": true` can be changed from Sensable.
 
-A field set to `null` counts as left out. Any key not listed here makes the meta invalid.
+A field set to `null` counts as left out, except `property`, `type` and `settable`, which may not
+be `null`. Any key not listed here makes the meta invalid.
 
 **An invalid meta is ignored.** The app's log names its topic, and the device keeps its last good
 description. **An empty meta clears the description**: the device's properties go back to what

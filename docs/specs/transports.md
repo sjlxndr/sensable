@@ -493,16 +493,17 @@ How Sensable reads each message (phase 3a, which settles
   to 64 characters each), `power_source` (`battery` or `mains`), `delayed_writes` (a boolean) and
   `properties` (at most 64 entries, no `property` named twice). Each entry takes `property` and
   `type`, both required, and any of the other fields an override takes, each typed and bounded
-  exactly as an override's field is (`PropertyOverrideIn` in `app/src/sensable/api/schemas.py`): one
-  check serves both. Any other key, at the top or in an entry, makes the meta invalid. A field given
-  as `null` reads as left out, since a self-description has no layer below it to override; `type`
-  may not be `null`; neither may `settable`, which the override's check already refuses. An entry
-  with `settable: true` is reported and settable; every other entry is reported only. The override's
-  checks of the spec it produces apply to each entry too: `value_min` above `value_max`, a `binary`
-  without both `value_on` and `value_off`, and an `enum` without `values` are invalid
-  (`_check_produced` in `app/src/sensable/api/routes.py`). Both checks, the fields' and the produced
-  spec's, move to `app/src/sensable/properties.py` (`PropertyOverrideIn` and `check_produced`),
-  so the transport imports nothing from the API;
+  exactly as an override's field is (`PropertyOverrideIn`, formerly in
+  `app/src/sensable/api/schemas.py`): one check serves both. Any other key, at the top or in an
+  entry, makes the meta invalid. A field given as `null` reads as left out, since a
+  self-description has no layer below it to override; `type` may not be `null`; neither may
+  `settable`, which the override's check already refuses. An entry with `settable: true` is
+  reported and settable; every other entry is reported only. The override's checks of the spec it
+  produces apply to each entry too: `value_min` above `value_max`, a `binary` without both
+  `value_on` and `value_off`, and an `enum` without `values` are invalid (formerly
+  `_check_produced` in `app/src/sensable/api/routes.py`). Both checks, the fields' and the
+  produced spec's, move to `app/src/sensable/properties.py` (`PropertyOverrideIn` and
+  `check_produced`), so the transport imports nothing from the API;
   the produced-spec check answers the field and the reason rather than raising, and the route
   answers 422 where `parse` raises `ParseError`.
 * **An invalid meta** (not a JSON object, or any field outside the rules above) raises
