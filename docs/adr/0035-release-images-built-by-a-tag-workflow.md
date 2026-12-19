@@ -49,6 +49,9 @@ before.
   install of that version, and `gh attestation verify` says where it came from.
 * Good: no credential for the registry lives outside GitHub.
 * Bad: the workflow is tested in full only by pushing a tag; a pre-release tag is its first run.
+* Bad: it relies on the repository being public, which makes GitHub's arm64 runners free and
+  artifact attestations available; ADR-0019 was written when it was private, with every minute
+  billed.
 * Bad: a second workflow beside `attested.yml`, whose header, copied unchanged from the local-CI
   template, calls itself the only workflow; it is still the only one that checks anything.
 * Bad: an install that opts in has to keep its checkout at the image's tag, since `compose.yaml`

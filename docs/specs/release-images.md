@@ -18,7 +18,7 @@ tag from publishing, and how an install opts in.
   attest, so the checks still happen in one place.
 * The workflow runs only when a tag is pushed, so the only full test of it is a tag. A
   pre-release tag (`v0.2.0-rc.1`) is the first run, and the tests here cover what can run
-  without GitHub: the scripts it calls, and properties of its text.
+  without GitHub: the script it calls, and properties of the workflow file.
 * The owner's own deployment builds `main` with each change, and the published image exists
   only for tags; opting in is per install, so the default stays the local build (the owner's
   choice, 2026-12-18).
@@ -28,7 +28,8 @@ tag from publishing, and how an install opts in.
 `./sensable` builds the app image from the checkout: `cmd_setup` when the image is missing,
 `cmd_standup` on every standup (`dc build`). A first start downloads the base images, builds the
 web app and installs the Python and OS packages, which takes long on a small host such as a
-Raspberry Pi. Nothing publishes an image.
+Raspberry Pi. Nothing publishes an image; v0.1.0 has none, so the first image is the next
+release's.
 
 ## Behavior
 
@@ -37,50 +38,67 @@ Raspberry Pi. Nothing publishes an image.
    `linux/amd64` on a GitHub-hosted amd64 runner and for `linux/arm64` on a GitHub-hosted arm64
    runner, joins the two into one multi-arch image, and pushes it to
    `ghcr.io/sjlxndr/sensable:<version>`, where `<version>` is the tag without its `v`. No other
-   tag (`latest`, `0.2`) is pushed.
+   tag (`latest`, `0.2`) is pushed. Every job checks out the workflow's commit (`github.sha`,
+   the one the tag named when it was pushed), never the tag by name, so the commit
+   `release-check` passed is the commit that is built.
 2. **What the image says.** The build args are `VERSION=<version>`,
-   `SENSABLE_BUILD_REF=<tag>`, `REVISION=<the tag's commit>` and
-   `SOURCE=https://github.com/sjlxndr/sensable`, so the labels and the UI's version stamp read
-   as a local build of that tag would.
+   `SENSABLE_BUILD_REF=<tag>`, `REVISION=<the commit>` and
+   `SOURCE=https://github.com/sjlxndr/sensable`. The first three are what a local build of that
+   tag passes (`compose.yaml`'s `x-app` build args), so the version, revision labels and the UI's
+   version stamp read the same; a local build leaves `SOURCE` at `app/Dockerfile`'s default, so
+   only the published image's `org.opencontainers.image.source` label names the repository,
+   which is what links the GHCR package to it.
 3. **Provenance.** The workflow attests the image's build provenance with
-   `actions/attest-build-provenance` and pushes the attestation to the registry, so
+   `actions/attest-build-provenance`, naming the joined image's digest, with
+   `push-to-registry: true`, so
    `gh attestation verify oci://ghcr.io/sjlxndr/sensable:<version> --repo sjlxndr/sensable`
    checks that this repository's workflow built it.
 4. **What stops a tag.** Before anything builds, `.github/release-check TAG COMMIT REPO LOGIN`
+   runs in a checkout of the commit holding at least `.github/` and `app/pyproject.toml`, and
    passes only when:
-   * the tag is `v` then a SemVer version, `MAJOR.MINOR.PATCH` with an optional
-     `-` and dot-separated pre-release identifiers of letters, digits and hyphens;
-   * its `MAJOR.MINOR.PATCH` equals `version` in `app/pyproject.toml` at that commit, so a tag
-     on a commit that was not cut as that release publishes nothing;
+   * the tag is `v` then a SemVer 2.0.0 version without build metadata: `MAJOR.MINOR.PATCH`,
+     each a number without leading zeros, then optionally `-` and dot-separated pre-release
+     identifiers, each non-empty, of letters, digits and hyphens, and a numeric one without
+     leading zeros (`rc.1`, not `rc.01`). A `+` anywhere is refused, since a Docker tag cannot
+     carry it;
+   * its `MAJOR.MINOR.PATCH` equals `version` in `app/pyproject.toml`, so a tag on a commit that
+     was not cut as that release publishes nothing;
    * the commit is on `main` (GitHub's compare of `main` with it says `identical` or `behind`);
    * and `.github/check-attested REPO COMMIT LOGIN` passes, with `LOGIN` from the `ATTESTED_BY`
      repository variable: the commit is a pull request's merge whose head the local suite
      attested.
 
-   It prints `version=<version>` for the workflow to use. Any other case exits non-zero with
-   the reason, and the build jobs, which need it, do not run.
+   It prints `version=<version>` for the workflow to use as the image's tag and `VERSION`. Any
+   other case exits non-zero with the reason, and the build jobs, which need it, do not run.
 5. **Opting in.** An install sets, in `.env`, `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` and
    `SENSABLE_VERSION=<version>`, in a checkout of that version's tag. When `SENSABLE_IMAGE`
    names a registry, `./sensable` pulls where it would build:
    * `cmd_setup` runs `docker pull` on the image when it is missing, rather than `dc build`;
    * `cmd_standup` runs `dc pull app-<color>` rather than `dc build app-<color>`.
 
-   `SENSABLE_IMAGE` names a registry when the part before its first `/` contains a `.` or a
-   `:`, or is `localhost`: the rule Docker uses to tell a registry host from a Docker Hub
-   namespace. Any other value, the default `sensable` among them, builds as today. A failed pull
-   stops the verb with Docker's message, as a failed build does. `./sensable build` still
-   builds, whatever the image is named.
-6. **Releasing.** `docs/releasing.md` says how a release is cut: a pull request that sets
-   `version` in `app/pyproject.toml` and moves the changelog's `Unreleased` section under the
-   version, merged through `merge-queue`; then a tag on that merge commit, pushed; then the
-   workflow's run checked, the image's anonymous pull and its attestation checked, and the
-   GitHub release written from the changelog section.
+   `SENSABLE_IMAGE` names a registry when it contains a `/` and the part before the first `/`
+   contains a `.` or a `:`, or is `localhost`: the rule Docker uses to tell a registry host from
+   a Docker Hub namespace. Any other value, the default `sensable` among them, builds as today.
+   With a registry image and no `SENSABLE_VERSION`, both verbs stop before pulling, with a
+   message naming `SENSABLE_VERSION`, rather than pulling the tag `local`. A failed pull stops
+   the verb with Docker's message, as a failed build does. `./sensable build` still builds,
+   whatever the image is named; on an opted-in install that replaces the pulled image under the
+   same tag, which the README says.
+6. **Releasing.** `docs/releasing.md` says how a release is cut, in order: a pull request that
+   sets `version` in `app/pyproject.toml` and moves the changelog's `Unreleased` section under
+   the version, merged through `merge-queue` (a merge commit, so `check-attested` can read it);
+   a tag `v<version>` on that merge commit, pushed; the workflow's run read; the image pulled
+   anonymously (and the package made public once, if GHCR created it private);
+   `gh attestation verify` run on it; and the GitHub release written from the changelog
+   section. A pre-release tag goes through the same steps before the release's own.
 7. **Licenses in the image.** `NOTICE` says the image carries Python packages and Debian
    packages under their own licenses, kept in the image (each third-party Python package's
-   `dist-info` directory, each Debian package's `/usr/share/doc/<package>/copyright`), and names the three
-   runtime packages under MPL-2.0 (`certifi`, `py-vapid`, `pywebpush`): they are installed as
-   their published wheels, which contain their source, and the same versions are on PyPI, as
-   `app/requirements.txt` pins them.
+   `dist-info` directory, each Debian package's `/usr/share/doc/<package>/copyright`). It names
+   the three runtime Python packages under MPL-2.0 (`certifi`, `py-vapid`, `pywebpush`): they are
+   installed as their published wheels, which contain their source, and the same versions are on
+   PyPI, as `app/requirements.txt` pins them. It says `paho-mqtt`, offered as `EPL-2.0 OR
+   BSD-3-Clause`, is used under BSD-3-Clause, and that the Debian packages are Debian's own
+   binaries, unmodified, whose source is in Debian's archive.
 
 ## Threat model
 
@@ -89,8 +107,8 @@ that can publish (`packages: write`); and the image goes out to other people's m
 
 * **Who controls what.** The GitHub Actions (docker's, GitHub's) and the base images belong to
   their publishers; the Python and npm packages to theirs. Tags and `main` are pushed only by
-  someone with write access to this repository, and the workflow's triggers are only the push
-  of a tag.
+  someone with write access to this repository, and the workflow's only trigger is the push of
+  a tag.
 * **Already covered elsewhere.** The packages are locked with hashes and audited
   (`pip-audit`, `npm audit`) by the local suite before a merge; the base images are pinned by
   digest; gitleaks runs in the local suite (locked-dependencies.md, ADR-0019). The repository's
@@ -120,27 +138,40 @@ Acceptance criteria:
 1. `release-check` prints `version=0.2.0` for `v0.2.0` and `version=0.2.0-rc.1` for
    `v0.2.0-rc.1`, with `app/pyproject.toml` at `0.2.0`, an `identical` or `behind` compare and a
    passing `check-attested` (tests against a fake `gh`, in `tests/ci/test_release_check.py`).
-2. It refuses, each with a message naming the reason: a tag without the `v`, with a fourth
-   number, with leading zeros, or with an empty or invalid pre-release; a version other than
-   `app/pyproject.toml`'s; a compare that says `ahead` or `diverged`; and a commit
+2. It refuses, each with a message naming the reason: a tag without the `v`; with a fourth
+   number; with a leading zero in `MAJOR`, `MINOR` or `PATCH`; with an empty pre-release, an
+   empty identifier (`rc..1`), a character outside the set, or a numeric identifier with a
+   leading zero (`rc.01`); with build metadata (`+build`); a version other than
+   `app/pyproject.toml`'s; a compare that says `ahead` or `diverged`, or fails; and a commit
    `check-attested` refuses. Each refusal test is shown failing with its check removed.
-3. `release.yml`'s text: triggered by `push` with `tags` only; top-level `permissions: {}`; each
-   job's permissions exactly those refusal 2 lists; every `uses:` pinned by a 40-character SHA;
-   every checkout with `persist-credentials: false`; no `${{` inside a `run:`; the build jobs
-   `needs` the check job; the amd64 leg on `ubuntu-24.04` and the arm64 leg on
-   `ubuntu-24.04-arm` (tests in `tests/ci/test_release_workflow.py`, which assert on text
-   because the property is the text; each is shown failing on a mutated copy).
-4. With `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` in `.env`, `standup green` runs
-   `compose pull app-green` and no `build`, and `setup` with the image missing runs
-   `docker pull ghcr.io/sjlxndr/sensable:<version>` and no `build`
+3. `release.yml`, loaded with PyYAML (which reads the `on:` key as `True`): triggered by `push`
+   with `tags` only; top-level `permissions: {}`; each job's permissions exactly those refusal 2
+   lists; every checkout with `persist-credentials: false` and `ref: ${{ github.sha }}`; no
+   `${{` inside a `run:`; the build jobs `needs` the check job and the join job the build jobs;
+   the amd64 leg on `ubuntu-24.04` and the arm64 leg on `ubuntu-24.04-arm`; the build step's
+   `build-args` set `VERSION`, `SENSABLE_BUILD_REF`, `REVISION` and `SOURCE` as Behavior 2
+   says, from the check job's `version` output; the only tag created is
+   `ghcr.io/sjlxndr/sensable:<version>`; an `actions/attest-build-provenance` step with
+   `push-to-registry: true`. Every `uses:` is pinned by a 40-character SHA, checked on the
+   file's text, since the property is the text (`tests/ci/test_release_workflow.py`; each test is
+   shown failing on a mutated copy).
+4. With `SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable` and `SENSABLE_VERSION=0.2.0` in `.env`,
+   `standup green` runs `compose pull app-green` and no `build`, and `setup` with the image
+   missing runs `docker pull ghcr.io/sjlxndr/sensable:0.2.0` and no `build`
    (`tests/ci/test_sensable.py`, fake `docker`).
-5. With the default image, `myorg/sensable` or `sensable` set, both build as before; with
-   `localhost:5000/sensable` or `localhost/sensable`, both pull (the same tests).
-6. A failed pull stops `standup` before `compose up` (the same tests).
-7. `README.md`'s quick start no longer says no image is published, and says how to opt in;
-   `.env.example` carries the two settings, commented out; `docs/releasing.md` exists;
-   `NOTICE` carries Behavior 7's paragraph; `CHANGELOG.md` has an `Added` entry; AGENTS.md's
-   `.github/` row names `release-check` and `release.yml`.
+5. The registry rule, through both verbs: `ghcr.io/x`, `docker.io/x`, `registry:5000/x`,
+   `localhost/x` and `localhost:5000/x` pull; the default, `sensable`, `myorg/sensable` and
+   `my.app` (no `/`) build (the same tests).
+6. A failed pull stops `standup` before `compose up`, and `setup` before `docker run`; a
+   registry image without `SENSABLE_VERSION` stops both before any pull, naming
+   `SENSABLE_VERSION` (the same tests).
+7. The docs: `README.md`'s Requirements and Quick start no longer say every install builds the
+   image and say how to opt in, from which release, and what an opted-in install runs to
+   upgrade (a new `SENSABLE_VERSION`, the new tag checked out, `standup` and `cutover`) in place
+   of `build`; `.env.example` carries the two settings, commented out; `docs/releasing.md`
+   carries Behavior 6's steps; `NOTICE` carries Behavior 7's paragraphs; `CHANGELOG.md` has an
+   `Added` entry; AGENTS.md's `.github/` row names `release-check` and `release.yml`, and its
+   `.github/workflows/` row says how `release.yml` is tested; ADR-0019 points at ADR-0035.
 8. `.github/local-suite` passes on the head (through `merge-queue --attest-only`).
 
 ## Out of scope
@@ -149,7 +180,9 @@ Acceptance criteria:
   image (a development tool, built locally under the `dev` profile).
 * Making the published image the default, or deriving it from the checkout's tag (the owner's
   choice, 2026-12-18).
-* Signing beyond the provenance attestation (cosign keys, Notary).
+* Signing beyond the provenance attestation (cosign keys, Notary), and pinning an install by
+  digest.
+* A `SOURCE` build arg for local builds.
 * Cutting the next release itself: the version bump, the tag and the first run, which follow
   the merge on the owner's word, by `docs/releasing.md`.
 * CI for pull requests from forks (#277).
@@ -161,16 +194,22 @@ Acceptance criteria:
 
 ## Assumptions
 
+* The repository is public: GitHub's hosted arm64 runners are free, and artifact attestations
+  available, for public repositories. Made private, the workflow would need a paid plan.
 * The amd64 and arm64 legs build on GitHub's native runners and are joined by digest, the
   pattern docker's documentation gives for distributing a build across runners, rather than one
   job emulating arm64 under QEMU.
-* Only the exact version is tagged: an install pins what it runs, and a moving tag such as
-  `latest` would let a pull skip a migration's cutover backup.
-* Re-pushing a tag republishes that version. Only someone with write access can, and the
-  workflow does not guard against it.
+* Only the exact version is tagged: an install names the version it runs, and a moving tag such
+  as `latest` would let a pull skip a migration's cutover backup.
+* Re-pushing a tag republishes that version, so a version names what was published last under
+  it, not a digest. Only someone with write access can, and the workflow does not guard
+  against it.
+* With `SENSABLE_VERSION_BLUE` or `SENSABLE_VERSION_GREEN` set on an opted-in install,
+  `standup` pulls only that color's image; the renderer's (`SENSABLE_VERSION`) is pulled by
+  `setup`, as today it is built by it.
 * GHCR may create the package private on its first push; if the pre-release's anonymous pull
   fails, the owner makes the package public once in its settings (`docs/releasing.md` says so).
-* `NOTICE`'s account of the MPL-2.0 packages is the project's reading of MPL-2.0's
-  source-availability terms, not legal advice.
+* `NOTICE`'s account of the MPL-2.0, EPL-2.0 and Debian packages is the project's reading of
+  their terms, not legal advice.
 * The workflow's first full test is the pre-release tag after this merges; the local tests
   cannot run GitHub's runners.

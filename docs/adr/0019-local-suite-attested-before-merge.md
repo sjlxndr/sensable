@@ -11,6 +11,10 @@ check accepts the `ATTESTED_BY` login's status rather than the repository owner'
 this record names the repository's owner as the login whose status counts, or names
 `attest-by-hand`, ADR-0021 applies instead.
 
+Amended by [ADR-0035](0035-release-images-built-by-a-tag-workflow.md): a second workflow,
+`release.yml`, builds and publishes the image on a release tag. It runs no check, and publishes
+only a commit this record's attestation covers.
+
 ## Audience
 
 The owner, who pays for the GitHub Actions minutes, merges with `merge-queue`, and needs to
