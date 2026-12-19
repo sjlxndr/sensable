@@ -310,7 +310,10 @@ _EXAMPLE = re.compile(r"^#?\s*(SENSABLE_[A-Z0-9_]+)=", re.MULTILINE)
 
 
 def _compose_keys() -> set[str]:
-    text = (REPO / "compose.yaml").read_text() + (REPO / "compose.proxy.yaml").read_text()
+    text = "".join(
+        (REPO / f).read_text()
+        for f in ("compose.yaml", "compose.proxy.yaml", "compose.generic-lan.yaml")
+    )
     return set(_INTERPOLATED.findall(text))
 
 

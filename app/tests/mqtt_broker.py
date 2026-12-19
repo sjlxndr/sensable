@@ -54,12 +54,12 @@ class Broker:
             self._server.close()
             await self._server.wait_closed()
 
-    async def send(self, topic: str, payload: bytes) -> None:
-        """A QoS 0 PUBLISH to the connected client."""
+    async def send(self, topic: str, payload: bytes, retain: bool = False) -> None:
+        """A QoS 0 PUBLISH to the connected client, with the retain flag when ``retain``."""
         assert self._writer is not None, "no client connected"
         t = topic.encode()
         body = struct.pack("!H", len(t)) + t + payload
-        self._writer.write(b"\x30" + _length(len(body)) + body)
+        self._writer.write((b"\x31" if retain else b"\x30") + _length(len(body)) + body)
         await self._writer.drain()
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

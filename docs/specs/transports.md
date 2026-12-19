@@ -2,7 +2,7 @@
 
 Status: proposed; phase 0 implemented (PR #206); phase 1 implemented (PR #207); phase 2a
 implemented (PR #211); phase 2b implemented (PR #213), its override form follow-up implemented
-(PR #224); phase 2c implemented (PR #225).
+(PR #224); phase 2c implemented (PR #225); phase 3a implemented (PR #360).
 
 Amended by [reads-and-live-events.md](reads-and-live-events.md): a `/site` read keeps a transport
 entry an event brought while the read was in flight.
@@ -52,7 +52,8 @@ All decided by the owner on 2026-12-07.
 ## Audience
 
 * **Whoever implements each phase**, who takes the behavior and the acceptance criteria for that
-  phase from here, one pull request per phase, except phase 2, which is three (2a, 2b, 2c).
+  phase from here, one pull request per phase, except phase 2, which is three (2a, 2b, 2c),
+  and phase 3, which is two (3a, 3b).
 * **Whoever writes a later transport**, who reads [The transport contract](#the-transport-contract)
   as the complete list of what a radio must provide.
 * **The gate reviewer**, for the spec gate now and each phase's gate later.
@@ -135,7 +136,7 @@ not its name. The export provides:
 | `provisional(id)` | Whether an ID stands for a device the transport has not listed yet (Zigbee2MQTT's `unknown-<hash>`); such a device is neither listed nor removed, and a `DeviceSeen` may replace it |
 | `router` | Optional: a FastAPI router mounted under `/api/v1/transports/<kind>/` while the transport is enabled, for features only this transport has |
 | `build(plugin, settings, core)` | Returns the running transport, given its export, its settings and the core: the registry and the storage, a publish that applies the topic refusal below, the live bus, the audit log, the feature flags and its own connection's state |
-| `setup` | Optional (from phase 2c): used by `./sensable setup` and `check` when the transport is enabled; validates its keys, names its Compose profile, Mosquitto users, ACL lines, Pomerium routes and certificate names, and writes its own files (Zigbee2MQTT's `configuration.yaml`); see Phase 2c |
+| `setup` | Optional (from phase 2c): used by `./sensable setup` and `check` when the transport is enabled; validates its keys, names its Compose profile and overlay (from phase 3a), Mosquitto users, ACL lines, Pomerium routes and certificate names, and writes its own files (Zigbee2MQTT's `configuration.yaml`); see Phase 2c |
 
 The running transport provides:
 
@@ -143,7 +144,7 @@ The running transport provides:
 |---|---|
 | `subscriptions()` | The MQTT topic filters to subscribe to, with their QoS |
 | `size_limits()` | Topic filters whose messages may exceed 64 KiB, each with its own limit; the core matches a received message's topic against them, first match first, and holds every other message to 64 KiB |
-| `parse(topic, payload, now)` | The neutral events the message means, in order; an empty list for a message it ignores; raises `ParseError` for a message it cannot read, which the core counts and logs. Performs no I/O |
+| `parse(topic, payload, now, retained)` | The neutral events the message means, in order; an empty list for a message it ignores; raises `ParseError` for a message it cannot read, which the core counts and logs. Performs no I/O. `retained` is the message's retain flag (from phase 3a; Zigbee2MQTT ignores it) |
 | `write(device, key, value)` | Publishes one command or settings change. Raises `RuntimeError` when it cannot be sent now |
 | `confirms(device, key, value, report)` | Whether a report carries a written value (ADR-0026's rule, unchanged) |
 | `delayed(device)` | Whether this device takes writes late |
@@ -458,15 +459,110 @@ The meta message:
 ```
 
 Each property entry takes the fields an override takes, plus `property`. An invalid meta message
-is ignored, logged naming the device, and the device's last good self-description stays. With no
-meta, the device's specs come from inference and overrides. The schema is published as a
-document of its own, `docs/transports/generic.md`. ESPHome and Tasmota do not publish this shape
-by themselves; the document shows how to publish it from each (their MQTT publish actions or
-rules) and from a gateway.
+is ignored, logged naming its topic, and the device's last good self-description stays. With no
+meta, the device's specs come from inference and overrides.
+
+How Sensable reads each message (phase 3a, which settles
+[#215](https://github.com/sjlxndr/sensable/issues/215)):
+
+* **Subscriptions.** Sensable subscribes to `<base>/+/state`, `<base>/+/availability` and
+  `<base>/+/meta`. A message on any other topic raises `ParseError`.
+* **Retained state.** ESPHome retains its state messages by default, and the broker replays a
+  retained message on every connect. A retained `state` is a republish (`Report.republish`) when
+  every key left after the name bound and the property bound below is already held with the same
+  JSON text (compared as Zigbee2MQTT's `is_republish` compares, so `1` and `1.0` differ): it
+  confirms pending writes and stores no reading. Any other retained `state`, such as one a device
+  published while Sensable was down, is read as a report. `Connection.run` in
+  `app/src/sensable/connections.py` reads the flag from aiomqtt's message and passes it through
+  `Connection.handle` and `Transports.handle`, which default it to false, so callers that pass none
+  are unchanged.
+* **At most 64 properties a device.** What is counted is the keys of the device's held state
+  (`Device.state`, derived values included), which is stored and survives a restart. In a `state`
+  object, a key the held state does not have is dropped, like a key outside the name bound, once the
+  held state has 64 keys. New keys are taken in the order the object lists them until the held state
+  reaches 64, and the rest are dropped. Values derived from the reported ones (dew point and
+  absolute humidity, for a device whose meta gives temperature in °C and humidity in %) are added
+  after `parse`, so they can carry the held state to 66.
+* **Property names.** A key of a `state` object, and a meta entry's `property`, is 1 to 64
+  characters with no control character: the bound alert rules already put on a property name
+  (`MAX_PROPERTY` in `app/src/sensable/alert_config.py`), within the 128 characters the
+  `readings.property` column holds. In a `state` object, a key outside that bound is dropped and
+  the other keys are read, as a value that is not a JSON scalar is. A number that is not finite
+  (`NaN`, `Infinity`, or an exponent too large for a float, which the JSON reader accepts) counts
+  as not a scalar and is dropped; `null` is a scalar and is kept.
+* **The meta's fields.** `name` (the device's name, trimmed and checked by `clean_text` in
+  `app/src/sensable/text.py`: 1 to 60 characters with no control character), `model` and `vendor` (1
+  to 64 characters each), `power_source` (`battery` or `mains`), `delayed_writes` (a boolean) and
+  `properties` (at most 64 entries, no `property` named twice). Each entry takes `property` and
+  `type`, both required, and any of the other fields an override takes, each typed and bounded
+  exactly as an override's field is (`PropertyOverrideIn`, formerly in
+  `app/src/sensable/api/schemas.py`): one check serves both. Any other key, at the top or in an
+  entry, makes the meta invalid. A field given as `null` reads as left out, since a
+  self-description has no layer below it to override; `type` may not be `null`; neither may
+  `settable`, which the override's check already refuses. An entry with `settable: true` is
+  reported and settable; every other entry is reported only. The override's checks of the spec it
+  produces apply to each entry too: `value_min` above `value_max`, a `binary` without both
+  `value_on` and `value_off`, and an `enum` without `values` are invalid (formerly
+  `_check_produced` in `app/src/sensable/api/routes.py`). Both checks, the fields' and the
+  produced spec's, move to `app/src/sensable/properties.py` (`PropertyOverrideIn` and
+  `check_produced`), so the transport imports nothing from the API;
+  the produced-spec check answers the field and the reason rather than raising, and the route
+  answers 422 where `parse` raises `ParseError`.
+* **An invalid meta** (not a JSON object, or any field outside the rules above) raises
+  `ParseError`, which the core counts with the reason `parse` and logs naming the topic; the
+  device's last good self-description stays. An empty `meta` payload, which is how MQTT clears a
+  retained message, clears the device's self-description: its specs come from inference and
+  overrides again, and its name is its ID segment. The broker passes the empty message only to
+  clients connected at the time, so a clear sent while Sensable is disconnected is missed, and
+  the stored self-description stays until the next meta. An empty `meta` for a device Sensable does
+  not know creates nothing.
+* **Meta first.** A meta for a device Sensable does not know yet creates it, listed, with its
+  described specs and no readings (`DeviceSeen`), as the device cap allows.
+* **`delayed_writes`.** Until phase 3b, a meta with `delayed_writes: true` is invalid, and
+  `delayed(device)` answers false for every generic device.
+* **Names.** A device with no valid meta, or a meta without `name`, is named by its ID segment. A
+  generic device's name may equal another device's, of any transport: the name then counts as
+  shared, as two Zigbee2MQTT devices' names already do, and refers to neither.
+* **Writes.** `write` publishes `{key: value}` on `<base>/<id>/set`, the ID segment checked as
+  above; `confirms` is ADR-0026's rule (`confirms_by_spec` in `app/src/sensable/remote/`), as for
+  Zigbee2MQTT.
+* **Health.** `upstream` is null, since no bridge is online or offline, and `facts` is empty.
+
+The schema is published as a document of its own, `docs/transports/generic.md`. ESPHome and
+Tasmota do not publish this shape by themselves; the document shows how to publish it from each
+(their MQTT publish actions or rules) and from a gateway, and how a device on the network reaches
+the broker (below).
 
 Setup adds a Mosquitto user `generic` (password in `secrets/mqtt_generic.txt`) that may publish
 `<base>/+/state`, `<base>/+/availability` and `<base>/+/meta` and subscribe to `<base>/+/set`;
-Sensable's own user may subscribe to the first three and publish only the last.
+Sensable's own user may subscribe to the first three and publish only the last. With `dev` on,
+`simulator` may read and write under `<base>/#`, as it may under Zigbee2MQTT's base.
+
+**Reaching the broker from the network** (phase 3a,
+[ADR-0036](../adr/0036-mqtt-on-the-network-for-generic-gateways.md)). Mosquitto publishes no host
+port unless the owner opts in. The opt-in is a Compose overlay, `compose.generic-lan.yaml`, loaded
+through `COMPOSE_FILE` in `.env` as `compose.proxy.yaml` is. It publishes Mosquitto's plain MQTT
+listener on `${SENSABLE_GENERIC_MQTT_BIND}:${SENSABLE_GENERIC_MQTT_PORT:-1883}`, and Compose refuses
+it when `SENSABLE_GENERIC_MQTT_BIND` is unset. Docker publishes no port from a container whose only
+networks are internal, and `mqtt` is internal, so the overlay also attaches Mosquitto to a network
+of its own, `mqtt-lan`, which no other service joins; that network gives the broker a route out of
+the host as well. Anonymous login stays refused and every user stays held to its ACL, but passwords
+then cross the network unencrypted. A TLS listener is deferred
+([#359](https://github.com/sjlxndr/sensable/issues/359)). A transport's `setup` may name such an
+overlay (`overlay`, as it names `profile`), and setup and `check` refuse the overlay in
+`COMPOSE_FILE` while its transport is not enabled, naming both, as they refuse a profile.
+
+The generic transport's setup keys: `SENSABLE_GENERIC_BASE_TOPIC` (default `sensable`, checked as
+Zigbee2MQTT's base topic is) and `SENSABLE_GENERIC_MAX_DEVICES` go to `data/app.env` with
+`SENSABLE_GENERIC_PASSWORD_FILE`, always `/run/secrets/transports/mosquitto.txt`;
+`SENSABLE_GENERIC_MQTT_BIND` and `_MQTT_PORT` are read by Compose only. Its settings model also
+reads `SENSABLE_GENERIC_MQTT_URL` (default `mqtt://mosquitto:1883`) and
+`SENSABLE_GENERIC_USERNAME` (default `sensable`), which setup does not pass, as for Zigbee2MQTT.
+Its setup has no profile and no route, and its `render` notes the `generic` user's password file,
+on every setup run. Zigbee2MQTT's base-topic pattern and the broker password path both
+transports pass become `BASE_TOPIC` and `BROKER_PASSWORD_FILE` in `sensable.transports`, shared
+by the two setups.
+It has no web folder: every slot a transport's web code fills is optional.
 
 ### Phase 0: the rename
 
@@ -713,7 +809,34 @@ How setup works with transports (phase 2c):
 
 The schema above, the `generic` Mosquitto user, and the simulator publishing a handful of
 generic devices (one with meta, one without, one with a settable property) alongside its
-Zigbee2MQTT ones under the `dev` profile.
+Zigbee2MQTT ones under the `dev` profile: `shed`, whose meta names it "Shed sensor" and describes
+its temperature and humidity; `cellar`, with no meta, reporting a temperature; and `tank`, whose
+meta names it "Water tank" and describes a `level` and a settable `config` property `interval` (10
+to 3600 seconds, 60 at start). Each announces `online`, retained. They live in
+`simulator/src/sensable_sim/generic.py`.
+
+The owner split the phase into two pull requests (2026-12-19). 3a is the generic transport, its
+setup and network overlay, the simulator's generic devices, `docs/transports/generic.md`, and
+storing a device whose first event is an availability change. 3b is
+[Writes to delayed-write devices](#writes-to-delayed-write-devices), proven on a generic device
+whose meta sets `delayed_writes: true`, and is what phase 4 builds on.
+
+Phase 3a stores a device whose first event is an availability change: `Storage.set_availability`
+creates the device's row when it has none, as `Storage.record_state` does for a first report.
+Until now only Zigbee2MQTT ran, whose complete list creates every device first.
+
+The simulator publishes three generic devices under `SENSABLE_SIM_GENERIC_BASE_TOPIC` (Compose
+passes `SENSABLE_GENERIC_BASE_TOPIC`, default `sensable`): one with a retained meta describing its
+temperature and humidity, one with no meta, and one whose meta makes a property settable, which
+answers a `set` with a `state` carrying the new value. Without the generic transport enabled the
+broker refuses these publishes and nothing else changes. The e2e runners
+(`tests/e2e/run.sh`, `tests/e2e/proxy.sh`) enable `zigbee2mqtt,generic`, so the e2e stack has the
+three devices too.
+
+The core's tests of `Setup.overlay`, of `retained` and of `Storage.set_availability` creating a row
+use the throwaway transports in `app/tests/transports/`, and the generic transport's own tests sit
+in its folder, so `.github/kind-removal` passes. Criterion 43's scan of the files that name keys
+covers `compose.generic-lan.yaml`.
 
 ### Phase 4: ChirpStack
 
@@ -778,7 +901,7 @@ Experimental. Against The Things Stack's MQTT server:
 ### In scope
 
 Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a follow-up to 2b,
-#224), and each is done when its criteria pass.
+#224; phase 3 is two: 3a and 3b), and each is done when its criteria pass.
 
 **Phase 0**
 
@@ -917,12 +1040,12 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
     pinned by tests holding the expected text: the `data/z2m/` files, the ACL lines, the Pomerium
     route (reachable by the base's admins and not by a listed non-admin) and the certificate
     names. The e2e and proxy e2e runs pass with the renamed keys.
-43. A `SENSABLE_*` key in `.env` that nothing reads fails setup and `check` naming it, and
-    nothing is written. In Zigbee2MQTT's tests: a test fails when `compose.yaml` or
-    `compose.proxy.yaml` interpolates (`${SENSABLE_...}`), `./sensable` reads, or `.env.example`
-    sets, commented lines included, a `SENSABLE_*` key setup does not know; its `plan` reading a
-    key outside its `keys` is an error; and each of its `keys` is read by its `plan` or
-    interpolated by Compose.
+43. A `SENSABLE_*` key in `.env` that nothing reads fails setup and `check` naming it, and nothing
+    is written. In Zigbee2MQTT's tests: a test fails when `compose.yaml`, `compose.proxy.yaml` or,
+    from phase 3a, `compose.generic-lan.yaml` interpolates (`${SENSABLE_...}`), `./sensable` reads,
+    or `.env.example` sets, commented lines included, a `SENSABLE_*` key setup does not know; its
+    `plan` reading a key outside its `keys` is an error; and each of its `keys` is read by its
+    `plan` or interpolated by Compose.
 44. `docker compose config` with the `dev` and `zigbee` profiles shows no `mqtt_sensable` secret
     and no `SENSABLE_MQTT_PASSWORD_FILE` in the app, the app's `/run/secrets/transports` mount, and
     the renamed keys reaching the `zigbee2mqtt` and `simulator` services. No file outside
@@ -930,19 +1053,64 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
     key matching `SENSABLE_MQTT_`, `SENSABLE_ZIGBEE_`, `SENSABLE_Z2M_` or `SENSABLE_SERIAL_GID`
     (a textual property).
 
-**Phase 3**
+**Phase 3a**
 
-19. A generic device appears on its first `state` message, with inferred specs; with a retained
-    `meta`, with its described specs; an invalid `meta` leaves the last good one.
+19. A generic device appears on its first `state` message, with inferred specs, or on its
+    first `meta`, with its described specs; an invalid `meta` leaves the last good one; an empty
+    `meta` clears it and names the device by its ID segment.
 20. A command and a settings change to a generic device publish on `<base>/<id>/set` and are
-    confirmed by a later `state`; with `delayed_writes: true` in its meta, they follow
-    [Writes to delayed-write devices](#writes-to-delayed-write-devices).
-21. An ID outside the pattern, and a `state` payload that is not a JSON object, yield nothing and
-    are counted with the reason `parse`; within an object, a value that is not a JSON scalar is
-    dropped and the other values are read.
+    confirmed by a later `state`.
+21. An ID outside the pattern, a topic other than the three subscribed, and a `state` payload
+    that is not a JSON object, yield nothing and are counted with the reason `parse`; within an
+    object, a value that is not a JSON scalar, and a key that is not 1 to 64 characters free of
+    control characters, are dropped and the other values are read.
 22. Mosquitto's ACL refuses the `generic` user a publish to `<base>/x/set`, and Sensable's user a
-    publish to `<base>/x/state` or `<base>/x/meta` (e2e).
+    publish to `<base>/x/state` or `<base>/x/meta` (on real Docker, against the ACL setup writes
+    and the broker `compose.yaml` pins). MQTT 3.1.1 gives the publisher no error, so the test
+    asserts that a reader allowed the topic receives nothing.
 23. The simulator's generic devices show on the dashboard in the dev stack.
+45. Refusals of the meta, each its own test and each leaving the last good self-description: a field
+    an override bounds, outside that bound; `type` missing or `null`; `settable` `null`; `value_min`
+    above `value_max`; a `binary` without both `value_on` and `value_off`; an `enum` without
+    `values`; a `property` missing, outside the name bound or named twice; more than 64 entries;
+    `name` that `clean_text` refuses; `model` or `vendor` not a string of 1 to 64 characters;
+    `power_source` other than `battery` or `mains`; `delayed_writes` not a boolean, or `true`; and a
+    key not in the schema, at the top or in an entry. A field given as `null`, other than `type` and
+    `settable`, reads as left out.
+46. A generic device whose first event is an availability message is stored, and is still listed
+    with its availability after a restart.
+47. A generic device's meta `name` names it; a name another device has makes both names shared.
+48. Setup with `generic` enabled writes the `generic` Mosquitto user and the ACL lines above,
+    passes `SENSABLE_GENERIC_BASE_TOPIC`, `_MAX_DEVICES` and `_PASSWORD_FILE` to `data/app.env`,
+    and refuses a base topic outside Zigbee2MQTT's pattern, naming the key.
+49. `docker compose config` with `compose.generic-lan.yaml` publishes Mosquitto's port 1883 on
+    `SENSABLE_GENERIC_MQTT_BIND` and `SENSABLE_GENERIC_MQTT_PORT` and joins it to `mqtt-lan`, and
+    fails with the bind unset; without the overlay, Mosquitto publishes no port. On real Docker
+    with the overlay, a client on the host connects to the published port as the `generic` user,
+    and an anonymous connection is refused. Setup and `check` refuse the overlay while `generic`
+    is not enabled, naming both.
+50. The README lists the generic transport as available and no longer calls MQTT internal only;
+    `.env.example` documents its keys and the overlay; `docs/architecture.md` (its network section
+    and its transports decision), `compose.yaml`'s header (with the overlay in its list of overlays)
+    and `mosquitto.conf` say MQTT is published only with the overlay; the comment on the `mqtt`
+    network says the overlay gives the broker a route out through `mqtt-lan`; AGENTS.md's layout
+    table lists the overlay; `docs/transports/generic.md` holds the schema, the ESPHome and Tasmota
+    examples and the overlay's setup; and `docs/README.md` links it.
+51. A retained `state` whose every value Sensable already holds is read as a republish: it
+    confirms a pending write and stores no reading; a retained `state` carrying any other value is
+    read as a report.
+52. A generic device whose held state has 64 keys gains no 65th, before and after a restart: the
+    new key is dropped and the other values are read.
+53. The e2e runners enable `generic`, and the e2e suite passes with the simulator's generic
+    devices present.
+54. The simulator's tests: the device with meta publishes it retained, and the settable device
+    answers a `set` with a `state` carrying the value.
+
+**Phase 3b**
+
+55. A command and a settings change to a generic device whose meta sets `delayed_writes: true`
+    follow [Writes to delayed-write devices](#writes-to-delayed-write-devices), as criteria 25 and
+    26 say for phases 4 and 5.
 
 **Phase 4 and phase 5** (each)
 
@@ -986,10 +1154,8 @@ Each phase is its own pull request (phase 2 is three: 2a, 2b and 2c, with a foll
   and no longer reports ([#205](https://github.com/sjlxndr/zbui/issues/205)).
 * An override that creates a property the device never reports, for LoRaWAN downlink-only
   settings, before phase 4 ([#214](https://github.com/sjlxndr/sensable/issues/214)).
-* Storing a device whose first event is an availability change: `Storage.set_availability` updates
-  only an existing row, so on a transport without `complete_list` such a device is listed until a
-  restart. Zigbee2MQTT keeps a complete list, so it waits for the first transport without one
-  (phase 3).
+* A TLS listener for generic gateways on the network, beside the plain one phase 3a publishes
+  ([#359](https://github.com/sjlxndr/sensable/issues/359)).
 
 ## Threat model
 
@@ -1000,18 +1166,33 @@ cloud service (TTN) run by a third party.
   credentials. They may be malformed, oversized, or claim any ID inside their transport's namespace.
   A message over its topic's limit (64 KiB, or 8 MiB for Zigbee2MQTT's device list and definitions) is dropped
   before parsing (criterion 17); a payload of the wrong shape is dropped whole, and within one
-  every field is parsed to the expected type or dropped alone (criterion 21, phase 3); a payload
-  that does not parse is counted and ignored (criterion 17; criteria 21 and 29 for phases 3 to
-  5). A Zigbee2MQTT device-list entry with a malformed address or name creates nothing
+  every field is parsed to the expected type or dropped alone (criterion 21, phase 3a); a payload
+  that does not parse is counted and ignored (criterion 17; criteria 21 and 29 for phases 3a
+  to 5). A Zigbee2MQTT device-list entry with a malformed address or name creates nothing
   (criterion 31).
 * **Values reach publish topics**: an ID outside the transport's namespaces or `id_pattern` is
   refused, topics are built only from checked identifiers, and a topic holding `+`, `#` or an
   empty segment is never published (criterion 17; criterion 29 for phases 4 and 5).
 * **Device creation**: a gateway can invent IDs; each transport's device cap bounds how many
-  devices it can create (criterion 17).
-* **Meta messages** (phase 3) set specs that change how values are read and which properties are
-  settable. Only the `generic` user may publish them, and Sensable's user may not (criterion 22); an
-  override always wins over them.
+  devices it can create (criterion 17), and a generic device's properties are bounded at 64
+  (criterion 52). Generic devices are never unlisted, so devices a leaked `generic` password
+  creates keep their places in the cap until an admin can forget them
+  ([#205](https://github.com/sjlxndr/sensable/issues/205)).
+* **Meta messages** (phase 3a) set specs that change how values are read and which properties are
+  settable. Only the `generic` user, and with `dev` on the simulator, may publish them, and
+  Sensable's user may not (criterion 22); an override always wins over them. They are shown to every
+  user, so each field is typed and bounded by the same checks as an override's, and anything else
+  makes the whole meta invalid (criterion 45).
+* **The broker on the network** (phase 3a, ADR-0036): with `compose.generic-lan.yaml` loaded, anyone
+  on the network can reach Mosquitto. Anonymous login stays refused (criterion 49) and every user
+  stays held to its ACL (criterion 22). The `generic` user's password crosses the network
+  unencrypted, so someone who captures it can fake generic devices' readings and descriptions, up to
+  the device cap, and read the `set` commands sent to them, and nothing else. Nothing bounds the
+  rate at which they publish, so they can also fill the database with readings; that is accepted,
+  since the overlay is for a network the owner trusts. The overlay is off by default (criterion 49).
+* **Names** (phase 3a): a generic device can take another device's name. The name then refers to
+  neither, by the existing shared-name rule, so a name-based reference to the other device stops
+  resolving; references by ID are unaffected (criterion 47).
 * **Namespaces**: a transport cannot claim a namespace it does not declare (criterion 17).
   Transports that declare the same namespace (ChirpStack and TTN, `lora`) can each report a
   device in it, which then belongs to whichever reported last.
@@ -1022,16 +1203,15 @@ cloud service (TTN) run by a third party.
   owner's input. It keeps the Zigbee2MQTT route admin-only and `sensable`'s ACL as narrow as now
   (criterion 42).
   A TTN API key should be scoped to the application's traffic; the setup notes say so.
-* **Writes** remain behind device control and the operator role, and overrides behind the admin
-  role (phase 2b). Marking a property settable does not bypass device control (criterion 15).
-  An override's fields are admin input shown to every user: each is checked for type and bounded
-  in length and count, and anything else is a 422, each with its own test (criterion 38). Bounding
-  the generic transport's meta fields the same way, and their `null`, is phase 3's
-  ([#215](https://github.com/sjlxndr/sensable/issues/215)). `below` also gives every user the
-  lower layers' value of each field an override names, which the resolved spec no longer shows:
-  the transport's description or an inferred spec, the same kind of value it shows for every
-  other field, and the page renders it as text. The typed form submits only through the same
-  checks.
+* **Writes** remain behind device control and the operator role, and overrides behind the admin role
+  (phase 2b). Marking a property settable does not bypass device control (criterion 15). An
+  override's fields are admin input shown to every user: each is checked for type and bounded in
+  length and count, and anything else is a 422, each with its own test (criterion 38). The generic
+  transport's meta fields are bounded by the same checks, `null` reading as left out (phase 3a,
+  criterion 45; [#215](https://github.com/sjlxndr/sensable/issues/215)). `below` also gives every
+  user the lower layers' value of each field an override names, which the resolved spec no longer
+  shows: the transport's description or an inferred spec, the same kind of value it shows for every
+  other field, and the page renders it as text. The typed form submits only through the same checks.
 * **TLS**: a `mqtts://` URL is verified against the system's trust store; there is no option to
   skip verification (criterion 18).
 
@@ -1094,6 +1274,49 @@ The local suite already runs dependency scanning (`pip-audit`, `npm audit`) and 
 * The pairing event's `ieee_address` becomes `device`, holding the namespaced ID.
 * Phase 2 ships as three pull requests, 2a, 2b and 2c (the owner, 2026-12-08), and the core's
   tests move off Zigbee2MQTT feeds onto the throwaway transport (the owner, 2026-12-08).
+* Phase 3 ships as two pull requests, 3a (the generic transport) and 3b (writes to
+  delayed-write devices) (the owner, 2026-12-19).
+* Generic gateways reach the broker through an opt-in plain MQTT listener, with TLS deferred
+  (the owner, 2026-12-19). It is an overlay rather than a port with a loopback default, as
+  Zigbee2MQTT's frontend has, because Mosquitto runs in every stack: a default would take host
+  port 1883 on every install.
+* A meta entry must name its `type`: a self-described spec replaces inference for its property, so
+  it has no lower layer to take a type from.
+* A meta field given as `null` reads as left out, rather than as an override's "none", since a
+  self-description is the lowest layer that describes.
+* An empty `meta` payload clears the self-description, because that is how a retained message is
+  deleted.
+* `power_source` takes `battery` or `mains`: `DeviceInfo.battery_powered` reads only `battery`,
+  and the device page shows the value as given.
+* A generic name equal to another device's is not refused: the existing shared-name rule already
+  makes it refer to neither, and refusing it would let the first device to claim a name keep it.
+* The simulator publishes its generic devices whether or not the transport is enabled, and the
+  broker refuses them when it is not.
+* A generic base topic overlapping Zigbee2MQTT's is not refused: both come from the owner's
+  `.env`, and a transport's setup hook sees only its own keys.
+* An empty `meta` for a device Sensable does not know creates nothing: there is no
+  self-description to clear, and creating a device from a message that says nothing would list
+  any ID a publisher names (phase 3a).
+* A non-finite number in a `state` object is dropped as a non-scalar is, since no reading or
+  rule can use it; `null` is kept, as a JSON scalar (phase 3a).
+* The 64-property bound takes new keys in the object's order until the held state is full
+  (phase 3a).
+* Criterion 22's ACL test runs in `tests/ci/test_compose_generic_lan.py` on real Docker, against
+  the ACL setup writes and the pinned broker, rather than in the e2e run, whose stack loads no
+  overlay, so no client on the host reaches its broker; it is the same broker and the same ACL
+  (phase 3a).
+* `BASE_TOPIC` and `BROKER_PASSWORD_FILE` move from Zigbee2MQTT's setup into
+  `sensable.transports`, since the generic setup checks the same pattern and passes the same path
+  (phase 3a).
+* The simulator's generic devices are `shed`, `cellar` and `tank`, as Phase 3 lists, and `tank`
+  ignores a `set` outside 10 to 3600 or not a number (phase 3a).
+* The generic setup's note of the password file prints on every setup run, so the path is
+  in front of the owner whenever setup runs (phase 3a).
+* `PropertyOverrideIn` moves to `properties.py` with no copy left in `api/schemas.py`; the API
+  imports it from there, so its name in `docs/api/openapi.json` is unchanged (phase 3a).
+* A retained `state` is a republish only when it carries nothing Sensable does not already hold.
+  The retain flag, which `parse` gains, is what tells a replay from an unchanged reading sent
+  again, which is news; the comparison is what keeps a value published while Sensable was down.
 * `build(plugin, settings, core)` hands a transport the registry and the storage rather than a
   read-only device view, and `health()` and `provisional(id)` are as the contract table says. Each
   connection applies its messages one at a time, so `parse` reads device state from the registry

@@ -46,6 +46,14 @@ def test_plug_off_reports_zero_power() -> None:
     assert p is not None and p["power"] == 0.0 and p["state"] == "OFF"
 
 
+def _decoded(payload: str | bytes) -> Any:
+    """A published payload as JSON; plain text, as a generic availability is, as itself."""
+    try:
+        return json.loads(payload)
+    except ValueError:
+        return payload.decode() if isinstance(payload, bytes) else payload
+
+
 class FakeClient:
     """Records each publish; a zero-byte payload is recorded as None."""
 
@@ -56,7 +64,7 @@ class FakeClient:
     async def publish(
         self, topic: str, payload: str | bytes, qos: int = 0, retain: bool = False
     ) -> None:
-        self.out.append((topic, json.loads(payload) if len(payload) else None))
+        self.out.append((topic, _decoded(payload) if len(payload) else None))
         if retain:
             self.retained.append(topic)
 

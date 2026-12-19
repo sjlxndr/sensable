@@ -137,7 +137,7 @@ class Zigbee2MQTT:
             (f"{self.base}/bridge/definitions", DEVICE_LIST_LIMIT),
         ]
 
-    def parse(self, topic: str, payload: bytes, now: datetime) -> list[Event]:
+    def parse(self, topic: str, payload: bytes, now: datetime, retained: bool) -> list[Event]:
         if not topic.startswith(self.base + "/"):
             return []
         rest = topic[len(self.base) + 1 :]

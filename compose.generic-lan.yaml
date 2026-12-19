@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Overlay for generic devices on your network (ESPHome, Tasmota, a homemade gateway): publishes
+# Mosquitto's plain MQTT listener on a host address. Enable it in .env, with the generic transport,
+# as
+#   SENSABLE_TRANSPORTS=generic        (with any other transports, comma-separated)
+#   COMPOSE_FILE=compose.yaml:compose.generic-lan.yaml
+#   SENSABLE_GENERIC_MQTT_BIND=192.168.1.10   (the host's LAN address; 0.0.0.0 for every one)
+#   SENSABLE_GENERIC_MQTT_PORT=1883           (optional)
+# Passwords cross the network unencrypted; anonymous login stays refused and every user stays held
+# to its ACL. See docs/transports/generic.md and docs/adr/0036-mqtt-on-the-network-for-generic-gateways.md.
+services:
+  mosquitto:
+    ports:
+      - "${SENSABLE_GENERIC_MQTT_BIND:?set SENSABLE_GENERIC_MQTT_BIND to the host address to publish MQTT on}:${SENSABLE_GENERIC_MQTT_PORT:-1883}:1883"
+    # Docker publishes no port from a container whose only networks are internal, as mqtt is.
+    # No other service joins mqtt-lan, so they keep no route out.
+    networks: [mqtt, mqtt-lan]
+
+networks:
+  mqtt-lan: {}

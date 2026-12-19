@@ -17,6 +17,7 @@ from typing import Any
 
 import aiomqtt
 
+from .generic import GenericSim
 from .sim import (
     MODELS,
     Environment,
@@ -66,7 +67,13 @@ def _client(identifier: str) -> aiomqtt.Client:
 
 class Simulator:
     def __init__(
-        self, devices: list[SimDevice], base: str, speed: float, tick: float, channel: int
+        self,
+        devices: list[SimDevice],
+        base: str,
+        speed: float,
+        tick: float,
+        channel: int,
+        generic_base: str = "sensable",
     ) -> None:
         self.devices = {d.name: d for d in devices}
         self.base = base
@@ -74,6 +81,7 @@ class Simulator:
         self.tick = tick
         self.channel = channel
         self.env = Environment()
+        self.generic = GenericSim(generic_base, self.env)
         self.start = time.time()
         self.permit_join_end: int | None = None  # epoch ms
         self._permit_timer: asyncio.TimerHandle | None = None
@@ -103,6 +111,7 @@ class Simulator:
                 {"state": "online" if d.online else "offline"},
                 retain=True,
             )
+        await self.generic.announce(c)
 
     async def pub_info(self, c: aiomqtt.Client) -> None:
         info = bridge_info(self.channel, self.base, self.permit_join_end)
@@ -377,6 +386,7 @@ class Simulator:
                 payload = step(d, self.env, self.sim_time(now), now, dt)
                 if payload is not None:
                     await self.pub(c, d.name, payload)
+            await self.generic.report(c, self.sim_time(now), now)
             await asyncio.sleep(self.tick)
 
     async def run(self) -> None:
@@ -387,6 +397,7 @@ class Simulator:
                     await c.subscribe(CONTROL_TOPIC, qos=1)
                     await c.subscribe(f"{self.base}/+/set", qos=1)
                     await c.subscribe(f"{self.base}/bridge/request/#", qos=1)
+                    await c.subscribe(f"{self.generic.base}/+/set", qos=1)
                     await self.announce(c)
                     log.info("simulating %s", ", ".join(self.devices))
                     backoff = 1.0
@@ -399,7 +410,8 @@ class Simulator:
                 backoff = min(backoff * 2, 30)
 
     async def serve(self, c: aiomqtt.Client) -> None:
-        """Answers the control topic, bridge requests and `<name>/set`."""
+        """Answers the control topic, bridge requests, `<name>/set` and the generic devices'
+        `<base>/<id>/set`."""
         req_prefix = f"{self.base}/bridge/request/"
         async for m in c.messages:
             try:
@@ -411,6 +423,8 @@ class Simulator:
                 await self.control(c, body)
             elif topic.startswith(req_prefix) and isinstance(body, dict):
                 await self.on_request(c, topic[len(req_prefix) :], body)
+            elif (generic := self.generic.set_topic(topic)) is not None:
+                await self.generic.on_set(c, generic, body)
             elif topic.endswith("/set"):
                 name = topic[len(self.base) + 1 : -len("/set")]
                 await self.on_set(c, name, body)
@@ -475,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
         float(os.environ.get("SENSABLE_SIM_SPEED", "1")),
         float(os.environ.get("SENSABLE_SIM_TICK", "5")),
         int(os.environ.get("SENSABLE_SIM_CHANNEL", "25")),
+        os.environ.get("SENSABLE_SIM_GENERIC_BASE_TOPIC", "sensable"),
     )
     try:
         asyncio.run(sim.run())

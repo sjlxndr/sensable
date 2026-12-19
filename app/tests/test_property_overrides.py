@@ -494,3 +494,35 @@ def test_a_stored_override_is_not_checked_again_when_a_lower_layer_changes(c: Te
 def test_a_harmless_override_on_an_enum_without_values_is_not_refused(c2: TestClient) -> None:
     r = c2.put(url(P2, "preset"), json={"label": "Preset"}, headers=ADMIN)
     assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------- the checks, shared (phase 3a)
+
+
+def test_the_field_checks_and_the_produced_spec_check_live_in_properties() -> None:
+    """docs/specs/transports.md, "The meta's fields": both checks move to properties.py, so a
+    transport's self-description is checked as an override is and imports nothing from the API;
+    the produced-spec check answers the field and the reason rather than raising."""
+    from pydantic import ValidationError
+
+    from sensable import properties
+    from sensable.properties import PropertySpec
+
+    with pytest.raises(ValidationError):
+        properties.PropertyOverrideIn.model_validate({"label": "x" * 61})
+
+    def spec(**fields: Any) -> PropertySpec:
+        return PropertySpec(property="p", name="p", **{"type": "numeric", **fields})
+
+    check = properties.check_produced
+    assert check({"value_min": 5}, spec(value_min=5, value_max=1)) == (
+        "value_max",
+        "is below value_min",
+    )
+    assert check({"type": "binary"}, spec(type="binary", value_on="ON")) == (
+        "type",
+        "a binary property needs value_on and value_off",
+    )
+    assert check({"values": None}, spec(type="enum")) == ("values", "an enum property needs values")
+    assert check({"label": "x"}, spec(type="binary")) is None
+    assert check({"value_max": 9}, spec(value_min=1, value_max=9)) is None

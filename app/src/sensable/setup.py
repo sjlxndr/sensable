@@ -254,9 +254,8 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
     if tls == "tunnel":
         env.get("SENSABLE_CLOUDFLARE_TUNNEL_TOKEN", required=True)
     # .env alone, not the process environment: ./sensable hands Compose the COMPOSE_FILE from .env.
-    overlay = "compose.proxy.yaml" in {
-        Path(f).name for f in env.raw.get("COMPOSE_FILE", "").split(":")
-    }
+    compose_files = {Path(f).name for f in env.raw.get("COMPOSE_FILE", "").split(":")}
+    overlay = "compose.proxy.yaml" in compose_files
     if verifier == "lan-only":
         _refuse_lan_only_beyond_its_bind(env, tls, profiles, overlay)
     if tls == "proxy" and not overlay:
@@ -265,7 +264,7 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
             "SENSABLE_TLS=proxy needs COMPOSE_FILE=compose.yaml:compose.proxy.yaml in .env"
         )
     app_settings = _app_settings(env, verifier)
-    parts = _transport_parts(env, transports, root, domain, profiles)
+    parts = _transport_parts(env, transports, root, domain, profiles, compose_files)
     if env.errors:
         raise SetupError("invalid .env:\n  - " + "\n  - ".join(env.errors))
 
@@ -298,7 +297,12 @@ def build_plan(root: Path, transports: list[Transport]) -> Plan:
 
 
 def _transport_parts(
-    env: Env, transports: list[Transport], root: Path, domain: str, profiles: set[str]
+    env: Env,
+    transports: list[Transport],
+    root: Path,
+    domain: str,
+    profiles: set[str],
+    compose_files: set[str],
 ) -> list[SetupPart]:
     """Each enabled transport's part, its app keys checked as the app will check them; problems
     go to ``env.errors``."""
@@ -312,6 +316,11 @@ def _transport_parts(
             env.errors.append(
                 f"COMPOSE_PROFILES has the profile {t.setup.profile}, which runs the transport "
                 f"{t.kind}, but SENSABLE_TRANSPORTS does not enable the transport {t.kind}"
+            )
+        if t.setup is not None and t.setup.overlay in compose_files and t.kind not in enabled:
+            env.errors.append(
+                f"COMPOSE_FILE loads {t.setup.overlay}, the overlay of the transport {t.kind}, "
+                f"but SENSABLE_TRANSPORTS does not enable the transport {t.kind}"
             )
     parts: list[SetupPart] = []
     for kind in enabled:

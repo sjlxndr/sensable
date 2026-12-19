@@ -1109,6 +1109,37 @@ def test_a_profile_without_its_transport_names_both(
     assert "profile bench" in err and "transport bench" in err
 
 
+def _with_overlay() -> list:  # type: ignore[type-arg]
+    """The throwaway transports, the bench's setup naming the overlay ``compose.bench.yaml``."""
+    import dataclasses
+
+    bench = TRANSPORTS[0]
+    assert bench.setup is not None
+    setup = dataclasses.replace(bench.setup, overlay="compose.bench.yaml")
+    return [dataclasses.replace(bench, setup=setup), *TRANSPORTS[1:]]
+
+
+@pytest.mark.parametrize("check", [False, True])
+@pytest.mark.example_config
+def test_an_overlay_without_its_transport_names_both(  # type: ignore[no-untyped-def]
+    tmp_path: Path, capsys, no_sensable_env, check: bool
+) -> None:
+    # docs/specs/transports.md, "Reaching the broker from the network", and criterion 49.
+    env = ENV + "COMPOSE_FILE=compose.yaml:compose.bench.yaml\n"
+    root = _repo(tmp_path, env)
+    before = _files(root)
+    assert setup_run(root, transports=_with_overlay(), check=check) == 2
+    err = capsys.readouterr().err
+    assert "compose.bench.yaml" in err and "transport bench" in err, err
+    assert _files(root) == before
+
+
+@pytest.mark.example_config
+def test_an_overlay_with_its_transport_enabled_is_accepted(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
+    root = _repo(tmp_path, BENCH_ENV + "COMPOSE_FILE=compose.yaml:compose.bench.yaml\n")
+    assert setup_run(root, transports=_with_overlay(), check=True) == 0
+
+
 @pytest.mark.example_config
 def test_keys_outside_dotenv_or_the_prefix_are_not_checked(tmp_path: Path, no_sensable_env) -> None:  # type: ignore[no-untyped-def]
     no_sensable_env.setenv("SENSABLE_NOT_A_SETTING", "1")

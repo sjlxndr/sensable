@@ -138,6 +138,15 @@ def test_login_dashboard_and_live_updates(browser: Browser) -> None:
     page.screenshot(path=SHOTS / "device-mobile.png", full_page=True)
 
 
+def test_the_simulators_generic_devices_show_on_the_dashboard(browser: Browser) -> None:
+    """docs/specs/transports.md, criteria 23 and 53: with the generic transport enabled, the
+    simulator's generic devices appear on their first message, without a location."""
+    page = login(browser, "you@example.com")
+    other = page.get_by_role("region", name="Other devices", exact=True)
+    for name in ("Shed sensor", "cellar", "Water tank"):
+        expect(other.get_by_role("heading", name=name, level=3)).to_be_visible(timeout=30000)
+
+
 def test_pages_load_each_series_once(browser: Browser) -> None:
     # Opening the stream resyncs the device list right after the page's first load; charts and
     # panels must not fetch again for devices whose requests are unchanged. A device page draws

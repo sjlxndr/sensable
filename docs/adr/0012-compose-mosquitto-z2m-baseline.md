@@ -7,6 +7,8 @@ date: 2026-11-26
 
 Amended by [ADR-0029](0029-radios-as-transport-plug-ins.md): the app needs Zigbee2MQTT only when
 its transport is enabled.
+Amended by [ADR-0036](0036-mqtt-on-the-network-for-generic-gateways.md): the owner may publish
+Mosquitto's listener on the network for generic gateways.
 
 ## Context and Problem Statement
 

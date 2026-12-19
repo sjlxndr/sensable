@@ -26,7 +26,7 @@ from ..features import FeaturesError
 from ..firmware import status_out
 from ..layout import LocationError
 from ..naming import name_refs
-from ..properties import apply_override
+from ..properties import PropertyOverrideIn, apply_override, check_produced
 from ..push import merged_prefs, patched_prefs, push_service
 from ..registry import Device
 from ..remote import RemoteError
@@ -82,7 +82,6 @@ from .schemas import (
     PointOut,
     PrefsIn,
     PropertyOut,
-    PropertyOverrideIn,
     PushSubscriptionIn,
     PushSubscriptionOut,
     RemoteRequest,
@@ -840,24 +839,6 @@ def _invalid(field: str, msg: str) -> ApiError:
     )
 
 
-def _check_produced(fields: dict[str, Any], spec: Any) -> None:
-    """422 when the override, merged, leaves a spec its named fields make invalid."""
-    if (
-        spec.value_min is not None
-        and spec.value_max is not None
-        and spec.value_min > spec.value_max
-    ):
-        raise _invalid("value_max", "is below value_min")
-    if spec.type == "binary" and (spec.value_on is None or spec.value_off is None):
-        named = [f for f in ("value_on", "value_off", "type") if f in fields]
-        if named:
-            raise _invalid(named[0], "a binary property needs value_on and value_off")
-    if spec.type == "enum" and not spec.values:
-        enum_named = [f for f in ("values", "type") if f in fields]
-        if enum_named:
-            raise _invalid(enum_named[0], "an enum property needs values")
-
-
 @router.put(
     "/devices/{device_id}/properties/{prop}/override",
     response_model=PropertyOut,
@@ -883,7 +864,9 @@ async def put_property_override(
     if below.derived:
         raise ApiError(409, "a derived property cannot be overridden")
     fields = body.fields()
-    _check_produced(fields, apply_override(below, fields))
+    invalid = check_produced(fields, apply_override(below, fields))
+    if invalid is not None:
+        raise _invalid(*invalid)
     async with s.registry.lock:
         await s.storage.set_override(d.id, prop, fields, utcnow())
         d.overrides[prop] = fields

@@ -4,7 +4,6 @@ user and ACL, its admin-only route, its certificate name, and ``data/z2m/``."""
 
 from __future__ import annotations
 
-import re
 import secrets
 from pathlib import Path
 from typing import Any
@@ -12,15 +11,10 @@ from typing import Any
 import yaml
 
 from ...setup import secret, write
-from .. import Route, Setup, SetupEnv, SetupPart
+from .. import BASE_TOPIC, BROKER_PASSWORD_FILE, Route, Setup, SetupEnv, SetupPart
 
 P = "SENSABLE_ZIGBEE2MQTT_"
 ADAPTERS = {"ember", "zstack", "deconz", "zigate", "zboss", "ezsp", "zoh"}
-# Where the app container sees the password setup generates for the user ``sensable``.
-PASSWORD_FILE = "/run/secrets/transports/mosquitto.txt"  # noqa: S105 - a path, not a password
-# The base topic goes into the broker's ACL lines, so nothing that would widen them: no MQTT
-# wildcard, no $-topic, no empty level, no whitespace (docs/specs/hardening-items.md).
-BASE_TOPIC = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 KEYS = frozenset(
     P + k
     for k in (
@@ -62,7 +56,7 @@ def plan(env: SetupEnv) -> SetupPart:
         env.error(f"{P}BAUDRATE must be a number")
         baudrate = 115200
     rtscts = env.flag(P + "RTSCTS")
-    app_env = {P + "BASE_TOPIC": base, P + "PASSWORD_FILE": PASSWORD_FILE}
+    app_env = {P + "BASE_TOPIC": base, P + "PASSWORD_FILE": BROKER_PASSWORD_FILE}
     if env.get(P + "MAX_DEVICES"):
         app_env[P + "MAX_DEVICES"] = env.get(P + "MAX_DEVICES")
     acl = {

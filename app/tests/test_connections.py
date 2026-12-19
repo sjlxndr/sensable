@@ -103,6 +103,21 @@ def test_each_transport_connects_with_its_own_client_and_subscriptions(
             assert transports(c)["bench_other"]["connected"] is True
 
 
+def test_the_connection_hands_parse_each_messages_retain_flag(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # docs/specs/transports.md, "How Sensable reads each message": Connection.run reads the flag.
+    with broker() as (b, portal):
+        point(monkeypatch, tmp_path, "BENCH_OTHER", f"mqtt://127.0.0.1:{b.port}")
+        with running(settings, "bench_other") as c:
+            wait_for(b.subscribed.is_set)
+            bench = c.app.state.svc.transports.running("bench_other")  # type: ignore[attr-defined]
+            portal.call(lambda: b.send("spare/ignored", b"{}", retain=True))
+            portal.call(b.send, "spare/ignored", b"{}")
+            wait_for(lambda: len(bench.parsed) == 2)
+            assert bench.parsed == [("spare/ignored", True), ("spare/ignored", False)]
+
+
 def test_a_transport_whose_broker_is_down_shows_disconnected_while_another_reports(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
