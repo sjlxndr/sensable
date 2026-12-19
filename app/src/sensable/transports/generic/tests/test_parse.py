@@ -203,6 +203,8 @@ REFUSED: dict[str, Any] = {
     "derived-entry-key": _bad_entry(derived=True),
     # Not a JSON object at all.
     "not-json": b"{not json",
+    # Nested past the JSON decoder's recursion limit, well within the 64 KiB message limit.
+    "nested-deep": b"[" * 60000,
     "not-an-object": [GOOD],
     "an-entry-not-an-object": {**GOOD, "properties": ["temperature"]},
 }
@@ -304,7 +306,9 @@ def test_it_subscribes_to_the_three_topics(client: TestClient) -> None:
     ]
 
 
-@pytest.mark.parametrize("payload", [b"[1, 2]", b'"warm"', b"3", b"null", b"{oops", b"\xff"])
+@pytest.mark.parametrize(
+    "payload", [b"[1, 2]", b'"warm"', b"3", b"null", b"{oops", b"\xff", b"[" * 60000]
+)
 def test_a_state_that_is_not_a_json_object_yields_nothing_and_is_counted(
     client: TestClient, payload: bytes
 ) -> None:
@@ -501,9 +505,21 @@ def test_a_first_state_of_more_than_64_keys_keeps_the_first_64(client: TestClien
 
 
 def test_the_bound_counts_derived_values(client: TestClient) -> None:
+    # A meta giving temperature in °C and humidity in % is what earns a device derived values.
+    meta(
+        client,
+        "busy",
+        {
+            "properties": [
+                {"property": "temperature", "type": "numeric", "unit": "°C"},
+                {"property": "humidity", "type": "numeric", "unit": "%"},
+            ]
+        },
+    )
     state(client, "busy", {"temperature": 20.0, "humidity": 50.0, **_keys(62)})
     held = device(client, "generic:busy")["state"]
-    assert len(held) >= 64
+    # The 64 reported keys are taken; the two values derived from them are added after.
+    assert len(held) == 66 and {"dew_point", "absolute_humidity"} <= set(held)
     state(client, "busy", {"extra": 1})
     assert "extra" not in device(client, "generic:busy")["state"]
 

@@ -29,11 +29,10 @@ from .. import (
 )
 from .meta import MAX_PROPERTIES, property_name, read_meta
 from .settings import GenericSettings
+from .setup import FROM_DEVICES
 
 if TYPE_CHECKING:
     from ...registry import Device
-
-FROM_DEVICES = ("state", "availability", "meta")
 
 
 def _scalar(v: Any) -> bool:
@@ -89,7 +88,7 @@ class Generic:
     def _state(self, device_id: str, segment: str, payload: bytes, retained: bool) -> Report:
         try:
             data = json.loads(payload)
-        except (UnicodeDecodeError, ValueError) as exc:
+        except (ValueError, RecursionError) as exc:
             raise ParseError("not JSON") from exc
         if not isinstance(data, dict):
             raise ParseError("not a JSON object")

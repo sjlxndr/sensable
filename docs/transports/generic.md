@@ -15,7 +15,10 @@ device must publish. The design and its reasons are in the spec
 the broker's port is plain MQTT, so the password crosses the network unencrypted. Every generic
 device signs in as the same user, `generic`, so anyone with that password can publish readings
 for any generic device. Keep the port on a network you trust; a TLS listener is planned
-([#359](https://github.com/sjlxndr/sensable/issues/359)).
+([#359](https://github.com/sjlxndr/sensable/issues/359)). Never forward it from your router. Bind
+it to this host's address on that network rather than `0.0.0.0`, which publishes it on every
+address the host has: a port Docker publishes is opened by Docker itself, so a host firewall such
+as ufw may not stand in front of it.
 
 ## Turn it on
 
@@ -57,6 +60,9 @@ Each device picks an ID: 1 to 48 characters from `A-Z`, `a-z`, `0-9`, `_` and `-
 | `sensable/<id>/meta` | the device, retained | Optional: the device's name and what its properties are |
 | `sensable/<id>/set` | Sensable | A JSON object with the one property to change: `{"interval": 120}` |
 
+A message may be at most 64 KiB; a longer one is dropped and counted, so a meta describing many
+properties with long `values` lists has to stay under that.
+
 The broker lets the `generic` user publish only the first three and read only the last. Anything
 else it publishes, such as Tasmota's own `tele/...` topics, the broker drops without telling the
 device.
@@ -65,7 +71,10 @@ device.
 
 A property name is 1 to 64 characters with no control characters. A value is a number, a string,
 `true`, `false` or `null`; any other key or value is dropped and the rest of the message is read.
-A device holds at most 64 properties: once Sensable holds 64 for it, new keys are dropped.
+A device holds at most 64 properties: once Sensable holds 64 for it, new keys are dropped. When a
+meta gives `temperature` in °C and `humidity` in %, Sensable adds the dew point and absolute
+humidity it works out from them; they count among the 64 but are added after the reported values,
+so such a device can end up holding 66.
 
 Without a meta, Sensable works out each property's type from its values, and an admin can correct
 it under the device's properties.

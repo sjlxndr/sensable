@@ -478,9 +478,11 @@ How Sensable reads each message (phase 3a, which settles
   are unchanged.
 * **At most 64 properties a device.** What is counted is the keys of the device's held state
   (`Device.state`, derived values included), which is stored and survives a restart. In a `state`
-  object, a key the held state does not have is dropped, like a key outside the name bound, once
-  the held state has 64 keys. New keys are taken in the order the object lists them until the held
-  state reaches 64, and the rest are dropped.
+  object, a key the held state does not have is dropped, like a key outside the name bound, once the
+  held state has 64 keys. New keys are taken in the order the object lists them until the held state
+  reaches 64, and the rest are dropped. Values derived from the reported ones (dew point and
+  absolute humidity, for a device whose meta gives temperature in °C and humidity in %) are added
+  after `parse`, so they can carry the held state to 66.
 * **Property names.** A key of a `state` object, and a meta entry's `property`, is 1 to 64
   characters with no control character: the bound alert rules already put on a property name
   (`MAX_PROPERTY` in `app/src/sensable/alert_config.py`), within the 128 characters the
@@ -1185,8 +1187,9 @@ cloud service (TTN) run by a third party.
   on the network can reach Mosquitto. Anonymous login stays refused (criterion 49) and every user
   stays held to its ACL (criterion 22). The `generic` user's password crosses the network
   unencrypted, so someone who captures it can fake generic devices' readings and descriptions, up to
-  the device cap, and read the `set` commands sent to them, and nothing else. The overlay is off by
-  default (criterion 49).
+  the device cap, and read the `set` commands sent to them, and nothing else. Nothing bounds the
+  rate at which they publish, so they can also fill the database with readings; that is accepted,
+  since the overlay is for a network the owner trusts. The overlay is off by default (criterion 49).
 * **Names** (phase 3a): a generic device can take another device's name. The name then refers to
   neither, by the existing shared-name rule, so a name-based reference to the other device stops
   resolving; references by ID are unaffected (criterion 47).

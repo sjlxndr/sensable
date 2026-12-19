@@ -5,7 +5,7 @@ meta's fields"). Each property entry is checked as an admin's override is, by th
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -25,19 +25,19 @@ from ...properties import (
     DeviceInfo,
     PropertyOverrideIn,
     PropertySpec,
+    _Text,
     check_produced,
 )
 from ...text import CONTROL, clean_text
 from .. import ParseError
 
 MAX_PROPERTIES = 64
-_Text = Annotated[StrictStr, Field(min_length=1, max_length=64)]
 
 
-def property_name(key: Any) -> bool:
+def property_name(key: str) -> bool:
     """Whether ``key`` is a property name Sensable takes: 1 to 64 characters, no control
     character."""
-    return isinstance(key, str) and 1 <= len(key) <= MAX_PROPERTY and not CONTROL.search(key)
+    return 1 <= len(key) <= MAX_PROPERTY and not CONTROL.search(key)
 
 
 class MetaProperty(PropertyOverrideIn):
@@ -110,7 +110,7 @@ def read_meta(device_id: str, segment: str, payload: bytes) -> DeviceInfo:
     try:
         meta = Meta.model_validate(json.loads(payload))
         specs = {p.property: p.spec() for p in meta.properties or []}
-    except (UnicodeDecodeError, ValueError, ValidationError) as exc:
+    except (ValueError, RecursionError, ValidationError) as exc:
         raise ParseError(f"invalid meta: {exc}") from exc
     return DeviceInfo(
         id=device_id,
