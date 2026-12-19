@@ -154,8 +154,8 @@ check out the new release's tag, change `SENSABLE_VERSION` to it, and `standup`,
 `compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from the
 checkout, and replaces the pulled image under the same tag. To go back after a cutover,
 `restore` the backup as above, check out the old release's tag, set `SENSABLE_VERSION` back to
-it, and `up`: its image is still on the host under its own version. To check that this repository's
-workflow built an image:
+it, and `up`: its image is still on the host under its own version. To check that this
+repository's workflow built an image:
 `gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
 ## Configuration
