@@ -128,3 +128,9 @@ None.
   [#347](https://github.com/sjlxndr/sensable/issues/347).
 * jsdom defines no `navigator.geolocation`, so the tests define it; the existing tests never
   press the button.
+* Criterion 7 was also checked once on 2026-12-19 in Playwright 1.65.2's Chromium 159, Firefox 159
+  and WebKit 27.2, in a throwaway copy of the e2e stack (not committed): Chromium and WebKit in one
+  run, Firefox in a second with certificate errors ignored, after it failed the first on the stack's
+  CA (`SEC_ERROR_UNKNOWN_ISSUER`) with the CA installed through its `policies.json`. WebKit on Linux
+  is not iOS Safari, and the installed iOS PWA is still untried. In all three the button filled the
+  fields, saving stored them, and the response after Pomerium carried `geolocation=(self)`.
