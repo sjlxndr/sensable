@@ -1,7 +1,8 @@
 # Plan: make everything configurable
 
-Status: planning. Items move from *open* to *decided*, then to a spec and PR, as we work through
-them.
+Status: steps 1 to 5 of the order of work are done. What is left is step 6 (N7, U3) and the
+items marked open in the inventory (O2, O3, O6, U1, T2, N7). A done item's third column names
+the pull request that did it; its earlier text is in the plan's history.
 
 ## Audience
 
@@ -121,9 +122,9 @@ These are bugs today, not just missing settings; they come first in the order of
 
 | ID | Defect | Tracked |
 |---|---|---|
-| X1 | `SENSABLE_AUTH_VERIFIER=jwt-header` has no way to set `SENSABLE_AUTH_JWKS_URL`, so the mode cannot start through the supported setup (found by reading, not reproduced) | [#147](https://github.com/sjlxndr/sensable/issues/147), [spec](../specs/env-passthrough.md) |
-| X2 | App settings with no route from `.env` (table E2): they read as environment variables but only a `compose.yaml` edit reaches them | here, item E2; [spec](../specs/env-passthrough.md) |
-| X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1; [spec](../specs/user-prefs.md) |
+| X1 | `SENSABLE_AUTH_VERIFIER=jwt-header` has no way to set `SENSABLE_AUTH_JWKS_URL`, so the mode cannot start through the supported setup (found by reading, not reproduced) | [#147](https://github.com/sjlxndr/sensable/issues/147), [spec](../specs/env-passthrough.md); fixed in [#151](https://github.com/sjlxndr/sensable/pull/151) |
+| X2 | App settings with no route from `.env` (table E2): they read as environment variables but only a `compose.yaml` edit reaches them | here, item E2; [spec](../specs/env-passthrough.md); fixed in [#151](https://github.com/sjlxndr/sensable/pull/151) |
+| X3 | `push.muted_rules` and `push.muted_locations` are accepted by `PUT /me/preferences` and enforced in `push.py`, but no UI control sets them | here, item N1; [spec](../specs/user-prefs.md); fixed in [#154](https://github.com/sjlxndr/sensable/pull/154) |
 | X4 | Variables the code reads but `.env.example` did not document. Of those this row tracked, only `SENSABLE_UID` and `SENSABLE_GID` are still left out, and they are shell-only by design. The rest are in `.env.example`: `SENSABLE_LOCAL_CERT_EXTRA_NAMES`, `SENSABLE_ZIGBEE2MQTT_DOMAIN`, `SENSABLE_ZIGBEE2MQTT_BASE_TOPIC` (which `./sensable pair` reads from `data/app.env`, not the shell; [#150](https://github.com/sjlxndr/sensable/issues/150)), and `SENSABLE_IMAGE` and `SENSABLE_VERSION` since [release-images.md](../specs/release-images.md) | here, item E1 |
 
 ## Inventory and proposed disposition
@@ -149,7 +150,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 | ID | Settings | Today | Proposed | Notes |
 |---|---|---|---|---|
 | E1 | All of `.env.example`, plus the variables in X4 | env | env; X4 is done but for its two shell-only variables, which stay out of `.env.example` | C1. Read-only display in the UI where useful (the channel and coordinator already show in Settings > About) |
-| E2 | `Settings` fields in `app/src/sensable/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | code default; reachable only by editing `compose.yaml` | env, passed through by `render_app` into `data/app.env` and validated by setup; the three `mqtt_*` stay fixed ([spec](../specs/env-passthrough.md), Out of scope) | Fixes X2. `log_level` could later also be UI (site). `metrics_enabled` seeds the `features` area until its switch, then is UI (site) (D8) |
+| E2 | `Settings` fields in `app/src/sensable/config.py` with no route from `.env`: `mqtt_host`, `mqtt_port`, `mqtt_username`, `command_resend_after`, `command_max_sends`, `auth_jwt_header`, `auth_email_claim`, `auth_algorithms`, `auth_lan_cidrs`, `auth_lan_email`, `log_level`, `metrics_enabled`, `api_docs_enabled` | done ([#151](https://github.com/sjlxndr/sensable/pull/151)) | env, passed through by `render_app` into `data/app.env` and validated by setup; the three `mqtt_*` stay fixed ([spec](../specs/env-passthrough.md), Out of scope) | Fixes X2. `log_level` could later also be UI (site). `metrics_enabled` seeds the `features` area until its switch, then is UI (site) (D8) |
 | E3 | `SENSABLE_SESSION_LIFETIME`, `SENSABLE_Z2M_PROXY_ROUTE` | env | env | Rendered into Pomerium's config by setup (C1) |
 | E4 | `SENSABLE_ZIGBEE_CHANNEL` | env | env | C4, ADR-0008 |
 
@@ -157,57 +158,57 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 
 | ID | Key | Today | Proposed | Notes |
 |---|---|---|---|---|
-| S1 | `site.name` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
-| S2 | `site.timezone` | file | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
-| S3 | `units.temperature` | file, with a per-user override in Settings | UI (site), behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3 |
-| S4 | `auth.users` and roles | file | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
-| S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | file | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
-| S6 | `retention.raw_messages`, `retention.readings` | file; not shown in the UI | UI (site) with a confirmation that names what will be deleted, behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3, C4 |
-| S7 | `features.control`, `features.pairing` | file | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
-| S8 | `devices.<x>.label` | file | UI (site), in the database under the device-settings switch (D11) | Rename changes the Zigbee2MQTT friendly name, not the label; [spec](../specs/device-labels.md) |
+| S1 | `site.name` | done ([#167](https://github.com/sjlxndr/sensable/pull/167)) | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Setup does not read it; the app does, for the title and notifications |
+| S2 | `site.timezone` | done ([#167](https://github.com/sjlxndr/sensable/pull/167)) | UI (site), behind the `site` switch (D3) ([spec](../specs/site-area.md)) | Read by the app for display; setup's unused copy is removed (C2) |
+| S3 | `units.temperature` | done ([#181](https://github.com/sjlxndr/sensable/pull/181)) | UI (site), behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3 |
+| S4 | `auth.users` and roles | done ([#177](https://github.com/sjlxndr/sensable/pull/177)) | viewers and operators UI (site); admins file (D4) | C2, C9; [spec](../specs/users-in-zbui.md) |
+| S5 | `alerts.defaults`, `alerts.rules`, `alerts.max_notifications_per_hour` | done ([#159](https://github.com/sjlxndr/sensable/pull/159)) | UI (site) | ADR-0018 phase 2, with its open question on rules whose device or location is removed |
+| S6 | `retention.raw_messages`, `retention.readings` | done ([#181](https://github.com/sjlxndr/sensable/pull/181)) | UI (site) with a confirmation that names what will be deleted, behind the units and retention switch ([spec](../specs/units-retention.md)) | ADR-0018 phase 3, C4 |
+| S7 | `features.control`, `features.pairing` | done ([#155](https://github.com/sjlxndr/sensable/pull/155)) | UI (site), behind the `features` switch (D5, D8), with metrics ([spec](../specs/features-switch.md)) | C3 |
+| S8 | `devices.<x>.label` | done ([#174](https://github.com/sjlxndr/sensable/pull/174)) | UI (site), in the database under the device-settings switch (D11) | Rename changes the Zigbee2MQTT friendly name, not the label; [spec](../specs/device-labels.md) |
 | S9 | `locations`, `devices.<x>.{location, hidden, stale_after, designation}`, `panels` | file until the one-way switch, then UI | done | ADR-0017, ADR-0018 phase 1 |
 
 ### Built-in alerts and notifications
 
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
-| N1 | Muted rules and muted locations | `PushPrefs` in `app/src/sensable/api/schemas.py`; no control | UI (user) | Fixes X3; [spec](../specs/user-prefs.md) |
-| N2 | Built-in rule names and severities ("Device offline", "No recent data", "Battery low") | `app/src/sensable/alerts.py` | UI (site) severities; names fixed | Folds into S5 |
-| N3 | Battery-low hysteresis 5 and repeat 1 day | `"battery-low"` rule in `app/src/sensable/alerts.py` | UI (site), with S5 | The repeat ignores `alerts.defaults.repeat` today |
+| N1 | Muted rules and muted locations | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user) | Fixes X3; [spec](../specs/user-prefs.md) |
+| N2 | Built-in rule names and severities ("Device offline", "No recent data", "Battery low") | done ([#159](https://github.com/sjlxndr/sensable/pull/159)) | UI (site) severities; names fixed | Folds into S5 |
+| N3 | Battery-low hysteresis 5 and repeat 1 day | done ([#159](https://github.com/sjlxndr/sensable/pull/159)) | UI (site), with S5 | |
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/sensable/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/sensable/push.py` | fixed | Delivery mechanics, C6 |
-| N6 | Defaults for a new user's notification preferences | `DEFAULT_PREFS` in `app/src/sensable/push.py` | UI (site) | [spec](../specs/site-settings.md), with the display preferences |
+| N6 | Defaults for a new user's notification preferences | done ([#164](https://github.com/sjlxndr/sensable/pull/164)) | UI (site) | [spec](../specs/site-settings.md), with the display preferences |
 | N7 | Quiet hours, digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own |
-| N8 | Critical notifications stay until dismissed | `requireInteraction` in `web/src/sw.ts` | UI (user) | [spec](../specs/user-prefs.md) |
-| N9 | Severity of a built-in alert for one device | `builtin` in `app/src/sensable/alerts.py`: offline and stale are warning, battery low is info, for every device | UI (site), per device | D7. N2 makes them editable for the whole site only |
-| N10 | Turn a built-in alert off for one device | `alerts.defaults.offline` and `alerts.defaults.battery_low` are site-wide only. A device's `stale_after` must be 1 minute to 365 days (`check_stale_after` in `app/src/sensable/device_settings.py`), and an empty one falls back to the site default (`stale_after` in `app/src/sensable/alerts.py`), so no device can turn stale off alone | UI (site), per device | D7, C10 |
-| N11 | Stop one device alerting while it stays visible | Only `hidden`, which also takes the device out of the UI (`settings.hidden` checks in `app/src/sensable/alerts.py`). N1's mutes are per user, by rule or location, and stop only the push notification | UI (site), per device | D7 |
-| N12 | A device's own threshold in place of a location or site-wide rule | `rules_for` in `app/src/sensable/alerts.py` applies every rule in `alerts.rules` that matches, so a rule matching the device adds to a location rule on the same property rather than replacing it | UI (site), with S5 | D7, C10 |
-| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | `severity` in `alerts.rules`: one per rule, so tiers take two rules | UI (site), with S5: levels within one rule (D9) | D7 |
-| N14 | Snooze or acknowledge an alert | absent: an alert stays active, and re-notifies at its `repeat`, until its condition clears | UI, site-wide (D10) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
+| N8 | Critical notifications stay until dismissed | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user) | [spec](../specs/user-prefs.md) |
+| N9 | Severity of a built-in alert for one device | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), per device | D7. N2 makes them editable for the whole site only |
+| N10 | Turn a built-in alert off for one device | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), per device | D7, C10 |
+| N11 | Stop one device alerting while it stays visible | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), per device | D7 |
+| N12 | A device's own threshold in place of a location or site-wide rule | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), with S5 | D7, C10 |
+| N13 | Severity tiers on one property, such as warning at 30 and critical at 35 | done ([#159](https://github.com/sjlxndr/sensable/pull/159)) | UI (site), with S5: levels within one rule (D9) | D7 |
+| N14 | Snooze or acknowledge an alert | done ([#162](https://github.com/sjlxndr/sensable/pull/162)) | UI, site-wide (D10) | D7. A new feature rather than a setting, but unlike N7 it is scheduled with the alerts work |
 
 ### Display, time and units
 
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
-| U1 | Range choices 24 h, 7 d, 30 d, 1 y | `RANGES` in `web/src/lib/ranges.ts` | fixed choices; open: custom range | |
-| U2 | Default range 24 h, not remembered | `let hours = $state(24)` in the Dashboard, Location and Device routes | UI (user), remembered per user | [spec](../specs/user-prefs.md) |
+| U1 | Range choices 6 h, 24 h, 7 d, 30 d, 1 y | `RANGES` in `web/src/lib/ranges.ts` | fixed choices; open: custom range | |
+| U2 | Default range 24 h, not remembered | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user), remembered per user | [spec](../specs/user-prefs.md) |
 | U3 | Only temperature converts | `convert`, `displayUnit` in `web/src/lib/format.ts` | UI (user) per unit family where Z2M reports one with a common alternative (pressure, length) | Scope to what devices report |
 | U4 | Decimal places | `formatNumber` in `web/src/lib/format.ts` | fixed | C6 |
-| U5 | Date and time style; number and date locale follow the browser | `dateTime`, `ago` in `web/src/lib/format.ts` | UI (user): 12 or 24 hour clock | [spec](../specs/user-prefs.md) |
+| U5 | Date and time style; number and date locale follow the browser | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user): 12 or 24 hour clock | [spec](../specs/user-prefs.md) |
 | U6 | Link-quality thresholds 80 and 30 | `linkQuality` in `web/src/lib/format.ts` | fixed | |
-| U7 | Properties per card (4) and their order | `primaryProperties`, `PRIMARY_ORDER` in `web/src/lib/format.ts` | per-device setting, under the device-settings switch (D2): which properties the card shows | [spec](../specs/card-properties.md) |
+| U7 | Properties per card (4) and their order | done ([#173](https://github.com/sjlxndr/sensable/pull/173)) | per-device setting, under the device-settings switch (D2): which properties the card shows | [spec](../specs/card-properties.md) |
 | U8 | Active alerts in the banner (3) | `.slice(0, 3)` on the firing alerts in `web/src/App.svelte` | fixed | |
 
 ### Theme and branding
 
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
-| T1 | Light or dark follows the OS, with no switch | `prefers-color-scheme` in `web/src/app.css` | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default; [spec](../specs/user-prefs.md) |
+| T1 | Light or dark follows the OS, with no switch | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user): system, light, dark; system stays the default | The owner's UI rules require the system default; [spec](../specs/user-prefs.md) |
 | T2 | Palette and accent color | custom properties in `web/src/app.css` | open: UI (site) accent color | Any color must keep WCAG 2.2 AA contrast in both themes |
-| T3 | Chart line colors by position (shade colors stay so) | `--chart-1` to `--chart-8` in `web/src/panels/kinds/chart/chart.css`; `PALETTE`, `SHADES` in `web/src/panels/kinds/chart/chartPanel.ts` | UI (site): optional color per line in a panel's settings | [spec](../specs/chart-line-colors.md) |
+| T3 | Chart line colors by position (shade colors stay so) | done ([#175](https://github.com/sjlxndr/sensable/pull/175)) | UI (site): optional color per line in a panel's settings | [spec](../specs/chart-line-colors.md) |
 | T4 | Chart heights 220 and 260 px | `web/src/components/Chart.svelte`, `HEIGHT` in `web/src/panels/kinds/chart/Full.svelte` | fixed | |
-| T5 | PWA name, icons, theme color; page `<title>` and description | `web/vite.config.ts`, `web/index.html` | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md); icons in [app-icons.md](../specs/app-icons.md) |
+| T5 | PWA name, icons, theme color; page `<title>` and description | done ([#164](https://github.com/sjlxndr/sensable/pull/164), [#352](https://github.com/sjlxndr/sensable/pull/352)) | UI (site), name from `site.name` | C8; [spec](../specs/site-settings.md); icons in [app-icons.md](../specs/app-icons.md) |
 | T6 | UI language: English only, no translation layer | all routes and components | fixed (D6) | A translation layer is a project of its own |
 
 ### Limits and timings
@@ -215,12 +216,12 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 | ID | Value | Where | Proposed | Notes |
 |---|---|---|---|---|
 | L1 | Panels per location 20; lines per chart 16; shaded devices 8 | `MAX_PANELS` in `app/src/sensable/device_settings.py` and `web/src/components/PanelEditor.svelte`; `MAX_LINES`, `MAX_SHADE` in `app/src/sensable/panels/kinds/chart/models.py` | fixed | Guards on request size and layout |
-| L2 | Name and title lengths 60; device name 255 | `MAX_NAME` in `app/src/sensable/layout.py`, `MAX_TEXT` in `app/src/sensable/text.py`, `MAX_LENGTH` in `app/src/sensable/naming.py` | fixed | Z2M and layout limits |
+| L2 | Name and title lengths 60; device name 255 | `MAX_NAME` in `app/src/sensable/layout.py`, `MAX_TEXT` in `app/src/sensable/text.py`, `MAX_LENGTH` in `app/src/sensable/transports/zigbee2mqtt/naming.py` | fixed | Z2M and layout limits |
 | L3 | Page sizes: devices 500, alert history 50, device events 20, raw messages 10 | `web/src/lib/state.svelte.ts`, `web/src/routes/Alerts.svelte`, `web/src/routes/Device.svelte` | fixed | |
 | L4 | Chart window 366 days; raw readings up to 2 days; 9000-point raw cap | `CHART_WINDOW`, `CHART_RAW_LIMIT` in `app/src/sensable/panels/kinds/chart/route.py` | fixed | Tied to retention and rollups |
 | L5 | Panel refetch 30 s, reconnect 10 s, "ago" clock 30 s, keepalive 15 s, alert tick 30 s, rollup and prune 600 s | `RELOAD_MS` in `web/src/panels/kinds/chart/Full.svelte`; `setTimeout` and `setInterval` in `web/src/lib/state.svelte.ts`; `keepalive` in `app/src/sensable/api/routes.py`; `AlertEngine.run`; `asyncio.sleep(600)` in `app/src/sensable/api/app.py` | fixed | C6 |
-| L6 | Z2M request timeouts 30, 10 and 25 s; ended commands kept 300 s | `REQUEST_TIMEOUT`, `RENAME_TIMEOUT`, `MAINTENANCE_TIMEOUT` in `app/src/sensable/ingest.py`; `KEEP_ENDED` in `app/src/sensable/commands.py` | fixed | |
-| L7 | Permit-join choices 60, 120, 180, 254 s | `DURATIONS` in `web/src/components/Pairing.svelte` | fixed | 254 is Z2M's limit |
+| L6 | Z2M request timeouts 30 and 10 s; ended commands kept 300 s | `REQUEST_TIMEOUT`, `RENAME_TIMEOUT` in `app/src/sensable/transports/zigbee2mqtt/bridge.py`; `KEEP_ENDED` in `app/src/sensable/commands.py` | fixed | |
+| L7 | Permit-join choices 60, 120, 180, 254 s | `DURATIONS` in `web/src/transports/zigbee2mqtt/Pairing.svelte` | fixed | 254 is Z2M's limit |
 | L8 | Running-period fallback window 7 days | `STATE_WINDOW` in `app/src/sensable/designations/kind.py` | fixed | `stale_after` already overrides it |
 | L9 | Dew point and absolute humidity constants and ranges | `T_MIN`, `T_MAX`, `RH_CLAMP` and the Magnus constants in `app/src/sensable/derived.py` | fixed | Physics, C6 |
 
@@ -325,28 +326,30 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 
 ## Open decisions
 
-None at the plan level. Items marked "open" in the inventory (O2, O3, O6, U1, T2, N7) are
-settled when their turn comes in the order of work.
+None at the plan level. Of the items marked "open" in the inventory, N7 is in step 6 of the
+order of work, U1 and T2 have no step yet, and O2, O3 and O6 are outside this goal (D12); each is
+settled when its turn comes.
 
 ## Order of work
 
-Proposed:
+Steps 1 to 5 are done; step 6 is not started.
 
-1. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/sensable/issues/147)) and E2; X4 is done.
-   Small, and no decision depends on them.
-2. **Per-user preferences:** N1, N8, U2, U5, T1.
-3. **S7 with metrics, behind the `features` switch (D8); then ADR-0018 phase 2, alerts:** S5
+1. Done. **Wiring fixes:** X1 ([#147](https://github.com/sjlxndr/sensable/issues/147)) and E2; X4 is
+   done. Small, and no decision depends on them.
+2. Done. **Per-user preferences:** N1, N8, U2, U5, T1.
+3. Done. **S7 with metrics, behind the `features` switch (D8); then ADR-0018 phase 2, alerts:** S5
    with N2, N3, the built-in alerts' on/off switches, and N9 to N14 (D7).
-4. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
+4. Done. **Site settings page (D2):** N6 and T5 first; S1 and S2 behind the `site` switch (D3); S3
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
-5. **Security-weighted work:** S4 (D4). O2 and O3 are outside this goal (D12).
+5. Done. **Security-weighted work:** S4 (D4). O2 and O3 are outside this goal (D12).
 6. **Larger features, each decided on its own:** N7, U3.
 
 ## Assumptions
 
 * The inventory is from `main` at 49ec55d on 2026-12-03; rows N9 to N14 are from `main` at
-  af06fd6 on 2026-12-04.
+  af06fd6 on 2026-12-04. The done marks and the paths in L2, L6 and L7 are from `main` at
+  8cf6ddc on 2026-12-19.
 * N14 is among D7's limits, and goes with the alerts work in step 3 rather than step 6, because
   it was one of the limits put to the owner; it is a new feature, which D1 alone would leave
   outside the goal, as it does N7.
