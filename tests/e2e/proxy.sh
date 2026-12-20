@@ -105,6 +105,7 @@ pom="$(dc ps -q pomerium)"
 echo SENSABLE_ZIGBEE2MQTT_PROXY_ROUTE=true >> .env
 up_healthy
 dc run --rm checker z2m 302 || miss "Pomerium did not load the z2m route"
+dc run --rm checker z2m-ws || miss "a WebSocket did not cross the proxy on the z2m route"
 [[ "$(dc ps -q pomerium)" == "$pom" ]] || miss "Pomerium was recreated to load its config"
 
 sed 's/^  name: My Garden /  name: Reloaded Site /' config/sensable.yaml > config/sensable.yaml.new

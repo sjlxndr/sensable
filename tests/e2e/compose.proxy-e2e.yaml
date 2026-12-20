@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY overlay for tests/e2e/proxy.sh: a TLS-terminating nginx in front of Pomerium on the
-# shared proxy network, plus a curl checker. Loaded after compose.proxy.yaml and compose.e2e.yaml.
+# shared proxy network, a Zigbee2MQTT stand-in for the z2m route, and a curl checker. Loaded
+# after compose.proxy.yaml and compose.e2e.yaml.
 services:
   proxy-nginx:
     image: nginx:1.31.9-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7
@@ -12,6 +13,19 @@ services:
     networks:
       proxy:
         aliases: [idp.sensable.localhost]
+  # Answers as zigbee2mqtt, where the z2m route points; the run starts no radio (zigbee profile).
+  z2m-standin:
+    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
+    entrypoint: ["python", "/e2e/z2m_standin.py"]
+    user: "${SENSABLE_UID:-1000}:${SENSABLE_GID:-1000}"
+    volumes:
+      - ./tests/e2e:/e2e:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 2)"]
+      interval: 2s
+    networks:
+      edge:
+        aliases: [zigbee2mqtt]
   checker:
     image: curlimages/curl:8.18.0@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
     profiles: [e2e-check]
