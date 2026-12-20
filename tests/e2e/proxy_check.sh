@@ -1,9 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # TEST-ONLY: runs in the checker container on the proxy network (tests/e2e/proxy.sh).
-# Usage: proxy_check.sh [down | z2m <status> | site <name>]
+# Usage: proxy_check.sh [down | z2m <status> | z2m-ws | site <name>]
 #   down           only that nginx answers with Sensable stopped
 #   z2m <status>   Pomerium answers Host z2m.sensable.localhost with <status> within 30 s
+#   z2m-ws         through the test nginx, a WebSocket upgrade on the z2m route is refused
+#                  without a session and reaches the Zigbee2MQTT stand-in with one
 #   site <name>    signed in, GET /api/v1/site reports site.name <name>
 # $C below is split into words on purpose (POSIX sh has no arrays).
 # shellcheck disable=SC2086
@@ -13,6 +15,7 @@ B=https://sensable.localhost
 # curl answers *.localhost with loopback itself, so every name is routed with --connect-to.
 C="-sS --cacert /certs/ca.crt --connect-to sensable.localhost:443:proxy-nginx:443
    --connect-to auth.sensable.localhost:443:proxy-nginx:443
+   --connect-to z2m.sensable.localhost:443:proxy-nginx:443
    --connect-to idp.sensable.localhost:9443:mock-idp:9443"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
@@ -40,6 +43,28 @@ case "${1:-}" in
       sleep 2
     done
     ok "Host z2m.sensable.localhost answers $2"
+    exit 0 ;;
+  z2m-ws)
+    Z=z2m.sensable.localhost
+    # Refused without a session: Pomerium redirects to sign-in rather than upgrading.
+    code=$(curl $C --max-time 10 -o /dev/null -w '%{http_code}' "wss://$Z/api" || true)
+    [ "$code" = 302 ] || fail "WebSocket upgrade without a session: want 302, got $code"
+    ok "WebSocket upgrade on $Z without a session is redirected to sign-in"
+    sign_in
+    # Pomerium signs in each route's host on its own; following the redirects sets its cookie.
+    code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "https://$Z/")
+    [ "$code" = 200 ] || fail "signed-in GET https://$Z/: want 200, got $code"
+    # The pinned curl sent the jar's Secure session cookie with the https GET above but not with
+    # a wss request, which then got 302, so the cookie goes in the header itself. A frame that
+    # never arrives leaves /tmp/ws empty, which the grep below reports.
+    cookie=$(awk -v z="$Z" '$6 == "_sensable" { h = $1; sub(/^#HttpOnly_/, "", h); sub(/^\./, "", h)
+      if (h == z) c = $7 } END { print c }' "$jar")
+    [ -n "$cookie" ] || fail "no _sensable cookie for $Z after signing in: $(cat "$jar")"
+    code=$(curl $C -H "Cookie: _sensable=$cookie" --max-time 10 -o /tmp/ws -w '%{http_code}' \
+      "wss://$Z/api" || true)
+    [ "$code" = 101 ] || fail "signed-in WebSocket upgrade on $Z: want 101, got $code"
+    grep -q 'zigbee2mqtt stand-in' /tmp/ws || fail "no frame from the stand-in: $(head -c 200 /tmp/ws)"
+    ok "signed-in WebSocket upgrade on $Z crosses the proxy and Pomerium"
     exit 0 ;;
   site)
     sign_in
