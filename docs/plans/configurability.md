@@ -1,8 +1,8 @@
 # Plan: make everything configurable
 
-Status: steps 1 to 5 of the order of work are done. What is left is step 6 (N7, U3) and the
-items marked open in the inventory (O2, O3, O6, U1, T2, N7). A done item's third column names
-the pull request that did it; its earlier text is in the plan's history.
+Status: steps 1 to 5 of the order of work are done. What is left is step 6 (U3) and the items marked
+open in the inventory (O2, O3, O6, U1, T2). A done item's third column names the pull request that
+did it; its earlier text is in the plan's history.
 
 ## Audience
 
@@ -178,7 +178,7 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 | N4 | Push rate-limit window 1 hour | `_allowed` in `app/src/sensable/push.py` | fixed | The count is already `max_notifications_per_hour` |
 | N5 | Push TTL 24 h and timeout 10 s | `app/src/sensable/push.py` | fixed | Delivery mechanics, C6 |
 | N6 | Defaults for a new user's notification preferences | done ([#164](https://github.com/sjlxndr/sensable/pull/164)) | UI (site) | [spec](../specs/site-settings.md), with the display preferences |
-| N7 | Digests | absent | open: new feature, not a setting | A new feature rather than a setting, so outside D1; decided on its own. Quiet hours are not wanted (D14) |
+| N7 | Quiet hours, digests | absent | not wanted (D14) | A new feature rather than a setting, so outside D1; the owner decided against both |
 | N8 | Critical notifications stay until dismissed | done ([#154](https://github.com/sjlxndr/sensable/pull/154)) | UI (user) | [spec](../specs/user-prefs.md) |
 | N9 | Severity of a built-in alert for one device | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), per device | D7. N2 makes them editable for the whole site only |
 | N10 | Turn a built-in alert off for one device | done ([#163](https://github.com/sjlxndr/sensable/pull/163)) | UI (site), per device | D7, C10 |
@@ -323,14 +323,14 @@ settled. Paths are relative to the repo root; `web/src/` and `app/src/sensable/`
 * **D13. Unplaced devices raise no alerts** (owner, 2026-12-06): while locations are managed in
   Sensable, a device that still needs a location raises no alerts, built-in or rule, until an admin
   places it ([spec](../specs/alerts-unplaced-devices.md)).
-* **D14. No quiet hours** (owner, 2026-12-19): Sensable holds no notification back by time of day.
-  The idea is dropped from N7, which keeps only digests.
+* **D14. No quiet hours or digests** (owner, 2026-12-19): Sensable holds no notification back by
+  time of day and does not batch notifications into a summary; each push goes out as its
+  alert event happens, within the per-person hourly cap. N7 is closed by this.
 
 ## Open decisions
 
-None at the plan level. Of the items marked "open" in the inventory, N7 is in step 6 of the
-order of work, U1 and T2 have no step yet, and O2, O3 and O6 are outside this goal (D12); each is
-settled when its turn comes.
+None at the plan level. Of the items marked "open" in the inventory, U1 and T2 have no step yet, and
+O2, O3 and O6 are outside this goal (D12); each is settled when its turn comes.
 
 ## Order of work
 
@@ -345,7 +345,7 @@ Steps 1 to 5 are done; step 6 is not started.
    and S6 with their ADR-0018 switch. Alongside it, U7 and S8 join the existing device-settings
    switch, and T3 joins the chart panel's settings.
 5. Done. **Security-weighted work:** S4 (D4). O2 and O3 are outside this goal (D12).
-6. **Larger features, each decided on its own:** N7, U3.
+6. **Larger features, each decided on its own:** U3. N7 was decided against (D14).
 
 ## Assumptions
 

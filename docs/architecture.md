@@ -289,7 +289,8 @@ level ([spec](specs/alerts-switch.md)).
   [spec](specs/automation-not-followed.md)).
 - **Rate limiting:** notify on transition to firing, on escalation to a higher level and on
   resolve, not on easing to a lower one; re-notify at most every `repeat`; global per-user
-  cap (e.g. 10/hour) with a digest when exceeded.
+  cap (`max_notifications_per_hour`): pushes past it are dropped, and the next push that goes out
+  says how many were.
 - **Delivery:** Web Push to each opted-in user's subscriptions; per-user mute per rule or
   location (a location includes the locations inside it). A subscription's endpoint must be on
   a browser push service (FCM, Mozilla, Apple or WNS), checked when it is added and before each
