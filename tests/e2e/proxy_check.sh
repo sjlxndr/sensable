@@ -54,9 +54,11 @@ case "${1:-}" in
     # Pomerium signs in each route's host on its own; following the redirects sets its cookie.
     code=$(curl $C -L -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' "https://$Z/")
     [ "$code" = 200 ] || fail "signed-in GET https://$Z/: want 200, got $code"
-    # The session cookie is Secure, which curl sends over https but not over wss, so it goes
-    # in the header itself. curl exits 28 if the frame does not arrive before --max-time.
-    cookie=$(awk -v z="$Z" '($1 == z || $1 == "#HttpOnly_" z) && $6 == "_sensable" { print $7 }' "$jar")
+    # The pinned curl sent the jar's Secure session cookie with the https GET above but not with
+    # a wss request, which then got 302, so the cookie goes in the header itself. A frame that
+    # never arrives leaves /tmp/ws empty, which the grep below reports.
+    cookie=$(awk -v z="$Z" '$6 == "_sensable" { h = $1; sub(/^#HttpOnly_/, "", h); sub(/^\./, "", h)
+      if (h == z) c = $7 } END { print c }' "$jar")
     [ -n "$cookie" ] || fail "no _sensable cookie for $Z after signing in: $(cat "$jar")"
     code=$(curl $C -H "Cookie: _sensable=$cookie" --max-time 10 -o /tmp/ws -w '%{http_code}' \
       "wss://$Z/api" || true)

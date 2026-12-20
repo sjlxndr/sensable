@@ -43,4 +43,5 @@ class H(BaseHTTPRequestHandler):
         self.close_connection = True
 
 
-ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
