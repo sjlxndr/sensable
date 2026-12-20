@@ -111,3 +111,10 @@ None.
   network drop, and `update()` costs one `sw.js` request.
 * The browser's own checks are as the W3C Service Workers spec words them (Register, Handle Fetch
   and Soft Update); this design does not depend on them.
+* Criterion 4 was also checked once on 2026-12-19 in Playwright 1.65.2's Chromium 159, Firefox 159
+  and WebKit 27.2, in a throwaway copy of the e2e stack (not committed): Chromium and WebKit in one
+  run, Firefox in a second with certificate errors ignored, after it failed the first on the stack's
+  CA (`SEC_ERROR_UNKNOWN_ISSUER`) with the CA installed through its `policies.json`. WebKit on Linux
+  is not iOS Safari, and the installed iOS PWA is still untried. In all three, a cutover to the same
+  build left the page alone for 60 s, and a cutover to a new build reloaded it 1.0 to 4.1 s after
+  `cutover` returned (polled every 0.5 s), with no second reload in the 15 s after.
