@@ -194,8 +194,8 @@ editing the file no longer changes it. `./sensable up` re-runs setup, and the ru
 the change: Pomerium reloads its routes, policies, IdP settings and certificate in place, and
 Compose recreates the app or Mosquitto when a file it reads only at start has changed. With nothing
 changed, it leaves every container running. After changing `SENSABLE_TLS`, also run `./sensable
-restart pomerium`: an in-place switch to or from `acme` is untested
-([#69](https://github.com/sjlxndr/sensable/issues/69)).
+restart pomerium`: a switch to or from `acme` in place is not tested, because a test would need its
+own ACME server ([#69](https://github.com/sjlxndr/sensable/issues/69)).
 
 ## Hardware
 
