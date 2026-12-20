@@ -13,7 +13,8 @@ services:
     networks:
       proxy:
         aliases: [idp.sensable.localhost]
-  # Answers as zigbee2mqtt, where the z2m route points; the run starts no radio (zigbee profile).
+  # Answers as zigbee2mqtt, where the z2m route points: the run leaves the zigbee profile off, so
+  # no real Zigbee2MQTT starts.
   z2m-standin:
     image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     entrypoint: ["python", "/e2e/z2m_standin.py"]
