@@ -57,13 +57,13 @@ The first `./zbui up` after this change lands recreates `pomerium`, `app` and `m
 because their Compose definitions change. When Mosquitto is recreated, its clients (the app,
 Zigbee2MQTT, the simulator) reconnect.
 
-The docs that told operators to restart services after a config change (the README's
-Configuration section, with `./zbui restart pomerium app-blue`, and `mosquitto` after a base-topic or
-`dev` profile change; `docs/idp/README.md`; `docs/local-tls.md`) say `./zbui up` is enough. The
-exception is a `ZBUI_TLS` change, after which they keep `./zbui restart pomerium` until an
-in-place switch to or from `acme` is shown to work (#69). An IdP change (#48) and a renewed leaf
-certificate (#49) apply in place. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule
-change instead of `./zbui restart app-blue`.
+The docs that told operators to restart services after a config change (the README's Configuration
+section, with `./zbui restart pomerium app-blue`, and `mosquitto` after a base-topic or `dev`
+profile change; `docs/idp/README.md`; `docs/local-tls.md`) say `./zbui up` is enough. The exception
+is a `ZBUI_TLS` change, after which they keep `./zbui restart pomerium`: an in-place switch to or
+from `acme` is not tested (#69, closed as won't-test). An IdP change (#48) and a renewed leaf
+certificate (#49) apply in place. `docs/hardware-day.md` step 7 uses `./zbui up` after a rule change
+instead of `./zbui restart app-blue`.
 
 ## Scope
 
@@ -145,7 +145,9 @@ its certificate when it starts.
 
 - Switching `ZBUI_TLS` to or from `acme` with `ZBUI_DOMAIN` unchanged touches only
   `data/pomerium/config.yaml`, and with `autocert` on Pomerium asks a real ACME server for a
-  certificate, which the e2e must not do (#69).
+  certificate, which the e2e must not do (#69). Closed as won't-test on 2026-12-19: a test needs a
+  local ACME server, and Sensable has no setting that points Pomerium at one, for one restart the
+  docs already ask for.
 
 ### Assumptions
 
