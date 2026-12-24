@@ -57,12 +57,12 @@ drawn; **the card** is the chart's `<figure>` in `web/src/panels/kinds/chart/Ful
    line's value at the reticle's time is within 16 CSS pixels of the reticle vertically. That
    value is interpolated between its two points either side of that time. Where there is no such
    pair (before its first point, after its last, or beside a null, a gap), it is the value of
-   whichever of those two points has one and is within 16 pixels horizontally, the nearer if
-   both; otherwise the line has none. So a line's end, and a lone reading, can be bold under a
-   fingertip. Of the lines whose value is within 16 pixels vertically, the nearest is bold; with
-   none, no row is. This is uPlot's series focus (`cursor.focus.prox` of 16, with a `focus.dist`
-   that measures to that value), with `focus.alpha` of 1, so the lines are drawn as before and
-   none is dimmed.
+   the one of those two points that has a value, when that point is within 16 pixels
+   horizontally; otherwise the line has none. So a line's end, and a lone reading, can be bold
+   under a fingertip. Of the lines whose value is within 16 pixels vertically, the nearest is
+   bold; with none, no row is. The bold row is also marked `aria-current`. This is uPlot's
+   series focus (`cursor.focus.prox` of 16, with a `focus.dist` that measures to that value),
+   with `focus.alpha` of 1, so the lines are drawn as before and none is dimmed.
 4. **Hidden.** The reticle and the table are hidden together when a mouse pointer leaves the
    card, when a click lands outside the card (a tap elsewhere on a phone), when the window loses
    focus, and when the page is hidden. Moving the pointer from the plot onto the table leaves
@@ -84,7 +84,8 @@ Acceptance criteria:
    value and unit; an hourly line's time says "(hourly average)" (vitest).
 2. A line whose point is null shows "—" for the value, and a line with no point "—" for both
    (vitest).
-3. The focused line's row, and only it, is bold; with no focused line, none is (vitest).
+3. The focused line's row, and only it, is bold and `aria-current`; with no focused line, none
+   is (vitest).
 4. The plot is built with a large finite `cursor.hover.prox`, `cursor.focus.prox` of 16,
    `focus.alpha` of 1, and a `focus.dist` that uses the value of Behavior 3 (vitest on the
    options).
@@ -135,12 +136,13 @@ None.
   is one value inside the band uPlot draws for that column.
 * While a redraw is held (Behavior 5), the caption and the screen-reader text already follow
   the new data, and a resize paints the new shading on the held plot; the table follows the plot
-  drawn. A pointer left resting on the plot, or a display left after one tap, holds the chart's
-  live reloads until the readout hides.
+  drawn. A pointer left resting on the plot, or a display left after one tap, holds the plot's
+  redraw until the readout hides.
 * A tap can follow a layout change that moved the card, such as another chart's readout hiding;
   uPlot caches where its plot is, so the card's `pointerdown` tells uPlot to measure again
   (`syncRect`). In WebKit with touch, two charts, the reticle landed 77 pixels off the finger
   without it and on the finger with it.
-* uPlot calls `focus.dist` only when a line's nearest point has a value, and the readings route
-  never returns a null value, so Behavior 3's handling beside a null applies only to a null the
-  chart is given.
+* uPlot calls `focus.dist` only when a line's nearest point has a value, and a null can be the
+  nearest point, since uPlot skips only `undefined`; there the line cannot be bold. The chart
+  route (`/panels/{panel_id}/chart`) never returns a null value, so neither this nor Behavior
+  3's handling beside a null is reached with the chart's data.

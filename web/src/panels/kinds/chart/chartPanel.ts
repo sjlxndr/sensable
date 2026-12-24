@@ -64,8 +64,8 @@ export function align(
 /**
  * A line's value at time `x` for the readout's focus, given `align`'s times and the line's
  * values: its value at a point there, else interpolated between its points either side. Where
- * there is no such pair (past either end, or beside a null), the value of whichever of those two
- * points has one and is within `slack` of `x`, the nearer if both; else null.
+ * there is no such pair (past either end, or beside a null), the value of the one of those two
+ * points that has a value, when it is within `slack` of `x`; else null.
  */
 export function lineValueAt(
   xs: readonly number[],
@@ -87,13 +87,9 @@ export function lineValueAt(
   const b = hi < 0 ? null : ys[hi]!;
   if (a !== null && b !== null)
     return lo === hi ? a : a + ((b - a) * (x - xs[lo]!)) / (xs[hi]! - xs[lo]!);
-  const near = [
-    { v: a, d: lo < 0 ? Infinity : x - xs[lo]! },
-    { v: b, d: hi < 0 ? Infinity : xs[hi]! - x },
-  ]
-    .filter((c) => c.v !== null && c.d <= slack)
-    .sort((p, q) => p.d - q.d);
-  return near[0]?.v ?? null;
+  if (a !== null) return x - xs[lo]! <= slack ? a : null;
+  if (b !== null) return xs[hi]! - x <= slack ? b : null;
+  return null;
 }
 
 /** The settings to write back: every entry as the panel holds it, unavailable ones included. */

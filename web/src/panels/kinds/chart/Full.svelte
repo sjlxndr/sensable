@@ -15,7 +15,8 @@
 
   const RELOAD_MS = 30_000;
   const HEIGHT = 260;
-  /** How near, in CSS pixels each way, a drawn line must be to the reticle to be bold. */
+  /** How near, vertically in CSS pixels, a line's value at the reticle's time must be to the
+   * reticle to be bold; also how far past a line's end point that value reaches. */
   const FOCUS_PX = 16;
   /** uPlot's horizontal pick distance: large enough that it picks each line's nearest point in time. */
   const PICK_PX = 1e9;

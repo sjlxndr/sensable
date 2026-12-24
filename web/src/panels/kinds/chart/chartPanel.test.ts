@@ -180,7 +180,7 @@ describe('lineValueAt', () => {
     expect(lineValueAt(xs, lone, 15, 4)).toBeNull();
   });
 
-  test("beside a gap, is the value of the point on the gap's other side within the slack, else null", () => {
+  test("beside a null, is the value of the point on the reticle's side within the slack, else null", () => {
     expect(lineValueAt(xs, ys, 23, 4)).toBe(30);
     expect(lineValueAt(xs, ys, 25, 4)).toBeNull();
     expect(lineValueAt(xs, ys, 37, 4)).toBe(50);
