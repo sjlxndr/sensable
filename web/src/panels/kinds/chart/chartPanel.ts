@@ -61,6 +61,34 @@ export function align(
   return [xs, ...ys];
 }
 
+/**
+ * A line's value as drawn at time `x`, given `align`'s times and the line's values: its value at
+ * a point there, else interpolated between its points either side. Null before its first point,
+ * after its last, and across a null (a gap), where nothing of the line is drawn.
+ */
+export function lineValueAt(
+  xs: readonly number[],
+  ys: readonly (number | null | undefined)[],
+  x: number,
+): number | null {
+  let lo = -1;
+  let hi = -1;
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === undefined) continue;
+    if (xs[i]! <= x) lo = i;
+    if (xs[i]! >= x) {
+      hi = i;
+      break;
+    }
+  }
+  if (lo < 0 || hi < 0) return null;
+  const a = ys[lo];
+  const b = ys[hi];
+  if (a == null || b == null) return null;
+  if (lo === hi) return a;
+  return a + ((b - a) * (x - xs[lo]!)) / (xs[hi]! - xs[lo]!);
+}
+
 /** The settings to write back: every entry as the panel holds it, unavailable ones included. */
 export function writeSettings(st: ChartSettings): {
   lines: { device: string; property: string; label?: string; color?: number }[];

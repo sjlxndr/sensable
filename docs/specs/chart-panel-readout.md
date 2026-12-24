@@ -18,12 +18,14 @@ and table go away.
   The repo's UI rule (WCAG 2.2 AA, CONTRIBUTING) includes SC 1.4.13: content shown on hover
   must stay while the pointer moves onto it. The table sits below the plot, so hiding both
   when the pointer leaves the plot would hide the table on the way to it. Here "the graph" is
-  the chart's card (its figure: caption, plot and table): leaving the card hides both, moving
+  the chart's card (its figure: caption, plot and table): a mouse leaving the card hides both, moving
   from the plot to the table does not (Behavior 4).
 * Hiding on a pointer going down outside the card would remove the table, and move the content
   below it up, before the tap that caused it lands, so the tap could hit the wrong element.
   Hiding on a click outside the card happens after the click has landed, and a swipe to scroll
-  is not a click (Behavior 4).
+  is not a click. A tap also fires an emulated `mouseleave` on the card, after the finger lifts
+  and before the click is hit-tested, so leaving hides the readout for a mouse pointer only
+  (`pointerleave` with `pointerType` `mouse`); a touch leaves hiding to the click (Behavior 4).
 * docs/specs/chart-panel.md, Assumptions, says "uPlot's own legend is off, so hovering shows no
   values". The caption stays the legend and uPlot's legend stays off; the readout is a
   separate table, which supersedes "shows no values" for chart panels.
@@ -45,7 +47,7 @@ drawn; **the card** is the chart's `<figure>` in `web/src/panels/kinds/chart/Ful
    and dash, as in the caption) and label, the time of its point, and the value with its unit
    in the viewer's temperature unit. The point is the line's point nearest the reticle's time,
    skipping the times the line has no point at (uPlot's cursor with `cursor.hover.prox` set
-   large enough that it compares horizontal distance, so `cursor.idxs` is the nearest point in
+   to a large finite number, so it compares horizontal distance (`Infinity` would not), so `cursor.idxs` is the nearest point in
    time). The time uses `dateTime` from `web/src/lib/format.ts`: the site's time zone and the
    viewer's clock preference. An hourly line's point is an hour's average, timed at its hour;
    its time reads with "(hourly average)" after it. A point whose value is null shows "—" for
@@ -57,7 +59,8 @@ drawn; **the card** is the chart's `<figure>` in `web/src/panels/kinds/chart/Ful
    within 16 pixels, the nearest is bold; with none, no row is. This is uPlot's series focus
    (`cursor.focus.prox` of 16, with a `focus.dist` that measures to the interpolated value),
    with `focus.alpha` of 1, so the lines are drawn as before and none is dimmed.
-4. **Hidden.** The reticle and the table are hidden together when the pointer leaves the card,
+4. **Hidden.** The reticle and the table are hidden together when a mouse pointer leaves the
+   card,
    when a click lands outside the card (a tap elsewhere on a phone), when the window loses
    focus, and when the page is hidden. Moving the pointer from the plot onto the table leaves
    both shown, the reticle where it was. A resize keeps both, the reticle rescaled.
@@ -79,19 +82,20 @@ Acceptance criteria:
 2. A line whose point is null shows "—" for the value, and a line with no point "—" for both
    (vitest).
 3. The focused line's row, and only it, is bold; with no focused line, none is (vitest).
-4. The plot is built with `cursor.hover.prox`, `cursor.focus.prox` of 16, `focus.alpha` of 1,
+4. The plot is built with a large finite `cursor.hover.prox`, `cursor.focus.prox` of 16, `focus.alpha` of 1,
    and a `focus.dist` that uses the interpolated value (vitest on the options).
 5. The interpolated value of a line at a time: between two points, at a point, before the first,
    after the last, and across a null (vitest on the function).
 6. The table is absent before the reticle appears and after the cursor is cleared (vitest).
-7. The pointer leaving the card, a click outside the card, a window blur, and the page going
-   hidden each move uPlot's cursor off the plot and hide the table; a click inside the card
-   does not (vitest).
+7. A mouse pointer leaving the card, a click outside the card, a window blur, and the page going
+   hidden each move uPlot's cursor off the plot and hide the table; a click inside the card,
+   and a touch pointer leaving it, do not (vitest).
 8. A reload while the table is shown draws nothing until it is hidden, then draws once
    (vitest).
 9. In a real browser against a running stack, with touch: a tap on a chart panel's plot shows
    the table with the values under the reticle and the line under it bold, and a tap elsewhere
-   on the page hides the table and the reticle. With a mouse: moving from the plot onto the
+   on a button below the card hides the table and the reticle, and the button receives the tap.
+   With a mouse: moving from the plot onto the
    table keeps it, and leaving the card hides it.
 
 ### Out of scope
@@ -115,5 +119,9 @@ None.
 * The table is a plain `<table>` with column headers, not a live region: a screen reader cannot
   move the reticle, so announcing its changes would add noise only.
 * uPlot's own `mouseleave` on the plot is unbound (`cursor.bind.mouseleave`), so the card's
-  `mouseleave` is what hides the reticle; that is what keeps it while the pointer moves to the
+  `pointerleave` is what hides the reticle; that is what keeps it while the pointer moves to the
   table.
+* The outside click is heard on `document`. iOS Safari is reported not to deliver a tap on an
+  element with no click handler as a click there, so on an iPhone a tap on blank space may
+  leave the readout shown until a tap on a control, the window losing focus, or the page
+  hiding. WebKit on Linux does not show this, and no iPhone was tried.

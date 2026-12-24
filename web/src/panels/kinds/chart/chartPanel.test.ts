@@ -6,6 +6,7 @@ import {
   COLOR_NAMES,
   DASH,
   lineStyle,
+  lineValueAt,
   PALETTE,
   shadeStyle,
   shadeText,
@@ -151,5 +152,33 @@ describe('chartDevices', () => {
       ],
     };
     expect([...chartDevices(st)].sort()).toEqual(['0x1', '0x3']);
+  });
+});
+
+// docs/specs/chart-panel-readout.md, Behavior 3 and criterion 5
+describe('lineValueAt', () => {
+  const xs = [0, 10, 20, 30, 40];
+  const ys = [10, undefined, 30, null, 50];
+
+  test('interpolates between the points either side, past times the line has no point at', () => {
+    expect(lineValueAt(xs, ys, 5)).toBe(15);
+    expect(lineValueAt(xs, ys, 15)).toBe(25);
+  });
+
+  test('is the value at a point', () => {
+    expect(lineValueAt(xs, ys, 20)).toBe(30);
+    expect(lineValueAt(xs, ys, 40)).toBe(50);
+  });
+
+  test('is null before the first point and after the last', () => {
+    expect(lineValueAt(xs, ys, -1)).toBeNull();
+    expect(lineValueAt(xs, ys, 41)).toBeNull();
+    expect(lineValueAt(xs, [undefined, 5, undefined, undefined, undefined], 15)).toBeNull();
+  });
+
+  test('is null across a gap', () => {
+    expect(lineValueAt(xs, ys, 25)).toBeNull();
+    expect(lineValueAt(xs, ys, 30)).toBeNull();
+    expect(lineValueAt(xs, ys, 35)).toBeNull();
   });
 });
