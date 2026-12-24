@@ -7,6 +7,10 @@ implemented (PR #211); phase 2b implemented (PR #213), its override form follow-
 Amended by [reads-and-live-events.md](reads-and-live-events.md): a `/site` read keeps a transport
 entry an event brought while the read was in flight.
 
+Superseded in part by [version-from-checkout.md](version-from-checkout.md): the CLI no longer
+reads `SENSABLE_VERSION` from `.env` (the "**The CLI** takes `SENSABLE_IMAGE` and
+`SENSABLE_VERSION`" bullet and criterion 35 hold for `SENSABLE_IMAGE` only).
+
 Amended by [pairing-push.md](pairing-push.md): a `PairingOpened` event, on which the core pushes
 to admins.
 

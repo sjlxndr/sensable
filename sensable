@@ -163,11 +163,11 @@ file_value() {
   printf '%s' "$found"
 }
 
-# The app image, named as Compose names it: the environment, else .env, else the default.
+# The app image, named as Compose names it: the name from the environment, else .env, else the
+# default; the version as pin_version left it, else the default.
 image() {
   local name="${SENSABLE_IMAGE:-$(file_value .env SENSABLE_IMAGE)}"
-  local version="${SENSABLE_VERSION:-$(file_value .env SENSABLE_VERSION)}"
-  printf '%s:%s' "${name:-sensable}" "${version:-local}"
+  printf '%s:%s' "${name:-sensable}" "${SENSABLE_VERSION:-local}"
 }
 
 # True when SENSABLE_IMAGE names a registry, by Docker's rule: a `/`, and before the first one a
@@ -180,10 +180,45 @@ registry_image() {
   [[ "$host" == *.* || "$host" == *:* || "$host" == localhost ]]
 }
 
-# A published image has no `local` tag, so pulling one needs the version named.
-require_version() {
-  [[ -n "${SENSABLE_VERSION:-$(file_value .env SENSABLE_VERSION)}" ]] \
-    || die "SENSABLE_IMAGE names a registry; set SENSABLE_VERSION in .env to the release to pull"
+# True when the env file $1 sets key $2, to any value, empty included; lines read as file_value.
+file_sets() {
+  local file="$1" key="$2" line k
+  [[ -f "$file" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    k="${line%%=*}"; k="${k%"${k##*[![:space:]]}"}"
+    [[ "$k" == "$key" ]] && return 0
+  done < "$file"
+  return 1
+}
+
+# The app image's version is never configured (docs/specs/version-from-checkout.md). A published
+# image's is the release tag at HEAD, in .github/release-check's form; a release and its
+# pre-release share a commit, and the release wins. A locally built image's tag stays the shell's.
+pin_version() {
+  local key out tag release="" pre=()
+  for key in SENSABLE_VERSION SENSABLE_VERSION_BLUE SENSABLE_VERSION_GREEN; do
+    if file_sets .env "$key"; then
+      die "$key is set in .env: delete that line; the app image's version comes from the checkout's release tag"
+    fi
+  done
+  registry_image || return 0
+  if [[ -n "${SENSABLE_VERSION+set}" ]]; then
+    die "SENSABLE_VERSION is set in the shell: unset it; a published image's version comes from the checkout's release tag"
+  fi
+  out="$(git tag --points-at HEAD 2>&1)" || die "cannot read the checkout's release tag: $out"
+  local num='(0|[1-9][0-9]*)' ident='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+  while IFS= read -r tag; do
+    [[ "$tag" =~ ^v$num\.$num\.$num(-$ident(\.$ident)*)?$ ]] || continue
+    if [[ -n "${BASH_REMATCH[4]}" ]]; then pre+=("$tag"); else release="$tag"; fi
+  done <<< "$out"
+  if [[ -z "$release" ]]; then
+    (( ${#pre[@]} <= 1 )) || die "HEAD carries more than one pre-release tag (${pre[*]}); check out one release's tag"
+    (( ${#pre[@]} == 1 )) || die "HEAD is not at a release tag; check out the release's tag to run the published image (git checkout v<version>)"
+    release="${pre[0]}"
+  fi
+  export SENSABLE_VERSION="${release#v}"
 }
 
 ensure_files() {
@@ -206,7 +241,6 @@ cmd_setup() {
   # Pull a published image, or build the app image, only if it's missing (`./sensable build`
   # forces a rebuild).
   if registry_image; then
-    require_version
     docker image inspect "$(image)" >/dev/null 2>&1 || docker pull "$(image)"
   else
     docker image inspect "$(image)" >/dev/null 2>&1 || dc build "app-$(active_color)"
@@ -477,7 +511,6 @@ cmd_standup() {
   [[ "$c" == blue || "$c" == green ]] || die "usage: ./sensable standup [blue|green]"
   [[ "$c" != "$(active_color)" ]] || die "$c is already the active color; nothing to stand up"
   ensure_files
-  if registry_image; then require_version; fi
   tag_previous "$(active_color)"
   use_profiles "$c"
   if registry_image; then dc pull "app-$c"; else dc build "app-$c"; fi
@@ -613,6 +646,7 @@ Usage: ./sensable <command>
 EOF
 }
 
+case "${1:-help}" in ca|help|-h|--help) ;; *) pin_version ;; esac
 case "${1:-help}" in
   setup) cmd_setup ;;
   check) cmd_check ;;

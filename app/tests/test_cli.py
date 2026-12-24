@@ -111,9 +111,9 @@ def test_setup_and_check_run_the_image_dotenv_names(
 ) -> None:
     # A trailing comment only after an unquoted value, the subset setup's parse_env reads.
     comment = "" if quote else " # pinned"
-    env = f"SENSABLE_IMAGE={quote}example/app{quote}\nSENSABLE_VERSION={quote}1.2{quote}{comment}\n"
+    env = f"SENSABLE_IMAGE={quote}example/app{quote}{comment}\n"
     root = _checkout(tmp_path, env)
-    r, calls = _sensable(tmp_path, root, command)
+    r, calls = _sensable(tmp_path, root, command, SENSABLE_VERSION="1.2")
     assert r.returncode == 0, r.stderr
     (run,) = [c for c in calls if c.startswith("run ")]
     assert "example/app:1.2 setup --root /work" in run
@@ -124,11 +124,11 @@ def test_setup_and_check_run_the_image_dotenv_names(
 
 
 def test_the_environment_wins_over_dotenv(tmp_path: Path) -> None:
-    root = _checkout(tmp_path, "SENSABLE_IMAGE=example/app\nSENSABLE_VERSION=1.2\n")
-    r, calls = _sensable(tmp_path, root, "setup", SENSABLE_VERSION="2.0")
+    root = _checkout(tmp_path, "SENSABLE_IMAGE=example/app\n")
+    r, calls = _sensable(tmp_path, root, "setup", SENSABLE_IMAGE="other/app")
     assert r.returncode == 0, r.stderr
     (run,) = [c for c in calls if c.startswith("run ")]
-    assert "example/app:2.0 setup" in run
+    assert "other/app:local setup" in run
 
 
 def test_without_either_it_runs_sensable_local(tmp_path: Path) -> None:

@@ -7,6 +7,10 @@ Amends [cutover-backup.md](cutover-backup.md) and [blue-green-standup.md](blue-g
 `standup` tags the image the active color runs before it builds, so the way back from a wrong
 migration needs no rebuild.
 
+Superseded in part by [version-from-checkout.md](version-from-checkout.md): the version in the
+`-previous` tag's name comes from the shell for a locally built image, or the checkout's release
+tag for a published one, never from `.env`; the per-color version variables are gone.
+
 ## Audience
 
 The operator going back after a migration turned out wrong, and whoever next changes `cmd_standup`

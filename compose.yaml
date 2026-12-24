@@ -143,7 +143,7 @@ services:
   app-blue:
     <<: *app
     profiles: [blue]
-    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION_BLUE:-${SENSABLE_VERSION:-local}}
+    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     environment:
       <<: *app-env
       SENSABLE_COLOR: blue
@@ -151,7 +151,7 @@ services:
   app-green:
     <<: *app
     profiles: [green]
-    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION_GREEN:-${SENSABLE_VERSION:-local}}
+    image: ${SENSABLE_IMAGE:-sensable}:${SENSABLE_VERSION:-local}
     environment:
       <<: *app-env
       SENSABLE_COLOR: green

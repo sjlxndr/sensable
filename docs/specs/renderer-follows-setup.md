@@ -7,6 +7,9 @@ Amends [blue-green-standup.md](blue-green-standup.md): its statement that recrea
 a new image does not change Pomerium's config holds only while that image's `config_text` renders
 the same file; this spec decides when such a change takes effect.
 
+Superseded in part by [version-from-checkout.md](version-from-checkout.md): the per-color
+version variables this spec mentions are gone.
+
 ## Audience
 
 The operator running `./sensable setup`, `up`, `standup` and `cutover`, and whoever next changes

@@ -7,6 +7,10 @@ Amended by [lan-only-stack.md](lan-only-stack.md): under lan-only, setup now ren
 config with public routes to the ingress, and refuses lan-only unless TLS is `local` and both bind
 addresses are loopback or private.
 
+Superseded in part by [version-from-checkout.md](version-from-checkout.md):
+`SENSABLE_VERSION_BLUE` and `SENSABLE_VERSION_GREEN` are gone; both colors' images name one
+version.
+
 Amended by [renderer-follows-setup.md](renderer-follows-setup.md): `setup` brings `pomerium-render`
 onto the image it ran, so a release that changes `config_text` changes Pomerium's config at `setup`
 or `up`, never at a switch.
