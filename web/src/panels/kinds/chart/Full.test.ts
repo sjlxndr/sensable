@@ -423,6 +423,7 @@ describe('the readout under the reticle', () => {
     expect(bold()).toEqual([false, true, false]);
     await point([0, 0, 0, 1], null);
     expect(bold()).toEqual([false, false, false]);
+    expect(document.querySelectorAll('table.readout tr[aria-current]')).toHaveLength(0);
   });
 
   test('builds the plot to pick by time, focus within 16 px of the drawn line, and dim nothing', async () => {
