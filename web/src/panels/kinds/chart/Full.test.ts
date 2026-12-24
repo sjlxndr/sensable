@@ -49,8 +49,14 @@ vi.mock('uplot', () => {
     posToVal(v: number): number {
       return v;
     }
-    valToPos(v: number): number {
-      return v;
+    /** Identity on the left scale; the right scale is offset, so a test sees which is used. */
+    valToPos(v: number, scale: string): number {
+      return scale === 'right' ? v + 1000 : v;
+    }
+    /** Each `syncRect` call's argument. */
+    syncs: (boolean | undefined)[] = [];
+    syncRect(defer?: boolean): void {
+      this.syncs.push(defer);
     }
     setData(): void {}
     setSize(): void {}
@@ -311,6 +317,7 @@ describe('the readout under the reticle', () => {
   interface Plot {
     cursor: { left: number; top: number; idx: number | null; idxs: (number | null)[] | null };
     moves: { left: number; top: number }[];
+    syncs: (boolean | undefined)[];
     opts: {
       hooks: Record<string, ((u: unknown, ...a: unknown[]) => void)[]>;
       cursor: {
@@ -439,6 +446,46 @@ describe('the readout under the reticle', () => {
     expect(at((t0 + t1) / 2, 1)).toBe(Infinity);
     expect(at(t0, 3)).toBe(Infinity);
     expect(at(t1, 3)).toBe(3);
+    // Humidity is on the right axis.
+    expect(at(t0, 2)).toBe(80 + 1000 - 2);
+  });
+
+  test('marks the focused row as current for assistive technology', async () => {
+    await shown();
+    await point([0, 0, 0, 1], 1);
+    const current = document.querySelectorAll('table.readout tbody tr[aria-current="true"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]!.textContent).toContain('Outside');
+  });
+
+  test("keeps a held plot's units when the viewer's unit changes", async () => {
+    await shown();
+    const before = (await plots()).made;
+    app.me = testMe([], { units: 'fahrenheit' });
+    await settle();
+    expect((await plots()).made).toBe(before);
+    expect(rows()[0]![2]).toBe('12 °C');
+    await fireEvent.click(document.body);
+    await settle();
+    expect((await plots()).made).toBe(before + 1);
+  });
+
+  test("resyncs uPlot's idea of where the plot is on a pointer down in the card", async () => {
+    const p = await shown();
+    await fireEvent.pointerDown(table()!);
+    expect(p.syncs).toEqual([true]);
+  });
+
+  test('hides a reticle that has no point under it, as on a plot with no data', async () => {
+    render(ChartPanel, { panel: PANEL, hours: 24 });
+    await settle();
+    const p = (await plots()).last;
+    p.cursor = { left: 40, top: 40, idx: null, idxs: null };
+    for (const f of p.opts.hooks.setCursor ?? []) f(p);
+    await settle();
+    expect(table()).toBeNull();
+    await fireEvent.click(document.body);
+    expect(p.moves.at(-1)).toEqual({ left: -10, top: -10 });
   });
 
   test('gives shaded appliances no row', async () => {

@@ -54,15 +54,15 @@ drawn; **the card** is the chart's `<figure>` in `web/src/panels/kinds/chart/Ful
    after it. A point whose value is null shows "—" for the value; a line with no point shows "—"
    for both.
 3. **Bold.** The row of the line under the reticle is bold. A line is under the reticle when the
-   line as drawn is within 16 CSS pixels of the reticle, horizontally and vertically. Its value
-   at the reticle's time is interpolated between its two points either side of that time. Where
-   there is no such pair (before its first point, after its last, or beside a null, a gap), its
-   value is that of its nearest point with a value, when that point is within 16 pixels
-   horizontally, and it has none otherwise. So a line's end, and a lone reading, can be bold
-   under a fingertip. Of the lines whose value is within 16 pixels vertically, the nearest is
-   bold; with none, no row is. This is uPlot's series focus (`cursor.focus.prox` of 16, with a
-   `focus.dist` that measures to that value), with `focus.alpha` of 1, so the lines are drawn as
-   before and none is dimmed.
+   line's value at the reticle's time is within 16 CSS pixels of the reticle vertically. That
+   value is interpolated between its two points either side of that time. Where there is no such
+   pair (before its first point, after its last, or beside a null, a gap), it is the value of
+   whichever of those two points has one and is within 16 pixels horizontally, the nearer if
+   both; otherwise the line has none. So a line's end, and a lone reading, can be bold under a
+   fingertip. Of the lines whose value is within 16 pixels vertically, the nearest is bold; with
+   none, no row is. This is uPlot's series focus (`cursor.focus.prox` of 16, with a `focus.dist`
+   that measures to that value), with `focus.alpha` of 1, so the lines are drawn as before and
+   none is dimmed.
 4. **Hidden.** The reticle and the table are hidden together when a mouse pointer leaves the
    card, when a click lands outside the card (a tap elsewhere on a phone), when the window loses
    focus, and when the page is hidden. Moving the pointer from the plot onto the table leaves
@@ -130,3 +130,17 @@ None.
   element with no click handler as a click there, so on an iPhone a tap on blank space may
   leave the readout shown until a tap on a control, the window losing focus, or the page
   hiding. WebKit on Linux does not show this, and no iPhone was tried.
+* Behavior 3 measures vertically at the reticle's time, so a near-vertical step just beside the
+  reticle is not bold, and on a raw line denser than a point per pixel the interpolated value
+  is one value inside the band uPlot draws for that column.
+* While a redraw is held (Behavior 5), the caption and the screen-reader text already follow
+  the new data, and a resize paints the new shading on the held plot; the table follows the plot
+  drawn. A pointer left resting on the plot, or a display left after one tap, holds the chart's
+  live reloads until the readout hides.
+* A tap can follow a layout change that moved the card, such as another chart's readout hiding;
+  uPlot caches where its plot is, so the card's `pointerdown` tells uPlot to measure again
+  (`syncRect`). In WebKit with touch, two charts, the reticle landed 77 pixels off the finger
+  without it and on the finger with it.
+* uPlot calls `focus.dist` only when a line's nearest point has a value, and the readings route
+  never returns a null value, so Behavior 3's handling beside a null applies only to a null the
+  chart is given.

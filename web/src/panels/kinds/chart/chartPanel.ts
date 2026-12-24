@@ -64,8 +64,8 @@ export function align(
 /**
  * A line's value at time `x` for the readout's focus, given `align`'s times and the line's
  * values: its value at a point there, else interpolated between its points either side. Where
- * there is no such pair (past either end, or beside a null), the value of its nearest point with
- * one, when that point is within `slack` of `x`; else null.
+ * there is no such pair (past either end, or beside a null), the value of whichever of those two
+ * points has one and is within `slack` of `x`, the nearer if both; else null.
  */
 export function lineValueAt(
   xs: readonly number[],

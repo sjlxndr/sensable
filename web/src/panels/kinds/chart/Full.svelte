@@ -37,9 +37,14 @@
   let el: HTMLDivElement | undefined = $state();
   let card: HTMLElement | undefined = $state();
   let plot: uPlot | null = null;
-  /** What the current plot draws: the lines and their aligned data, which the readout reads. */
-  let drawn = $state.raw<{ lines: ChartSeries[]; aligned: ReturnType<typeof align> } | null>(null);
-  /** uPlot's cursor point per series while the reticle is shown, else null. */
+  /** What the current plot draws, which the readout reads: its lines, their display units and
+   * their aligned data. */
+  let drawn = $state.raw<{
+    lines: ChartSeries[];
+    units: string[];
+    aligned: ReturnType<typeof align>;
+  } | null>(null);
+  /** uPlot's cursor point per series while the reticle is on a point, else null. */
   let idxs = $state<(number | null)[] | null>(null);
   /** The uPlot series index of the line under the reticle. */
   let focused = $state<number | null>(null);
@@ -110,7 +115,7 @@
     plot?.destroy();
     const d = data;
     const aligned = align(d.lines, temp);
-    drawn = { lines: d.lines, aligned };
+    drawn = { lines: d.lines, units: d.lines.map((l) => displayUnit(l.unit, temp)), aligned };
     focused = null;
     const grid = css('--chart-grid');
     const axis = { stroke: css('--muted'), grid: { stroke: grid }, ticks: { stroke: grid } };
@@ -193,8 +198,8 @@
   }
 
   function hide(): void {
-    if (!idxs) return;
-    plot?.setCursor({ left: -10, top: -10 });
+    if (!plot || plot.cursor.left! < 0) return;
+    plot.setCursor({ left: -10, top: -10 });
     idxs = null;
     focused = null;
   }
@@ -231,7 +236,7 @@
       const at = idxs![i + 1];
       if (at == null) return { time: '—', value: '—' };
       const v = ys[i]![at];
-      const unit = displayUnit(l.unit, temp);
+      const unit = drawn!.units[i]!;
       const time = dateTime(new Date(xs[at]! * 1000).toISOString(), tz, app.clock);
       return {
         time: l.resolution === 'hour' ? `${time} (hourly average)` : time,
@@ -333,6 +338,7 @@
     bind:this={card}
     class="card chart"
     aria-labelledby="{ids}-heading"
+    onpointerdown={() => plot?.syncRect(true)}
     onpointerleave={(e) => {
       if (e.pointerType === 'mouse') hide();
     }}
@@ -373,7 +379,7 @@
         </thead>
         <tbody>
           {#each drawn.lines as l, i (`${l.device_id} ${l.property}`)}
-            <tr class:focused={focused === i + 1}>
+            <tr class:focused={focused === i + 1} aria-current={focused === i + 1 || undefined}>
               <th scope="row">{@render key(drawnColors, i)} {l.label}</th>
               <td>{readout[i]!.time}</td>
               <td class="value">{readout[i]!.value}</td>

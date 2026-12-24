@@ -286,7 +286,9 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
     expect(rows.nth(0).locator("th")).to_contain_text("Greenhouse sensor")
     expect(rows.nth(1).locator("th")).to_contain_text("Outdoors")
     for i in range(2):
-        expect(rows.nth(i).locator("td").nth(1)).to_have_text(re.compile(r"^-?[\d.,]+ °[CF]$"))
+        cells = rows.nth(i).locator("td")
+        expect(cells.nth(0)).to_have_text(re.compile(r"\d{4}, \d{1,2}:\d\d"))
+        expect(cells.nth(1)).to_have_text(re.compile(r"^-?[\d.,]+ °[CF]$"))
     assert reticle_shown(page)
     # A tap where the first line is drawn puts it under the reticle: its row, and only it, is
     # bold. The line is found by its color on the canvas, scanning from the right, where a newly
