@@ -137,8 +137,9 @@ def _repo(tmp_path: Path, env: str = "COMPOSE_PROFILES=dev\n") -> Path:
 
 
 def _tag(work: Path, *tags: str) -> Path:
-    """Make `work` a git checkout whose HEAD carries `tags`."""
+    """Make `work` a git checkout whose HEAD carries `tags`, whatever the developer's git config."""
     git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    git += ["-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false"]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
     for t in tags:
@@ -720,6 +721,7 @@ def _versions(lines: list[str]) -> set[str]:
         (("v1.0.0",), "1.0.0"),
         (("v1.0.0-rc.1",), "1.0.0-rc.1"),
         (("v1.0.0-rc.1", "v1.0.0"), "1.0.0"),
+        (("v1.0.0-rc.2", "v1.0.0-rc.10"), "1.0.0-rc.10"),
     ],
 )
 def test_a_published_image_takes_the_checkouts_release_tag(
@@ -757,6 +759,11 @@ EVERY_VERB = [
     ("logs",),
     ("down",),
     ("backup",),
+    ("build",),
+    ("restart",),
+    ("restore", "x.tar.gz"),
+    ("pair",),
+    ("sim", "list"),
 ]
 ONLY_PREFLIGHT = ["compose version --short"]
 
@@ -767,9 +774,8 @@ ONLY_PREFLIGHT = ["compose version --short"]
     [
         ((), "check out the release's tag"),
         (("v1.0",), "check out the release's tag"),
-        (("v1.0.0-rc.1", "v1.0.0-rc.2"), "v1.0.0-rc.2"),
     ],
-    ids=["untagged", "not-a-release-tag", "two-pre-releases"],
+    ids=["untagged", "not-a-release-tag"],
 )
 def test_a_published_image_off_a_release_tag_is_refused(
     tmp_path: Path, verb: tuple[str, ...], tags: tuple[str, ...], said: str
@@ -780,6 +786,14 @@ def test_a_published_image_off_a_release_tag_is_refused(
     assert r.returncode != 0
     assert said in r.stderr, r.stderr
     assert calls(lines) == ONLY_PREFLIGHT
+
+
+@pytest.mark.parametrize("verb", [("help",), ("ca",)], ids=lambda v: v[0])
+def test_help_and_ca_run_off_a_release_tag(tmp_path: Path, verb: tuple[str, ...]) -> None:
+    # Criterion 2: these two read nothing of the image.
+    work = _tag(_repo(tmp_path, PUBLISHED + "SENSABLE_VERSION=1.0.0\n"))
+    r, _ = run(work, *verb)
+    assert r.returncode == 0, r.stderr
 
 
 @pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
@@ -805,6 +819,10 @@ def test_a_published_image_refuses_a_version_from_the_shell(
     assert r.returncode != 0
     assert "SENSABLE_VERSION" in r.stderr, r.stderr
     assert calls(lines) == ONLY_PREFLIGHT
+    r, lines = run(work, *verb, SENSABLE_VERSION="")
+    assert r.returncode != 0
+    assert "SENSABLE_VERSION" in r.stderr, r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
 
 
 @pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
@@ -815,6 +833,7 @@ def test_a_published_image_refuses_a_version_from_the_shell(
         "SENSABLE_VERSION_BLUE=1.0.0",
         "SENSABLE_VERSION_GREEN=1.0.0",
         "SENSABLE_VERSION=",
+        "export SENSABLE_VERSION=1.0.0",
     ],
 )
 @pytest.mark.parametrize("image", ["ghcr.io/sjlxndr/sensable", "sensable"])
@@ -826,7 +845,7 @@ def test_dotenv_may_not_name_the_version(
     work = _tag(_repo(tmp_path, env), "v1.0.0")
     r, lines = run(work, *verb)
     assert r.returncode != 0
-    assert line.split("=", 1)[0] in r.stderr, r.stderr
+    assert line.split("=", 1)[0].removeprefix("export ") in r.stderr, r.stderr
     assert calls(lines) == ONLY_PREFLIGHT
 
 

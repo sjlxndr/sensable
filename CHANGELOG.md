@@ -13,9 +13,10 @@ All notable changes to this project are documented here. The format follows
   tag the checkout is at (`git checkout v0.5.0` runs `0.5.0`), and refuses to run off a release
   tag. Delete any `SENSABLE_VERSION`, `SENSABLE_VERSION_BLUE` or `SENSABLE_VERSION_GREEN` line
   from `.env`, whether the install pulls or builds: `./sensable` now stops until they are gone.
-  `docker compose` run by hand needs `SENSABLE_VERSION` in its shell. To go back to 0.4.0 or
-  earlier, put `SENSABLE_VERSION=<that version>` before each `./sensable` command there, since
-  those releases read it ([spec](docs/specs/version-from-checkout.md)).
+  With the published image, `docker compose` run by hand needs `SENSABLE_VERSION` in its shell,
+  and going back to 0.4.0 or earlier needs `SENSABLE_VERSION=<that version>` before each
+  `./sensable` command there, since those releases read it
+  ([spec](docs/specs/version-from-checkout.md)).
 
 ## [0.4.0] - 2026-12-24
 

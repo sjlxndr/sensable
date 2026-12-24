@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Spec: the published image's version comes from the checkout's release tag
 
-Status: draft
+Status: implemented (PR #382)
 
 Amends [release-images.md](release-images.md) (behavior 5, criteria 4, 6 and 7, and the Out of
 scope line on deriving the version from the checkout's tag),
@@ -69,7 +69,9 @@ release-images.md's Out of scope line "deriving it from the checkout's tag (the 
    wins, so a checkout of the pre-release moves to the release's image once the release is
    tagged; both were built from the same commit. Until the release's image is published, its
    pull fails and the verb stops, as any failed pull does. With no release tag and more than one
-   pre-release tag, the verb stops with a message naming them.
+   pre-release tag, which a failed release run followed by the next pre-release on the same
+   commit produces (docs/releasing.md), the highest in version order wins; all were built from
+   that commit.
 3. **Not at a release tag.** With a registry image and no release tag at `HEAD` (a commit between
    releases), the verb stops with a message saying to check out the release's tag. When git itself
    fails (not a git checkout, git missing, or git refusing the checkout's ownership), the verb
@@ -80,7 +82,8 @@ release-images.md's Out of scope line "deriving it from the checkout's tag (the 
    `SENSABLE_VERSION_GREEN` stops every verb but `help` and `ca`, whatever the image, with a message
    naming the key and saying to delete the line. This includes an install that builds locally and
    named its tag in `.env`, and an `.env` brought back by `restore` from an archive taken before
-   this change. A key set to an empty value counts as set.
+   this change. A key set to an empty value counts as set, and so does a line written
+   `export KEY=...`, which Compose also reads.
 6. **When the checks run.** Behaviors 2 to 5 stop the verb before any Docker call other than the
    `docker compose version --short` check every verb starts with.
 7. **Locally built images.** With any other `SENSABLE_IMAGE`, the tag is the shell's
@@ -112,12 +115,14 @@ in a scratch git repository tagged for the test.
    starts the color, and `up` runs Compose, each with `SENSABLE_VERSION=1.0.0` in Compose's
    environment; `setup` pulls and runs `<image>:1.0.0`. Tagged `v1.0.0-rc.1` only, the same with
    `1.0.0-rc.1`. Tagged both, `1.0.0`.
-2. With a registry image and `HEAD` tagged `v1.0.0-rc.1` and `v1.0.0-rc.2`, or untagged, or tagged
-   only with a tag `release-check` would refuse (`v1.0`): each of `setup`, `check`, `up`, `standup`,
-   `cutover`, `retire`, `status`, `logs`, `down` and `backup` stops with the message of behavior 2
-   or 3, and the only Docker call is `compose version --short`. In a directory that is not a git
+2. With a registry image and `HEAD` untagged, or tagged only with a tag `release-check` would
+   refuse (`v1.0`): each of `setup`, `check`, `build`, `up`, `down`, `restart`, `status`, `logs`,
+   `standup`, `cutover`, `retire`, `backup`, `restore`, `pair` and `sim` stops with the message of
+   behavior 3, and the only Docker call is `compose version --short`; `help` and `ca` still run.
+   Tagged `v1.0.0-rc.2` and `v1.0.0-rc.10`, the version is `1.0.0-rc.10`. In a directory that is not a git
    checkout, the same, with git's error in the message.
-3. With a registry image, `HEAD` tagged, and `SENSABLE_VERSION` in the shell: the same verbs each
+3. With a registry image, `HEAD` tagged, and `SENSABLE_VERSION` in the shell, set or empty: the
+   same verbs each
    stop with a message naming `SENSABLE_VERSION`, and the only Docker call is
    `compose version --short`.
 4. With `SENSABLE_VERSION`, `SENSABLE_VERSION_BLUE` or `SENSABLE_VERSION_GREEN` in `.env`, set or
@@ -161,3 +166,12 @@ None.
 * `help` and `ca` use no image (they run only the `docker compose version --short` check), so
   they are not held to behaviors 1 to 5.
 * `setup.py` keeps knowing the three keys (`CORE_KEYS`), since `./sensable` names them.
+* With several pre-release tags and no release, the highest in `sort -V` order wins rather than
+  the verb stopping (final gate): checking out either tag still leaves both on `HEAD`, so a stop
+  had no way out short of deleting a tag.
+* `cutover-backup.md`'s "by default both colors share one tag" is left as written: it was true
+  when that spec landed, and the supersede note on blue-green-standup.md covers the change.
+* Until a release containing this change is cut, the owner's install stays on its `v0.4.0`
+  behavior: fast-forwarding a registry install's checkout to a `main` that carries this change
+  stops every verb, and `v0.4.0`'s CLI needs `SENSABLE_VERSION` in `.env`. The deploy order is
+  merge, cut the next release, then delete the `.env` line and check out that tag.

@@ -180,14 +180,14 @@ registry_image() {
   [[ "$host" == *.* || "$host" == *:* || "$host" == localhost ]]
 }
 
-# True when the env file $1 sets key $2, to any value, empty included; lines read as file_value.
+# True when the env file $1 sets key $2, to any value, empty included, as KEY= or export KEY=.
 file_sets() {
   local file="$1" key="$2" line k
   [[ -f "$file" ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line#"${line%%[![:space:]]*}"}"
     [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
-    k="${line%%=*}"; k="${k%"${k##*[![:space:]]}"}"
+    k="${line%%=*}"; k="${k%"${k##*[![:space:]]}"}"; k="${k#export }"; k="${k#"${k%%[![:space:]]*}"}"
     [[ "$k" == "$key" ]] && return 0
   done < "$file"
   return 1
@@ -195,7 +195,8 @@ file_sets() {
 
 # The app image's version is never configured (docs/specs/version-from-checkout.md). A published
 # image's is the release tag at HEAD, in .github/release-check's form; a release and its
-# pre-release share a commit, and the release wins. A locally built image's tag stays the shell's.
+# pre-releases share a commit, and the release wins, else the highest pre-release. A locally built
+# image's tag stays the shell's.
 pin_version() {
   local key out tag release="" pre=()
   for key in SENSABLE_VERSION SENSABLE_VERSION_BLUE SENSABLE_VERSION_GREEN; do
@@ -214,9 +215,8 @@ pin_version() {
     if [[ -n "${BASH_REMATCH[4]}" ]]; then pre+=("$tag"); else release="$tag"; fi
   done <<< "$out"
   if [[ -z "$release" ]]; then
-    (( ${#pre[@]} <= 1 )) || die "HEAD carries more than one pre-release tag (${pre[*]}); check out one release's tag"
-    (( ${#pre[@]} == 1 )) || die "HEAD is not at a release tag; check out the release's tag to run the published image (git checkout v<version>)"
-    release="${pre[0]}"
+    (( ${#pre[@]} > 0 )) || die "HEAD is not at a release tag; check out the release's tag to run the published image (git checkout v<version>)"
+    release="$(printf '%s\n' "${pre[@]}" | sort -V | tail -n 1)"
   fi
   export SENSABLE_VERSION="${release#v}"
 }
