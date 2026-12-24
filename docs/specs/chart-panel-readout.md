@@ -8,12 +8,22 @@ and table go away.
 
 **Where the constraints conflict:**
 
-* The owner asked for "x axis labels and y axis values for all series" at the reticle. A chart
-  panel's lines come from different devices, which report at different times, so at the
-  reticle's time most lines have no reading (`align` in
-  `web/src/panels/kinds/chart/chartPanel.ts` leaves those `undefined`). A table of one time
-  and every line's value there would be mostly blank. So each row shows its own line's nearest
-  reading, with that reading's time: the x label per row (Behavior 2).
+* The owner asked for "x axis labels and y axis values for all series" at the reticle. In a
+  raw window, a chart panel's lines come from different devices that report at different
+  times, so at the reticle's time most lines have no point (`align` in
+  `web/src/panels/kinds/chart/chartPanel.ts` leaves those `undefined`). A table of one time and
+  every line's value there would be mostly blank. So each row shows its own line's point
+  nearest the reticle's time, with that point's time: the x label per row (Behavior 2).
+* The owner asked that the reticle and table hide "when the focus changes away from the graph".
+  The repo's UI rule (WCAG 2.2 AA, CONTRIBUTING) includes SC 1.4.13: content shown on hover
+  must stay while the pointer moves onto it. The table sits below the plot, so hiding both
+  when the pointer leaves the plot would hide the table on the way to it. Here "the graph" is
+  the chart's card (its figure: caption, plot and table): leaving the card hides both, moving
+  from the plot to the table does not (Behavior 4).
+* Hiding on a pointer going down outside the card would remove the table, and move the content
+  below it up, before the tap that caused it lands, so the tap could hit the wrong element.
+  Hiding on a click outside the card happens after the click has landed, and a swipe to scroll
+  is not a click (Behavior 4).
 * docs/specs/chart-panel.md, Assumptions, says "uPlot's own legend is off, so hovering shows no
   values". The caption stays the legend and uPlot's legend stays off; the readout is a
   separate table, which supersedes "shows no values" for chart panels.
@@ -25,25 +35,37 @@ but nothing says what value is under it. The only numbers are in the screen-read
 
 ## Behavior
 
-1. **Where.** Each chart panel (`web/src/panels/kinds/chart/Full.svelte`, shown by
-   `PanelView.svelte` on the dashboard and on a location page) gets a table directly below the
-   plot, under its x-axis labels. It is shown only while the reticle is on the plot.
+Terms: **the plot** is uPlot's drawing area inside the axes (`.u-over`), where the reticle is
+drawn; **the card** is the chart's `<figure>` in `web/src/panels/kinds/chart/Full.svelte`.
+
+1. **Where.** Each chart panel (`Full.svelte`, shown by `PanelView.svelte` on the dashboard and
+   on a location page) gets a table directly below the plot's x-axis labels, inside the card.
+   It is shown only while the reticle is shown.
 2. **Rows.** One row per drawn line, in the caption's order. Columns: the line's key (its color
-   and dash, as in the caption) and label, the time of its reading, and the value with its
-   unit in the viewer's temperature unit. The reading is the line's point nearest the
-   reticle's time, as uPlot picks it for its cursor (`cursor.idxs`, which skips the times a
-   line has no point at). The time uses `dateTime` from `web/src/lib/format.ts` in the site's
-   time zone and clock. A point whose value is null, or a line with no point, shows "—" for
-   the value, and for the time when there is no point.
-3. **Bold.** The row of the line under the reticle is bold: the line whose reading is nearest
-   the reticle vertically, within 16 CSS pixels, as uPlot's series focus picks it
-   (`cursor.focus.prox`). No row is bold when no line is that close. The lines are drawn as
-   before: the others are not dimmed.
-4. **Hidden.** The reticle and the table are hidden when the pointer leaves the plot, when a
-   pointer goes down anywhere outside the plot (a tap elsewhere on a phone), when the window
-   loses focus, and when the page is hidden. A redraw (a reload, a resize, a theme or unit
-   change) leaves neither shown.
-5. **Shading.** Shaded appliances get no row.
+   and dash, as in the caption) and label, the time of its point, and the value with its unit
+   in the viewer's temperature unit. The point is the line's point nearest the reticle's time,
+   skipping the times the line has no point at (uPlot's cursor with `cursor.hover.prox` set
+   large enough that it compares horizontal distance, so `cursor.idxs` is the nearest point in
+   time). The time uses `dateTime` from `web/src/lib/format.ts`: the site's time zone and the
+   viewer's clock preference. An hourly line's point is an hour's average, timed at its hour;
+   its time reads with "(hourly average)" after it. A point whose value is null shows "—" for
+   the value; a line with no point shows "—" for both.
+3. **Bold.** The row of the line under the reticle is bold. A line is under the reticle when the
+   line as drawn, at the reticle's time, is within 16 CSS pixels of the reticle vertically: its
+   value there is interpolated between its two points either side of that time, and a line has
+   no value there before its first point, after its last, or across a null (a gap). Of the lines
+   within 16 pixels, the nearest is bold; with none, no row is. This is uPlot's series focus
+   (`cursor.focus.prox` of 16, with a `focus.dist` that measures to the interpolated value),
+   with `focus.alpha` of 1, so the lines are drawn as before and none is dimmed.
+4. **Hidden.** The reticle and the table are hidden together when the pointer leaves the card,
+   when a click lands outside the card (a tap elsewhere on a phone), when the window loses
+   focus, and when the page is hidden. Moving the pointer from the plot onto the table leaves
+   both shown, the reticle where it was. A resize keeps both, the reticle rescaled.
+5. **Redraws.** A redraw (a reload, a theme or unit change) builds a new plot with no reticle.
+   While the table is shown, a redraw waits until it is hidden, so a live panel's reload, as
+   often as every 30 seconds, does not take the table away while it is read. The table always
+   shows the data of the plot drawn.
+6. **Shading.** Shaded appliances get no row.
 
 ## Scope
 
@@ -51,16 +73,26 @@ but nothing says what value is under it. The only numbers are in the screen-read
 
 Acceptance criteria:
 
-1. With the reticle on the plot, the table shows one row per line in the caption's order, each
-   with the line's label, its nearest reading's time, and its value and unit (vitest).
-2. A line whose nearest point is null, or which has no point, shows "—" (vitest).
-3. The focused line's row, and only it, is bold; with no focused line, none is (vitest).
-4. The table is absent before the reticle appears and after the cursor leaves the plot
+1. With the reticle shown, the table shows one row per line in the caption's order, each with
+   the line's label, its point's time in the site's time zone and the viewer's clock, and its
+   value and unit; an hourly line's time says "(hourly average)" (vitest).
+2. A line whose point is null shows "—" for the value, and a line with no point "—" for both
    (vitest).
-5. A pointer down outside the plot, a window blur, and the page going hidden each move uPlot's
-   cursor off the plot and hide the table (vitest).
-6. In a real browser against a running stack, pointing at a chart panel shows the table with
-   the values under the reticle, and clicking elsewhere hides it with the reticle.
+3. The focused line's row, and only it, is bold; with no focused line, none is (vitest).
+4. The plot is built with `cursor.hover.prox`, `cursor.focus.prox` of 16, `focus.alpha` of 1,
+   and a `focus.dist` that uses the interpolated value (vitest on the options).
+5. The interpolated value of a line at a time: between two points, at a point, before the first,
+   after the last, and across a null (vitest on the function).
+6. The table is absent before the reticle appears and after the cursor is cleared (vitest).
+7. The pointer leaving the card, a click outside the card, a window blur, and the page going
+   hidden each move uPlot's cursor off the plot and hide the table; a click inside the card
+   does not (vitest).
+8. A reload while the table is shown draws nothing until it is hidden, then draws once
+   (vitest).
+9. In a real browser against a running stack, with touch: a tap on a chart panel's plot shows
+   the table with the values under the reticle and the line under it bold, and a tap elsewhere
+   on the page hides the table and the reticle. With a mouse: moving from the plot onto the
+   table keeps it, and leaving the card hides it.
 
 ### Out of scope
 
@@ -82,3 +114,6 @@ None.
 * 16 pixels is the focus distance: about a fingertip's half-width on a phone.
 * The table is a plain `<table>` with column headers, not a live region: a screen reader cannot
   move the reticle, so announcing its changes would add noise only.
+* uPlot's own `mouseleave` on the plot is unbound (`cursor.bind.mouseleave`), so the card's
+  `mouseleave` is what hides the reticle; that is what keeps it while the pointer moves to the
+  table.

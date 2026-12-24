@@ -17,6 +17,10 @@ palette color, and only a line without one takes its position's color. A line wh
 earlier line has is dashed, so the Behavior's "Colors come from a fixed palette in line order"
 and the Assumptions' automatic color hold for lines with no color chosen.
 
+Superseded in part by [chart-panel-readout.md](chart-panel-readout.md): a table under the plot
+shows each line's point at the reticle, so the Assumptions' "hovering shows no values" no longer
+holds; uPlot's own legend stays off.
+
 ## Audience
 
 The owner, who settles the decisions below, and whoever builds the change, who takes the
@@ -451,8 +455,6 @@ Nothing yet.
   `naming.py` to a new `text.py`, so `config.py` can apply them to labels and names.
 - The chart's figure caption is its legend: a colored, dashed-when-repeated key per line and a
   fill swatch per appliance. uPlot's own legend is off, so hovering shows no values.
-  Superseded for values by [chart-panel-readout.md](chart-panel-readout.md): a table under the
-  plot shows each line's reading at the reticle; uPlot's legend stays off.
 - The palette has 8 line colors and 4 shade fills (`--chart-1` to `--chart-8`,
   `--chart-shade-1` to `-4` in `web/src/app.css`); each appliance also gets its own strip lane
   along the plot's bottom, so overlapping periods stay apart past the fourth fill.
