@@ -17,6 +17,10 @@ palette color, and only a line without one takes its position's color. A line wh
 earlier line has is dashed, so the Behavior's "Colors come from a fixed palette in line order"
 and the Assumptions' automatic color hold for lines with no color chosen.
 
+Superseded in part by [chart-panel-readout.md](chart-panel-readout.md): a table under the plot
+shows each line's point at the reticle, so the Assumptions' "hovering shows no values" no longer
+holds; uPlot's own legend stays off.
+
 ## Audience
 
 The owner, who settles the decisions below, and whoever builds the change, who takes the

@@ -6,6 +6,7 @@ import {
   COLOR_NAMES,
   DASH,
   lineStyle,
+  lineValueAt,
   PALETTE,
   shadeStyle,
   shadeText,
@@ -151,5 +152,38 @@ describe('chartDevices', () => {
       ],
     };
     expect([...chartDevices(st)].sort()).toEqual(['0x1', '0x3']);
+  });
+});
+
+// docs/specs/chart-panel-readout.md, Behavior 3 and criterion 5
+describe('lineValueAt', () => {
+  const xs = [0, 10, 20, 30, 40];
+  const ys = [10, undefined, 30, null, 50];
+
+  test('interpolates between the points either side, past times the line has no point at', () => {
+    expect(lineValueAt(xs, ys, 5, 0)).toBe(15);
+    expect(lineValueAt(xs, ys, 15, 0)).toBe(25);
+  });
+
+  test('is the value at a point', () => {
+    expect(lineValueAt(xs, ys, 20, 0)).toBe(30);
+    expect(lineValueAt(xs, ys, 40, 0)).toBe(50);
+  });
+
+  test("past either end, is the end point's value within the slack, else null", () => {
+    expect(lineValueAt(xs, ys, -3, 4)).toBe(10);
+    expect(lineValueAt(xs, ys, -5, 4)).toBeNull();
+    expect(lineValueAt(xs, ys, 43, 4)).toBe(50);
+    expect(lineValueAt(xs, ys, 45, 4)).toBeNull();
+    const lone = [undefined, 5, undefined, undefined, undefined];
+    expect(lineValueAt(xs, lone, 12, 4)).toBe(5);
+    expect(lineValueAt(xs, lone, 15, 4)).toBeNull();
+  });
+
+  test("beside a null, is the value of the point on the reticle's side within the slack, else null", () => {
+    expect(lineValueAt(xs, ys, 23, 4)).toBe(30);
+    expect(lineValueAt(xs, ys, 25, 4)).toBeNull();
+    expect(lineValueAt(xs, ys, 37, 4)).toBe(50);
+    expect(lineValueAt(xs, ys, 30, 4)).toBeNull();
   });
 });

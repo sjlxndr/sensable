@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Readings under a chart's reticle.** Pointing at a chart panel's plot, or tapping it, shows a
+  table under the chart with each line's nearest point: its time and value. The line under the
+  reticle is bold. Moving the mouse off the chart, clicking or tapping a control elsewhere, or
+  switching away from the page hides the table and the reticle ([spec](docs/specs/chart-panel-readout.md)).
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -61,6 +61,37 @@ export function align(
   return [xs, ...ys];
 }
 
+/**
+ * A line's value at time `x` for the readout's focus, given `align`'s times and the line's
+ * values: its value at a point there, else interpolated between its points either side. Where
+ * there is no such pair (past either end, or beside a null), the value of the one of those two
+ * points that has a value, when it is within `slack` of `x`; else null.
+ */
+export function lineValueAt(
+  xs: readonly number[],
+  ys: readonly (number | null | undefined)[],
+  x: number,
+  slack: number,
+): number | null {
+  let lo = -1;
+  let hi = -1;
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === undefined) continue;
+    if (xs[i]! <= x) lo = i;
+    if (xs[i]! >= x) {
+      hi = i;
+      break;
+    }
+  }
+  const a = lo < 0 ? null : ys[lo]!;
+  const b = hi < 0 ? null : ys[hi]!;
+  if (a !== null && b !== null)
+    return lo === hi ? a : a + ((b - a) * (x - xs[lo]!)) / (xs[hi]! - xs[lo]!);
+  if (a !== null) return x - xs[lo]! <= slack ? a : null;
+  if (b !== null) return xs[hi]! - x <= slack ? b : null;
+  return null;
+}
+
 /** The settings to write back: every entry as the panel holds it, unavailable ones included. */
 export function writeSettings(st: ChartSettings): {
   lines: { device: string; property: string; label?: string; color?: number }[];
