@@ -246,6 +246,117 @@ def test_charts_redraw_when_the_color_scheme_changes(browser: Browser) -> None:
     redrawn("/locations/greenhouse")
 
 
+def test_chart_readout_under_the_reticle(browser: Browser) -> None:
+    """docs/specs/chart-panel-readout.md, criterion 9: the readout under a chart panel's reticle,
+    by touch and by mouse, on the greenhouse page's chart panel."""
+
+    def open_chart(page: Page) -> tuple[Locator, Locator, Locator]:
+        expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
+        page.goto(BASE + "/locations/greenhouse")
+        figure = page.get_by_role("figure", name="Greenhouse temperatures")
+        over = figure.locator(".u-over")
+        expect(over).to_be_visible(timeout=10000)
+        return figure, over, figure.locator("table.readout")
+
+    def reticle_shown(page: Page) -> bool:
+        return page.evaluate(
+            """() => {
+              const x = document.querySelector('.u-cursor-x').getBoundingClientRect();
+              const o = document.querySelector('.u-over').getBoundingClientRect();
+              return x.left >= o.left && x.left <= o.right;
+            }"""
+        )
+
+    # Touch.
+    page = login(
+        browser,
+        "you@example.com",
+        viewport={"width": 390, "height": 844},
+        is_mobile=True,
+        has_touch=True,
+    )
+    figure, over, readout = open_chart(page)
+    box = over.bounding_box()
+    assert box
+    x = box["x"] + box["width"] * 0.9
+    page.touchscreen.tap(x, box["y"] + box["height"] / 2)
+    expect(readout).to_be_visible()
+    rows = readout.locator("tbody tr")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0).locator("th")).to_contain_text("Greenhouse sensor")
+    expect(rows.nth(1).locator("th")).to_contain_text("Outdoors")
+    for i in range(2):
+        expect(rows.nth(i).locator("td").nth(1)).to_have_text(re.compile(r"^-?[\d.,]+ °[CF]$"))
+    assert reticle_shown(page)
+    # A tap where the first line is drawn puts it under the reticle: its row, and only it, is
+    # bold. The line is found by its color on the canvas, scanning from the right, where a newly
+    # started stack's readings are.
+    spot = page.evaluate(
+        """() => {
+          const canvas = document.querySelector('figure.chart canvas');
+          const rect = canvas.getBoundingClientRect();
+          const k = canvas.width / rect.width;
+          const hex = getComputedStyle(document.documentElement)
+            .getPropertyValue('--chart-1').trim();
+          const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+          const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let x = canvas.width - 1; x >= 0; x--)
+            for (let y = 0; y < canvas.height; y++) {
+              const i = (y * canvas.width + x) * 4;
+              if (px[i + 3] > 200 && want.every((c, j) => Math.abs(px[i + j] - c) < 24))
+                return { x: rect.left + (x - 2 * k) / k, y: rect.top + y / k };
+            }
+          return null;
+        }"""
+    )
+    assert spot, "the first line is not drawn"
+    page.touchscreen.tap(spot["x"], spot["y"])
+    expect(readout.locator("tbody tr.focused")).to_have_count(1)
+    expect(rows.nth(0)).to_have_class(re.compile(r"\bfocused\b"))
+    # A tap on a button below the card lands on it, and hides the readout and the reticle.
+    page.evaluate(
+        """() => {
+          const b = document.createElement('button');
+          b.id = 'below';
+          b.textContent = 'Below';
+          b.onclick = () => { b.dataset.tapped = 'yes'; };
+          document.querySelector('figure.chart').closest('section').after(b);
+        }"""
+    )
+    below = page.locator("#below")
+    below.scroll_into_view_if_needed()
+    expect(readout).to_be_visible()
+    target = below.bounding_box()
+    assert target
+    page.touchscreen.tap(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2)
+    expect(readout).to_have_count(0)
+    expect(below).to_have_attribute("data-tapped", "yes")
+    assert not reticle_shown(page)
+    page.context.close()
+
+    # Mouse.
+    page = login(browser, "you@example.com")
+    figure, over, readout = open_chart(page)
+    box = over.bounding_box()
+    assert box
+    x = box["x"] + box["width"] * 0.9
+    page.mouse.move(x, box["y"] + box["height"] / 2)
+    expect(readout).to_be_visible()
+    # Down onto the readout, across the x-axis labels, it stays.
+    table = readout.bounding_box()
+    assert table
+    page.mouse.move(x, table["y"] + table["height"] / 2, steps=10)
+    expect(readout).to_be_visible()
+    assert reticle_shown(page)
+    # Out of the card, it goes.
+    card = figure.bounding_box()
+    assert card
+    page.mouse.move(x, card["y"] - 10, steps=10)
+    expect(readout).to_have_count(0)
+    assert not reticle_shown(page)
+    page.context.close()
+
+
 def test_admin_rename_form_focus_and_errors(browser: Browser) -> None:
     page = login(browser, "you@example.com")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)

@@ -161,24 +161,29 @@ describe('lineValueAt', () => {
   const ys = [10, undefined, 30, null, 50];
 
   test('interpolates between the points either side, past times the line has no point at', () => {
-    expect(lineValueAt(xs, ys, 5)).toBe(15);
-    expect(lineValueAt(xs, ys, 15)).toBe(25);
+    expect(lineValueAt(xs, ys, 5, 0)).toBe(15);
+    expect(lineValueAt(xs, ys, 15, 0)).toBe(25);
   });
 
   test('is the value at a point', () => {
-    expect(lineValueAt(xs, ys, 20)).toBe(30);
-    expect(lineValueAt(xs, ys, 40)).toBe(50);
+    expect(lineValueAt(xs, ys, 20, 0)).toBe(30);
+    expect(lineValueAt(xs, ys, 40, 0)).toBe(50);
   });
 
-  test('is null before the first point and after the last', () => {
-    expect(lineValueAt(xs, ys, -1)).toBeNull();
-    expect(lineValueAt(xs, ys, 41)).toBeNull();
-    expect(lineValueAt(xs, [undefined, 5, undefined, undefined, undefined], 15)).toBeNull();
+  test("past either end, is the end point's value within the slack, else null", () => {
+    expect(lineValueAt(xs, ys, -3, 4)).toBe(10);
+    expect(lineValueAt(xs, ys, -5, 4)).toBeNull();
+    expect(lineValueAt(xs, ys, 43, 4)).toBe(50);
+    expect(lineValueAt(xs, ys, 45, 4)).toBeNull();
+    const lone = [undefined, 5, undefined, undefined, undefined];
+    expect(lineValueAt(xs, lone, 12, 4)).toBe(5);
+    expect(lineValueAt(xs, lone, 15, 4)).toBeNull();
   });
 
-  test('is null across a gap', () => {
-    expect(lineValueAt(xs, ys, 25)).toBeNull();
-    expect(lineValueAt(xs, ys, 30)).toBeNull();
-    expect(lineValueAt(xs, ys, 35)).toBeNull();
+  test("beside a gap, is the nearest point's value within the slack, else null", () => {
+    expect(lineValueAt(xs, ys, 23, 4)).toBe(30);
+    expect(lineValueAt(xs, ys, 25, 4)).toBeNull();
+    expect(lineValueAt(xs, ys, 37, 4)).toBe(50);
+    expect(lineValueAt(xs, ys, 30, 4)).toBeNull();
   });
 });

@@ -15,7 +15,7 @@
 
   const RELOAD_MS = 30_000;
   const HEIGHT = 260;
-  /** How near, vertically in CSS pixels, a drawn line must be to the reticle to be bold. */
+  /** How near, in CSS pixels each way, a drawn line must be to the reticle to be bold. */
   const FOCUS_PX = 16;
   /** uPlot's horizontal pick distance: large enough that it picks each line's nearest point in time. */
   const PICK_PX = 1e9;
@@ -131,7 +131,10 @@
         focus: {
           prox: FOCUS_PX,
           dist: (u, i, _idx, _valPos, curPos) => {
-            const y = lineValueAt(aligned[0], aligned[i]!, u.posToVal(u.cursor.left!, 'x'));
+            const left = u.cursor.left!;
+            const x = u.posToVal(left, 'x');
+            const slack = u.posToVal(left + FOCUS_PX, 'x') - x;
+            const y = lineValueAt(aligned[0], aligned[i]!, x, slack);
             return y === null ? Infinity : u.valToPos(y, u.series[i]!.scale!) - curPos;
           },
         },

@@ -62,14 +62,16 @@ export function align(
 }
 
 /**
- * A line's value as drawn at time `x`, given `align`'s times and the line's values: its value at
- * a point there, else interpolated between its points either side. Null before its first point,
- * after its last, and across a null (a gap), where nothing of the line is drawn.
+ * A line's value at time `x` for the readout's focus, given `align`'s times and the line's
+ * values: its value at a point there, else interpolated between its points either side. Where
+ * there is no such pair (past either end, or beside a null), the value of its nearest point with
+ * one, when that point is within `slack` of `x`; else null.
  */
 export function lineValueAt(
   xs: readonly number[],
   ys: readonly (number | null | undefined)[],
   x: number,
+  slack: number,
 ): number | null {
   let lo = -1;
   let hi = -1;
@@ -81,12 +83,17 @@ export function lineValueAt(
       break;
     }
   }
-  if (lo < 0 || hi < 0) return null;
-  const a = ys[lo];
-  const b = ys[hi];
-  if (a == null || b == null) return null;
-  if (lo === hi) return a;
-  return a + ((b - a) * (x - xs[lo]!)) / (xs[hi]! - xs[lo]!);
+  const a = lo < 0 ? null : ys[lo]!;
+  const b = hi < 0 ? null : ys[hi]!;
+  if (a !== null && b !== null)
+    return lo === hi ? a : a + ((b - a) * (x - xs[lo]!)) / (xs[hi]! - xs[lo]!);
+  const near = [
+    { v: a, d: lo < 0 ? Infinity : x - xs[lo]! },
+    { v: b, d: hi < 0 ? Infinity : xs[hi]! - x },
+  ]
+    .filter((c) => c.v !== null && c.d <= slack)
+    .sort((p, q) => p.d - q.d);
+  return near[0]?.v ?? null;
 }
 
 /** The settings to write back: every entry as the panel holds it, unavailable ones included. */

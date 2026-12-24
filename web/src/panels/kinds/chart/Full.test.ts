@@ -426,8 +426,8 @@ describe('the readout under the reticle', () => {
     expect(cursor.focus.prox).toBe(16);
     expect(focus.alpha).toBe(1);
     expect(cursor.bind.mouseleave()).toBeNull();
-    // posToVal and valToPos are identities in the stand-in, so the cursor's left is a time and
-    // the distance is the interpolated value less the cursor's top.
+    // posToVal and valToPos are identities in the stand-in, so the cursor's left is a time, the
+    // slack is 16 seconds, and the distance is the line's value less the cursor's top.
     const t0 = Date.parse(T0) / 1000;
     const t1 = Date.parse(T1) / 1000;
     const at = (left: number, line: number) => {
@@ -435,6 +435,7 @@ describe('the readout under the reticle', () => {
       return cursor.focus.dist(p, line, 0, 0, 2);
     };
     expect(at(t0, 1)).toBe(10);
+    expect(at(t0 + 10, 1)).toBe(10);
     expect(at((t0 + t1) / 2, 1)).toBe(Infinity);
     expect(at(t0, 3)).toBe(Infinity);
     expect(at(t1, 3)).toBe(3);
