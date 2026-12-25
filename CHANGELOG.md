@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Changed
 
 - **The app image's version comes from the checkout, not `.env`.** With
@@ -192,7 +194,8 @@ Blue/green never crosses it: every image that can run as a color already include
 install from when Sensable was called zbui upgrades by the steps in
 [the changelog before this release](https://github.com/sjlxndr/sensable/blob/477217e/CHANGELOG.md).
 
-[Unreleased]: https://github.com/sjlxndr/sensable/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/sjlxndr/sensable/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/sjlxndr/sensable/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sjlxndr/sensable/releases/tag/v0.4.0
 [0.3.0]: https://github.com/sjlxndr/sensable/releases/tag/v0.3.0
 [0.2.0]: https://github.com/sjlxndr/sensable/releases/tag/v0.2.0
