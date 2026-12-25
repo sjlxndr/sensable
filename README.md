@@ -153,16 +153,16 @@ The version is the release tag the checkout is at, never a setting: `./sensable`
 `ghcr.io/sjlxndr/sensable:<that tag without its v>`, and stops when the checkout is not at a release
 tag. When a release and its pre-releases tag the same commit, the release wins, else the highest
 pre-release. `.env` must not set `SENSABLE_VERSION`; `docker compose` run by hand needs it in its
-shell. With `SENSABLE_IMAGE` naming a registry, `setup` (which `up` runs) pulls the image when it is missing, and `standup`
-pulls the color's image, where both would otherwise build. To upgrade, check out the new release's
-tag, then `standup`, `setup`, `cutover` and `retire` as above, or `up` in place. `compose.yaml` and
-`./sensable` come from the checkout, the same tag as the image. `./sensable build` still
-builds from the checkout, and replaces the pulled image under the same tag. Until `retire`, a
-`cutover` back returns to the old release; check out the old release's tag before any `up`. After
-`retire`, check out the old release's tag and `up`: its image is still on the host. If `cutover`
-took a backup (see above), `restore` it first. Releases up to 0.4.0 read the version from
-`SENSABLE_VERSION`, so on one of those put `SENSABLE_VERSION=<that version>` before each
-`./sensable` command. To check that this repository's workflow built an image:
+shell. With `SENSABLE_IMAGE` naming a registry, `setup` (which `up` runs) pulls the image when it is
+missing, and `standup` pulls the color's image, where both would otherwise build. To upgrade, check
+out the new release's tag, then `standup`, `setup`, `cutover` and `retire` as above, or `up` in
+place. `compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from
+the checkout, and replaces the pulled image under the same tag. Until `retire`, a `cutover` back
+returns to the old release; check out the old release's tag before any `up`. After `retire`, check
+out the old release's tag and `up`: its image is still on the host. If `cutover` took a backup (see
+above), `restore` it first. Releases up to 0.4.0 read the version from `SENSABLE_VERSION`, so on one
+of those put `SENSABLE_VERSION=<that version>` before each `./sensable` command. To check that this repository's
+workflow built an image:
 `gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
 ## Configuration

@@ -62,7 +62,7 @@ release-images.md's Out of scope line "deriving it from the checkout's tag (the 
    then `MAJOR.MINOR.PATCH`, optionally `-PRE-RELEASE`), without its `v`. It exports that as
    `SENSABLE_VERSION` before it runs Compose, so `compose.yaml` interpolates the same tag. A
    checkout of `v0.5.0` pulls and runs `ghcr.io/sjlxndr/sensable:0.5.0`; a checkout of
-   `v0.5.0-rc.1`, while `v0.5.0` is not yet on that commit,
+   `v0.5.0-rc.1`, while no other release tag is on that commit,
    `ghcr.io/sjlxndr/sensable:0.5.0-rc.1`.
 2. **More than one release tag at `HEAD`.** A pre-release and its release are cut on the same
    commit (docs/releasing.md), so `HEAD` can carry both. The release tag (no pre-release suffix)
@@ -84,7 +84,7 @@ release-images.md's Out of scope line "deriving it from the checkout's tag (the 
    named its tag in `.env`, and an `.env` brought back by `restore` from an archive taken before
    this change. A key set to an empty value counts as set, and so does a line written
    `export KEY=...`, which Compose also reads.
-6. **When the checks run.** Behaviors 2 to 5 stop the verb before any Docker call other than the
+6. **When the checks run.** Behaviors 3 to 5 stop the verb before any Docker call other than the
    `docker compose version --short` check every verb starts with.
 7. **Locally built images.** With any other `SENSABLE_IMAGE`, the tag is the shell's
    `SENSABLE_VERSION`, else `local`; the e2e runners and the local suite keep setting it in the
@@ -173,5 +173,6 @@ None.
   when that spec landed, and the supersede note on blue-green-standup.md covers the change.
 * Until a release containing this change is cut, the owner's install stays on its `v0.4.0`
   behavior: fast-forwarding a registry install's checkout to a `main` that carries this change
-  stops every verb, and `v0.4.0`'s CLI needs `SENSABLE_VERSION` in `.env`. The deploy order is
-  merge, cut the next release, then delete the `.env` line and check out that tag.
+  stops every verb but `help` and `ca`, and `v0.4.0`'s CLI needs `SENSABLE_VERSION` in `.env` or
+  the shell. The deploy order is merge, cut the next release, then delete the `.env` line and
+  check out that tag.
