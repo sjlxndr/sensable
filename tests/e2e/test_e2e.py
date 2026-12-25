@@ -253,18 +253,19 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
     def open_chart(page: Page) -> tuple[Locator, Locator, Locator]:
         expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
         figure = page.get_by_role("figure", name="Greenhouse temperatures")
-        # Both lines need a reading, which a freshly started stack may not have yet.
+        # Both lines need a reading, which a freshly started stack may not have yet; the chart's
+        # text alternative says "latest ..." for each line that has one.
         deadline = time.monotonic() + 30
         while True:
             page.goto(BASE + "/locations/greenhouse")
             expect(figure.locator(".u-over")).to_be_visible(timeout=10000)
-            if figure.get_by_text("No data in this period yet.").count() == 0:
+            if figure.locator(".sr-only li", has_text="latest").count() == 2:
                 break
             assert time.monotonic() < deadline, "the greenhouse chart never had data"
             page.wait_for_timeout(1000)
         return figure, figure.locator(".u-over"), figure.locator("table.readout")
 
-    # A cleared simulated device reports at once, with the readings it would have sent anyway.
+    # A cleared simulated device reports on the simulator's next tick, with its ordinary readings.
     sim("clear", "greenhouse_th")
     sim("clear", "outdoor_th")
 
@@ -302,13 +303,17 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
     assert reticle_shown(page)
     # A tap on the first line's reading puts it under the reticle: its row, and only it, is bold.
     # The reading is where uPlot put that line's cursor point, which it draws whether the line
-    # has one reading or many; a single reading draws nothing on the canvas.
+    # has one reading or many; a line with one reading may draw nothing on the canvas. A reading
+    # just taken sits on the plot's right edge, so the tap stays a pixel inside it.
     spot = page.evaluate(
         """() => {
           const pt = document.querySelector('figure.chart .u-cursor-pt');
           if (!pt) return null;
           const r = pt.getBoundingClientRect();
-          return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+          const o = document.querySelector('figure.chart .u-over').getBoundingClientRect();
+          return r.width
+            ? { x: Math.min(r.left + r.width / 2, o.right - 1), y: r.top + r.height / 2 }
+            : null;
         }"""
     )
     assert spot, "the first line has no cursor point"
