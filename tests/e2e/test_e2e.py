@@ -7,6 +7,7 @@ Run with tests/e2e/run.sh (starts the stack with the test-only mock IdP).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import struct
@@ -315,14 +316,30 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
         has_touch=True,
     )
     figure, over, readout = open_chart(page)
-    # The tap is a pixel inside the plot's right edge, so each line's cursor point lands on its
-    # reading nearest that pixel, which the tap on the first line below relies on.
-    show_readout(
+
+    # The taps on the plot are on its last whole pixel (a tap lands on a whole pixel), which is
+    # within a pixel of its right edge, where uPlot moves the reticle onto the edge. There each
+    # line's cursor point is its latest reading. So is the line's value that decides which line
+    # a tap is on, while that reading is within FOCUS_PX of the edge, as one just taken after
+    # `sim clear` is. A tap at the edge, level with a line's point, is then on that line however
+    # steep the line is.
+    def last_pixel(b: FloatRect) -> int:
+        return math.ceil(b["x"] + b["width"]) - 1
+
+    box = show_readout(
         page,
         over,
         readout,
-        lambda b: page.touchscreen.tap(b["x"] + b["width"] - 1, b["y"] + b["height"] / 2),
+        lambda b: page.touchscreen.tap(last_pixel(b), b["y"] + b["height"] / 2),
     )
+    edge = last_pixel(box)
+    assert page.evaluate(
+        """() => {
+          const x = document.querySelector('figure.chart .u-cursor-x').getBoundingClientRect();
+          const o = document.querySelector('figure.chart .u-over').getBoundingClientRect();
+          return Math.abs(x.left - o.right) < 0.5;
+        }"""
+    ), "the reticle is not on the plot's right edge"
     rows = readout.locator("tbody tr")
     expect(rows).to_have_count(2)
     expect(rows.nth(0).locator("th")).to_contain_text("Greenhouse sensor")
@@ -332,27 +349,27 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
         expect(cells.nth(0)).to_have_text(re.compile(r"\d{4}, \d{1,2}:\d\d"))
         expect(cells.nth(1)).to_have_text(re.compile(r"^-?[\d.,]+ °[CF]$"))
     assert reticle_shown(page)
-    # A tap on the first line's reading puts it under the reticle: its row, and only it, is bold.
-    # The reading is where uPlot put that line's cursor point, which it draws whether the line
-    # has one reading or many; a line with one reading may draw nothing on the canvas. A reading
-    # just taken sits on the plot's right edge, outside it, so the tap stays a pixel inside. As
-    # the point is the line's reading nearest that pixel, the tap is then within half a step
-    # between two of its readings, however steep the line.
-    spot = page.evaluate(
-        """() => {
-          const pt = document.querySelector('figure.chart .u-cursor-pt');
-          if (!pt) return null;
-          const r = pt.getBoundingClientRect();
-          const o = document.querySelector('figure.chart .u-over').getBoundingClientRect();
-          return r.width
-            ? { x: Math.min(r.left + r.width / 2, o.right - 1), y: r.top + r.height / 2 }
-            : null;
-        }"""
-    )
-    assert spot, "the first line has no cursor point"
-    page.touchscreen.tap(spot["x"], spot["y"])
-    expect(readout.locator("tbody tr.focused")).to_have_count(1)
-    expect(rows.nth(0)).to_have_class(re.compile(r"\bfocused\b"))
+
+    # A tap on a line's reading puts it under the reticle: its row, and only it, is bold. The
+    # reading is where uPlot put that line's cursor point, which it draws whether the line has
+    # one reading or many; a line with one reading may draw nothing on the canvas. The second
+    # line goes first, so the tap on the first line has to move the bold row to it.
+    def point_y(n: int) -> float:
+        y = page.evaluate(
+            """(n) => {
+              const r = document.querySelectorAll('figure.chart .u-cursor-pt')[n]
+                .getBoundingClientRect();
+              return r.width ? r.top + r.height / 2 : null;
+            }""",
+            n,
+        )
+        assert y is not None, f"line {n + 1} has no cursor point"
+        return y
+
+    for line in (2, 1):
+        page.touchscreen.tap(edge, point_y(line - 1))
+        expect(readout.locator("tbody tr.focused")).to_have_count(1)
+        expect(rows.nth(line - 1)).to_have_class(re.compile(r"\bfocused\b"))
     # A tap on a button below the card lands on it, and hides the readout and the reticle.
     page.evaluate(
         """() => {
