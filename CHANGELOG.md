@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+### Changed
+
+- **Updated dependencies.** The app's Python packages: fastapi 0.168.3, urllib3 2.8.1,
+  prometheus-client 0.27.0, opentelemetry-api 1.46.2 and http-ece 1.2.3. The images: Pomerium
+  nonroot-v0.34.4, cloudflared 2026.12.2, and a newer Node 26 base for the web build. Build
+  tools: vite 8.4.5, svelte-check 4.8.1 and prettier 3.10.3.
+
 ## [0.5.0] - 2026-12-24
 
 ### Changed

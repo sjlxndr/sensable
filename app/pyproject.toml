@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sensable"
-version = "0.5.0"
+version = "0.5.1"
 description = "Self-hosted sensor monitoring, alerting and PWA dashboard"
 license = "Apache-2.0"
 requires-python = ">=3.12"
