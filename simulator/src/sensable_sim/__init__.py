@@ -16,4 +16,4 @@ Configure with environment variables:
 Fault injection: publish to ``sensable-sim/control`` (see ``sensable_sim ctl --help``).
 """
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
