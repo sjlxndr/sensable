@@ -252,11 +252,21 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
 
     def open_chart(page: Page) -> tuple[Locator, Locator, Locator]:
         expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20000)
-        page.goto(BASE + "/locations/greenhouse")
         figure = page.get_by_role("figure", name="Greenhouse temperatures")
-        over = figure.locator(".u-over")
-        expect(over).to_be_visible(timeout=10000)
-        return figure, over, figure.locator("table.readout")
+        # Both lines need a reading, which a freshly started stack may not have yet.
+        deadline = time.monotonic() + 30
+        while True:
+            page.goto(BASE + "/locations/greenhouse")
+            expect(figure.locator(".u-over")).to_be_visible(timeout=10000)
+            if figure.get_by_text("No data in this period yet.").count() == 0:
+                break
+            assert time.monotonic() < deadline, "the greenhouse chart never had data"
+            page.wait_for_timeout(1000)
+        return figure, figure.locator(".u-over"), figure.locator("table.readout")
+
+    # A cleared simulated device reports at once, with the readings it would have sent anyway.
+    sim("clear", "greenhouse_th")
+    sim("clear", "outdoor_th")
 
     def reticle_shown(page: Page) -> bool:
         return page.evaluate(
@@ -290,28 +300,18 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
         expect(cells.nth(0)).to_have_text(re.compile(r"\d{4}, \d{1,2}:\d\d"))
         expect(cells.nth(1)).to_have_text(re.compile(r"^-?[\d.,]+ °[CF]$"))
     assert reticle_shown(page)
-    # A tap where the first line is drawn puts it under the reticle: its row, and only it, is
-    # bold. The line is found by its color on the canvas, scanning from the right, where a newly
-    # started stack's readings are.
+    # A tap on the first line's reading puts it under the reticle: its row, and only it, is bold.
+    # The reading is where uPlot put that line's cursor point, which it draws whether the line
+    # has one reading or many; a single reading draws nothing on the canvas.
     spot = page.evaluate(
         """() => {
-          const canvas = document.querySelector('figure.chart canvas');
-          const rect = canvas.getBoundingClientRect();
-          const k = canvas.width / rect.width;
-          const hex = getComputedStyle(document.documentElement)
-            .getPropertyValue('--chart-1').trim();
-          const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-          const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-          for (let x = canvas.width - 1; x >= 0; x--)
-            for (let y = 0; y < canvas.height; y++) {
-              const i = (y * canvas.width + x) * 4;
-              if (px[i + 3] > 200 && want.every((c, j) => Math.abs(px[i + j] - c) < 24))
-                return { x: rect.left + (x - 2 * k) / k, y: rect.top + y / k };
-            }
-          return null;
+          const pt = document.querySelector('figure.chart .u-cursor-pt');
+          if (!pt) return null;
+          const r = pt.getBoundingClientRect();
+          return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
         }"""
     )
-    assert spot, "the first line is not drawn"
+    assert spot, "the first line has no cursor point"
     page.touchscreen.tap(spot["x"], spot["y"])
     expect(readout.locator("tbody tr.focused")).to_have_count(1)
     expect(rows.nth(0)).to_have_class(re.compile(r"\bfocused\b"))
