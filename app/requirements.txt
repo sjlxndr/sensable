@@ -883,9 +883,9 @@ hatchling==1.33.0 \
     --hash=sha256:415290b84f464d2884303fca8974d38e7b85579069fab02a15db0828fbb1446d \
     --hash=sha256:4c422bd4d554fcff5de5b73e9596f85e41e9f97f7e553d8f7595ecb31a627bef
     # via sensable (pyproject.toml::build-system.requires)
-http-ece==1.2.2 \
-    --hash=sha256:cdf966b8ab4b1dd15b97f8cc90fa771334a6d63abf58813c66537eeab6b7c6e9 \
-    --hash=sha256:d7e95e89dead17651b06cc1db2fef088f0516cee61abf80672ff924f2e266ec6
+http-ece==1.2.3 \
+    --hash=sha256:1c4ea1a0cdaf443a7eee581d6cf433731fefb7eb1124b4d06e865fa090522198 \
+    --hash=sha256:c8189e4452769d3fd25f4bbaeeeb13338f64ee6fc1188bb8cd8a992a3c69acdd
     # via pywebpush
 httptools==0.9.0 \
     --hash=sha256:02bc5b3dcb6394b9d825fd62a7bfa0b2943063a3c89abc4492ad45e334a20eb5 \
