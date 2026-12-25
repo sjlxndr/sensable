@@ -197,7 +197,7 @@ services:
 
   pomerium:
     <<: *hardening
-    image: pomerium/pomerium:nonroot-v0.34.2@sha256:c451b9d0df5205c1e9bc40867e50eb1a01e7c9b1a1900152b43722878c046ea2
+    image: pomerium/pomerium:nonroot-v0.34.4@sha256:c9cac3f079f5572fe77da43472832f70520a9f2a7211954bebd974d44809585a
     # The secrets are files setup writes, so `docker inspect` does not show them. Setup writes
     # their hash here, so `up -d` recreates Pomerium when one changes.
     env_file:
