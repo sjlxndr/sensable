@@ -14,11 +14,20 @@ import subprocess
 import time
 import zlib
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, Request, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    FloatRect,
+    Locator,
+    Page,
+    Request,
+    expect,
+    sync_playwright,
+)
 
 BASE = "https://sensable.localhost"
 IDP = "https://idp.sensable.localhost:9443"
@@ -265,6 +274,25 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
             page.wait_for_timeout(1000)
         return figure, figure.locator(".u-over"), figure.locator("table.readout")
 
+    def show_readout(
+        page: Page, over: Locator, readout: Locator, at: Callable[[FloatRect], None]
+    ) -> FloatRect:
+        """Points at the plot until the readout shows; returns the plot's box. Until the reticle
+        is shown the chart redraws on each reload, which can leave no plot to measure or put a
+        new one under the pointer; once it is shown, redraws wait for it to hide."""
+        deadline = time.monotonic() + 30
+        while True:
+            box = over.bounding_box()
+            if box:
+                at(box)
+                try:
+                    expect(readout).to_be_visible(timeout=2000)
+                    return box
+                except AssertionError:
+                    pass
+            assert time.monotonic() < deadline, "the readout never showed"
+            page.wait_for_timeout(500)
+
     # A cleared simulated device reports on the simulator's next tick, with its ordinary readings.
     sim("clear", "greenhouse_th")
     sim("clear", "outdoor_th")
@@ -287,11 +315,14 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
         has_touch=True,
     )
     figure, over, readout = open_chart(page)
-    box = over.bounding_box()
-    assert box
-    x = box["x"] + box["width"] * 0.9
-    page.touchscreen.tap(x, box["y"] + box["height"] / 2)
-    expect(readout).to_be_visible()
+    # The tap is a pixel inside the plot's right edge, so each line's cursor point lands on its
+    # reading nearest that pixel, which the tap on the first line below relies on.
+    show_readout(
+        page,
+        over,
+        readout,
+        lambda b: page.touchscreen.tap(b["x"] + b["width"] - 1, b["y"] + b["height"] / 2),
+    )
     rows = readout.locator("tbody tr")
     expect(rows).to_have_count(2)
     expect(rows.nth(0).locator("th")).to_contain_text("Greenhouse sensor")
@@ -304,7 +335,9 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
     # A tap on the first line's reading puts it under the reticle: its row, and only it, is bold.
     # The reading is where uPlot put that line's cursor point, which it draws whether the line
     # has one reading or many; a line with one reading may draw nothing on the canvas. A reading
-    # just taken sits on the plot's right edge, so the tap stays a pixel inside it.
+    # just taken sits on the plot's right edge, outside it, so the tap stays a pixel inside. As
+    # the point is the line's reading nearest that pixel, the tap is then within half a step
+    # between two of its readings, however steep the line.
     spot = page.evaluate(
         """() => {
           const pt = document.querySelector('figure.chart .u-cursor-pt');
@@ -344,11 +377,13 @@ def test_chart_readout_under_the_reticle(browser: Browser) -> None:
     # Mouse.
     page = login(browser, "you@example.com")
     figure, over, readout = open_chart(page)
-    box = over.bounding_box()
-    assert box
+    box = show_readout(
+        page,
+        over,
+        readout,
+        lambda b: page.mouse.move(b["x"] + b["width"] * 0.9, b["y"] + b["height"] / 2),
+    )
     x = box["x"] + box["width"] * 0.9
-    page.mouse.move(x, box["y"] + box["height"] / 2)
-    expect(readout).to_be_visible()
     # Down onto the readout, across the x-axis labels, it stays.
     table = readout.bounding_box()
     assert table
