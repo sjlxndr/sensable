@@ -9,6 +9,10 @@ Sits next to [ADR-0019](0019-local-suite-attested-before-merge.md), whose checks
 owner's computer. The behavior is specified in
 [docs/specs/release-images.md](../specs/release-images.md); issue #279.
 
+Superseded in part by [version-from-checkout.md](../specs/version-from-checkout.md) (owner,
+2026-12-24): opting in is one setting, `SENSABLE_IMAGE`; the version is the release tag at the
+checkout's `HEAD`.
+
 ## Audience
 
 Whoever changes how a release is built or published, and whoever wonders why a repository with

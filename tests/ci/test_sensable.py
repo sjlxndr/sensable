@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 work="$FAKE_WORK"
 ac() { tr -d '[:space:]' < "$work/data/deploy/active_color" 2>/dev/null || echo blue; }
-printf 'PROFILES=%s AC=%s ARGS=%s\n' "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$FAKE_DOCKER_LOG"
+printf 'VERSION=%s PROFILES=%s AC=%s ARGS=%s\n' "${SENSABLE_VERSION-<unset>}" "${COMPOSE_PROFILES:-}" "$(ac)" "$*" >> "$FAKE_DOCKER_LOG"
 # What a client reads its options from (docs/specs/hardening-items.md, criterion 4).
 case "$*" in *mosquitto_pub*) cat > "$FAKE_DOCKER_STDIN" ;; esac
 # Record the build ref compose would stamp, so a test can check ./sensable computed it.
@@ -136,6 +136,17 @@ def _repo(tmp_path: Path, env: str = "COMPOSE_PROFILES=dev\n") -> Path:
     return work
 
 
+def _tag(work: Path, *tags: str) -> Path:
+    """Make `work` a git checkout whose HEAD carries `tags`, whatever the developer's git config."""
+    git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    git += ["-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    for t in tags:
+        subprocess.run([*git, "tag", t], check=True)
+    return work
+
+
 def run(work: Path, *args: str, **extra: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = work / "fakebin"
     bin_dir.mkdir(exist_ok=True)
@@ -240,8 +251,11 @@ def test_build_outside_a_git_checkout_stamps_revision_unknown(tmp_path: Path) ->
 
 
 def test_setup_uses_the_env_image_and_version(tmp_path: Path) -> None:
-    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\nSENSABLE_VERSION=v9\n")
-    r, lines = run(work, "check")  # check runs the image, nothing destructive
+    # version-from-checkout.md criterion 5: a locally built image's tag comes from the shell.
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\n")
+    r, lines = run(
+        work, "check", SENSABLE_VERSION="v9"
+    )  # check runs the image, nothing destructive
     assert r.returncode == 0, r.stderr
     assert any("myimg:v9" in c for c in calls(lines))
 
@@ -340,8 +354,8 @@ def test_standup_tags_the_active_colors_image_before_it_builds(tmp_path: Path) -
 
 def test_standup_names_the_tag_after_the_app_image(tmp_path: Path) -> None:
     # Criterion 2.
-    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\nSENSABLE_VERSION=v9\n")
-    r, lines = run(work, "standup", "green")
+    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=myimg\n")
+    r, lines = run(work, "standup", "green", SENSABLE_VERSION="v9")
     assert r.returncode == 0, r.stderr
     assert "tag sha256:img-blue myimg:v9-previous" in calls(lines)
 
@@ -589,9 +603,12 @@ def test_cutover_backup_opt_out(tmp_path: Path) -> None:
 
 
 # ---- release-images.md: an install that opts in to the published image pulls it ----
-PUBLISHED = (
-    "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\nSENSABLE_VERSION=0.2.0\n"
-)
+PUBLISHED = "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\n"
+
+
+def _published(tmp_path: Path, *tags: str) -> Path:
+    """An install opted in to the published image, in a checkout at `tags` (v0.2.0 by default)."""
+    return _tag(_repo(tmp_path, PUBLISHED), *(tags or ("v0.2.0",)))
 
 
 def _builds(cs: list[str]) -> list[str]:
@@ -604,7 +621,7 @@ def _pulls(cs: list[str]) -> list[str]:
 
 def test_standup_pulls_a_published_image_rather_than_building(tmp_path: Path) -> None:
     # Criterion 4.
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "standup", "green")
     assert r.returncode == 0, r.stderr
     cs = calls(lines)
@@ -615,7 +632,7 @@ def test_standup_pulls_a_published_image_rather_than_building(tmp_path: Path) ->
 
 def test_setup_pulls_a_missing_published_image_rather_than_building(tmp_path: Path) -> None:
     # Criterion 4.
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
     assert r.returncode == 0, r.stderr
     cs = calls(lines)
@@ -624,7 +641,7 @@ def test_setup_pulls_a_missing_published_image_rather_than_building(tmp_path: Pa
 
 
 def test_setup_leaves_a_published_image_it_has_alone(tmp_path: Path) -> None:
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "setup")
     assert r.returncode == 0, r.stderr
     cs = calls(lines)
@@ -637,12 +654,12 @@ def test_setup_leaves_a_published_image_it_has_alone(tmp_path: Path) -> None:
 )
 def test_an_image_naming_a_registry_is_pulled(tmp_path: Path, image: str) -> None:
     # Criterion 5.
-    env = f"COMPOSE_PROFILES=dev\nSENSABLE_IMAGE={image}\nSENSABLE_VERSION=1.0.0\n"
-    work = _repo(tmp_path / "standup", env)
+    env = f"COMPOSE_PROFILES=dev\nSENSABLE_IMAGE={image}\n"
+    work = _tag(_repo(tmp_path / "standup", env), "v1.0.0")
     r, lines = run(work, "standup", "green")
     assert r.returncode == 0, r.stderr
     assert _pulls(calls(lines)) == ["compose pull app-green"] and not _builds(calls(lines))
-    work = _repo(tmp_path / "setup", env)
+    work = _tag(_repo(tmp_path / "setup", env), "v1.0.0")
     r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
     assert r.returncode == 0, r.stderr
     assert _pulls(calls(lines)) == [f"pull {image}:1.0.0"] and not _builds(calls(lines))
@@ -664,7 +681,7 @@ def test_any_other_image_is_built_as_before(tmp_path: Path, image: str | None) -
 
 def test_a_failed_pull_stops_standup_before_it_starts_the_color(tmp_path: Path) -> None:
     # Criterion 6.
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "standup", "green", FAKE_PULL_FAIL="1")
     assert r.returncode != 0
     assert "manifest unknown" in r.stderr
@@ -673,30 +690,166 @@ def test_a_failed_pull_stops_standup_before_it_starts_the_color(tmp_path: Path) 
 
 def test_a_failed_pull_stops_setup_before_it_runs_the_image(tmp_path: Path) -> None:
     # Criterion 6.
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1", FAKE_PULL_FAIL="1")
     assert r.returncode != 0
     assert "manifest unknown" in r.stderr
     assert not [c for c in calls(lines) if c.startswith("run ")], calls(lines)
 
 
-@pytest.mark.parametrize("verb", [("standup", "green"), ("setup",)])
-def test_a_published_image_without_a_version_is_refused(
-    tmp_path: Path, verb: tuple[str, ...]
-) -> None:
-    # Criterion 6: rather than pulling the tag `local`, which no release has.
-    work = _repo(tmp_path, "COMPOSE_PROFILES=dev\nSENSABLE_IMAGE=ghcr.io/sjlxndr/sensable\n")
-    r, lines = run(work, *verb, FAKE_IMAGE_MISSING="1")
-    assert r.returncode != 0
-    assert "SENSABLE_VERSION" in r.stderr, r.stderr
-    cs = calls(lines)
-    assert not _pulls(cs) and not _builds(cs), cs
-    assert not [c for c in cs if c.startswith(("run ", "compose up"))], cs
-
-
 def test_build_builds_a_published_image_too(tmp_path: Path) -> None:
     # Criterion 5: `./sensable build` is the way to build, whatever the image is named.
-    work = _repo(tmp_path, PUBLISHED)
+    work = _published(tmp_path)
     r, lines = run(work, "build", "app-blue")
     assert r.returncode == 0, r.stderr
     assert _builds(calls(lines)) == ["compose build app-blue"] and not _pulls(calls(lines))
+
+
+# ---- version-from-checkout.md: a published image's version is the checkout's release tag ----
+def _versions(lines: list[str]) -> set[str]:
+    """The SENSABLE_VERSION each Compose call after the version check saw."""
+    return {
+        ln.split("VERSION=", 1)[1].split(" ", 1)[0]
+        for ln in lines
+        if " ARGS=compose " in ln and not ln.endswith("ARGS=compose version --short")
+    }
+
+
+@pytest.mark.parametrize(
+    ("tags", "version"),
+    [
+        (("v1.0.0",), "1.0.0"),
+        (("v1.0.0-rc.1",), "1.0.0-rc.1"),
+        (("v1.0.0-rc.1", "v1.0.0"), "1.0.0"),
+        (("v1.0.0-rc.2", "v1.0.0-rc.10"), "1.0.0-rc.10"),
+    ],
+)
+def test_a_published_image_takes_the_checkouts_release_tag(
+    tmp_path: Path, tags: tuple[str, ...], version: str
+) -> None:
+    # Criterion 1.
+    work = _published(tmp_path / "standup", *tags)
+    r, lines = run(work, "standup", "green")
+    assert r.returncode == 0, r.stderr
+    assert "compose pull app-green" in calls(lines)
+    assert _versions(lines) == {version}, lines
+    work = _published(tmp_path / "up", *tags)
+    r, lines = run(work, "up")
+    assert r.returncode == 0, r.stderr
+    assert "compose up -d --remove-orphans" in calls(lines)
+    assert _versions(lines) == {version}, lines
+    work = _published(tmp_path / "setup", *tags)
+    r, lines = run(work, "setup", FAKE_IMAGE_MISSING="1")
+    assert r.returncode == 0, r.stderr
+    cs = calls(lines)
+    assert f"pull ghcr.io/sjlxndr/sensable:{version}" in cs, cs
+    assert any(
+        c.startswith("run ") and f"ghcr.io/sjlxndr/sensable:{version} setup" in c for c in cs
+    )
+
+
+EVERY_VERB = [
+    ("setup",),
+    ("check",),
+    ("up",),
+    ("standup", "green"),
+    ("cutover", "green"),
+    ("retire", "green"),
+    ("status",),
+    ("logs",),
+    ("down",),
+    ("backup",),
+    ("build",),
+    ("restart",),
+    ("restore", "x.tar.gz"),
+    ("pair",),
+    ("sim", "list"),
+]
+ONLY_PREFLIGHT = ["compose version --short"]
+
+
+@pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
+@pytest.mark.parametrize(
+    ("tags", "said"),
+    [
+        ((), "check out the release's tag"),
+        (("v1.0",), "check out the release's tag"),
+    ],
+    ids=["untagged", "not-a-release-tag"],
+)
+def test_a_published_image_off_a_release_tag_is_refused(
+    tmp_path: Path, verb: tuple[str, ...], tags: tuple[str, ...], said: str
+) -> None:
+    # Criterion 2.
+    work = _tag(_repo(tmp_path, PUBLISHED), *tags)
+    r, lines = run(work, *verb)
+    assert r.returncode != 0
+    assert said in r.stderr, r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
+
+
+@pytest.mark.parametrize("verb", [("help",), ("ca",)], ids=lambda v: v[0])
+def test_help_and_ca_run_off_a_release_tag(tmp_path: Path, verb: tuple[str, ...]) -> None:
+    # Criterion 2: these two read nothing of the image.
+    work = _tag(_repo(tmp_path, PUBLISHED + "SENSABLE_VERSION=1.0.0\n"))
+    r, _ = run(work, *verb)
+    assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
+def test_a_published_image_outside_a_git_checkout_shows_gits_error(
+    tmp_path: Path, verb: tuple[str, ...]
+) -> None:
+    # Criterion 2: git's own error, not "check out the release's tag".
+    work = _repo(tmp_path, PUBLISHED)
+    r, lines = run(work, *verb, GIT_CEILING_DIRECTORIES=str(tmp_path))
+    assert r.returncode != 0
+    assert "not a git repository" in r.stderr, r.stderr
+    assert "check out the release's tag" not in r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
+
+
+@pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
+def test_a_published_image_refuses_a_version_from_the_shell(
+    tmp_path: Path, verb: tuple[str, ...]
+) -> None:
+    # Criterion 3.
+    work = _published(tmp_path, "v1.0.0")
+    r, lines = run(work, *verb, SENSABLE_VERSION="1.0.0")
+    assert r.returncode != 0
+    assert "SENSABLE_VERSION" in r.stderr, r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
+    r, lines = run(work, *verb, SENSABLE_VERSION="")
+    assert r.returncode != 0
+    assert "SENSABLE_VERSION" in r.stderr, r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
+
+
+@pytest.mark.parametrize("verb", EVERY_VERB, ids=lambda v: v[0])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "SENSABLE_VERSION=1.0.0",
+        "SENSABLE_VERSION_BLUE=1.0.0",
+        "SENSABLE_VERSION_GREEN=1.0.0",
+        "SENSABLE_VERSION=",
+        "export SENSABLE_VERSION=1.0.0",
+    ],
+)
+@pytest.mark.parametrize("image", ["ghcr.io/sjlxndr/sensable", "sensable"])
+def test_dotenv_may_not_name_the_version(
+    tmp_path: Path, verb: tuple[str, ...], line: str, image: str
+) -> None:
+    # Criterion 4.
+    env = f"COMPOSE_PROFILES=dev\nSENSABLE_IMAGE={image}\n{line}\n"
+    work = _tag(_repo(tmp_path, env), "v1.0.0")
+    r, lines = run(work, *verb)
+    assert r.returncode != 0
+    assert line.split("=", 1)[0].removeprefix("export ") in r.stderr, r.stderr
+    assert calls(lines) == ONLY_PREFLIGHT
+
+
+def test_compose_has_one_version_for_both_colors() -> None:
+    # Criterion 6, checked as text: the property is which variables compose.yaml names.
+    text = (ROOT / "compose.yaml").read_text()
+    assert "SENSABLE_VERSION_BLUE" not in text and "SENSABLE_VERSION_GREEN" not in text

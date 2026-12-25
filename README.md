@@ -131,7 +131,7 @@ Pomerium's config: a release's change to it takes effect when `setup` runs, whic
 the `standup` path run `./sensable setup` after `standup`. When the new version will migrate the
 database, or `cutover` cannot tell, it first runs `./sensable backup` (`SENSABLE_CUTOVER_BACKUP=0`
 skips it). If the migration turns out wrong later, `restore` that archive and `up` to go back. Both
-colors share one image tag by default, and `standup` rebuilt it, but first tagged the image the old
+colors share one image tag, and `standup` rebuilt it, but first tagged the image the old
 color ran as `sensable:local-previous` (`<image>-previous` under another `SENSABLE_IMAGE` or
 `SENSABLE_VERSION`): run `docker tag sensable:local-previous sensable:local` before that `up`. The
 next `standup` moves that tag; once it has, or where none exists, check out the release the old
@@ -142,24 +142,27 @@ color ran and `./sensable build` instead.
 Each release after v0.1.0 publishes the app image as `ghcr.io/sjlxndr/sensable:<version>`, for
 amd64 and arm64, built from the release's tag by
 [`.github/workflows/release.yml`](.github/workflows/release.yml). To run it rather than build,
-check out the release's tag (`git checkout v0.2.0`), add these two lines to `.env`, and
+check out the release's tag (`git checkout v<version>`), add this line to `.env`, and
 `./sensable up`:
 
 ```bash
 SENSABLE_IMAGE=ghcr.io/sjlxndr/sensable
-SENSABLE_VERSION=0.2.0
 ```
 
-With `SENSABLE_IMAGE` naming a registry, `setup` (which `up` runs) pulls the image when it is
-missing, and `standup` pulls the color's image, where both would otherwise build. To upgrade,
-check out the new release's tag, change `SENSABLE_VERSION` to it, and `standup`, `setup`,
-`cutover` and `retire` as above, or `up` in place. Keep the checkout at the image's tag:
-`compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from the
-checkout, and replaces the pulled image under the same tag. Until `retire`, a `cutover` back
-returns to the old release. After it, check out the old release's tag, set `SENSABLE_VERSION`
-back to it, and `up`: its image is still on the host under its own version. If `cutover` took a
-backup (see above), `restore` it first; the archive's `.env` holds the new `SENSABLE_VERSION`, so
-set it back after the restore. To check that this repository's workflow built an image:
+The version is the release tag the checkout is at, never a setting: `./sensable` runs
+`ghcr.io/sjlxndr/sensable:<that tag without its v>`, and stops when the checkout is not at a release
+tag. When a release and its pre-releases tag the same commit, the release wins, else the highest
+pre-release. `.env` must not set `SENSABLE_VERSION`; `docker compose` run by hand needs it in its
+shell. With `SENSABLE_IMAGE` naming a registry, `setup` (which `up` runs) pulls the image when it is
+missing, and `standup` pulls the color's image, where both would otherwise build. To upgrade, check
+out the new release's tag, then `standup`, `setup`, `cutover` and `retire` as above, or `up` in
+place. `compose.yaml` and `./sensable` come from the checkout. `./sensable build` still builds from
+the checkout, and replaces the pulled image under the same tag. Until `retire`, a `cutover` back
+returns to the old release; check out the old release's tag before any `up`. After `retire`, check
+out the old release's tag and `up`: its image is still on the host. If `cutover` took a backup (see
+above), `restore` it first. Releases up to 0.4.0 read the version from `SENSABLE_VERSION`, so on one
+of those put `SENSABLE_VERSION=<that version>` before each `./sensable` command. To check that this repository's
+workflow built an image:
 `gh attestation verify oci://ghcr.io/sjlxndr/sensable:0.2.0 --repo sjlxndr/sensable`.
 
 ## Configuration

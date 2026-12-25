@@ -6,6 +6,12 @@ Settles [#279](https://github.com/sjlxndr/sensable/issues/279), the follow-up to
 v0.1.0 answer was a README note that the first `./sensable up` builds the image. The decision
 record is [ADR-0035](../adr/0035-release-images-built-by-a-tag-workflow.md).
 
+Superseded in part by [version-from-checkout.md](version-from-checkout.md): `.env` no longer
+names the version. A published image's version is the release tag at the checkout's `HEAD`,
+which also reverses the Out of scope line on deriving it from the checkout's tag; behavior 5 and
+criteria 4, 6 and 7 read with that, and the Assumptions bullet on `SENSABLE_VERSION_BLUE` and
+`SENSABLE_VERSION_GREEN` is void.
+
 **Audience:** whoever implements or reviews #279, whoever cuts a release, and an operator who
 would rather pull a release's image than build one. It says what a tag publishes, what stops a
 tag from publishing, and how an install opts in.
