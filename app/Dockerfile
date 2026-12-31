@@ -17,7 +17,7 @@ ARG SENSABLE_BUILD_REF=unknown
 RUN VITE_BUILD_REF="$SENSABLE_BUILD_REF" npm run build
 
 # ---- python wheel ---------------------------------------------------------
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS build
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 WORKDIR /src
 COPY app/pyproject.toml app/requirements.txt ./
 COPY app/src ./src
@@ -32,7 +32,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
     && pip install --dry-run --no-index --find-links /wheels /wheels/sensable-*.whl
 
 # ---- runtime --------------------------------------------------------------
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 ARG VERSION=0.0.0
 ARG SOURCE=https://github.com/
 LABEL org.opencontainers.image.title="sensable" \
