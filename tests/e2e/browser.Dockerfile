@@ -2,7 +2,7 @@
 # TEST-ONLY: the Playwright browser server tests/e2e/test_e2e.py drives (compose.e2e.yaml,
 # service `browser`). A Playwright client and its server must be the same version, so run.sh
 # builds this with the version installed in the checkout's .venv.
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 ARG PLAYWRIGHT_VERSION
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Optional extra CA for builds behind TLS-inspecting proxies: --secret id=build_ca,src=ca.pem
